@@ -5,3 +5,5 @@
 /share/Terrain-Tool-Studio/*.exe
 /share/*.zip
 __pycache__/
+# ready-to-download copies, committed on purpose
+!/downloads/*.zip
