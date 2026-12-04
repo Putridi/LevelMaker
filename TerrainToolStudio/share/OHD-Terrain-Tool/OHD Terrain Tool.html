@@ -1297,7 +1297,8 @@ const SURFACES={'Field path':'#bba57c','Green crop':'#6f8f45','Wheat':'#cfb262',
 const PATHS={road:{label:'Road',width:7,shoulder:6,grade:10,smooth:30,surface:'Asphalt',shape:true},
   track:{label:'Dirt track',width:3.5,shoulder:3,grade:18,smooth:14,surface:'Dirt',shape:true},
   path:{label:'Footpath',width:1.6,shoulder:2,grade:30,smooth:6,surface:'Gravel',shape:true},
-  river:{label:'River',width:24,shoulder:12,depth:2.5,grade:100,smooth:60,surface:'River water',shape:true}};
+  river:{label:'River',width:24,shoulder:12,depth:2.5,grade:100,smooth:60,surface:'River water',shape:true,meander:.3,flood:14},
+  lake:{label:'Lake',width:90,shoulder:14,depth:3.5,grade:100,smooth:60,surface:'River water',shape:true}};
 const WALLS={wall:{label:'Wall',height:2.2,thick:.35,colour:'#b7aa94'},fence:{label:'Fence',height:1.2,thick:.12,colour:'#8a6a45'},hedge:{label:'Hedge',height:1.5,thick:1,colour:'#33541f'},wire:{label:'Barbed wire',height:1,thick:.08,colour:'#4b4a45'},
   mud:{label:'Mud-brick wall',height:2.4,thick:.6,colour:'#b58f68'},lowmud:{label:'Low mud field wall',height:.9,thick:.5,colour:'#bd9a6e'},stone:{label:'Dry-stone wall',height:.9,thick:.55,colour:'#a89f8e'},bund:{label:'Earth bank',height:.4,thick:.9,colour:'#a08a62'},
   picket:{label:'Picket fence',height:1,thick:.1,colour:'#e9e7df'},concrete:{label:'Concrete panel wall',height:2.2,thick:.2,colour:'#9fa19d'},thorn:{label:'Thorn fence',height:1.5,thick:.9,colour:'#7b6a45'},
@@ -1854,28 +1855,48 @@ function surround(paths,reach){
 function addField(pts,settings){const f={...fieldCopy(settings),id:newId(),pts,sides:[]};features.fields.push(f);relayoutField(f);return f}
 
 /* --- rivers --- */
-const isRiver=p=>p.kind==='river',isDug=p=>p.kind==='trench'||p.kind==='river';
-// a channel whose bed only ever runs downhill, with sloping banks; water itself is added in the engine
+const isLake=p=>p.kind==='lake',isRiver=p=>p.kind==='river'||p.kind==='lake',isDug=p=>p.kind==='trench'||p.kind==='river'||p.kind==='lake';
+// the drawn line is the middle of the river; a meander swings the channel to either side of it, calmer at both ends
+function riverLine(p,step){
+  const S=spline(p.pts,step);if(!p.meander||isLake(p)||S.length<4)return S;
+  const L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const total=L[L.length-1]||1,wave=Math.max(60,p.width*7),amp=p.meander*p.width*.9,ph=(p.pts[0][0]*977+p.pts[0][1]*613)*50;
+  return S.map((q,i)=>{const a=S[Math.max(0,i-1)],c=S[Math.min(S.length-1,i+1)],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,nx=-(c[1]-a[1])/l,ny=(c[0]-a[0])/l,
+    env=Math.min(1,L[i]/wave,(total-L[i])/wave),off=amp*env*(Math.sin(L[i]/wave*6.283+ph)+.4*Math.sin(L[i]/wave*15.7+ph*2));return[q[0]+nx*off,q[1]+ny*off]});
+}
+// a channel whose bed only ever runs downhill, with sloping banks and a flat flood plain beside it; a lake is a flat-surfaced bowl.
+// Water itself is added in the engine.
 function shapeRivers(){
   const cell=cellM(),mh=maxH();
   for(const p of features.paths.filter(isRiver)){
-    const S=spline(p.pts,Math.max(1,cell)),g=S.map(q=>heightAtM(...q)*mh),k=10,ground=g.map((_,i)=>{let s=0,n=0;for(let j=Math.max(0,i-k);j<=Math.min(g.length-1,i+k);j++){s+=g[j];n++}return s/n});
-    const falls=ground[0]>=ground[ground.length-1],bed=ground.map(v=>v-p.depth);
-    if(falls)for(let i=1;i<bed.length;i++)bed[i]=Math.min(bed[i],bed[i-1]);else for(let i=bed.length-2;i>=0;i--)bed[i]=Math.min(bed[i],bed[i+1]);
-    const water=surfaceIndex('River water'),shingle=surfaceIndex('Gravel'),touched=[],best=new Map(),half=p.width/2,bank=Math.max(2,p.shoulder);
-    for(let s=0;s<S.length-1;s++){const a=S[s],c=S[s+1],ex=c[0]-a[0],ey=c[1]-a[1],L=ex*ex+ey*ey||1,reach=half*1.3+bank;
+    const lake=isLake(p),S=riverLine(p,Math.max(1,cell)),g=S.map(q=>heightAtM(...q)*mh),k=10,ground=g.map((_,i)=>{let s=0,n=0;for(let j=Math.max(0,i-k);j<=Math.min(g.length-1,i+k);j++){s+=g[j];n++}return s/n});
+    let bed,level=0;
+    if(lake){level=g.slice().sort((x,y)=>x-y)[Math.floor(g.length*.25)];p.level=+level.toFixed(1);bed=ground.map(()=>level-p.depth)}
+    else{const falls=ground[0]>=ground[ground.length-1];bed=ground.map(v=>v-p.depth);
+      if(falls)for(let i=1;i<bed.length;i++)bed[i]=Math.min(bed[i],bed[i-1]);else for(let i=bed.length-2;i>=0;i--)bed[i]=Math.min(bed[i],bed[i+1])}
+    const water=surfaceIndex('River water'),shingle=surfaceIndex('Gravel'),mud=surfaceIndex('Mud'),touched=[],best=new Map(),top=new Map(),half=p.width/2,bank=Math.max(2,p.shoulder),flood=lake?0:Math.max(0,p.flood||0);
+    for(let s=0;s<S.length-1;s++){const a=S[s],c=S[s+1],ex=c[0]-a[0],ey=c[1]-a[1],L=ex*ex+ey*ey||1,reach=half*1.3+bank+flood;
       each((a[0]+ex/2)/cell,(a[1]+ey/2)/cell,(reach+Math.sqrt(L)/2)/cell+1,(i,_,x,y)=>{const X=x*cell,Y=y*cell,t=clamp(((X-a[0])*ex+(Y-a[1])*ey)/L),d=Math.hypot(X-a[0]-ex*t,Y-a[1]-ey*t)/(.75+.5*look(X/60,Y/60));
-        if(d<half+bank&&d<nearD[i]){if(nearD[i]>1e8)touched.push(i);nearD[i]=d;best.set(i,lerp(bed[s],bed[s+1],t))}})}
+        if(d<half+bank+flood&&d<nearD[i]){if(nearD[i]>1e8)touched.push(i);nearD[i]=d;best.set(i,lerp(bed[s],bed[s+1],t));top.set(i,lerp(ground[s],ground[s+1],t))}})}
     for(const i of touched){const d=nearD[i],floor=Math.max(0,best.get(i))/mh;nearD[i]=1e9;
-      H[i]=d<=half?Math.min(H[i],floor+(d/half)**4*.4/mh):Math.min(H[i],lerp(floor+.4/mh,H[i],sstep(0,1,(d-half)/bank)));
-      if(d<half){surfW[i]=1;surfM[i]=water;soft[i]=0}else if(d<half+bank*.6){surfW[i]=.8;surfM[i]=shingle;soft[i]=0}
+      if(lake){
+        if(d<=half){H[i]=Math.min(H[i],Math.max(0,level-p.depth*(1-(d/half)**2))/mh);surfW[i]=1;surfM[i]=water;soft[i]=0}
+        else{H[i]=Math.min(H[i],lerp(level/mh,H[i],sstep(0,1,(d-half)/bank)));if(d<half+bank*.6){surfW[i]=.8;surfM[i]=shingle;soft[i]=0}}
+      }else if(d<half+bank){
+        H[i]=d<=half?Math.min(H[i],floor+(d/half)**4*.4/mh):Math.min(H[i],lerp(floor+.4/mh,H[i],sstep(0,1,(d-half)/bank)));
+        if(d<half){surfW[i]=1;surfM[i]=water;soft[i]=0}else if(d<half+bank*.6){surfW[i]=.8;surfM[i]=shingle;soft[i]=0}
+      }else{
+        // flood plain: the land beside the banks eases down to the level of the river, and stays damp
+        const w=1-sstep(0,1,(d-half-bank)/flood);H[i]=lerp(H[i],(top.get(i)+.35)/mh,w*.85);
+        if(w>.3&&surfW[i]<.5){surfW[i]=.5*w;surfM[i]=mud;soft[i]=0}
+      }
       if(d<half+1)occ[i]=1;
     }
   }
 }
 
 const defaultOpt=()=>({road:{...PATHS.road},track:{...PATHS.track},path:{...PATHS.path},
-  wall:{...WALLS.wall},fence:{...WALLS.fence},hedge:{...WALLS.hedge},wire:{...WALLS.wire},hesco:{...WALLS.hesco},sandbag:{...WALLS.sandbag},mud:{...WALLS.mud},lowmud:{...WALLS.lowmud},stone:{...WALLS.stone},bund:{...WALLS.bund},picket:{...WALLS.picket},concrete:{...WALLS.concrete},thorn:{...WALLS.thorn},river:{...PATHS.river},field:defaultField(),city:defaultCity(),base:defaultBase(),forest:defaultForest(),mark:defaultMark(),sight:defaultSight(),balance:defaultBalance(),overview:{size:4096,grid:0,contours:10,trees:true},wallKind:'wall',roadKind:'road',
+  wall:{...WALLS.wall},fence:{...WALLS.fence},hedge:{...WALLS.hedge},wire:{...WALLS.wire},hesco:{...WALLS.hesco},sandbag:{...WALLS.sandbag},mud:{...WALLS.mud},lowmud:{...WALLS.lowmud},stone:{...WALLS.stone},bund:{...WALLS.bund},picket:{...WALLS.picket},concrete:{...WALLS.concrete},thorn:{...WALLS.thorn},river:{...PATHS.river},lake:{...PATHS.lake},field:defaultField(),city:defaultCity(),base:defaultBase(),forest:defaultForest(),mark:defaultMark(),sight:defaultSight(),balance:defaultBalance(),overview:{size:4096,grid:0,contours:10,trees:true},wallKind:'wall',roadKind:'road',
   house:{type:'house',w:9,d:8,h:5.5,roof:'gable',angle:0,face:true,blend:5,yard:'none',margin:4,yardH:1.8,gate:true},
   plots:defaultPlots(),newRoadHouses:'none',trench:defaultTrench(),bridge:{style:'stone',width:7,arch:.8,thick:.9,rail:'solid',piers:12,lift:0},
   village:{fields:false,fieldReach:90,place:'line',branchLen:80,layout:'plots',branches:2,style:'europe',density:.7,setback:3,walls:'style',margin:4,yardH:1.6,streets:true,scatter:true,maxSlope:16,blend:5,seed:7,join:true}});
@@ -2461,8 +2482,23 @@ function snapToRoad(q){
   for(const p of features.paths)for(const s of spline(p.pts,1)){const d=Math.hypot(s[0]-q[0]*m,s[1]-q[1]*m);if(d<best){best=d;at=s}}
   return at?[at[0]/m,at[1]/m]:q;
 }
+// where a straight bridge crosses a river, its two ends go to dry ground just beyond the banks
+function snapToBanks(P){
+  if(P.length!==2)return P;
+  const m=mapM(),A=[P[0][0]*m,P[0][1]*m],B=[P[1][0]*m,P[1][1]*m],len=Math.hypot(B[0]-A[0],B[1]-A[1]);if(len<2)return P;
+  const dx=(B[0]-A[0])/len,dy=(B[1]-A[1])/len;let hit=null;
+  for(const r of features.paths.filter(p=>p.kind==='river')){
+    const S=riverLine(r,3),reach=r.width/2+Math.max(2,r.shoulder)*.6+2;
+    for(let i=0;i<S.length-1;i++){const a=S[i],c=S[i+1],ex=c[0]-a[0],ey=c[1]-a[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
+      const t=((a[0]-A[0])*ey-(a[1]-A[1])*ex)/den,u=((a[0]-A[0])*dy-(a[1]-A[1])*dx)/den;
+      if(t>0&&t<len&&u>=0&&u<=1&&(!hit||t<hit.t))hit={t,reach}}}
+  if(!hit)return P;
+  const at=s=>[+clamp((A[0]+dx*s)/m,.002,.998).toFixed(6),+clamp((A[1]+dy*s)/m,.002,.998).toFixed(6)];
+  $('fnote').textContent='Bridge ends moved to the banks.';
+  return[at(hit.t-hit.reach),at(hit.t+hit.reach)];
+}
 function addBridge(pts){
-  const o=opt.bridge,P=pts.slice();P[0]=snapToRoad(P[0]);P[P.length-1]=snapToRoad(P[P.length-1]);
+  const o=opt.bridge,P=snapToBanks(pts.slice());P[0]=snapToRoad(P[0]);P[P.length-1]=snapToRoad(P[P.length-1]);
   const b={...o,id:newId(),pts:P};strip();features.bridges.push(b);cull(b);return b;
 }
 
@@ -3822,7 +3858,9 @@ function showFields(){
   const trenchFields=(t,system)=>[choose('Shape',[['square','Square bays'],['zigzag','Zigzag'],['straight','Follow the line']],t.pattern,v=>t.pattern=v),range('Width',.8,5,.1,t,'width',' m'),range('Depth',.6,3.5,.1,t,'depth',' m'),range('Spoil bank',0,1.5,.1,t,'spoil',' m'),range('Bay length',4,30,1,t,'bay',' m'),range('Bay offset',0,6,.5,t,'kink',' m'),
     choose('Enemy is on the',[['left','Left of the line'],['right','Right of the line']],t.front,v=>t.front=v),tick('Timber sides',t,'revet'),tick('Duckboards',t,'boards'),tick('Sandbags',t,'sandbags'),tick('Barbed wire in front',t,'wire'),range('Wire distance',5,60,1,t,'wireGap',' m'),range('Covered dugouts',0,12,1,t,'dugouts'),range('Bunkers',0,8,1,t,'bunkers'),
     ...(system?[tick('Support line behind',t,'support'),range('Support distance',10,100,5,t,'supportGap',' m'),range('Communication trenches',0,10,1,t,'comms'),tick('Shell holes in front',t,'craters'),range('Layout seed',0,99,1,t,'seed')]:[])];
-  const riverFields=p=>[range('Width',4,120,1,p,'width',' m'),range('Bed depth',.5,10,.1,p,'depth',' m'),range('Bank slope width',2,40,1,p,'shoulder',' m')];
+  const riverFields=(p,lake)=>{const para=t=>el('p',{textContent:t});p.meander??=0;p.flood??=0;return[range('Width',4,lake?400:120,1,p,'width',' m'),range('Bed depth',.5,lake?15:10,.1,p,'depth',' m'),range('Bank slope width',2,40,1,p,'shoulder',' m'),
+    ...(lake?[para(p.level!==undefined?`Water surface at ${p.level} m. Set your engine's water plane to this height. Draw the line through the middle of the lake; Width is how wide it is.`:'Draw a line through the middle of the lake; Width is how wide it is. The water surface is the low side of the ground it sits on.')]
+      :[range('Meander',0,1,.05,p,'meander',''),range('Flood plain',0,60,1,p,'flood',' m'),para('Meander swings the channel to either side of the line you drew. The flood plain is flat damp ground beside the banks.')])]};
   const fieldFields=f=>{const walls=names(WALLS),land=f.land||(FIELD_PRESETS[f.preset]||FIELD_PRESETS.valley).land,take=v=>{Object.assign(f,fieldType(v));if(f.sides)f.sides.length=0},inner=[['strip','Dirt strips (painted)'],['fence','Post and rail fences'],['thorn','Thorn fences'],['lowmud','Low mud field walls'],['bund','Earth banks'],['stone','Dry-stone walls'],['mud','Mud-brick walls'],['hedge','Hedges'],['none','Nothing']];
     const mix=Object.entries(CROP_NAMES).map(([k,n])=>range(n,0,10,1,f.mix,k));
     return[choose('Region',Object.entries(LANDS),land,v=>take(Object.keys(FIELD_PRESETS).find(k=>FIELD_PRESETS[k].land===v))),choose('Field type',Object.entries(FIELD_PRESETS).filter(([,p])=>p.land===land).map(([k,p])=>[k,p.label]),f.preset,take),
@@ -3837,7 +3875,7 @@ function showFields(){
     const o=sel.o;
     if(planned){}
     else if(sel.type==='paths'&&isTrench(o)){rows.push(head('Selected trench'),...trenchFields(o,false))}
-    else if(sel.type==='paths'&&isRiver(o)){rows.push(head('Selected river'),choose('Kind',names(PATHS),o.kind,v=>Object.assign(o,PATHS[v],{kind:v})),...riverFields(o))}
+    else if(sel.type==='paths'&&isRiver(o)){rows.push(head(isLake(o)?'Selected lake':'Selected river'),choose('Kind',names(PATHS),o.kind,v=>Object.assign(o,PATHS[v],{kind:v})),...riverFields(o,isLake(o)))}
     else if(sel.type==='fields'){rows.push(head('Selected farmland'));
       if(sel.side!==undefined){const k=sel.side;rows.push(choose('This side only',[['','Same as the other sides'],['none','No wall'],...names(WALLS)],(o.sides&&o.sides[k])||'',v=>{const a=o.sides||(o.sides=[]);while(a.length<o.pts.length)a.push('');a[k]=v}))}
       else rows.push(el('p',{textContent:'Click one outside edge to wall or open just that side.'}));
@@ -3856,7 +3894,7 @@ function showFields(){
     rows.push(el('div',{className:'row'},...(sel.o.pts?[button('Add point',addPoint)]:[]),button(sel.type==='rows'?'Delete plot':sel.point!==undefined&&sel.o.pts.length>(REGIONS.includes(sel.type)?3:2)?'Delete point':'Delete',removeSelected)));
     if(sel.point!==undefined&&sel.type!=='fields')rows.push(el('div',{className:'row'},button('Delete whole line',()=>{delete sel.point;removeSelected()})));
   }else if(planned){}
-  else if(tool==='froad'&&opt.roadKind==='river'){rows.push(head('New river'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...riverFields(opt.river),el('div',{className:'row'},button('Finish line',finishDraft)))}
+  else if(tool==='froad'&&(opt.roadKind==='river'||opt.roadKind==='lake')){rows.push(head(opt.roadKind==='lake'?'New lake':'New river'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...riverFields(opt[opt.roadKind],opt.roadKind==='lake'),el('div',{className:'row'},button('Finish line',finishDraft)))}
   else if(tool==='ffield'){rows.push(head('New farmland'),...fieldFields(opt.field),el('div',{className:'row'},button('Create fields',finishDraft)))}
   else if(tool==='froad'){rows.push(head('New roads and tracks'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...pathFields(opt[opt.roadKind]),head('Houses along new roads'),choose('Sides',sidesList,opt.newRoadHouses,v=>opt.newRoadHouses=v),...(opt.newRoadHouses!=='none'?plotFields(opt.plots):[]),
     el('div',{className:'row'},button('Finish line',finishDraft)),el('div',{className:'row'},button('Add houses to all bare roads',lineAllRoads)))}
