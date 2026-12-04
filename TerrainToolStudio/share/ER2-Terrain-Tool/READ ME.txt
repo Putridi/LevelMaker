@@ -1,0 +1,70 @@
+ER2 TERRAIN TOOL
+Unofficial community tool for making terrain for Easy Red 2.
+Not affiliated with or endorsed by Corvostudio.
+
+Full instructions: open "User Guide.html".
+
+HOW TO START
+1. Unzip the folder (right-click the zip > Extract All).
+2. Double-click "ER2 Terrain Tool.html". It opens in your web browser.
+   Chrome or Edge is recommended. Nothing to install, and Unity is not needed.
+
+MAKE A MAP
+1. Pick a map size (500 to 6000 m) and a landscape type, then click Generate.
+2. Shape it with the brushes, stamps and line tools, in the top view or 3D view.
+   Left drag edits. Right drag pans or rotates. Mouse wheel zooms.
+3. Adjust the texture rules, add roads, villages and walls, and plant foliage.
+4. Click Save to keep an .er2terrain project file you can reopen later.
+   The browser also keeps an autosave, but do not rely on it alone.
+
+EXPORTS
+- Heightmap for ER2 editor: PNG already mirrored and rotated for the game.
+- 16-bit PNG for ER2 (experimental): may avoid stair steps. Untested in game.
+- Standard heightmap PNG: north at the top, no rotation.
+- 16-bit RAW: smoother heights for programs that read RAW (little-endian,
+  rows from north to south). In Unity's raw import, turn on Flip Vertically.
+- Albedo colour map: a picture of your textures without lighting or water.
+- Layer colour map: one flat colour for each texture.
+
+USING THE HEIGHTMAP IN EASY RED 2
+These steps come from a 2024 community post and may have changed.
+1. Export "Heightmap for ER2 editor".
+2. In the game's editor, type the full path to the PNG, including the file
+   name, without quotation marks.
+3. If a very large image fails to load, export it at 2048.
+
+WHAT DOES NOT GO INTO THE GAME
+- Block-out buildings and walls: only the shaped ground comes across.
+- Texture painting: we know of no way to import it into the in-game editor.
+  Use the albedo map as a reference while painting by hand.
+- Heights in metres: how brightness converts to height in game is not
+  documented. Test with a small map first.
+- Foliage: "Game script (Lua)" is experimental and untested in game. It needs
+  an ER2 prop id for each plant type, and plants appear only when the battle
+  starts. Try a handful of plants first.
+
+BUILDINGS INTO UE4 OR UNITY
+- "Unreal kit": see its "Swappable level" folder. One shared mesh per kind of thing,
+  placed by pasting (no plugins) or by script (needs the Python plugin).
+- "Unity package": import it, then Tools > Terrain Tool > Build Blockout.
+Full steps are in the User Guide. None of this has been tested inside the engines yet.
+
+ALSO IN THE TOOL
+- Village styles: Afghan, Italian, Soviet, Russian, European, African, American.
+- Fields: farmland with tracks, village clusters, tree lines and optional walls.
+- Rivers (a Road / track kind), bridges and trench systems.
+- Foliage can be spawned by texture layer.
+
+BASES, FORESTS AND PLANNING
+- Military base: main base, FOB, outpost or road checkpoint, on levelled ground with a road.
+- Forest: draw an area and it fills with woods, clearings and tracks.
+- Spawns / objectives and Play boundary: exported as labelled placeholders and a CSV.
+- Team balance: each team's distance and time to every objective, with a fair-place button.
+- Sightline check: can you see from A to B?
+- Overview map: a top-down PNG with grid squares and your markers.
+
+CITIES AND EASIER DRAWING
+- City: draw an area and get streets, blocks, buildings, parks and landmarks. Eight city types.
+- Woodland: density and tree size redraw while you drag the sliders.
+- Fields, villages, cities and bases clear the woodland under them.
+- Tools put themselves away after you finish. Right-click or Esc also puts one away.

@@ -1,0 +1,159 @@
+/* --- cities: a grid of streets over a drawn area, with blocks of buildings between them --- */
+// The streets and buildings are ordinary features carrying the city's id. The block plan itself is
+// worked out from the city's settings alone, so it comes out the same every time.
+const CITY_LIMIT=2600;
+let gridCache=new Map();
+function cityGrid(c){
+  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.seed].join('|');
+  const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;
+  const P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*613+101),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
+  let angle=c.turn/57.2958;
+  if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;angle+=0;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});angle+=c._edge;delete c._edge}
+  const co=Math.cos(angle),si=Math.sin(angle),world=(a,b)=>[cx+a*co-b*si,cy+a*si+b*co];
+  const A=P.map(p=>(p[0]-cx)*co+(p[1]-cy)*si),B=P.map(p=>-(p[0]-cx)*si+(p[1]-cy)*co);
+  // street positions across one direction, every few of them an avenue
+  const lines=(lo,hi,block)=>{const pos=[lo],wide=[],kind=k=>c.every>0&&k%c.every===Math.floor(c.every/2)?c.avenue:c.street;
+    wide.push(kind(0));for(let k=1;pos[k-1]<hi-block*.55&&k<90;k++){wide.push(kind(k));pos.push(pos[k-1]+block*(1+(r()-.5)*(.1+c.jitter*.5))+(wide[k-1]+wide[k])/2)}
+    const shift=(lo+hi)/2-(pos[0]+pos[pos.length-1])/2;return{pos:pos.map(v=>v+shift),wide}};
+  const X=lines(Math.min(...A),Math.max(...A),c.blockW),Y=lines(Math.min(...B),Math.max(...B),c.blockD),wobble=c.jitter*Math.min(c.blockW,c.blockD)*.75;
+  const nodes=X.pos.map(a=>Y.pos.map(b=>world(a+(r()-.5)*wobble,b+(r()-.5)*wobble)));
+  const blocks=[],at=new Map();
+  for(let i=0;i+1<X.pos.length;i++)for(let j=0;j+1<Y.pos.length;j++){
+    const Q=[nodes[i][j],nodes[i+1][j],nodes[i+1][j+1],nodes[i][j+1]],mid=[Q.reduce((n,p)=>n+p[0],0)/4,Q.reduce((n,p)=>n+p[1],0)/4];
+    if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))continue;
+    const b={i,j,Q,mid,wide:[Y.wide[j],X.wide[i+1],Y.wide[j+1],X.wide[i]],dist:Math.hypot(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0};blocks.push(b);at.set(i+','+j,b)}
+  const R=Math.max(1,...blocks.map(b=>b.dist)),spec=CITIES[c.preset];
+  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  const inner=blocks.slice().sort((a,b)=>a.dist-b.dist);
+  if(c.squares>0&&inner.length>3)inner[0].kind='square';
+  if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
+  // streets run along every side of a block that is built
+  const streets=[],run=(count,length,node,beside,wide)=>{for(let l=0;l<count;l++){let line=[];const flush=()=>{if(line.length>1)streets.push({pts:line,width:wide[l]});line=[]};
+    for(let k=0;k+1<length;k++){if(beside(l,k)){const a=node(l,k),b=node(l,k+1);if(!line.length)line.push(a);for(const t of[.12,.5,.88,1])line.push([lerp(a[0],b[0],t),lerp(a[1],b[1],t)])}else flush()}flush()}};
+  run(Y.pos.length,X.pos.length,(j,i)=>nodes[i][j],(j,i)=>at.has(i+','+j)||at.has(i+','+(j-1)),Y.wide);
+  run(X.pos.length,Y.pos.length,(i,j)=>nodes[i][j],(i,j)=>at.has(i+','+j)||at.has((i-1)+','+j),X.wide);
+  const out={key,P,blocks,streets,centre:[cx,cy]};gridCache.set(c.id,out);return out;
+}
+// a block pulled in from the middle of each street around it, and a further distance if asked
+function blockInner(b,extra){
+  const Q=b.Q,side=k=>{const a=Q[k],c=Q[(k+1)%4],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,n=[-(c[1]-a[1])/l,(c[0]-a[0])/l],s=((b.mid[0]-a[0])*n[0]+(b.mid[1]-a[1])*n[1])<0?-1:1,off=b.wide[k]/2+extra;
+    return{p:[a[0]+n[0]*s*off,a[1]+n[1]*s*off],d:[(c[0]-a[0])/l,(c[1]-a[1])/l],n:[n[0]*s,n[1]*s]}},S=[0,1,2,3].map(side),out=[];
+  for(let k=0;k<4;k++){const u=S[(k+3)%4],v=S[k],det=u.d[0]*v.d[1]-u.d[1]*v.d[0];if(Math.abs(det)<.05)return null;
+    const t=((v.p[0]-u.p[0])*v.d[1]-(v.p[1]-u.p[1])*v.d[0])/det;out.push([u.p[0]+u.d[0]*t,u.p[1]+u.d[1]*t])}
+  if(!convex(out)||out.some((p,k)=>{const q=out[(k+1)%4];return(q[0]-p[0])*S[k].d[0]+(q[1]-p[1])*S[k].d[1]<7}))return null;
+  return{Q:out,sides:S};
+}
+function dropCity(c){
+  for(const p of features.paths.filter(p=>p.city===c.id))removeRows(p.id);
+  features.paths=features.paths.filter(p=>p.city!==c.id);features.buildings=features.buildings.filter(b=>b.city!==c.id);
+}
+function layCity(c){
+  const m=mapM(),spec=CITIES[c.preset],g=cityGrid(c),water=+$('water').value*maxH()+.4;
+  // whatever stood where the blocks are going makes way
+  const covered=(u,v)=>g.blocks.some(b=>toQuad([u*m,v*m],b.Q)===0);
+  features.buildings=features.buildings.filter(o=>o.base||o.city||!covered(o.u,o.v));
+  for(const row of features.rows)removePlots(row,p=>covered((p.a[0]+p.c[0])/2,(p.a[1]+p.c[1])/2));
+  const others=features.paths.filter(p=>p.city!==c.id&&!isDug(p)).map(p=>({line:spline(p.pts,2),half:p.width/2}));
+  for(const s of g.streets){const p={...PATHS.road,kind:'road',width:s.width,shoulder:3,grade:14,smooth:20,surface:s.width<6?spec.surface:spec.surface==='Gravel'?'Gravel':'Asphalt',id:newId(),city:c.id,pts:s.pts.map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))};features.paths.push(p)}
+  let added=0,full=false;
+  const clear=b=>{const box=corners(b,.2),reach=Math.hypot(b.w,b.d)/2;if(overBase(box))return false;
+    for(const q of box.concat([[b.u*m,b.v*m]]))if(heightAtM(...q)*maxH()<water-2*(c.flatten>0))return false;
+    for(const s of others)for(const q of s.line){if(Math.abs(q[0]-b.u*m)>reach+s.half||Math.abs(q[1]-b.v*m)>reach+s.half)continue;const[lx,ly]=toLocal(b,...q);if(Math.hypot(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<s.half+1)return false}
+    return true};
+  for(const block of g.blocks){
+    if(block.kind==='park')continue;
+    const inner=blockInner(block,c.pave);if(!inner)continue;
+    const{Q,sides}=inner,r=rng(block.seed),placed=[];
+    const span=k=>Math.hypot(Q[(k+1)%4][0]-Q[k][0],Q[(k+1)%4][1]-Q[k][1]),across=Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
+    const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
+      const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
+    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*c.heights*[1.12,.95,.82][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
+    const facing=k=>Math.atan2(sides[k].n[0],-sides[k].n[1]);
+    if(block.kind==='square'||block.kind==='landmark'){
+      const type=block.kind==='landmark'?block.type:r()<.5?'fountain':'monument',t=BUILD[type],w=Math.min((t.w[0]+t.w[1])/2,span(0)-5),d=t.round?w:Math.min((t.d[0]+t.d[1])/2,(span(1)+span(3))/2-5);
+      if(w>4&&d>4)put(type,block.mid[0],block.mid[1],facing(0),w,d,t.h);
+      if(block.kind==='square'&&across>30)for(let k=0;k<8;k++){const a=k/8*6.283+.4,reach=across*.3;put('stall',block.mid[0]+Math.cos(a)*reach,block.mid[1]+Math.sin(a)*reach,a+1.57,3.6,2.8,2.5)}
+      continue}
+    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};
+    // buildings stand round the edge of the block, doors to the street
+    for(const k of[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
+      while(at<len-4.5&&fails<40){
+        const type=pick(),t=BUILD[type],most=Math.max(5,across/2-.4);
+        let w=lerp(...t.w,r()),d=Math.min(lerp(...t.d,r()),most);w=Math.min(w,len-at);
+        if(t.round)w=d=Math.min(w,d);
+        if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
+        if(r()>c.fill){at+=w+spec.gap;continue}
+        const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
+        if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,spec.gap*1.5):spec.gap*(.5+r()));else{at+=2;fails++}
+      }
+    }
+    // big blocks get something in the middle
+    if(across>70&&block.district<2){const type=pick(),t=BUILD[type];put(type,block.mid[0],block.mid[1],facing(0),Math.min(t.w[0],across*.3),Math.min(t.d[0],across*.3),tall(type,block.district))}
+  }
+  if(c.join)joinCity(c);
+  $('fnote').textContent=`City laid out: ${g.blocks.length} blocks, ${added.toLocaleString()} buildings.`+(full?` Stopped at ${CITY_LIMIT}: draw a smaller area or make a second city.`:'')+(g.blocks.length?'':' The area is too small for this block size.');
+}
+// one road from the edge of the city to the nearest road outside it
+function joinCity(c){
+  const m=mapM(),g=cityGrid(c),outside=features.paths.filter(p=>!p.city&&!p.base&&!p.forest&&!isDug(p));
+  if(!outside.length)return;
+  let best=null;
+  const ends=g.streets.flatMap(s=>[s.pts[0],s.pts[s.pts.length-1]]);
+  for(const p of outside)for(const q of spline(p.pts,6)){if(inPoly(q,g.P))continue;for(const e of ends){const d=Math.hypot(q[0]-e[0],q[1]-e[1]);if(!best||d<best.d)best={d,from:e,to:q}}}
+  if(best&&best.d>6&&best.d<600)features.paths.push({...PATHS.road,kind:'road',width:7,id:newId(),city:c.id,pts:[best.from,best.to].map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))});
+}
+function addCity(pts,settings){const c={...settings,id:newId(),pts};features.cities.push(c);cityTreeTypes(c);strip();layCity(c);return c}
+function relayoutCity(c){strip();dropCity(c);cityTreeTypes(c);layCity(c)}
+// cities stand on gently sloping ground: the area is eased towards one even plane
+function shapeCities(){
+  const cell=cellM(),mh=maxH(),dry=+$('water').value*mh+.8;
+  for(const c of features.cities){
+    if(!(c.flatten>0))continue;
+    const g=cityGrid(c);if(!g.blocks.length)continue;
+    const P=g.P,[cx,cy]=g.centre,pts=g.blocks.flatMap(b=>[b.mid,...b.Q]),h=pts.map(p=>heightAtM(...p)*mh),mean=h.reduce((a,b)=>a+b,0)/h.length;
+    let xx=0,xy=0,yy=0,xh=0,yh=0;pts.forEach((p,i)=>{const x=p[0]-cx,y=p[1]-cy,z=h[i]-mean;xx+=x*x;xy+=x*y;yy+=y*y;xh+=x*z;yh+=y*z});
+    const det=xx*yy-xy*xy||1;let sx=(xh*yy-yh*xy)/det,sy=(yh*xx-xh*xy)/det;const steep=Math.hypot(sx,sy);if(steep>.045){sx*=.045/steep;sy*=.045/steep}
+    const lo=Math.min(...pts.map(p=>mean+sx*(p[0]-cx)+sy*(p[1]-cy))),lift=Math.max(0,dry-lo),plane=(x,y)=>mean+lift+sx*(x-cx)+sy*(y-cy);
+    let off=0;pts.forEach((p,i)=>off=Math.max(off,Math.abs(h[i]-plane(...p))));
+    const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),110),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
+    const all=quads.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),x0=Math.max(0,Math.floor((Math.min(...xs)-reach-spill)/cell)),x1=Math.min(N-1,Math.ceil((Math.max(...xs)+reach+spill)/cell)),y0=Math.max(0,Math.floor((Math.min(...ys)-reach-spill)/cell)),y1=Math.min(N-1,Math.ceil((Math.max(...ys)+reach+spill)/cell));
+    // distance to the nearest block, looked up through a coarse grid
+    const B=Math.max(40,reach+spill),bins=new Map(),cellOf=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B);
+    for(const Q of quads){const k=cellOf((Q[0][0]+Q[2][0])/2,(Q[0][1]+Q[2][1])/2);(bins.get(k)||bins.set(k,[]).get(k)).push(Q)}
+    for(let gy=y0;gy<=y1;gy++)for(let gx=x0;gx<=x1;gx++){const x=gx*cell,y=gy*cell;let d=1e9;
+      const bx=Math.floor(x/B),by=Math.floor(y/B);
+      for(let i=bx-2;i<=bx+2&&d>0;i++)for(let j=by-2;j<=by+2&&d>0;j++){const list=bins.get(i*100003+j);if(list)for(const Q of list){const e=toQuad([x,y],Q);if(e<d)d=e;if(!d)break}}
+      d=Math.max(0,d-spill);if(d>=reach)continue;
+      const k=gy*N+gx,w=c.flatten*(1-sstep(0,reach,d));H[k]=clamp(lerp(H[k],plane(x,y)/mh,w))}
+  }
+}
+// pavement and park grass
+function cityGround(){
+  for(const c of features.cities){const paved=surfaceIndex(c.ground),grass=surfaceIndex('Orchard grass');
+    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'?grass:paved;
+      eachInside(inner.Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}})}}
+}
+function cityTreeTypes(c){if(c.parks>0||c.trees){treeType(CITIES[c.preset].tree);treeType('bush')}}
+// park planting and rows of street trees
+function cityTrees(out){
+  const m=mapM(),water=+$('water').value*maxH()+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]),start=out.length;
+  for(const c of features.cities){const tree=has(CITIES[c.preset].tree),bush=has('bush'),r=rng(c.seed*71+13);
+    const add=(x,y,t,size)=>{const chance=r(),turn=r()*360|0;if(!t||out.length-start>=14000||x<1||y<1||x>m-1||y>m-1)return;const i=cellAt(x,y);if(occ[i]||onRoad(i)||heightAtM(x,y)*maxH()<water)return;out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),t.id,+(size*(.8+chance*.4)).toFixed(2),turn])};
+    for(const b of cityGrid(c).blocks){
+      if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=8)for(let x=Math.min(...xs);x<Math.max(...xs);x+=8){const p=[x+r()*6,y+r()*6];if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
+      else if(c.trees&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2));if(!line)continue;
+        for(let k=0;k<4;k++){const a=line.Q[k],e=line.Q[(k+1)%4],len=Math.hypot(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=13)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
+    }
+  }
+}
+function cityPanel(kit,live,rows){
+  const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
+  const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
+    head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
+    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),
+    head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
+  if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));return true}
+  if(tool!=='fcity')return false;
+  rows.push(head('New city'),...fields(opt.city),para('Draw round the area, then right-click. A few hundred metres across is a good start.'),el('div',{className:'row'},button('Build city',finishDraft)));return true;
+}

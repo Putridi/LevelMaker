@@ -1,0 +1,170 @@
+/* ---------- Unreal Engine 4 export ---------- */
+const UE_SIZES={505:[63,'1x1','8 x 8'],1009:[63,'2x2','8 x 8'],2017:[63,'2x2','16 x 16'],4033:[63,'2x2','32 x 32']};
+const trim=v=>+v.toFixed(6);
+function ueSettings(){
+  const R=exportSize(),m=mapM(),[quads,sections,components]=UE_SIZES[R];
+  return{R,quads,sections,components,scaleXY:trim(m*100/(R-1)),scaleZ:trim(maxH()*100/512),loc:[-m*50,-m*50,maxH()*50]};
+}
+function settingsText(){
+  const s=ueSettings(),layers=usedMaterials().map(i=>layerName(i));
+  return`UNREAL ENGINE 4 LANDSCAPE IMPORT SETTINGS
+Terrain: ${$('pname').value} (${mapM()} x ${mapM()} m, heights 0 to ${maxH()} m)
+
+Landscape mode > Manage > New > Import from File
+  Heightmap file          heightmap_${s.R}.png  (or heightmap_${s.R}.r16)
+  Overall resolution      ${s.R} x ${s.R}
+  Section size            ${s.quads}x${s.quads} quads
+  Sections per component  ${s.sections} sections
+  Number of components    ${s.components}
+  Location                X ${s.loc[0]}   Y ${s.loc[1]}   Z ${s.loc[2]}
+  Scale                   X ${s.scaleXY}   Y ${s.scaleXY}   Z ${s.scaleZ}
+
+Layer weight maps (folder "layers", 8-bit grey, same size as the heightmap):
+${layers.map(n=>`  ${n.padEnd(20)} layers/${n}.png`).join('\n')}
+Your landscape material needs a weight-blended layer for each one you want.
+`;
+}
+function showSettings(){
+  const s=ueSettings();
+  $('ueInfo').textContent=`Resolution ${s.R} · ${s.quads}x${s.quads} quads, ${s.sections} sections, ${s.components} components · Scale X/Y ${s.scaleXY}, Z ${s.scaleZ} · Location ${s.loc.join(', ')}`;
+}
+const usedMaterials=()=>[...new Set([paint.base,...paint.rules.filter(r=>r.on).map(r=>r.mat),...featureMats()])];
+function layerName(i){
+  const clean=k=>paint.materials[k].name.replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join('')||'Layer';
+  const name=clean(i);return paint.materials.findIndex((m,k)=>clean(k).toLowerCase()===name.toLowerCase())<i?name+i:name;
+}
+function gray8Png(R,pixels){
+  const raw=new Uint8Array((R+1)*R);for(let y=0;y<R;y++)raw.set(pixels.subarray(y*R,(y+1)*R),y*(R+1)+1);
+  return pack(R,8,raw);
+}
+async function pack(R,bits,raw){
+  const packed=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const head=new Uint8Array(13),h=new DataView(head.buffer);h.setUint32(0,R);h.setUint32(4,R);head[8]=bits;
+  return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',packed),chunk('IEND',new Uint8Array(0))],{type:'image/png'});
+}
+function r16(R){
+  const out=new DataView(new ArrayBuffer(R*R*2));
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++)out.setUint16((y*R+x)*2,Math.round(65535*clamp(getH(x*(N-1)/(R-1),y*(N-1)/(R-1)))),true);
+  return new Blob([out.buffer]);
+}
+// one 8-bit weight map per texture in use; at every point the maps add up to exactly 255
+function weightMaps(R){
+  const used=usedMaterials(),L=used.length,grid=new Float32Array(N*N*L),W=new Float32Array(paint.materials.length);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],W);for(let l=0;l<L;l++)grid[(y*N+x)*L+l]=W[used[l]]}
+  const maps=used.map(()=>new Uint8Array(R*R)),v=new Float64Array(L),n=new Int32Array(L);
+  for(let y=0;y<R;y++)for(let x=0;x<R;x++){
+    const sx=x*(N-1)/(R-1),sy=y*(N-1)/(R-1),X=Math.min(N-2,sx|0),Y=Math.min(N-2,sy|0),fx=sx-X,fy=sy-Y,i=(Y*N+X)*L;let total=0;
+    for(let l=0;l<L;l++){v[l]=lerp(lerp(grid[i+l],grid[i+L+l],fx),lerp(grid[i+N*L+l],grid[i+N*L+L+l],fx),fy);total+=v[l]}
+    let sum=0;for(let l=0;l<L;l++){v[l]*=255/total;n[l]=Math.floor(v[l]);sum+=n[l]}
+    while(sum<255){let best=0;for(let l=1;l<L;l++)if(v[l]-n[l]>v[best]-n[best])best=l;n[best]++;sum++}
+    for(let l=0;l<L;l++)maps[l][y*R+x]=n[l];
+  }
+  return used.map((m,l)=>[layerName(m),maps[l]]);
+}
+function albedoBlob(){
+  const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),o=g.createImageData(N,N),W=new Float32Array(paint.materials.length);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],W);const q=materialColour(W,x,y),k=(y*N+x)*4;o.data[k]=q[0];o.data[k+1]=q[1];o.data[k+2]=q[2];o.data[k+3]=255}
+  g.putImageData(o,0,0);return new Promise(ok=>c.toBlob(ok));
+}
+
+/* foliage: positions match the landscape import settings above */
+function plantRows(){
+  const types=new Map(foliage.types.map(t=>[t.id,t])),m=mapM();
+  return allPlants().filter(p=>types.has(p[2])).map(p=>({t:types.get(p[2]),x:(p[0]-.5)*m*100,y:(p[1]-.5)*m*100,z:getH(p[0]*(N-1),p[1]*(N-1))*maxH()*100,yaw:p[4],s:p[3]}));
+}
+const plantCSV=()=>'type,mesh,x_cm,y_cm,z_cm,yaw,scale\n'+plantRows().map(p=>[p.t.name.replace(/[,\r\n]/g,' '),p.t.erid.trim().replace(/[,\r\n"]/g,''),p.x.toFixed(1),p.y.toFixed(1),p.z.toFixed(1),p.yaw,p.s].join(',')).join('\n')+'\n';
+// accepts "/Game/Trees/SM_Oak", "/Game/Trees/SM_Oak.SM_Oak" or a reference copied from the Content Browser
+function meshPath(text){
+  const found=text.match(/\/[A-Za-z0-9_\-\/]+(\.[A-Za-z0-9_\-]+)?/g);if(!found)return null;
+  const path=found[found.length-1].replace(/^\/Script\/.*$/,'');if(!path)return null;
+  return path.includes('.')?path:path+'.'+path.slice(path.lastIndexOf('/')+1);
+}
+// text that the UE4 editor turns into static mesh actors when pasted into a level
+function plantT3D(){
+  const rows=plantRows().map(p=>({...p,mesh:meshPath(p.t.erid)})).filter(p=>p.mesh);
+  const actors=rows.map((p,i)=>`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolPlant_${i}
+         Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
+         End Object
+         Begin Object Name="StaticMeshComponent0"
+            StaticMesh=StaticMesh'"${p.mesh}"'
+            RelativeLocation=(X=${p.x.toFixed(1)},Y=${p.y.toFixed(1)},Z=${p.z.toFixed(1)})
+            RelativeRotation=(Yaw=${p.yaw})
+            RelativeScale3D=(X=${p.s},Y=${p.s},Z=${p.s})
+         End Object
+         StaticMeshComponent=StaticMeshComponent0
+         RootComponent=StaticMeshComponent0
+         ActorLabel="ToolPlant_${i}"
+         FolderPath="TerrainToolFoliage"
+      End Actor`);
+  return{count:rows.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
+}
+
+/* block-out buildings and walls as scaled engine cubes; a pitched roof is two tilted slabs */
+function blockT3D(){
+  const m=mapM(),mh=maxH(),actors=[],deg=57.29578,f=v=>v.toFixed(2);
+  const actor=(label,folder,x,y,z,yaw,pitch,roll,sx,sy,sz)=>{const id=`ToolBlock_${actors.length}`;actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=${id}
+         Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
+         End Object
+         Begin Object Name="StaticMeshComponent0"
+            StaticMesh=StaticMesh'"/Engine/BasicShapes/Cube.Cube"'
+            RelativeLocation=(X=${f((x-m/2)*100)},Y=${f((y-m/2)*100)},Z=${f(z*100)})
+            RelativeRotation=(Pitch=${f(pitch)},Yaw=${f(yaw)},Roll=${f(roll)})
+            RelativeScale3D=(X=${f(sx)},Y=${f(sy)},Z=${f(sz)})
+         End Object
+         StaticMeshComponent=StaticMeshComponent0
+         RootComponent=StaticMeshComponent0
+         ActorLabel="${label}"
+         FolderPath="${folder}"
+      End Actor`)};
+  for(const p of pieces()){
+    if(p.shape==='bank')continue;   // rock sections come with the building kit
+    const folder='TerrainToolBlockout/'+p.name.split('_')[0].replace(/\d+$/,''),ground=(p.z0+p.z1)/2*mh,yaw=p.yaw*deg,rise=(p.z1-p.z0)*mh;
+    if(p.shape==='box')actor(p.name,folder,p.x,p.y,ground+(p.lift||0)+p.height/2,yaw,Math.atan2(rise,p.len)*deg,0,Math.hypot(p.len,rise),p.depth,p.height);
+    else{const half=p.depth/2,slant=Math.hypot(half,p.height),tilt=Math.atan2(p.height,half)*deg;
+      for(const side of[1,-1]){const off=side*half/2;actor(p.name+'_roof',folder,p.x-Math.sin(p.yaw)*off,p.y+Math.cos(p.yaw)*off,ground+(p.lift||0)+p.height/2,yaw,0,side*tilt,p.len,slant,.2)}}
+  }
+  return{count:actors.length,text:`Begin Map
+   Begin Level
+${actors.join('\n')}
+   End Level
+Begin Surface
+End Surface
+End Map
+`};
+}
+$('fue').onclick=()=>{
+  if(!pieces().length)return alert('There is nothing to export yet.');
+  const out=blockT3D();
+  if(out.count>5000&&!confirm(`${out.count} separate actors may make the editor very slow. Export anyway?`))return;
+  textDownload(out.text,fileName()+'_blockout_paste.t3d.txt');
+};
+
+async function landscapePack(){
+  const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
+  for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
+  files.push(['albedo.png',await albedoBlob()]);
+  if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text])}
+  if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
+  files.push(...markerFiles(''));
+  return zip(files);
+}
+async function slow(work){
+  $('busy').style.display='flex';await new Promise(o=>setTimeout(o,30));
+  try{await work()}catch(e){console.error(e);alert('Export failed. Try a smaller export size.')}finally{$('busy').style.display='none'}
+}
+$('ueCopy').onclick=()=>textDownload(settingsText(),fileName()+'_import_settings.txt');
+$('uePack').onclick=()=>slow(async()=>download(await landscapePack(),`${fileName()}_UE4_${exportSize()}.zip`));
+$('ueHeight').onclick=()=>slow(async()=>download(await png16(exportSize(),false),`${fileName()}_heightmap_${exportSize()}.png`));
+$('colorMap').onclick=()=>slow(async()=>download(await albedoBlob(),`${fileName()}_albedo_${N}.png`));
+const textDownload=(text,name)=>download(new Blob([text],{type:'text/plain'}),name);
+const noPlants=()=>{if(allPlants().length)return false;alert('There are no plants to export yet.');return true};
+$('csv').onclick=()=>{if(!noPlants())textDownload(plantCSV(),fileName()+'_foliage.csv')};
+$('t3d').onclick=()=>{
+  if(noPlants())return;
+  const out=plantT3D(),missing=inUse().filter(t=>!meshPath(t.erid)).map(t=>t.name);
+  if(!out.count)return alert('Enter a "UE4 mesh path" in at least one plant type first.');
+  if((missing.length||out.count>5000)&&!confirm((missing.length?`Left out because they have no mesh path: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
+  textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');
+};
+for(const id of['res','mapSize','maxH','pname'])$(id).addEventListener('input',showSettings);
+

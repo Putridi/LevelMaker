@@ -1,0 +1,29 @@
+UNREAL TERRAIN TOOL (UE4 / UE5 / SQUAD)
+Unofficial tool. Not affiliated with Epic Games or Offworld.
+
+Full instructions: open "User Guide.html".
+
+1. Unzip, then double-click "Unreal Terrain Tool.html" (Chrome or Edge).
+2. Pick a map size (up to 4033 x 4033, 4.032 km) and click Generate.
+3. Shape, paint, add roads, villages, fields and plants.
+4. "Save landscape pack": import the heightmap and layer maps with the values
+   in import_settings.txt.
+5. "Unreal kit": unzip it and open the folder "Swappable level". Either paste the
+   paste_ files into your level (no plugins), or run build_level.py (needs the
+   Python Editor Script Plugin) for paintable foliage and swaps.json.
+
+Not yet tested in any Unreal Engine version or in the Squad SDK. Try a small map first.
+
+BASES, FORESTS AND PLANNING
+- Military base: main base, FOB, outpost or road checkpoint, on levelled ground with a road.
+- Forest: draw an area and it fills with woods, clearings and tracks.
+- Spawns / objectives and Play boundary: exported as labelled placeholders and a CSV.
+- Team balance: each team's distance and time to every objective, with a fair-place button.
+- Sightline check: can you see from A to B?
+- Overview map: a top-down PNG with grid squares and your markers.
+
+CITIES AND EASIER DRAWING
+- City: draw an area and get streets, blocks, buildings, parks and landmarks. Eight city types.
+- Woodland: density and tree size redraw while you drag the sliders.
+- Fields, villages, cities and bases clear the woodland under them.
+- Tools put themselves away after you finish. Right-click or Esc also puts one away.

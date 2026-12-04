@@ -1,0 +1,620 @@
+/* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
+(()=>{
+const S=window.STUDIO;
+const ICON={
+  raise:'M3 19h18M6 19l6-9 6 9M12 3v4M10 5l2-2 2 2',lower:'M3 19h18M12 3v10M8 9l4 4 4-4',smooth:'M3 15c3-8 6-8 9 0s6 8 9 0',
+  flatten:'M3 15h18M7 5v6M5 9l2 2 2-2M17 5v6M15 9l2 2 2-2',set:'M3 12h18M3 19h18M12 4v8M9 7l3-3 3 3',noise:'M3 15l3-5 2 4 3-8 3 10 2-6 2 5 3-3',
+  terrace:'M3 20h5v-5h5v-5h5V5h3',erode:'M7 4c-4 5-4 8 0 8s4-3 0-8M16 8c-4 5-4 8 0 8s4-3 0-8M3 20h18',crater:'M2 12h4c2 8 10 8 12 0h4M9 8l-2-3M15 8l2-3M12 7V3',
+  hill:'M2 19c5 0 5-10 10-10s5 10 10 10z',peak:'M2 20L10 5l4 7 2-3 6 11z',bowl:'M2 8h3c1 12 13 12 14 0h3',
+  river:'M8 3c8 4-6 8 2 12s2 6 2 6M14 3c8 4-6 8 2 12s2 6 2 6',road:'M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',ramp:'M3 19h18V7z',
+  trench:'M3 7h5v10h8V7h5',ridge:'M2 18l10-11 10 11M12 7v11',bank:'M2 18h4l4-8h4l4 8h4',
+  froad:'M7 3L3 21M17 3l4 18M12 4v3M12 10.500v3M12 17v3',fwall:'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6',fsel:'M5 3l14 8-6 1.500-3 6.500z',
+  fhouse:'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',fvillage:'M2 12l5-4 5 4M3 11v8h8v-8M12 9l5-5 5 5M13 8v11h8V8',
+  fbridge:'M2 9h20M4 9v11M20 9v11M4 17c3-9 13-9 16 0',ftrench:'M2 8h5v5h5V8h5v5h5M2 17h20',ffield:'M3 4h18v16H3zM3 11h10M13 4v16M13 14h8',
+  fcity:'M3 21V9h6v12M9 21V3h7v18M16 21v-9h5v9M2 21h20M12 7h1M12 11h1M12 15h1',fforest:'M8 3l-5 8h3l-4 6h12l-4-6h3zM8 17v4M17 6l-3 5h2l-3 5h9l-3-5h2zM17 16v5',
+  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
+  fbalance:'M12 4v17M7 21h10M4 7h16M4 7l-2 7h6zM20 7l-2 7h6z',flos:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
+  plant:'M12 21v-9M12 12c-6 1-8-3-8-7 6 0 8 2 8 7zM12 14c5 1 8-2 8-6-6 0-8 2-8 6',unplant:'M5 19l9-14 6 5-6 9zM3 21h18M10 11l7 6',
+  single:'M12 3l-6 9h4l-5 6h14l-5-6h4zM12 18v4',hedge:'M2 18c0-6 6-6 6-2 0-6 8-6 8 0 0-4 6-4 6 2z',
+  world:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',sculpt:'M2 20L10 6l4 7 3-4 5 11z',
+  paint:'M4 20c5 0 3-6 7-6l8-10 2 2-10 8c0 5-3 6-7 6z',foliage:'M12 3l-7 10h4l-5 6h16l-5-6h4zM12 19v3',build:'M4 21V10l8-6 8 6v11zM9 21v-6h6v6',
+  planning:'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13',export:'M12 3v12M7 8l5-5 5 5M4 15v6h16v-6',
+  save:'M4 4h13l3 3v13H4zM8 4v5h8V4M8 20v-7h8v7',open:'M3 6h6l2 2h10v11H3z',undo:'M8 5L3 10l5 5M3 10h11a6 6 0 016 6v3',redo:'M16 5l5 5-5 5M21 10H10a6 6 0 00-6 6v3',
+  heightmap:'M3 4h18v16H3zM12 6v8M8 11l4 4 4-4M6 18h12',
+  logo:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]||ICON.logo}"/></svg>`;
+const make=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e};
+const btn=(text,fn,props={})=>{const b=make('button',{type:'button',textContent:text,...props});b.onclick=fn;return b};
+
+const old=document.querySelector('aside'),main=document.querySelector('main'),nav=main.querySelector('nav'),views=$('views');
+const section=name=>[...old.querySelectorAll(':scope>details')].find(d=>d.querySelector('summary').textContent.trim()===name);
+const body=name=>{const d=section(name);return d?[...d.children].filter(c=>c.tagName!=='SUMMARY'):[]};
+const lineOf=id=>$(id)&&$(id).closest('label,.row');
+// the nodes that follow a heading, up to the next heading
+const after=(h,n)=>{const out=[];for(let e=h.nextElementSibling;e&&e.tagName!=='H3';e=e.nextElementSibling)out.push(e);return n?out.slice(0,n):out};
+const cat=(title,nodes,open=true)=>{const d=make('details',{className:'cat',open},make('summary',{textContent:title}));d.append(make('div',{className:'body'},...nodes));return d};
+
+/* ----- take the old sidebar apart ----- */
+const intro=[...old.querySelectorAll(':scope>p')];
+const tools=body('Tools'),build=body('Roads, buildings and walls'),foliageNodes=body('Foliage');
+const heads=list=>list.filter(e=>e.tagName==='H3');
+const [hBrush,hStamp,hLine]=heads(tools);
+const grid=h=>h.nextElementSibling;
+const brushGrid=grid(hBrush),stampGrid=grid(hStamp),lineGrid=grid(hLine);
+const keys=tools.filter(e=>e.tagName==='P').pop(),history=lineOf('undo');
+const buildGrid=build.find(e=>e.matches('[data-tools]'));
+const [hPlan,hOver,hEngine]=heads(build);
+const planGrid=grid(hPlan),overview=after(hOver),engine=after(hEngine);
+const options=[lineOf('yardAllKind'),lineOf('yardAdd'),lineOf('ftie'),lineOf('fclear'),lineOf('fkeep'),$('ftotal')];
+const fileRow=lineOf('fobj')||lineOf('fue')||lineOf('fcsv');
+const plantGrid=foliageNodes.find(e=>e.matches('[data-tools]')),plantHelp=plantGrid.nextElementSibling;
+const [hBrushSet,hLayers,hPlantOut]=heads(foliageNodes);
+const brushSet=[lineOf('pfade'),lineOf('pspace'),lineOf('psize'),lineOf('pvary'),lineOf('pback'),lineOf('brushReset')];
+const paintBrush=[lineOf('pden'),$('pdenNote'),lineOf('eden')];
+const typeNodes=[$('types'),lineOf('addType'),lineOf('obey'),lineOf('eraseSel'),lineOf('clumps'),lineOf('fill'),lineOf('tidy'),$('plantTotal'),$('plantNote')];
+const plantShow=[lineOf('showPlants'),lineOf('plantScale')];
+const layerNodes=after(hLayers),plantOut=after(hPlantOut);
+const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewNodes=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
+const exportName=[...old.querySelectorAll(':scope>details>summary')].map(e=>e.textContent.trim()).find(n=>/export/i.test(n)),exportNodes=body(exportName);
+
+const tiles=g=>{g.classList.remove('grid');g.classList.add('tiles');
+  for(const b of g.querySelectorAll('button[data-t]')){const label=b.textContent.trim();b.innerHTML=svg(b.dataset.t);b.append(make('span',{textContent:label}));b.title=hints[b.dataset.t]||label}
+  return g};
+for(const g of[brushGrid,stampGrid,lineGrid,buildGrid,planGrid,plantGrid])tiles(g);
+plantGrid.querySelector('[data-t=plant] span').textContent='Foliage brush';
+plantGrid.querySelector('[data-t=unplant] span').textContent='Erase brush';
+hints.plant='Hold the left button and drag to paint. Shift erases. Ctrl+wheel or [ and ] change the brush size.';
+hints.unplant='Hold the left button and drag to erase plants. Ctrl+wheel or [ and ] change the brush size.';
+plantHelp.textContent='Pick what to paint below, then drag on either view.';
+
+/* ----- the foliage palette: one card for each plant, click to put it on the brush ----- */
+const SHAPE={pine:'M12 2L6 10h3l-5 7h6v5h4v-5h6l-5-7h3z',bush:'M4 20c-3-5 1-9 4-8 0-5 8-5 8 0 3-1 7 3 4 8z',tuft:'M4 21C6 14 5 10 3 7c5 2 6 6 7 9 0-6 1-10 3-13 1 4 1 9 1 13 2-4 4-7 7-8-3 4-3 9-3 13z',
+  column:'M12 2c5 3 5 13 1 15v5h-2v-5C7 15 7 5 12 2z',leaf:'M12 2c4 0 6 3 5.500 5 3 1 3.500 7-1 8-1 1.500-2.500 1.500-3.500 1v6h-2v-6c-1 .500-2.500.500-3.500-1-4.500-1-4-7-1-8C6 5 8 2 12 2z'};
+const palette=make('div',{id:'palette'});
+function renderPalette(){
+  palette.replaceChildren(...foliage.types.map(t=>{
+    const card=make('button',{type:'button',className:'plantcard'+(t.use?' on':''),title:(t.use?'On the brush: click to take off':'Click to put on the brush')});
+    card.dataset.id=t.id;
+    card.innerHTML=`<svg viewBox="0 0 24 24"><path d="${SHAPE[treeKind(t)]||SHAPE.leaf}"/></svg>`;
+    card.firstChild.style.fill=t.color;
+    card.append(make('span',{textContent:t.name}),make('small'));
+    card.onclick=()=>{t.use=!t.use;buildFoliage();densityNote();touch();if(showGrow)paintAll()};
+    return card}));
+  countPalette();
+}
+function countPalette(){
+  const n=new Map();for(const p of foliage.plants)n.set(p[2],(n.get(p[2])||0)+1);
+  for(const c of palette.children)c.lastChild.textContent=(n.get(+c.dataset.id)||0).toLocaleString();
+}
+// planning needs the select tool to hand as well
+const pick=buildGrid.querySelector('[data-t=fsel]'),pick2=pick.cloneNode(true);planGrid.prepend(pick2);buildGrid.prepend(pick);
+pick2.onclick=()=>setTool('fsel');
+
+/* ----- modes ----- */
+const SCULPT=[brushGrid,stampGrid,lineGrid].flatMap(g=>[...g.querySelectorAll('[data-t]')].map(b=>b.dataset.t));
+const PLANTS=['plant','unplant','single','hedge'],PLAN=['fmark','fbound','fbalance','flos'];
+const toolMode=t=>t==='fsel'?null:SCULPT.includes(t)?'sculpt':PLANTS.includes(t)?'foliage':PLAN.includes(t)?'planning':'build';
+const MODES={
+  world:['World','Map setup and view',[cat('Project',project),cat('Map',mapNodes),cat('View',viewNodes),cat('About',intro,false)]],
+  sculpt:['Landscape','Shape the ground',[cat('Sculpt brushes',[brushGrid]),cat('Stamps (click once)',[stampGrid]),cat('Lines (drag a path)',[lineGrid]),cat('Generate a landscape',land),cat('Auto smooth',smooth),cat('Whole map',whole,false)]],
+  paint:['Textures','Textures paint themselves by slope and height',[cat('Auto texture painting',texture)]],
+  foliage:['Foliage','Trees, bushes and grass',[cat('Foliage brush',[plantGrid,plantHelp]),cat('What the brush paints',[palette]),cat('Plant settings, filters and fill',typeNodes,false),cat('Spawn by texture layer',layerNodes,false)]],
+  build:['Build','Roads, villages, cities and more',[cat('Place',[buildGrid]),cat('Build options',options)]],
+  planning:['Planning','Spawns, objectives and balance',[cat('Planning tools',[planGrid])]],
+  export:['Export','Get your map out of the tool',[cat(exportName,exportNodes),cat('Buildings and engine files',[fileRow,...engine,make('h3',{textContent:'Which one for Unreal?'}),
+    ...($('fue')?[make('p',{textContent:'Paste file for Unreal: made of the engine’s own cube. Nothing to import, just copy and paste, but every piece is a separate block.'})]:[]),
+    make('p',{textContent:'Unreal kit: shared meshes that are easy to swap. First import the FBX files in its Meshes folder into the content folder above, then paste the paste_ files. Use a different content folder for each map.'})]),cat('Plant files',plantOut),cat('Overview map picture',overview)]]};
+const importCard=()=>{const b=btn('',()=>$('importImg').click(),{className:'main importbig'});b.innerHTML=svg('heightmap');b.append(make('span',{textContent:'Import heightmap image…'}));
+  return cat('Import a heightmap',[b,make('p',{textContent:'Load a PNG or JPG height image, or drag the file onto the window.'})])};
+for(const k of['world','sculpt'])MODES[k][2].unshift(importCard());
+const ORDER=Object.keys(MODES);
+
+/* ----- build the frame ----- */
+const modeScroll=make('div',{className:'pscroll'}),modeTitle=make('span');
+const modePanel=make('section',{id:'modePanel',className:'panel'},make('div',{className:'ptitle'},make('i'),modeTitle),modeScroll);
+const pages={};
+for(const k of ORDER){pages[k]=make('div',{className:'page'},...MODES[k][2]);modeScroll.append(pages[k])}
+
+const help=make('div',{id:'help'},make('strong'),$('hint'));
+const brushBox=make('div',{id:'brushBox'},cat('Brush',[lineOf('radius'),lineOf('str'),lineOf('soft'),lineOf('target'),lineOf('step'),keys]));
+const plantBox=make('div',{id:'plantBox'},cat('Planting brush',paintBrush),cat('Brush settings',brushSet,false),cat('Plants in the view',plantShow,false));
+const featBox=make('div',{id:'featBox'},$('ffields'),$('fnote'));
+const find=make('input',{id:'find',type:'text',placeholder:'Search the outliner…'}),tree=make('div',{id:'tree'});
+const outliner=make('section',{id:'outliner',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Outliner'})),find,make('div',{className:'pscroll'},tree));
+const detailScroll=make('div',{className:'pscroll'},help,brushBox,plantBox,featBox);
+const details=make('section',{id:'details',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Details'})),detailScroll);
+const splitL=make('div',{className:'split'}),splitR=make('div',{className:'split'}),splitH=make('div',{className:'split h'});
+const rightPanel=make('section',{id:'rightPanel'},outliner,splitH,details);
+
+for(const[id,text]of[['v2','Top'],['v3','Perspective']])$(id).append(make('div',{className:'tag',textContent:text}));
+
+const toolbar=make('div',{id:'toolbar'}),menubar=make('div',{id:'menubar'});
+const status=make('footer',{id:'statusbar'},statusLine,$('info'));
+const frame=make('div',{id:'ue'},menubar,toolbar,make('div',{id:'body'},modePanel,splitL,main,splitR,rightPanel),status);
+document.body.prepend(frame);
+
+const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
+const press=id=>()=>$(id)&&$(id).click();
+
+let mode='sculpt',lastSculpt='raise',lastPlant='plant';
+const modeButtons={};
+const modes=make('div',{id:'modes'});
+ORDER.forEach((k,i)=>{modeButtons[k]=iconButton(k,MODES[k][0],()=>showMode(k,true),`${MODES[k][0]}: ${MODES[k][1]} (Shift+${i+1})`);modes.append(modeButtons[k])});
+const viewpick=make('div',{id:'viewpick'},...nav.querySelectorAll('[data-v]'));
+nav.remove();
+
+/* ----- menus ----- */
+const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
+  const fill=()=>{drop.textContent='';for(const it of items){if(!it){drop.append(make('hr'));continue}const[text,fn,key,id]=it;if(id&&!$(id))continue;
+    const b=make('button',{type:'button'},make('span',{textContent:text}),make('kbd',{textContent:key||''}));b.onclick=()=>{close();fn()};drop.append(b)}};
+  head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
+  head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
+  return m};
+const close=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'));
+addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('.menu'))close()},true);
+const item=(text,id,key)=>[text,press(id),key,id];
+const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
+const exportItems=[item('Save landscape pack (.zip)','uePack'),item('16-bit heightmap','ueHeight'),item('Heightmap for ER2 editor','exportGame'),item('16-bit PNG for ER2 (experimental)','png16'),item('Standard heightmap PNG','export'),item('16-bit RAW','raw'),item('Albedo colour map','colorMap'),item('Layer colour map','layerMap'),null,
+  item('Unreal kit (buildings and walls)','fkit'),item('Unity package','funity'),item('Paste file for Unreal','fue'),item('3D model (OBJ)','fobj'),item('Building list (CSV)','fcsv'),null,item('Overview map (PNG)','ovSave'),null,['All export settings…',()=>showMode('export',true)]];
+const sheet=make('div',{id:'sheet'});document.body.append(sheet);
+const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
+  sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
+sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
+const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
+const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
+menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),
+  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Switch game (project browser)',browser]]),
+  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
+  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
+  menu('Export',exportItems),
+  menu('Help',[['Quick start',quick],['Controls',controls],['User guide',()=>open(S.guide)]]));
+const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
+
+const exportMenu=menu('Export ▾',exportItems,'right');
+const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
+toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
+  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu);
+const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
+$('pname').addEventListener('input',heading);
+
+/* ----- details ----- */
+const TITLE={};for(const b of frame.querySelectorAll('button[data-t]'))TITLE[b.dataset.t]=b.textContent.trim();
+const off=(el,yes)=>el.classList.toggle('off',yes);
+function showDetails(){
+  const sculpt=mode==='sculpt',planting=mode==='foliage',ring=ringTool(),picked=!!sel&&FEATURE_TOOLS.includes(tool);
+  off(brushBox,!(sculpt||planting||ring));
+  for(const id of['str'])off(lineOf(id),!(sculpt||planting));
+  for(const id of['soft','target','step'])off(lineOf(id),!sculpt);
+  off(keys,!sculpt);
+  off(plantBox,!planting);
+  if(planting&&paint)renderLayers();
+  off(featBox,!(mode==='build'||mode==='planning'||picked));
+  const quiet={world:'Set the map size and how it is shown.',paint:'Change the rules on the left. The ground repaints as you go.',export:'Choose what to save on the left.'}[mode];
+  help.querySelector('strong').textContent=quiet?MODES[mode][0]:picked&&tool==='fsel'?'Selected':TITLE[tool]||MODES[mode][0];
+  off($('hint'),!!quiet);let q=help.querySelector('.quiet');if(!q){q=make('p',{className:'quiet'});help.append(q)}q.textContent=quiet||'';off(q,!quiet);
+}
+function showMode(k,choosing){
+  mode=k;
+  for(const m of ORDER){pages[m].classList.toggle('on',m===k);modeButtons[m].classList.toggle('on',m===k)}
+  modeTitle.textContent=MODES[k][0];modeScroll.scrollTop=0;
+  if(choosing){const want=k==='sculpt'?lastSculpt:k==='foliage'?lastPlant:toolMode(tool)===k?tool:'fsel';if(want!==tool){setTool(want);return}}
+  showDetails();
+}
+const brushSize={sculpt:null,plant:'460'};let brushFor='sculpt';
+function ownBrush(t){
+  const want=PLANTS.includes(t)?'plant':SCULPT.includes(t)?'sculpt':brushFor;
+  if(want===brushFor)return;
+  brushSize[brushFor]=$('radius').value;brushFor=want;
+  if(brushSize[want]!==null)$('radius').value=brushSize[want];
+  labels();
+}
+const plainSetTool=setTool;
+setTool=function(t){
+  plainSetTool(t);ownBrush(t);
+  if(SCULPT.includes(t))lastSculpt=t;if(PLANTS.includes(t))lastPlant=t;
+  const m=toolMode(t);
+  if(m&&m!==mode)showMode(m,false);else if(!m&&(mode==='sculpt'||mode==='foliage'))showMode(sel&&(sel.type==='markers'||sel.type==='areas')?'planning':'build',false);else showDetails();
+};
+
+/* ----- outliner ----- */
+const GROUPS=[
+  ['cities','Cities',o=>CITIES[o.preset].label],
+  ['bases','Military bases',o=>(BASES[o.kind]||BASES[o.preset]||{label:'Base'}).label],
+  ['paths','Roads, tracks and rivers',o=>isDug(o)?'Trench':PATHS[o.kind].label,o=>!o.city&&!o.base&&!o.forest],
+  ['walls','Walls and fences',o=>WALLS[o.kind].label,o=>!o.base],
+  ['bridges','Bridges',()=>'Bridge'],
+  ['buildings','Buildings',o=>BUILD[o.type].label,o=>!o.city&&!o.base],
+  ['fields','Farmland',o=>(FIELD_PRESETS[o.preset]||{label:'Farmland'}).label],
+  ['forests','Woodland',o=>FORESTS[o.preset].label],
+  ['markers','Spawns and objectives',o=>o.name],
+  ['areas','Play boundaries',()=>'Boundary']];
+const opened=new Set(['cities','bases','markers']);
+function listOutliner(){
+  const want=find.value.trim().toLowerCase(),out=[];
+  for(const[type,title,name,keep]of GROUPS){
+    const all=(features[type]||[]).filter(o=>!keep||keep(o));if(!all.length)continue;
+    const named=all.map((o,i)=>[o,type==='markers'?name(o):`${name(o)} ${i+1}`]).filter(([,n])=>!want||n.toLowerCase().includes(want)||title.toLowerCase().includes(want));
+    if(!named.length)continue;
+    const isOpen=!!want||opened.has(type)||!!sel&&sel.type===type;
+    const g=make('div',{className:'grp'+(isOpen?' open':'')},make('span',{textContent:title}),make('em',{textContent:all.length}));
+    if(MOVABLE.includes(type)&&all.length>1){const every=btn('edit all',e=>{e.stopPropagation();editAll(type)},{className:'every',title:'Select these and change them together'});g.append(every)}
+    g.onclick=()=>{opened.has(type)?opened.delete(type):opened.add(type);if(sel&&sel.type===type&&!opened.has(type)){sel=null;showFields();schedule()}listOutliner()};out.push(g);
+    if(!isOpen)continue;
+    let shown=named.slice(0,150);const chosen=sel&&sel.type===type&&named.find(([o])=>o===sel.o);if(chosen&&!shown.includes(chosen))shown=shown.concat([chosen]);
+    for(const[o,n]of shown){const row=make('div',{className:'itm'+(sel&&sel.o===o?' on':''),textContent:n,title:'Click to select, double-click to look at it'});
+      row.onclick=()=>choose(type,o);row.ondblclick=()=>{choose(type,o);look()};out.push(row)}
+    if(named.length>shown.length)out.push(make('p',{textContent:`${named.length-shown.length} more. Use the search box.`}));
+  }
+  if(!out.length)out.push(make('p',{textContent:want?'Nothing matches.':'Nothing placed yet. Roads, buildings, woods and markers you add are listed here.'}));
+  const at=tree.parentNode.scrollTop;tree.replaceChildren(...out);tree.parentNode.scrollTop=at;
+}
+let listing=0;const relist=()=>{if(!listing)listing=requestAnimationFrame(()=>{listing=0;listOutliner();showDetails();if(!session)renderEdit()})};
+function choose(type,o){
+  if(draft){draft=null}
+  const m=type==='markers'||type==='areas'?'planning':'build';
+  if(tool!=='fsel')setTool('fsel');
+  sel={type,o};showMode(m,false);showFields();schedule();
+}
+// brings the cameras to the selected thing
+function look(){
+  if(!sel)return;const o=sel.o,m=mapM();let pts=o.pts;
+  if(!pts&&o.u!==undefined)pts=[[o.u,o.v]];
+  if(!pts)return;
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
+  const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),60/m);
+  v2.x=v3.x=x;v2.y=v3.z=y;v2.z=clamp(.6/span,1,40);v3.zoom=clamp(.55/span,1,30);schedule();
+}
+find.oninput=listOutliner;
+const plainShowFields=showFields;showFields=function(){if(liveNow)return;plainShowFields();relist()};
+const plainRefresh=refresh;refresh=function(...a){const r=plainRefresh.apply(this,a);relist();return r};
+const plainOpen=openProject;openProject=async function(...a){const r=await plainOpen.apply(this,a);heading();relist();return r};
+$('newProj').addEventListener('click',()=>setTimeout(()=>{heading();relist()},100));
+
+/* ----- keys ----- */
+addEventListener('keydown',e=>{
+  if(sheet.classList.contains('on')&&e.key==='Escape'){sheet.classList.remove('on');e.stopImmediatePropagation();return}
+  close();
+  if(e.target.matches&&e.target.matches('input[type=text],input[type=number],textarea,select'))return;
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const n=e.shiftKey&&/^Digit([1-7])$/.exec(e.code);
+  if(n){e.preventDefault();showMode(ORDER[n[1]-1],true)}else if(e.key.toLowerCase()==='f'&&sel){e.preventDefault();look()}
+},true);
+
+/* ----- painting only on chosen texture layers ----- */
+// foliage.paintOn lists texture names the brush may plant on; empty means anywhere. It is saved with the project.
+const layerPick=make('div',{id:'layerPick'});
+const showWhere=btn('Show where the brush can paint',()=>{$('grow').click();showWhere.classList.toggle('on',showGrow)});
+const layerHelp=make('p');
+const chosenLayers=()=>(foliage.paintOn||[]).filter(n=>paint.materials.some(m=>m.name===n));
+let gate=false,LW=new Float32Array(0),listedLayers='';
+function onLayers(gx,gy){
+  const x=clamp(Math.round(gx),0,N-1),y=clamp(Math.round(gy),0,N-1);
+  if(LW.length!==paint.materials.length)LW=new Float32Array(paint.materials.length);
+  LW.fill(0);weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],LW);
+  const want=chosenLayers();let share=0;paint.materials.forEach((m,i)=>{if(want.includes(m.name))share+=LW[i]||0});
+  return share>=.5;
+}
+const gated=fn=>function(...a){const was=gate;gate=true;try{return fn.apply(this,a)}finally{gate=was}};
+plantDab=gated(plantDab);placeSingle=gated(placeSingle);hedgerow=gated(hedgerow);colourRect=gated(colourRect);
+const plainBlockedBy=blockedBy;
+blockedBy=function(t,gx,gy){
+  if(!gate||!chosenLayers().length)return plainBlockedBy(t,gx,gy);
+  if(!onLayers(gx,gy))return'not on the chosen layers';
+  // choosing layers by hand overrides each plant's own list of ground it avoids
+  const keep=t.blocked;t.blocked=[];try{return plainBlockedBy(t,gx,gy)}finally{t.blocked=keep}
+};
+const plainTryPlant=tryPlant;
+tryPlant=function(t,u,v,...rest){
+  if(gate&&chosenLayers().length&&!onLayers(u*(N-1),v*(N-1))){tally['not on the chosen layers']=(tally['not on the chosen layers']||0)+1;return false}
+  return plainTryPlant(t,u,v,...rest);
+};
+function setLayers(list){foliage.paintOn=list;touch();renderLayers(true);if(showGrow)paintAll()}
+function renderLayers(force){
+  const names=layerNames(),want=chosenLayers(),stamp=names.join()+'|'+want.join()+'|'+names.map(n=>swatch(n)).join();
+  if(!force&&stamp===listedLayers)return;listedLayers=stamp;
+  const all=[...new Set(names.concat(want))];
+  const chip=(text,colour,on,fn)=>{const b=btn('',fn,{className:'layerchip'+(on?' on':'')});const i=make('i');if(colour)i.style.background=colour;else i.className='any';b.append(i,make('span',{textContent:text}));return b};
+  layerPick.replaceChildren(chip('Any layer','',!want.length,()=>setLayers([])),
+    ...all.map(n=>chip(n,swatch(n),want.includes(n),()=>setLayers(want.includes(n)?want.filter(o=>o!==n):[...want,n]))));
+  layerHelp.textContent=want.length?'The brush only plants on: '+want.join(', ')+'. This overrides each plant’s own ground filter.':'Click texture layers to keep the brush on them.';
+}
+function swatch(name){const i=paint.materials.findIndex(m=>m.name===name),c=texCache[i]&&texCache[i].rgb;return c?`rgb(${c.map(Math.round).join()})`:'#666'}
+pages.foliage.insertBefore(cat('Paint only on these layers',[layerPick,layerHelp,make('div',{className:'row'},showWhere)]),pages.foliage.lastElementChild);
+
+/* ----- brush size on Ctrl+wheel, and what the brush just did shown over the view ----- */
+addEventListener('wheel',e=>{
+  if(!e.ctrlKey||!(e.target.tagName==='CANVAS')||!(SCULPT.includes(tool)||PLANTS.includes(tool)))return;
+  e.preventDefault();e.stopPropagation();$('radius').value=+$('radius').value+(e.deltaY>0?-25:25);labels();schedule();
+},{capture:true,passive:false});
+const toast=make('div',{id:'toast'});main.append(toast);let fading=0,before=0;
+addEventListener('pointerdown',e=>{if(e.target.tagName==='CANVAS')before=foliage.plants.length},true);
+new MutationObserver(()=>{const text=$('plantNote').textContent;if(!text||mode!=='foliage')return;
+  // while a stroke is going, count the whole stroke and not just the last dab of it
+  const added=foliage.plants.length-before;
+  toast.textContent=text.startsWith('Placed ')&&tool!=='unplant'&&added>0?`Painted ${added.toLocaleString()} plant${added>1?'s':''}.`:text;toast.classList.add('on');clearTimeout(fading);fading=setTimeout(()=>toast.classList.remove('on'),3500)}).observe($('plantNote'),{childList:true,characterData:true,subtree:true});
+const plainBuildFoliage=buildFoliage;buildFoliage=function(){plainBuildFoliage();renderPalette()};
+const plainFoliageInfo=foliageInfo;foliageInfo=function(){plainFoliageInfo();countPalette()};
+
+/* ----- changing things already placed: live sliders, change-all and regenerate ----- */
+let liveNow=false,session=null,timer=0,panelEdit=false,together=false,whileDragging=true;
+const slowOnes=new WeakSet();
+const MOVABLE=['paths','walls','buildings','bridges','fields','forests','cities','bases'];
+const own=o=>!o.city&&!o.base&&!o.forest;
+const kindOf=(type,o)=>type==='paths'?(isDug(o)?'trench':o.kind):type==='walls'?o.kind:type==='buildings'?o.type:type==='bases'?String(o.kind||o.preset):type;
+function pluralOf(type,o){
+  if(type==='paths')return isDug(o)?'trenches':PATHS[o.kind].label.toLowerCase()+'s';
+  if(type==='walls')return WALLS[o.kind].label.toLowerCase()+' lines';
+  if(type==='buildings')return BUILD[o.type].label.toLowerCase()+' buildings';
+  return{bridges:'bridges',fields:'farm areas',forests:'woods',cities:'cities',bases:'bases of this kind'}[type];
+}
+const peers=(type,o)=>features[type].filter(p=>p!==o&&kindOf(type,p)===kindOf(type,o)&&(type!=='paths'&&type!=='walls'&&type!=='buildings'||own(p))&&!p.branchOf);
+function rebuild(type,o){
+  if(!features[type].includes(o))return;
+  const f={paths:relayout,fields:relayoutField,bases:relayoutBase,forests:relayoutForest,cities:relayoutCity}[type];if(f)f(o);
+}
+// what belongs to one thing only, and is never copied to the others
+const PRIVATE=new Set(['id','pts','u','v','rot','seed','name','z','under','sides','branchOf','closed','city','base','forest','field','kindLocked','laid']);
+const settings=o=>Object.fromEntries(Object.keys(o).filter(k=>!PRIVATE.has(k)).map(k=>[k,JSON.stringify(o[k])]));
+const plainChange=change;
+change=function(fn){
+  if(!panelEdit||!together||!sel||!MOVABLE.includes(sel.type))return plainChange(fn);
+  const picked=sel,others=peers(picked.type,picked.o),before=settings(picked.o);
+  return plainChange(()=>{
+    fn();
+    const after=settings(picked.o),changed=Object.keys(after).filter(k=>after[k]!==before[k]);
+    if(!changed.length)return;
+    for(const other of others){
+      for(const k of changed){
+        const value=after[k]===undefined?undefined:JSON.parse(after[k]);
+        if(k==='houses'&&value&&other.houses){value.seed=other.houses.seed;value.circle=other.houses.circle}
+        other[k]=value;
+      }
+      rebuild(picked.type,other);
+    }
+  });
+};
+const plainBusy=busy;busy=function(fn){if(liveNow){fn();return}return plainBusy(fn)};
+const plainPushUndo=pushUndo;pushUndo=function(){if(liveNow&&session&&session.pushed)return;plainPushUndo();if(liveNow&&session)session.pushed=true};
+const plainClearUnder=clearUnder;clearUnder=function(){
+  const entry=undoStack[undoStack.length-1],first=liveNow&&entry&&entry.pl;plainClearUnder();if(first)entry.pl=first};
+const plainGrowSlider=growSlider;growSlider=function(...a){const line=plainGrowSlider.apply(this,a);line.querySelector('input').dataset.own='1';return line};
+function applyLive(){
+  clearTimeout(timer);timer=0;
+  if(!session||session.input.value===session.done)return 0;
+  const start=performance.now();session.done=session.input.value;
+  liveNow=true;panelEdit=true;
+  try{session.input.onchange({target:session.input})}finally{liveNow=false;panelEdit=false}
+  schedule();return performance.now()-start;
+}
+function finishLive(){
+  if(!session)return;
+  applyLive();session=null;showFields();schedule();
+}
+featBox.addEventListener('input',e=>{
+  const i=e.target;
+  if(i.type!=='range'||i.dataset.own||!i.onchange||!whileDragging||!sel||!i.closest('#ffields')||slowOnes.has(sel.o))return;
+  if(!session||session.input!==i){finishLive();session={input:i,pushed:false,done:null,cost:0}}
+  if(!timer)timer=setTimeout(()=>{if(!session)return;const picked=sel&&sel.o,cost=applyLive();session.cost=cost;
+    // something too big to rebuild on the move waits until the slider is let go
+    if(cost>700&&picked){slowOnes.add(picked);$('fnote').textContent='This one is large, so it rebuilds when you let go of the slider.'}},Math.max(60,Math.min(400,session.cost*.6)));
+});
+featBox.addEventListener('change',e=>{
+  if(session&&e.target===session.input){e.stopImmediatePropagation();finishLive();return}
+  if(e.target.closest('#ffields')){panelEdit=true;setTimeout(()=>panelEdit=false)}
+},true);
+addEventListener('pointerup',()=>{if(session)setTimeout(finishLive)});
+
+function regenerate(list){
+  if(!list.length)return;
+  plainChange(()=>{strip();for(const[type,o]of list){if(type==='forests')o.laid='';rebuild(type,o)}});
+}
+function regenerateAll(){
+  const list=['cities','bases','fields','forests','paths'].flatMap(type=>features[type].filter(o=>type!=='paths'||own(o)&&!o.branchOf).map(o=>[type,o]));
+  if(!list.length)return alert('There is nothing placed to rebuild yet.');
+  if(confirm('Rebuild every road, village, field, wood, city and base from its settings?\n\nBuildings you moved or deleted by hand inside them are put back. Undo reverses it.'))regenerate(list);
+}
+const editBox=make('div',{id:'editBox'});
+let editing_=null;
+const switchLine=(text,on,fn)=>{const i=make('input',{type:'checkbox',checked:on});i.onchange=()=>fn(i.checked);return make('label',{},make('span',{textContent:text}),i)};
+function renderEdit(){
+  const picked=!!sel&&FEATURE_TOOLS.includes(tool)&&MOVABLE.includes(sel.type)&&features[sel.type].includes(sel.o);
+  const nodes=[];
+  // change-all never carries over to a newly picked thing
+  if(picked&&sel.o!==editing_){editing_=sel.o;together=false}
+  if(picked){
+    const type=sel.type,o=sel.o,n=peers(type,o).length,many=pluralOf(type,o);
+    if(n)nodes.push(switchLine(`Change all ${n+1} ${many} together`,together,v=>{together=v;renderEdit()}));
+    nodes.push(switchLine('Update while dragging sliders',whileDragging,v=>{whileDragging=v}));
+    const row=make('div',{className:'row'},btn('Regenerate',()=>regenerate(together&&n?[o,...peers(type,o)].map(p=>[type,p]):[[type,o]]),{className:'main',title:'Build it again from its settings'}),btn('Regenerate everything',regenerateAll));
+    nodes.push(row);
+    if(together&&n)nodes.push(make('p',{textContent:`Settings you change below are copied to the other ${n} too. Shapes and positions stay as they are.`}));
+  }else if(mode==='build'&&hasFeatures()){
+    nodes.push(make('p',{textContent:'To change something already placed, click it in a view or in the Outliner.'}),make('div',{className:'row'},btn('Regenerate everything',regenerateAll)));
+  }
+  editBox.replaceChildren(...(nodes.length?[cat(picked?'Editing':'Placed work',nodes)]:[]));
+}
+featBox.prepend(editBox);
+function editAll(type){
+  const first=features[type].find(o=>(type!=='paths'&&type!=='walls'&&type!=='buildings'||own(o))&&!o.branchOf);
+  if(first){choose(type,first);editing_=first;together=true;renderEdit()}
+}
+
+/* ----- drop a heightmap or a project file anywhere on the window ----- */
+const veil=make('div',{id:'dropveil',textContent:'Drop to load this heightmap or project'});document.body.append(veil);let inside=0;
+const hasFile=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter',e=>{if(!hasFile(e)||e.target.type==='file')return;e.preventDefault();inside++;veil.classList.add('on')});
+addEventListener('dragover',e=>{if(hasFile(e))e.preventDefault()});
+addEventListener('dragleave',e=>{if(hasFile(e)&&--inside<=0){inside=0;veil.classList.remove('on')}});
+addEventListener('drop',e=>{
+  if(!hasFile(e))return;e.preventDefault();inside=0;veil.classList.remove('on');
+  const f=e.dataTransfer.files[0];if(!f)return;
+  if(!/\.(png|jpe?g|er2terrain|ohdterrain)$/i.test(f.name))return alert('Drop a PNG or JPG height image, or a saved terrain project.');
+  const list=new DataTransfer();list.items.add(f);$('file').files=list.files;$('file').dispatchEvent(new Event('change'));
+});
+
+/* ----- lines, points and outlines drawn over the perspective view ----- */
+const overlay=make('canvas',{id:'lines3d'});$('v3').append(overlay);
+let show3d=true;try{show3d=localStorage.getItem('studioLines3d')!=='off'}catch(e){}
+const tag3d=btn('',()=>toggle3d(),{id:'tag3d',title:'Show or hide splines, points and outlines in the 3D view'});$('v3').append(tag3d);
+const label3d=()=>{tag3d.textContent=show3d?'Lines: on':'Lines: off';tag3d.classList.toggle('on',show3d)};
+function toggle3d(){show3d=!show3d;try{localStorage.setItem('studioLines3d',show3d?'on':'off')}catch(e){}label3d();schedule()}
+label3d();
+function draw3dLines(){
+  if(!glc.clientWidth)return;
+  const W=glc.width,Ht=glc.height;
+  if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
+  Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
+  const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
+  if(!show3d)return;
+  const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
+  const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
+  // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
+  const at=(q,lift=.8)=>{
+    const u=clamp(q[0]/m),v=clamp(q[1]/m),x=u-v3.x,y=surfaceY(getH(u*(N-1),v*(N-1)))+lift/mh*vs,z=v-v3.z;
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=2-(sp*y+cp*z1);
+    if(d<.05)return null;
+    return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]};
+  // long straight pieces are cut up so that a line lies over the hills and not through them
+  const drape=pts=>{const out=[],step=Math.max(2,m/600);pts.forEach((q,k)=>{if(k){const a=pts[k-1],n=Math.min(300,Math.ceil(Math.hypot(q[0]-a[0],q[1]-a[1])/step));for(let i=1;i<n;i++)out.push([lerp(a[0],q[0],i/n),lerp(a[1],q[1],i/n)])}out.push(q)});return out};
+  const line=(pts,colour,width,dash,close)=>{
+    if(pts.length<2)return;
+    c.beginPath();let pen=false;for(const q of drape(close?pts.concat([pts[0]]):pts)){const s=at(q);if(!s){pen=false;continue}c[pen?'lineTo':'moveTo'](...s);pen=true}
+    c.setLineDash(dash?dash.map(v=>v*px):[]);c.strokeStyle='#000a';c.lineWidth=(width+2)*px;c.stroke();c.strokeStyle=colour;c.lineWidth=width*px;c.stroke();c.setLineDash([])};
+  const dot=(q,r,fill,text)=>{const s=at(q,1.2);if(!s)return;c.beginPath();c.arc(s[0],s[1],r*px,0,7);c.fillStyle=fill;c.fill();c.strokeStyle='#000';c.lineWidth=px;c.stroke();
+    if(text){c.fillStyle='#000';c.font=`bold ${r*1.35*px}px sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(text,s[0],s[1]+px*.5)}};
+  const tag=(q,text,bar,lift=1.2)=>{const s=at(q,lift);if(!s||!text)return;c.font=`bold ${11*px}px sans-serif`;c.textAlign='center';c.textBaseline='middle';const w=c.measureText(text).width+10*px,y=s[1]-18*px;
+    c.fillStyle='#111d';c.fillRect(s[0]-w/2,y-9*px,w,18*px);c.fillStyle=bar;c.fillRect(s[0]-w/2,y+7*px,w,2*px);c.fillStyle='#fff';c.fillText(text,s[0],y)};
+  const M=q=>[q[0]*m,q[1]*m],Ms=pts=>pts.map(M);
+  const dots=(pts,active)=>pts.forEach((q,k)=>dot(M(q),k===active?6:4,k===active?'#ffdd55':'#fff'));
+  const picked=o=>!!sel&&sel.o===o,editing3=tool==='fsel';
+  c.lineCap=c.lineJoin='round';
+  if(FEATURE_TOOLS.includes(tool)){
+    for(const p of features.paths){if(p.pts.length>1)line(spline(p.pts,Math.max(3,m/700)),picked(p)?'#ffdd55':'#ffffffcc',picked(p)?3:1.3);if(editing3&&(!p.city||picked(p)))dots(p.pts,picked(p)?sel.point:-1)}
+    for(const b of features.bridges){if(picked(b))line(spline(b.pts,3),'#ffdd55',3);if(editing3)dots(b.pts,picked(b)?sel.point:-1)}
+    for(const f of features.fields){line(Ms(f.pts),picked(f)&&sel.side===undefined?'#ffdd55':'#ffffffaa',picked(f)&&sel.side===undefined?3:1.2,null,true);
+      if(picked(f)&&sel.side!==undefined)line(Ms([f.pts[sel.side],f.pts[(sel.side+1)%f.pts.length]]),'#ffdd55',3);if(editing3)dots(f.pts,picked(f)?sel.point:-1)}
+    for(const w of features.walls){if(w.base)continue;line(Ms(w.pts),picked(w)?'#ffdd55':'#ffd9a0aa',picked(w)?3:1);if(editing3)dots(w.pts,picked(w)?sel.point:-1)}
+    if(sel&&sel.type==='rows')line(quadOf(sel.plot),'#ffdd55',3,null,true);
+    if(sel&&(sel.type==='buildings'||sel.type==='bases')){line(corners(sel.o,.8),'#ffdd55',3,null,true)}
+    for(const[list,colour,dash]of[[features.cities,'#9fd0ff',[10,5]],[features.forests,'#b8f0a0',[6,4]]])
+      for(const f of list){line(Ms(f.pts),picked(f)?'#ffdd55':colour,picked(f)?3:1.5,dash,true);if(editing3)dots(f.pts,picked(f)?sel.point:-1)}
+  }
+  if(opt.mark.show){
+    for(const a of features.areas){line(Ms(a.pts),picked(a)?'#ffdd55':'#ff5a4c',picked(a)?3.5:2.5,[12,6],true);if(editing3)dots(a.pts,picked(a)?sel.point:-1)}
+    for(const k of features.markers){const kind=MARKS[k.kind],q=[k.u*m,k.v*m],r=k.radius||kind.radius;
+      if(r)line(Array.from({length:49},(_,i)=>[q[0]+Math.cos(i/48*6.2832)*r,q[1]+Math.sin(i/48*6.2832)*r]),picked(k)?'#ffdd55':kind.colour,picked(k)?3:2);
+      dot(q,9,kind.colour,kind.letter);tag(q,k.name,picked(k)?'#ffdd55':kind.colour,6)}
+  }
+  if(tool==='flos'&&sight){const A=M(sight.a);if(sight.b){const r=sightResult(),B=M(sight.b),mid=r.block?[lerp(A[0],B[0],r.block.t),lerp(A[1],B[1],r.block.t)]:B;
+      line([A,mid],'#3ee06a',2.5);if(r.block){line([mid,B],'#ff4a3c',2.5);dot(mid,8,'#ff4a3c','×')}dot(B,8,'#fff','B')}dot(A,8,'#fff','A')}
+  if(tool==='fbalance'&&!(drag&&drag.moved))for(const r of shownRows())for(const[n,t]of[[1,r.one],[2,r.two]]){if(!t)continue;const colour=MARKS['spawn'+n].colour;
+    line(t.line,colour,2.8);tag(t.line[Math.floor((t.line.length-1)*.55)],`${Math.round(t.dist)} m · ${timeText(t.time)}`,colour)}
+  // the line being drawn right now
+  if(draft){const{pts,snap}=draftLine();
+    if(pts.length>1)line(spline(pts,3,isRegion(draft.tool)),'#ffdd55',2.8);
+    dots(draft.pts,-1);
+    if(snap){const s=at(M(draft.pts[0]),1.2);if(s){c.beginPath();c.arc(s[0],s[1],11*px,0,7);c.strokeStyle='#ffdd55';c.lineWidth=3*px;c.stroke()}}}
+  if(editing&&LINES.includes(tool)&&stroke.length>1)line(stroke.map(p=>[p[0]*cellM(),p[1]*cellM()]),'#ffdd55',3);
+}
+const plainRender=render;render=function(){plainRender();draw3dLines()};
+
+/* ----- tracks through a wood stay where they are when the wood is moved or reshaped ----- */
+// they are laid again only when the track settings change, or on Regenerate
+const trackKey=f=>[f.tracks,f.track,f.seed].join();
+const stampWoods=()=>{for(const f of features.forests)if(f.laid===undefined)f.laid=trackKey(f)};
+const plainRelayoutForest=relayoutForest;
+relayoutForest=function(f){
+  const key=trackKey(f);
+  if(f.laid===key||f.laid===undefined&&features.paths.some(p=>p.forest===f.id)){strip();forestTypes(f)}else plainRelayoutForest(f);
+  f.laid=key;
+};
+const plainAddForest=addForest;addForest=function(pts,settings){const fresh={...settings};delete fresh.laid;return plainAddForest(pts,fresh)};
+const showWoods=showFields;showFields=function(){stampWoods();showWoods()};
+const undoWoods=pushUndo;pushUndo=function(){stampWoods();undoWoods()};
+stampWoods();
+
+/* ----- Alt+drag a border to put a new point in it; dragging a selected area leaves roads alone ----- */
+// how far a point is from the piece a-b, and the nearest spot on it
+function nearOn(X,Y,a,b){const ex=b[0]-a[0],ey=b[1]-a[1],t=clamp(((X-a[0])*ex+(Y-a[1])*ey)/(ex*ex+ey*ey||1)),q=[a[0]+ex*t,a[1]+ey*t];return{d:Math.hypot(X-q[0],Y-q[1]),q}}
+function borderAt(X,Y,r){
+  const m=mapM();let best=null;
+  const take=(type,o,k,hit)=>{const d=hit.d-(sel&&sel.o===o?r*.5:0);if(hit.d<r&&(!best||d<best.rank))best={type,o,k,q:hit.q,rank:d}};
+  // outlines of areas come first: that is where tracks tend to start, and it is the border that was asked for
+  for(const type of['forests','cities','fields','areas'])if(type!=='areas'||opt.mark.show)for(const o of features[type]){const P=o.pts.map(q=>[q[0]*m,q[1]*m]);for(let k=0;k<P.length;k++)take(type,o,k,nearOn(X,Y,P[k],P[(k+1)%P.length]))}
+  if(best)return best;
+  for(const type of['paths','bridges','walls'])for(const o of features[type]){
+    if(o.base||o.pts.length<2)continue;
+    const P=o.pts.map(q=>[q[0]*m,q[1]*m]),straight=type==='walls',step=Math.max(1,r/3),line=spline(o.pts,step,straight),wide=(o.width||0)/2;
+    let at=0;
+    for(let k=0;k<P.length-1;k++){const n=Math.max(1,Math.ceil(Math.hypot(P[k+1][0]-P[k][0],P[k+1][1]-P[k][1])/step));
+      for(let i=0;i<n;i++,at++){const hit=nearOn(X,Y,line[at],line[at+1]);hit.d=Math.max(0,hit.d-Math.max(0,wide-r*.5));take(type,o,k,hit)}}
+  }
+  return best;
+}
+const pointNear=(o,X,Y,r)=>{const m=mapM();let k=-1,least=r;o.pts.forEach((q,i)=>{const d=Math.hypot(q[0]*m-X,q[1]*m-Y);if(d<least){least=d;k=i}});return k};
+function altPoint(p,e){
+  lastView=e.target;
+  const m=mapM(),u=p[0]/(N-1),v=p[1]/(N-1),X=u*m,Y=v*m,r=reachM(),hit=borderAt(X,Y,r*1.4);
+  if(!hit)return false;
+  const{type,o}=hit;
+  choose(type,o);
+  let k=pointNear(o,hit.q[0],hit.q[1],r*.7);
+  const fresh=k<0;
+  if(fresh){
+    pushUndo();k=hit.k+1;
+    if(type==='fields'){const sides=o.sides||(o.sides=[]);while(sides.length<o.pts.length)sides.push('');sides.splice(k,0,sides[k-1])}
+    o.pts.splice(k,0,[+(hit.q[0]/m).toFixed(6),+(hit.q[1]/m).toFixed(6)]);featVersion++;
+  }
+  sel={type,o,point:k};editing=true;drag={u,v,moved:fresh,start:o.pts.map(q=>q.slice())};
+  showFields();schedule();
+  $('fnote').textContent=fresh?'Point added. Drag it to reshape.':'There is already a point here, so this drags it.';
+  return true;
+}
+// With an area selected, dragging inside it moves that area, not a road or river that happens to run under the cursor.
+// A click without dragging still picks the road.
+let underneath=null;
+function holdArea(p,e){
+  if(!sel||!['forests','cities','fields','areas'].includes(sel.type)||!features[sel.type].includes(sel.o))return false;
+  lastView=e.target;
+  const m=mapM(),u=p[0]/(N-1),v=p[1]/(N-1),X=u*m,Y=v*m,o=sel.o,type=sel.type,k=pointNear(o,X,Y,reachM());
+  if(k<0&&!inPoly([X,Y],o.pts.map(q=>[q[0]*m,q[1]*m])))return false;
+  const under=hitTest(u,v);
+  if(!under||!['paths','bridges','walls'].includes(under.type))return false;
+  underneath=under;sel=k<0?{type,o}:{type,o,point:k};editing=true;drag={u,v,moved:false,start:o.pts.map(q=>q.slice())};
+  showFields();schedule();return true;
+}
+const plainBeginEdit=beginEdit;
+beginEdit=function(p,e){
+  underneath=null;
+  if(!draft&&FEATURE_TOOLS.includes(tool)){
+    if(e.altKey){if(altPoint(p,e))return}
+    else if(tool==='fsel'&&holdArea(p,e))return;
+  }
+  return plainBeginEdit(p,e);
+};
+const plainFeatureUp=featureUp;
+featureUp=function(){
+  const under=underneath;underneath=null;
+  if(under&&drag&&!drag.moved){drag=null;sel=under;showFields();schedule();return}
+  return plainFeatureUp();
+};
+hints.fsel+=' Alt+drag a border or line to add a new point there.';
+// letting go of Alt must not jump to the window's own menu
+addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault()});
+
+/* ----- resizable panels ----- */
+let sizes={};try{sizes=JSON.parse(localStorage.getItem('studioPanels'))||{}}catch(e){}
+const apply=()=>{for(const[k,v]of Object.entries(sizes))frame.style.setProperty('--'+k,v)};apply();
+const resizer=(handle,key,measure)=>{handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);
+  handle.onpointermove=ev=>{sizes[key]=measure(ev);apply();schedule()};
+  handle.onpointerup=()=>{handle.onpointermove=handle.onpointerup=null;try{localStorage.setItem('studioPanels',JSON.stringify(sizes))}catch(e){}dispatchEvent(new Event('resize'));schedule()}}};
+const px=(v,a,b)=>Math.round(Math.max(a,Math.min(b,v)))+'px';
+resizer(splitL,'left',e=>px(e.clientX,230,Math.min(480,innerWidth*.4)));
+resizer(splitR,'right',e=>px(innerWidth-e.clientX,260,Math.min(520,innerWidth*.4)));
+resizer(splitH,'out',e=>{const b=rightPanel.getBoundingClientRect();return px(e.clientY-b.top,90,b.height-150)});
+
+old.remove();
+if(foliage.types.length)renderPalette();
+showMode(toolMode(tool)||'build',false);setTool(tool);heading();relist();
+window.studio={showMode,look,choose,get mode(){return mode}};
+})();
