@@ -653,7 +653,7 @@ function labels(){
   set('water',Math.round($('water').value*maxH())+' m');set('vert','×'+$('vert').value);
   $('scaleInfo').textContent=`Editing at ${cellM().toFixed(2)} m per point. PNG height steps are ${(maxH()/255).toFixed(2)} m.`;
 }
-function setTool(t){if(draft&&draft.tool!==t)finishDraft(true);tool=t;showFields();document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('hint').textContent=hints[t]+(placing()?' Right-click or Esc puts the tool away.':'');schedule()}
+function setTool(t){placeRound=false;if(draft&&draft.tool!==t)finishDraft(true);tool=t;showFields();document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('hint').textContent=hints[t]+(placing()?' Right-click or Esc puts the tool away.':'');schedule()}
 // a drawing or placing tool is in hand
 const placing=()=>FEATURE_TOOLS.includes(tool)&&tool!=='fsel';
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t===tool&&placing()?'fsel':b.dataset.t));
@@ -1986,6 +1986,7 @@ function refresh(was){
     const sculpted=H.slice();shapeFields();shapeCities();shapeBases();shapeForests();
     const land=H.slice(),roads=roadProfiles();
     for(const r of roads)shapeRoad(r);
+    flareJunctions(roads);paintIslands();
     for(const b of features.bridges)shapeBridge(b);
     shapeBuildings(roads);clearBuilt();settle(land);shapeRivers();shapeTrenches();
     for(let i=0;i<H.length;i++)D[i]=H[i]-sculpted[i];
@@ -2512,7 +2513,7 @@ function pieces(){
       wallPieces(out,run,b.yard,b.yardH,`Yard${n}_${b.yard}`)}
   });
   plotWalls().forEach((w,n)=>wallPieces(out,w.line,w.kind,w.height,`Plot${n}_${w.kind}`));
-  bridgePieces(out);trenchPieces(out);fieldPieces(out);
+  bridgePieces(out);trenchPieces(out);fieldPieces(out);kerbPieces(out);
   features.walls.forEach((w,n)=>wallPieces(out,w.pts.map(p=>[p[0]*mapM(),p[1]*mapM()]),w.kind,w.height,`Wall${n}_${w.kind}`));
   return out;
 }
@@ -2577,7 +2578,7 @@ function layCity(c){
   features.buildings=features.buildings.filter(o=>o.base||o.city||!covered(o.u,o.v));
   for(const row of features.rows)removePlots(row,p=>covered((p.a[0]+p.c[0])/2,(p.a[1]+p.c[1])/2));
   const others=features.paths.filter(p=>p.city!==c.id&&!isDug(p)).map(p=>({line:spline(p.pts,2),half:p.width/2}));
-  for(const s of g.streets){const p={...PATHS.road,kind:'road',width:s.width,shoulder:3,grade:14,smooth:20,surface:s.width<6?spec.surface:spec.surface==='Gravel'?'Gravel':'Asphalt',id:newId(),city:c.id,pts:s.pts.map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))};features.paths.push(p)}
+  for(const s of g.streets){const p={...PATHS.road,kind:'road',kerb:!!c.kerb,width:s.width,shoulder:3,grade:14,smooth:20,surface:s.width<6?spec.surface:spec.surface==='Gravel'?'Gravel':'Asphalt',id:newId(),city:c.id,pts:s.pts.map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))};features.paths.push(p)}
   let added=0,full=false;
   const clear=b=>{const box=corners(b,.2),reach=Math.hypot(b.w,b.d)/2;if(overBase(box))return false;
     for(const q of box.concat([[b.u*m,b.v*m]]))if(heightAtM(...q)*maxH()<water-2*(c.flatten>0))return false;
@@ -2680,7 +2681,7 @@ function cityTrees(out){
 function cityPanel(kit,live,rows){
   const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
-    head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
+    head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Kerbs along streets',c,'kerb'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
     head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),
     head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
   if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));return true}
@@ -3058,6 +3059,52 @@ function polyInner(b,extra){
     S.splice(bad,1);
   }
   return null;
+}
+
+/* --- kerbs, junction mouths and roundabouts --- */
+var placeRound=false;
+// low kerb blocks along both edges of roads that ask for them, left out where another road crosses
+function kerbPieces(out){
+  const roads=features.paths.filter(p=>!isDug(p)&&p.kerb&&p.width>=3);if(!roads.length)return;
+  const m=mapM(),B=16,key=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B),grid=new Map();
+  for(const p of features.paths){if(isDug(p))continue;for(const q of spline(p.pts,4)){const k=key(q[0],q[1]);(grid.get(k)||grid.set(k,[]).get(k)).push({x:q[0],y:q[1],half:p.width/2,p})}}
+  const crossed=(x,y,self)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const q of grid.get(key(x+i*B,y+j*B))||[])if(q.p!==self&&Math.hypot(q.x-x,q.y-y)<q.half+.4)return true;return false};
+  for(const p of roads){
+    const S=spline(p.pts,2),off=p.width/2+.12,name=`Road${features.paths.indexOf(p)}_Kerb`;
+    for(const side of[-1,1])for(let k=0;k<S.length-1;k+=2){
+      const a=S[k],b=S[Math.min(S.length-1,k+2)],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
+      const nx=-(b[1]-a[1])/len*off*side,ny=(b[0]-a[0])/len*off*side,A=[a[0]+nx,a[1]+ny],C=[b[0]+nx,b[1]+ny],x=(A[0]+C[0])/2,y=(A[1]+C[1])/2;
+      if(x<0||y<0||x>m||y>m||crossed(x,y,p))continue;
+      out.push({shape:'box',name,x,y,z0:heightAtM(...A),z1:heightAtM(...C),len:len+.05,depth:.24,height:.35,lift:-.15,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),colour:'#a7a69f'});
+    }
+  }
+}
+// where a road ends on another one, its surface opens out a little so the corner is not a sharp notch
+function flareJunctions(roads){
+  const cell=cellM();
+  for(const r of roads){const p=r.path;if(!p.shape||!p.surface||!r.S||r.S.length<2||p.round)continue;
+    for(const e of[r.S[0],r.S[r.S.length-1]]){
+      let hit=false;for(const o of roads){if(o===r||!o.path.shape||!o.S)continue;for(const q of o.S)if(Math.hypot(q[0]-e[0],q[1]-e[1])<o.half+r.half+1){hit=true;break}if(hit)break}
+      if(!hit)continue;
+      const R=r.half*1.5+2,surface=surfaceIndex(p.surface);
+      each(e[0]/cell,e[1]/cell,R/cell+1,(i,_,x,y)=>{const d=Math.hypot(x*cell-e[0],y*cell-e[1]);if(d>=R)return;const w=1-sstep(R-cell*1.2,R,d);if(w>0&&w>=surfW[i]){surfW[i]=w;surfM[i]=surface;soft[i]=0}});
+    }}
+}
+// the grass in the middle of a roundabout
+function paintIslands(){
+  const cell=cellM(),m=mapM();
+  for(const p of features.paths){if(!p.round)continue;
+    const c=[p.round.u*m,p.round.v*m],R=p.round.r-p.width/2-.4;if(R<1.5)continue;const grass=surfaceIndex('Orchard grass');
+    each(c[0]/cell,c[1]/cell,R/cell+1,(i,_,x,y)=>{const d=Math.hypot(x*cell-c[0],y*cell-c[1]);if(d>=R)return;surfW[i]=1;surfM[i]=grass;soft[i]=0;occ[i]=1});
+  }
+}
+// click the map to put a ring road with a grass island there; roads drawn up to it join in
+function roundaboutAt(u,v){
+  const r=opt.round||(opt.round={radius:14}),m=mapM(),R=r.radius,pts=[];
+  for(let i=0;i<=24;i++){const a=i/24*6.2832;pts.push([+clamp((u*m+Math.cos(a)*R)/m,.002,.998).toFixed(6),+clamp((v*m+Math.sin(a)*R)/m,.002,.998).toFixed(6)])}
+  pts[24]=pts[0].slice();
+  change(()=>{const p={...opt.road,kind:'road',pts,id:newId(),kerb:true,round:{u,v,r:R},smooth:Math.max(opt.road.smooth,60)};strip();features.paths.push(p);relayout(p);sel={type:'paths',o:p}});
+  $('fnote').textContent='Roundabout placed. Draw roads up to it to join them in.';
 }
 
 /* --- military bases --- */
@@ -3655,6 +3702,7 @@ function draftLine(){
 function featureDown(p,e){
   editing=false;lastView=e.target;
   const u=p[0]/(N-1),v=p[1]/(N-1),m=mapM();
+  if(tool==='froad'&&placeRound){placeRound=false;roundaboutAt(u,v);return}
   // the second half of a double-click on the start point must not begin a new line or drag the new one
   if(justClosed&&e.timeStamp-justClosed.time<500&&Math.hypot(justClosed.u-u,justClosed.v-v)*m<snapM()){justClosed=null;return}
   if(tool==='froad'||tool==='fwall'||tool==='ffield'||tool==='fforest'||tool==='fcity'||tool==='fbound'||tool==='ftrench'||tool==='fbridge'||tool==='fvillage'&&opt.village.place==='line'){
@@ -3739,7 +3787,7 @@ function showFields(){
   const button=(text,fn)=>{const b=el('button',{type:'button',textContent:text});b.onclick=fn;return b};
   const names=o=>Object.entries(o).map(([k,v])=>[k,v.label]),yards=[['none','None'],...names(WALLS)],head=t=>el('h3',{textContent:t});
   const pathFields=p=>[range('Width',1,16,.1,p,'width',' m'),range('Verge blend',0,20,.5,p,'shoulder',' m'),range('Steepest gradient',2,40,1,p,'grade','%'),range('Ironing out bumps',2,80,1,p,'smooth',' m'),
-    choose('Surface',Object.keys(SURFACES).map(n=>[n,n]),p.surface,v=>p.surface=v),tick('Shape the terrain',p,'shape')];
+    choose('Surface',Object.keys(SURFACES).map(n=>[n,n]),p.surface,v=>p.surface=v),tick('Shape the terrain',p,'shape'),tick('Kerbs along both edges',p,'kerb')];
   const yardFields=o=>[choose('Around it',yards,o.yard,v=>o.yard=v),range('Gap from building',1,20,.5,o,'margin',' m'),range('Wall height',.6,4,.1,o,'yardH',' m'),tick('Gateway at the front',o,'gate')];
   const sizeFields=b=>[range('Width',2,40,.5,b,'w',' m'),range('Depth',2,30,.5,b,'d',' m'),range('Wall height',2,20,.1,b,'h',' m'),choose('Roof',[['gable','Pitched'],['flat','Flat']],b.roof,v=>b.roof=v),range('Ground blend',0,20,.5,b,'blend',' m')];
   const sidesList=[['none','None'],['both','Both sides'],['left','Left side'],['right','Right side']];
@@ -3789,7 +3837,7 @@ function showFields(){
   }else if(planned){}
   else if(tool==='froad'&&(opt.roadKind==='river'||opt.roadKind==='lake')){rows.push(head(opt.roadKind==='lake'?'New lake':'New river'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...riverFields(opt[opt.roadKind],opt.roadKind==='lake'),el('div',{className:'row'},button('Finish line',finishDraft)))}
   else if(tool==='ffield'){rows.push(head('New farmland'),...fieldFields(opt.field),el('div',{className:'row'},button('Create fields',finishDraft)))}
-  else if(tool==='froad'){rows.push(head('New roads and tracks'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...pathFields(opt[opt.roadKind]),head('Houses along new roads'),choose('Sides',sidesList,opt.newRoadHouses,v=>opt.newRoadHouses=v),...(opt.newRoadHouses!=='none'?plotFields(opt.plots):[]),
+  else if(tool==='froad'){rows.push(head('New roads and tracks'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...pathFields(opt[opt.roadKind]),head('Roundabout'),range('Radius',8,40,1,(opt.round??={radius:14}),'radius',' m'),el('div',{className:'row'},button('Place a roundabout',()=>{placeRound=true;$('hint').textContent='Click the map where the roundabout should go.'})),head('Houses along new roads'),choose('Sides',sidesList,opt.newRoadHouses,v=>opt.newRoadHouses=v),...(opt.newRoadHouses!=='none'?plotFields(opt.plots):[]),
     el('div',{className:'row'},button('Finish line',finishDraft)),el('div',{className:'row'},button('Add houses to all bare roads',lineAllRoads)))}
   else if(tool==='ftrench'){rows.push(head('New trench system'),...trenchFields(opt.trench,true),el('div',{className:'row'},button('Dig trenches',finishDraft)))}
   else if(tool==='fbridge'){rows.push(head('New bridge'),...bridgeFields(opt.bridge),el('div',{className:'row'},button('Build bridge',finishDraft)))}

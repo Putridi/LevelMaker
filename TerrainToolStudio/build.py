@@ -10,6 +10,7 @@ def run(*args):
 run('src/patch_city.py')      # writes er2-terrain-tool.html from the base snapshot
 run('src/patch_soviet.py')    # Soviet blocks and natural street plans
 run('src/patch_water.py')     # rivers with meanders and flood plains, lakes, bridges that snap to banks
+run('src/patch_roads.py')     # kerbs, flared junctions, roundabouts
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Squad / Unreal edition
