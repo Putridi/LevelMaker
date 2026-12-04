@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Building Maker - Terrain Tool Studio</title>
+<!--ICON-->
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#151515;color:#c8c8c8;font:13px "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;background:#0f0f0f;padding:8px 14px;border-bottom:2px solid #000}
+header h1{margin:0;font-size:15px;color:#fff;font-weight:600;flex:1}
+header a{color:#26a0ff;text-decoration:none}
+button{background:#2b2b2b;color:#ddd;border:1px solid #3d3d3d;border-radius:4px;padding:6px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:#26a0ff}
+button.main{background:#0070e0;border-color:#0070e0;color:#fff}
+main{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0}
+aside{overflow:auto;background:#1c1c1c;border-right:1px solid #000;padding:10px 14px 24px}
+aside h3{margin:16px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;border-left:3px solid #26a0ff;padding-left:8px}
+label{display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin:6px 0}
+label.pair{grid-template-columns:1fr 70px 70px}
+select,input[type=number]{background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:4px 6px;font:inherit;width:100%}
+input[type=range]{width:100%}
+label.tick{grid-template-columns:20px 1fr}
+section{display:flex;flex-direction:column;min-width:0;min-height:0}
+#stage{position:relative;flex:1;min-height:0;background:radial-gradient(#242a30,#13161a)}
+#big{width:100%;height:100%;display:block;cursor:grab}
+#info{position:absolute;left:12px;bottom:10px;color:#9aa;pointer-events:none;text-shadow:0 1px 2px #000}
+#hint{position:absolute;right:12px;bottom:10px;color:#667;pointer-events:none}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:8px;max-height:36vh;overflow:auto;background:#101010;border-top:1px solid #000}
+#gallery canvas{width:100%;aspect-ratio:5/4;display:block;background:radial-gradient(#242a30,#13161a);border:2px solid #2a2a2a;border-radius:4px;cursor:pointer}
+#gallery canvas.on{border-color:#26a0ff}
+.note{color:#8a8a8a;line-height:1.45;margin:6px 0}
+</style>
+</head>
+<body>
+<header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
+<a href="index.html">Studio start</a>
+<button id="rand">Randomise</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
+<main>
+<aside>
+<h3>Style</h3>
+<label><span>Style</span><select id="style"></select></label>
+<label class="tick" id="dtRow"><input type="checkbox" id="downtown"><span>Downtown tower block</span></label>
+<h3>Size</h3>
+<label class="pair"><span>Floors (min, max)</span><input type="number" id="f0" min="1" max="20"><input type="number" id="f1" min="1" max="20"></label>
+<label class="pair"><span>Width m (min, max)</span><input type="number" id="w0" min="4" max="90"><input type="number" id="w1" min="4" max="90"></label>
+<label class="pair"><span>Depth m (min, max)</span><input type="number" id="d0" min="4" max="60"><input type="number" id="d1" min="4" max="60"></label>
+<label><span>Footprint shape</span><select id="shape"><option value="any">Style's mix</option><option value="rect">Rectangle</option><option value="L">L-shape</option><option value="U">U-shape</option><option value="T">T-shape</option><option value="court">Courtyard</option><option value="stepped">Stepped back</option></select></label>
+<label><span>Roof</span><select id="roof"><option value="auto">Style's own</option><option value="flat">Flat with parapet</option><option value="gable">Pitched (gable)</option><option value="hip">Hipped</option><option value="mono">Single slope</option><option value="irimoya">Japanese tiered</option></select></label>
+<h3>Detail</h3>
+<label><span>Windows</span><select id="windows"><option value="none">None</option><option value="few">Few</option><option value="normal" selected>Normal</option><option value="many">Many</option></select></label>
+<label><span>Balconies</span><select id="balconies"><option value="none">None</option><option value="some" selected>Some</option><option value="every">Every window</option></select></label>
+<label><span>Outside stairs</span><select id="stairs"><option value="auto">Style's own</option><option value="none">None</option><option value="side">Up to first floor</option><option value="roof">Up to the roof</option></select></label>
+<label><span>Detail level</span><select id="detail"><option value="1">1 · simple</option><option value="2" selected>2 · frames and sills</option><option value="3">3 · shutters and mullions</option></select></label>
+<h3>Variants</h3>
+<label><span>How many</span><input type="range" id="count" min="1" max="24" value="8"></label>
+<label><span>Seed</span><input type="number" id="seed" value="1"></label>
+<p class="note">Randomise picks a new seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set.</p>
+<h3>Exporting</h3>
+<p class="note">The pack is one FBX per building (centimetres, floor at the origin, door side towards +Y in the editor), flat colours as materials, and simple collision boxes for the main walls and roofs. Details such as windows have no collision. Import the whole folder into Unreal or Unity; replace any one building by swapping its mesh.</p>
+</aside>
+<section>
+<div id="stage"><canvas id="big"></canvas><div id="info"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
+<div id="gallery"></div>
+</section>
+</main>
+<script>
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
+const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+/*LIB*/
+/*MAKER*/
+/* ----- preview: a small painter's-algorithm renderer ----- */
+function project(pieces){
+  const polys=[];
+  for(const p of pieces){const s=solidM(p.shape),c=Math.cos(p.yaw),n=Math.sin(p.yaw),w=s.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth;return[p.x+lx*c-ly*n,p.y+lx*n+ly*c,p.z+y*p.height]});
+    for(const f of s.f){const P=f.map(k=>w[k]);
+      // long walls are cut into small tiles so they sort correctly against the windows on them
+      if(P.length===4){const L=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),nu=Math.min(12,Math.ceil(Math.max(L(P[0],P[1]),L(P[2],P[3]))/2.5)),nv=Math.min(12,Math.ceil(Math.max(L(P[1],P[2]),L(P[3],P[0]))/2.5));
+        if(nu*nv>1){const at=(u,v)=>{const a=P[0].map((_,k)=>P[0][k]+(P[1][k]-P[0][k])*u),b=P[3].map((_,k)=>P[3][k]+(P[2][k]-P[3][k])*u);return a.map((_,k)=>a[k]+(b[k]-a[k])*v)};
+          for(let i=0;i<nu;i++)for(let j=0;j<nv;j++)polys.push({pts:[at(i/nu,j/nv),at((i+1)/nu,j/nv),at((i+1)/nu,(j+1)/nv),at(i/nu,(j+1)/nv)],colour:p.colour});continue}}
+      polys.push({pts:P,colour:p.colour})}}
+  return polys;
+}
+const mix=(hex,k)=>{const c=rgb(hex);return`rgb(${Math.round(clamp(c[0]*k,0,255))},${Math.round(clamp(c[1]*k,0,255))},${Math.round(clamp(c[2]*k,0,255))})`};
+function draw(canvas,item,view){
+  const dpr=Math.min(2,devicePixelRatio||1),W=canvas.clientWidth*dpr,H=canvas.clientHeight*dpr;if(!W||!H)return;
+  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);
+  if(!item.polys)item.polys=project(item.pieces);
+  const cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
+  const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
+  let lo=[1e9,1e9],hi=[-1e9,-1e9];const out=item.polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){lo=[Math.min(lo[0],p[0]),Math.min(lo[1],p[1])];hi=[Math.max(hi[0],p[0]),Math.max(hi[1],p[1])]}
+    const a=q[0],b=q[1],c=q[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],nn=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...nn)||1;
+    // the light comes from the upper left; faces are lit from either side
+    let lit=(-nn[0]*.45-nn[1]*.8-nn[2]*.4)/l;lit=.55+.45*Math.abs(lit)+(lit>0?.0:-.08);
+    return{q,back:nn[2]<0,depth:q.reduce((n,p)=>n+p[2],0)/q.length,lit,colour:pl.colour}});
+  const size=Math.max(hi[0]-lo[0],(hi[1]-lo[1])*1.0)||1,sc=Math.min(W,H)*.82/size*view.zoom,ox=W/2-(lo[0]+hi[0])/2*sc,oy=H/2-(lo[1]+hi[1])/2*sc+H*.02;
+  out.sort((a,b)=>b.depth-a.depth);
+  // a ground patch
+  g.fillStyle='#0003';g.beginPath();const gx=[-1,1,1,-1].map((s,i)=>[(i<2?-1:1)*0,0]);
+  for(const pl of out){if(pl.back)continue;g.beginPath();pl.q.forEach((p,i)=>g[i?'lineTo':'moveTo'](ox+p[0]*sc,oy+p[1]*sc));g.closePath();g.fillStyle=mix(pl.colour,pl.lit);g.fill();g.strokeStyle='#0002';g.lineWidth=Math.max(.5,dpr*.5);g.stroke()}
+}
+
+/* ----- state, controls, gallery ----- */
+const $=id=>document.getElementById(id);
+const ids=['style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+$('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
+const read=()=>{const n=id=>+$(id).value;return{style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+// choosing a style fills in sensible sizes for it
+function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
+let items=[],selected=0,view={yaw:.7,pitch:.5,zoom:1};
+function build(){
+  const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
+  items=[];for(let i=0;i<P.count;i++){const b=makeBuilding(P,P.seed*1000+i*7919+13);items.push({...b,name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}_${String(i+1).padStart(2,'0')}`})}
+  selected=Math.min(selected,items.length-1);gallery();show();
+}
+function gallery(){
+  const box=$('gallery');box.textContent='';
+  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;show()};box.append(c);it.thumb=c});
+  requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:.7,pitch:.5,zoom:1})));
+}
+function show(){
+  items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
+  const it=items[selected];if(!it)return;draw($('big'),it,view);
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape} · ${f.floors} floor${f.floors>1?'s':''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces`;
+}
+for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
+$('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
+// turning the big preview
+let drag=null;const big=$('big');
+big.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};big.setPointerCapture(e.pointerId);big.style.cursor='grabbing'};
+big.onpointermove=e=>{if(!drag)return;view.yaw+=(e.clientX-drag.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-drag.y)*.006,.05,1.45);drag={x:e.clientX,y:e.clientY};show()};
+big.onpointerup=()=>{drag=null;big.style.cursor='grab'};
+big.onwheel=e=>{e.preventDefault();view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
+addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:.7,pitch:.5,zoom:1}))});
+
+/* ----- export ----- */
+function csvRow(it){const f=it.info;return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces].join(',')}
+const HOW=`BUILDING PACK (FBX)
+
+Each .fbx is one block-out building: units are centimetres, the floor is at Z 0 and the building is centred on the origin.
+Flat colours come in as simple materials (M_TT_xxxxxx). Collision comes as UCX_ boxes for the walls and roofs; windows,
+balconies and trims have none.
+
+UNREAL ENGINE (4, 5, Squad SDK, Operation: Harsh Doorstop)
+ 1. Content Browser > Import, pick all the .fbx files in the Buildings folder.
+ 2. Leave "Combine Meshes" OFF. Keep Import Materials and Import Static Meshes ticked. Collision comes in with the mesh.
+ 3. Drag the meshes into the level. To swap a block-out for a finished building, select it, then Asset Actions > Replace
+    References or change the Static Mesh in Details. Keep the same pivot (centre of the floor) so it sits in place.
+
+UNITY
+ 1. Drag the Buildings folder into Assets. The default import converts centimetres to metres.
+ 2. In the Model tab keep Generate Colliders off and add a MeshCollider yourself where needed, or use the box colliders
+    from the UCX_ shapes.
+
+manifest.csv lists each building's style, shape, floors, size in metres and how many pieces it has.
+`.replace(/\n/g,'\r\n');
+function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
+async function exportAll(){
+  if(!items.length)return;
+  const files=items.map(it=>[`Buildings/${it.name}.fbx`,fbxOf(it)]);
+  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  download(await zip(files),`BuildingPack_${items[0].info.style}_seed${$('seed').value}.zip`);
+}
+$('all').onclick=exportAll;
+$('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
+
+// start from the last settings
+try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
+  const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
+  for(const k of['shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k])}else fillSizes()}catch(e){fillSizes()}
+build();
+</script>
+</body>
+</html>

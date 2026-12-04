@@ -110,6 +110,7 @@ LAYOUT = '''<h2 id="studio">The editor layout</h2>
 <p>Splines, their points, outlines of fields, woods, cities and boundaries, spawns, objectives, sightlines and balance routes are drawn over the perspective view, as is the line you are drawing. They show through hills. <strong>Lines: on / off</strong> beside the Perspective label hides them.</p>
 <h3>History and recovering work</h3>
 <p><strong>Edit &gt; History</strong> lists your recent steps with the tool you used and how long ago; click one to go back to before it, and the same window can redo them all. <strong>File &gt; Recover an earlier autosave</strong> lists the last five copies the program kept (one every few minutes while you work), so a bad change or a crash can be wound back further than the last autosave. Recovered work is not saved to a file until you press Save.</p>
+<p><strong>Building Maker</strong> (the fourth card on the start page, or File &gt; Building maker) makes packs of block-out buildings. Pick a style (Afghan, Italian, European, Soviet, Japanese, American with a downtown option, African, Middle Eastern), set the floors, width, depth, footprint shape, roof, windows, balconies and stairs, then press <strong>Randomise</strong> for new variants. <strong>Export all as FBX pack</strong> downloads a zip of one FBX per building plus a manifest and import notes, for Unreal, Unity or anything else. Buildings are in metres with the floor at zero and the door facing +Y; each FBX carries simple collision boxes and one material per colour.</p>
 <h3>Importing a heightmap</h3>
 <p>Press the <strong>Import heightmap</strong> button on the toolbar (also at the top of the World and Landscape panels, and under File), or drag a PNG or JPG height image onto the window.</p>
 <p>Drag the black bars between panels to resize them. Press <kbd>F</kbd> to look at the selected thing.</p>
@@ -131,6 +132,20 @@ for key, label, folder, name in EDITIONS:
     assert g.count(mark) == 1
     write(f'{OUT}/guide_{key}.html', g.replace(mark, LAYOUT + mark))
     files += [f'{key}.html', f'guide_{key}.html']
+
+# ---- the building maker page: it borrows the editor's FBX writer, zip writer and shape library ----
+src = read('share/Unreal-Terrain-Tool/Unreal Terrain Tool.html')
+
+
+def between(a, b):
+    i = src.index(a)
+    return src[i:src.index(b, i)]
+
+
+lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'), between('function crc32(d){', 'function staticMeshActors(')])
+page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js'))
+write(OUT + '/maker.html', page)
+files.append('maker.html')
 
 # ---- the program ----
 target = 'share/Terrain-Tool-Studio'
@@ -160,6 +175,7 @@ HANDY
 - Editing: click anything placed, or pick it in the Outliner. Sliders rebuild as you drag.
   "Change all ... together" or "edit all" changes every one of a kind.
 - Borders: Alt+drag the edge of a wood, field, city or road to add a point there.
+- Building maker: File > Building maker; style, floors, windows, balconies, stairs, Randomise, Export all as FBX pack
 - History: Edit > History steps back to any recent edit. File > Recover an earlier autosave
   brings back one of the last five copies kept while you worked.
 - Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
