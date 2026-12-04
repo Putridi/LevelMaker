@@ -152,6 +152,60 @@ function makeBuilding(P,seed){
     put('box',frontEdge[0],frontEdge[1],zFloor+.14,horiz?bw:.06,horiz?.06:bw,h,col,{});
     for(const s of[-1,1]){const sx=cx+(horiz?s*(bw/2-.03):0),sy=cy+(horiz?0:s*(bw/2-.03));put('box',sx,sy,zFloor+.14,horiz?.06:bd,horiz?bd:.06,h,col,{})}
   }
+  // regional character: the details that make each place read as itself (from reference on each region's houses)
+  if(P.detail>=2){
+    const K=P.style,dark=(c,k)=>{const q=rgb(c);return'#'+q.map(v=>Math.round(v*k).toString(16).padStart(2,'0')).join('')};
+    const tops=vols.filter(v=>v.top>=maxTop-.01);
+    if(K==='italian'||K==='european'){
+      // string course between floors; Italian houses also get a deep eaves cornice and stone quoins at the corners
+      for(const v of vols)for(let f=1;f<v.floors;f++)put('box',v.x,v.y,v.z0+f*storey-.12,v.w+.12,v.d+.12,.24,S.trim);
+      if(K==='italian')for(const v of vols){put('box',v.x,v.y,v.top-.4,v.w+.5,v.d+.5,.4,S.trim);
+        if(P.detail>=3)for(const sx of[-1,1])for(const sy of[-1,1])for(let k=0;k*.6<v.top-v.z0-.5;k++)put('box',v.x+sx*(v.w/2-(k%2?.3:.2)+.02),v.y+sy*(v.d/2-(k%2?.3:.2)+.02),v.z0+k*.6,k%2?.7:.5,k%2?.7:.5,.58,S.trim)}
+      // pilasters framing the front door
+      for(const s of[-1,1])put('box',doorX+s*(dw/2+.2),fy+.05,0,.3,.25,dh+.1,S.trim);
+      // dormer windows in the steep roofs
+      if(K==='european'&&style==='gable')for(const v of vols){if(v.w<v.d||v.top<storey*2)continue;const Sd=v.d,rise=Math.min(5.5,Sd*.5);if(rise<2.5)continue;
+        const t=Sd*.2,zz=v.top+rise*(1-t/(Sd/2+oh))-.3;
+        for(let k=0;k<(v.w>14?3:2);k++){const dx=((k+.5)/(v.w>14?3:2)-.5)*v.w*.7;
+          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass)}}}
+    if(K==='soviet'){
+      // sections: one entrance with a canopy and a tall stair-window strip per staircase, and a band between floors
+      const v=vols[0],n=Math.max(1,Math.round(v.w/14));
+      for(const vv of vols)for(let f=1;f<vv.floors;f++)put('box',vv.x,vv.y,vv.z0+f*storey-.1,vv.w+.08,vv.d+.08,.2,dark(wall,.82));
+      for(let i=0;i<n;i++){const x=v.x+((i+.5)/n-.5)*v.w,yy=v.y+v.d/2,y2=v.y-v.d/2;
+        put('box',x,yy+.07,.5,1.6,.12,2.2,'#3a2c20');put('box',x,yy+.9,2.55,3,1.8,.16,S.trim,{collide:true});for(const s of[-1,1])put('box',x+s*1.35,yy+1.7,0,.12,.12,2.55,S.trim);
+        put('box',x,yy+.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass);put('box',x,y2-.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass)}}
+    if(K==='afghan'){
+      // beam ends poking out under the roof edge, shallow mud domes on some roofs, and a tall mud wall round the yard
+      for(const v of tops){const side=1;for(let i=0;i*.8<v.w-.6;i++)put('box',v.x-v.w/2+.5+i*.8,v.y+v.d/2+.1,v.top-.5,.16,.35,.16,'#5b4630');}
+      if(r()<.45){const v=pick(r,tops),d=Math.min(v.w,v.d)*.7;put('dome',v.x,v.y,v.top+.25,d,d,d*.35,wall,{collide:true})}
+      if(r()<.75){const mx=2.6,mz=2.4,t=.5,x0=minX-cx-mx,x1=maxX-cx+mx,y0=minY-cy-mx,y1=maxY-cy+mx,g=2.2,W2=x1-x0;
+        put('box',(x0+x1)/2,y0,0,W2,t,mz,wall,{collide:true});put('box',x0,(y0+y1)/2,0,t,y1-y0,mz,wall,{collide:true});put('box',x1,(y0+y1)/2,0,t,y1-y0,mz,wall,{collide:true});
+        const seg=(W2-g)/2;put('box',x0+seg/2,y1,0,seg,t,mz,wall,{collide:true});put('box',x1-seg/2,y1,0,seg,t,mz,wall,{collide:true});
+        for(const s of[-1,1])put('box',(x0+x1)/2+s*(g/2+.2),y1,0,.55,.7,mz+.5,S.trim,{collide:true});put('box',(x0+x1)/2,y1,mz,g+.9,.5,.3,S.trim)}}
+    if(K==='middleeast'){
+      // crenellated parapet, carved wooden oriel windows (mashrabiya) up the front, and domed rooftops
+      for(const v of tops)for(const s of[-1,1])for(let i=0;i*1.1<v.w-.6;i++)put('box',v.x-v.w/2+.6+i*1.1,v.y+s*v.d/2,v.top+.25+(S.parapet||.6),.5,.26,.4,S.trim);
+      const v=front;if(v.floors>=2)for(const x of v===front&&v.w>12?[-v.w*.28,v.w*.28]:[v.w*.25]){const zz=storey+.5;
+        put('box',v.x+x,v.y+v.d/2+.4,zz,2.2,.8,1.5,'#6b4a2b',{collide:true});for(let k=0;k<5;k++)put('box',v.x+x-.8+k*.4,v.y+v.d/2+.82,zz+.1,.06,.06,1.3,'#3f2b18');put('box',v.x+x,v.y+v.d/2+.4,zz+1.5,2.5,.95,.14,S.trim)}}
+    if(K==='japanese'){
+      // dark timber base, posts holding up the deep eaves, and a small gabled genkan porch over the door
+      for(const v of vols){if(v.z0)continue;put('box',v.x,v.y,0,v.w+.05,v.d+.05,.9,'#4a3a2a');
+        for(const sx of[-1,1])for(const sy of[-1,1])put('box',v.x+sx*(v.w/2+.55),v.y+sy*(v.d/2+.55),0,.2,.2,storey-.1,S.trim)}
+      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
+    if(K==='african'){
+      // lime-washed base, a shaded front veranda and painted shutters
+      for(const v of vols)put('box',v.x,v.y,0,v.w+.06,v.d+.06,.7,'#e7dfcc');
+      put('box',doorX,fy+.9,storey-.35,Math.min(front.w*.7,7),1.8,.14,roofColour,{collide:true});for(const s of[-1,1])put('box',doorX+s*Math.min(front.w*.35,3.5),fy+1.7,0,.16,.16,storey-.35,'#5b4630')}
+    if(K==='american'&&!P.downtown&&r()<.6){
+      // an attached garage with its own gable
+      const s=r()<.5?-1:1,gw=5,gd=Math.min(7,front.d),gx=front.x+s*(front.w/2+gw/2-.1),gy=fy-gd/2;
+      put('box',gx,gy,0,gw,gd,2.8,wall,{collide:true});put('gable',gx,gy,2.8,gw+.7,gd+.7,1.5,roofColour,{collide:true,yaw:Math.PI/2});put('box',gx,fy+.02,0,gw*.8,.12,2.2,'#d8d6cf')}
+    if(K==='american'&&P.downtown){
+      // shopfront glazing and an awning at street level, and a heavy cornice
+      const v=front;put('box',v.x,fy+.05,.4,v.w*.7,.14,2.6,'#3b4a55');put('box',v.x,fy+.5,3.2,v.w*.72,1,.18,'#8a2f2a');
+      for(const q of vols)put('box',q.x,q.y,q.top-.5,q.w+.5,q.d+.5,.5,S.trim)}
+  }
   const bb={x0:minX-cx,x1:maxX-cx,y0:minY-cy,y1:maxY-cy};
   return{pieces,info:{style:P.style,shape,floors:Math.max(...vols.map(v=>v.floors+v.z0/storey)),width:+(bb.x1-bb.x0).toFixed(1),depth:+(bb.y1-bb.y0).toFixed(1),height:+(maxTop+(style==='flat'?1:3)).toFixed(1),volumes:vols.length,pieces:pieces.length,colour:wall}};
 }
