@@ -69,36 +69,54 @@ const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 /*LIB*/
 /*MAKER*/
-/* ----- preview: a small painter's-algorithm renderer ----- */
+/* ----- preview: a small z-buffered software renderer with sun shading and a ground shadow ----- */
+const SUN=(()=>{const v=[-.45,-.6,.75],l=Math.hypot(...v);return v.map(k=>k/l)})();
+function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(P.length<3)return P;const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+  for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(const p of P.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  return lo.slice(0,-1).concat(up.slice(0,-1))}
 function project(pieces){
-  const polys=[];
+  const polys=[],shadow=[];
   for(const p of pieces){const s=solidM(p.shape),c=Math.cos(p.yaw),n=Math.sin(p.yaw),w=s.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth;return[p.x+lx*c-ly*n,p.y+lx*n+ly*c,p.z+y*p.height]});
-    for(const f of s.f){const P=f.map(k=>w[k]);
-      // long walls are cut into small tiles so they sort correctly against the windows on them
-      if(P.length===4){const L=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),nu=Math.min(12,Math.ceil(Math.max(L(P[0],P[1]),L(P[2],P[3]))/2.5)),nv=Math.min(12,Math.ceil(Math.max(L(P[1],P[2]),L(P[3],P[0]))/2.5));
-        if(nu*nv>1){const at=(u,v)=>{const a=P[0].map((_,k)=>P[0][k]+(P[1][k]-P[0][k])*u),b=P[3].map((_,k)=>P[3][k]+(P[2][k]-P[3][k])*u);return a.map((_,k)=>a[k]+(b[k]-a[k])*v)};
-          for(let i=0;i<nu;i++)for(let j=0;j<nv;j++)polys.push({pts:[at(i/nu,j/nv),at((i+1)/nu,j/nv),at((i+1)/nu,(j+1)/nv),at(i/nu,(j+1)/nv)],colour:p.colour});continue}}
-      polys.push({pts:P,colour:p.colour})}}
-  return polys;
+    const pc=[p.x,p.y,p.z+p.height/2];
+    for(const f of s.f){const P=f.map(k=>w[k]),a=P[0],b=P[1],d=P[2];
+      let nn=[(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])];
+      const l=Math.hypot(...nn)||1;nn=nn.map(k=>k/l);const cen=P.reduce((q,v)=>[q[0]+v[0]/P.length,q[1]+v[1]/P.length,q[2]+v[2]/P.length],[0,0,0]);
+      if(nn[0]*(cen[0]-pc[0])+nn[1]*(cen[1]-pc[1])+nn[2]*(cen[2]-pc[2])<0)nn=nn.map(k=>-k);
+      const lit=Math.max(0,nn[0]*SUN[0]+nn[1]*SUN[1]+nn[2]*SUN[2]);
+      polys.push({pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,nn[2])})}
+    if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);shadow.push(hull(g))}}
+  return{polys,shadow};
 }
-const mix=(hex,k)=>{const c=rgb(hex);return`rgb(${Math.round(clamp(c[0]*k,0,255))},${Math.round(clamp(c[1]*k,0,255))},${Math.round(clamp(c[2]*k,0,255))})`};
+const shadeHex=(hex,k)=>{const c=rgb(hex);return[clamp(c[0]*k,0,255)|0,clamp(c[1]*k,0,255)|0,clamp(c[2]*k,0,255)|0]};
 function draw(canvas,item,view){
-  const dpr=Math.min(2,devicePixelRatio||1),W=canvas.clientWidth*dpr,H=canvas.clientHeight*dpr;if(!W||!H)return;
+  const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
-  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);
-  if(!item.polys)item.polys=project(item.pieces);
-  const cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
+  if(!item.proj)item.proj=project(item.pieces);
+  const {polys,shadow}=item.proj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
   const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
-  let lo=[1e9,1e9],hi=[-1e9,-1e9];const out=item.polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){lo=[Math.min(lo[0],p[0]),Math.min(lo[1],p[1])];hi=[Math.max(hi[0],p[0]),Math.max(hi[1],p[1])]}
-    const a=q[0],b=q[1],c=q[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],nn=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...nn)||1;
-    // the light comes from the upper left; faces are lit from either side
-    let lit=(-nn[0]*.45-nn[1]*.8-nn[2]*.4)/l;lit=.55+.45*Math.abs(lit)+(lit>0?.0:-.08);
-    return{q,back:nn[2]<0,depth:q.reduce((n,p)=>n+p[2],0)/q.length,lit,colour:pl.colour}});
-  const size=Math.max(hi[0]-lo[0],(hi[1]-lo[1])*1.0)||1,sc=Math.min(W,H)*.82/size*view.zoom,ox=W/2-(lo[0]+hi[0])/2*sc,oy=H/2-(lo[1]+hi[1])/2*sc+H*.02;
-  out.sort((a,b)=>b.depth-a.depth);
-  // a ground patch
-  g.fillStyle='#0003';g.beginPath();const gx=[-1,1,1,-1].map((s,i)=>[(i<2?-1:1)*0,0]);
-  for(const pl of out){if(pl.back)continue;g.beginPath();pl.q.forEach((p,i)=>g[i?'lineTo':'moveTo'](ox+p[0]*sc,oy+p[1]*sc));g.closePath();g.fillStyle=mix(pl.colour,pl.lit);g.fill();g.strokeStyle='#0002';g.lineWidth=Math.max(.5,dpr*.5);g.stroke()}
+  let lo=[1e9,1e9],hi=[-1e9,-1e9];
+  const T=polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
+  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom,ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
+  const img=new ImageData(w,h),buf=new Uint32Array(img.data.buffer),zb=new Float32Array(w*h).fill(1e9);
+  const tri=(A,B,C,col,bias)=>{
+    const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
+    const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const px=x+.5,py=y+.5,l1=((by-cy2)*(px-cx)+(cx-bx)*(py-cy2))/den,l2=((cy2-ay)*(px-cx)+(ax-cx)*(py-cy2))/den,l3=1-l1-l2;
+      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col}}};
+  const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
+  const fan=(q,col,bias)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias)};
+  // ground and the shadow on it
+  const R=size*.9,gc=[(lo[0]+hi[0])/2,0],bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
+  const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
+  const gq=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>tr([gx+a*gr,gy+b*gr,-.02]));
+  fan(gq,pack([46,52,58]),50);
+  for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>tr([p[0],p[1],0])),pack([30,34,39]),0)}
+  T.forEach((q,i)=>{
+    const a=q[0],b=q[1],c=q[2];if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<=0)return;   // facing away
+    fan(q,pack(shadeHex(polys[i].colour,polys[i].shade)),0)});
+  const off=document.createElement('canvas');off.width=w;off.height=h;off.getContext('2d').putImageData(img,0,0);
+  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(off,0,0,W,H);
 }
 
 /* ----- state, controls, gallery ----- */
@@ -108,7 +126,7 @@ $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">$
 const read=()=>{const n=id=>+$(id).value;return{style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
 // choosing a style fills in sensible sizes for it
 function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
-let items=[],selected=0,view={yaw:.7,pitch:.5,zoom:1};
+let items=[],selected=0,view={yaw:-.75,pitch:.5,zoom:1};
 function build(){
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
   items=[];for(let i=0;i<P.count;i++){const b=makeBuilding(P,P.seed*1000+i*7919+13);items.push({...b,name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}_${String(i+1).padStart(2,'0')}`})}
@@ -117,7 +135,7 @@ function build(){
 function gallery(){
   const box=$('gallery');box.textContent='';
   items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;show()};box.append(c);it.thumb=c});
-  requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:.7,pitch:.5,zoom:1})));
+  requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
@@ -132,7 +150,7 @@ big.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};big.setPointerCapture(e.poi
 big.onpointermove=e=>{if(!drag)return;view.yaw+=(e.clientX-drag.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-drag.y)*.006,.05,1.45);drag={x:e.clientX,y:e.clientY};show()};
 big.onpointerup=()=>{drag=null;big.style.cursor='grab'};
 big.onwheel=e=>{e.preventDefault();view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
-addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:.7,pitch:.5,zoom:1}))});
+addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
 
 /* ----- export ----- */
 function csvRow(it){const f=it.info;return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces].join(',')}

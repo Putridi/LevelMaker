@@ -24,7 +24,7 @@ const STYLES={
     win:{w:1,h:1.7,sill:.9,gap:3.4,look:'tall'},roof:'hip',overhang:.6,balcony:'iron',stairs:'side',door:[1.5,2.6],shutters:'#4d6a49',chimney:1,shapes:{rect:4,L:3,U:1,T:1}},
   european:{label:'European',walls:['#b8a58f','#c9b89e','#a99a8a','#b0614a','#c7c0b2'],roofs:['#5b4a45','#6a4b3e','#4e545c'],trim:'#e6e2d6',glass:'#2b343c',storey:3.1,floors:[2,5],width:[10,22],depth:[9,14],
     win:{w:1.1,h:1.5,sill:.9,gap:3,look:'tall'},roof:'gable',overhang:.4,balcony:'iron',stairs:'none',door:[1.4,2.5],shutters:'#6a7a5f',chimney:2,shapes:{rect:4,L:3,U:2,T:1,court:1}},
-  soviet:{label:'Soviet',walls:['#bdb7a6','#a9a595','#c6bfae','#b2ada0'],roofs:['#4a4a48'],trim:'#8c8a82',glass:'#27323a',storey:2.8,floors:[5,9],width:[40,64],depth:[11,13],
+  soviet:{label:'Soviet',walls:['#bdb7a6','#a9a595','#c6bfae','#b2ada0'],roofs:['#4a4a48'],trim:'#8c8a82',glass:'#27323a',storey:2.8,floors:[5,9],width:[28,46],depth:[11,13],
     win:{w:1.4,h:1.5,sill:.9,gap:3,look:'wide'},roof:'flat',parapet:.4,balcony:'loggia',stairs:'none',door:[1.6,2.3],extras:'tank',shapes:{rect:6,L:2}},
   japanese:{label:'Japanese',walls:['#d8cfbd','#c9bfa8','#b9a98a','#8b6b4a'],roofs:['#4b4d52','#3f4247'],trim:'#5b4129',glass:'#d9d4c6',storey:3,floors:[1,2],width:[8,14],depth:[7,11],
     win:{w:1.9,h:1.8,sill:.5,gap:3.2,look:'shoji'},roof:'irimoya',overhang:1.2,balcony:'wood',stairs:'none',door:[1.5,2.1],porch:'veranda',shapes:{rect:4,L:3,U:1}},
@@ -64,7 +64,7 @@ function makeBuilding(P,seed){
   const maxTop=Math.max(...vols.map(v=>v.top));
 
   // walls and plinth
-  vols.forEach((v,i)=>{put('box',v.x,v.y,v.z0,v.w,v.d,v.top-v.z0,i&&r()<.3?pick(r,S.walls):wall,{collide:true});
+  vols.forEach((v,i)=>{put('box',v.x,v.y,v.z0,v.w,v.d,v.top-v.z0,wall,{collide:true});
     if(v.z0===0&&P.detail>=2)put('box',v.x,v.y,0,v.w+.14,v.d+.14,.55,S.trim,{collide:false})});
 
   // roofs
@@ -88,7 +88,7 @@ function makeBuilding(P,seed){
 
   // doors, porches and the way up
   const ground=vols.filter(v=>v.z0===0),front=ground.reduce((a,v)=>v.y+v.d/2>a.y+a.d/2?v:a,ground[0]),fy=front.y+front.d/2;
-  const dw=S.door[0],dh=S.door[1];let doorX=Math.round((r()-.5)*(front.w*.3));
+  const dw=S.door[0],dh=S.door[1];const formal=['italian','european','american','soviet'].includes(P.style);let doorX=formal?0:Math.round((r()-.5)*(front.w*.3));
   put('box',doorX,fy,.0,dw,.2,dh,'#3a2c20');
   if(P.detail>=2)put('box',doorX,fy,dh,dw+.5,.3,.18,S.trim);
   const porch=S.porch&&!P.downtown?S.porch:null;
@@ -107,9 +107,13 @@ function makeBuilding(P,seed){
       put('box',px,py,z,dx?run:width,dy?run:width,h,colour,{collide:true,yaw:0})}
     return n*run};
   const sidePick=r()<.5?1:-1;
-  if(stairKind==='roof'||stairKind==='side'){
-    const v=vols[0],H=stairKind==='roof'?Math.min(v.top,maxTop):storey,run=.28,n=Math.ceil(H/.2),len=n*run,wx=v.x+sidePick*(v.w/2+.65);
-    if(len<v.d+4){flight(wx,v.y+v.d/2-.4,0,-1,1.1,H,S.trim);put('box',wx,v.y+v.d/2-.4-len-.5,H-.15,1.1,1,.15,S.trim,{collide:true})}}
+  // outside stairs only where they lead somewhere: up to a door on the upper floor, or over the parapet onto a flat roof
+  if(stairKind==='roof'&&style==='flat'||stairKind==='side'&&vols[0].floors>=2){
+    const v=vols[0],pa=S.parapet||.6,H=stairKind==='roof'?v.top+.25+pa:storey,run=.28,n=Math.ceil(H/.2),len=n*run,wx=v.x+sidePick*(v.w/2+.65),y0=v.y+v.d/2-.4;
+    if(len<v.d-1.5){flight(wx,y0,0,-1,1.1,H,S.trim);const ly=y0-len-.5;
+      put('box',wx,ly,H-.15,1.1,1,.15,S.trim,{collide:true});
+      if(stairKind==='roof')put('box',wx-sidePick*.95,ly,H-.15,1.9,1,.15,S.trim,{collide:true});
+      else{put('box',v.x+sidePick*(v.w/2),ly,storey,.2,1.1,2.1,'#3a2c20');put('box',wx,ly-.6,H-.15+.15,1.1,.06,.9,'#55585d')}}}
   if(stairKind==='fire'||P.downtown&&stairKind!=='none'&&P.stairs==='auto'){
     const v=vols[0],wx=v.x+v.w/2+.9;for(let k=0;k<Math.min(v.floors,6);k++){const z=k*storey;put('box',wx,v.y,z+storey-.1,1.6,2.2,.1,'#3d3f42',{collide:true});
       put('box',wx,v.y+1.05,z+storey,1.6,.06,1,'#3d3f42');put('box',wx+.75,v.y,z+storey,.06,2.2,1,'#3d3f42');
@@ -120,13 +124,13 @@ function makeBuilding(P,seed){
   if(P.windows!=='none'){
     for(const v of vols)for(let side=0;side<4;side++){
       const horiz=side<2,L=horiz?v.w:v.d,nx=side===0?0:side===1?0:side===2?1:-1,ny=side===0?1:side===1?-1:0,tx=horiz?1:0,ty=horiz?0:1;
-      const off=horiz?v.d/2:v.w/2,n=Math.max(1,Math.round(L/bay)),yaw=horiz?0:Math.PI/2;
+      const off=horiz?v.d/2:v.w/2,n0=Math.max(1,Math.round(L/bay)),n=formal&&horiz&&n0%2===0?n0+1:n0,yaw=horiz?0:Math.PI/2,balCol=new Set(P.balconies==='every'?[...Array(n).keys()]:P.balconies==='some'?[...Array(n).keys()].filter(k=>formal?k===(n-1)/2||k%3===1&&n>5:k%3===1):[]);
       for(let i=0;i<n;i++){const u=(i+.5)/n*L-L/2;if(Math.abs(u)>L/2-win.w/2-.45)continue;
         const px=v.x+nx*off+tx*u,py=v.y+ny*off+ty*u;
         for(let f=0;f<v.floors;f++){const z=v.z0+f*storey+win.sill,zm=z+win.h/2;
           if(inside(px+nx*.7,py+ny*.7,zm,v))continue;
           if(v===front&&side===0&&f===0&&Math.abs(px-doorX)<dw/2+win.w/2+.4)continue;
-          const gx=px+nx*.07,gy=py+ny*.07,bal=f>0&&side<2&&S.balcony!=='none'&&(P.balconies==='every'||P.balconies==='some'&&r()<.35);
+          const gx=px+nx*.07,gy=py+ny*.07,bal=f>0&&side<2&&S.balcony!=='none'&&balCol.has(i);
           if(bal)balcony(px,py,nx,ny,z-win.sill,yaw,horiz);
           window_(gx,gy,z,yaw,nx,ny,f);
         }}
@@ -147,7 +151,7 @@ function makeBuilding(P,seed){
     const bw=win.w+.9,bd=S.balcony==='loggia'?1.4:1.15,cx=px+nx*(bd/2+.02),cy=py+ny*(bd/2+.02),h=S.balcony==='wood'?.9:1;
     put('box',cx,cy,zFloor-.02,bw,bd,.16,S.balcony==='wood'?'#7b5e3e':S.trim,{yaw:horiz?0:Math.PI/2});
     if(P.detail<2)return;
-    const col=S.balcony==='iron'?'#2f3236':S.balcony==='wood'?'#7b5e3e':S.trim;
+    const col=S.balcony==='iron'?'#55585d':S.balcony==='wood'?'#7b5e3e':S.trim;
     const frontEdge=[px+nx*(bd+.02),py+ny*(bd+.02)];
     put('box',frontEdge[0],frontEdge[1],zFloor+.14,horiz?bw:.06,horiz?.06:bw,h,col,{});
     for(const s of[-1,1]){const sx=cx+(horiz?s*(bw/2-.03):0),sy=cy+(horiz?0:s*(bw/2-.03));put('box',sx,sy,zFloor+.14,horiz?.06:bd,horiz?bd:.06,h,col,{})}
@@ -179,7 +183,7 @@ function makeBuilding(P,seed){
       // beam ends poking out under the roof edge, shallow mud domes on some roofs, and a tall mud wall round the yard
       for(const v of tops){const side=1;for(let i=0;i*.8<v.w-.6;i++)put('box',v.x-v.w/2+.5+i*.8,v.y+v.d/2+.1,v.top-.5,.16,.35,.16,'#5b4630');}
       if(r()<.45){const v=pick(r,tops),d=Math.min(v.w,v.d)*.7;put('dome',v.x,v.y,v.top+.25,d,d,d*.35,wall,{collide:true})}
-      if(r()<.75){const mx=2.6,mz=2.4,t=.5,x0=minX-cx-mx,x1=maxX-cx+mx,y0=minY-cy-mx,y1=maxY-cy+mx,g=2.2,W2=x1-x0;
+      if(r()<.5){const mx=1.8,mz=2.2,t=.5,x0=minX-cx-mx,x1=maxX-cx+mx,y0=minY-cy-mx,y1=maxY-cy+mx,g=2.2,W2=x1-x0;
         put('box',(x0+x1)/2,y0,0,W2,t,mz,wall,{collide:true});put('box',x0,(y0+y1)/2,0,t,y1-y0,mz,wall,{collide:true});put('box',x1,(y0+y1)/2,0,t,y1-y0,mz,wall,{collide:true});
         const seg=(W2-g)/2;put('box',x0+seg/2,y1,0,seg,t,mz,wall,{collide:true});put('box',x1-seg/2,y1,0,seg,t,mz,wall,{collide:true});
         for(const s of[-1,1])put('box',(x0+x1)/2+s*(g/2+.2),y1,0,.55,.7,mz+.5,S.trim,{collide:true});put('box',(x0+x1)/2,y1,mz,g+.9,.5,.3,S.trim)}}
