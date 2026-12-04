@@ -1,0 +1,173 @@
+# Builds "Terrain Tool Studio.exe" from the three finished editions. Run from the working folder.
+import base64, os, shutil, struct, subprocess, zlib
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'out')
+shutil.rmtree(OUT, ignore_errors=True)
+os.makedirs(OUT)
+
+
+def read(path):
+    return open(path, encoding='utf-8').read().replace('\r\n', '\n')
+
+
+def write(path, text):
+    open(path, 'w', encoding='utf-8', newline='\n').write(text)
+
+
+# ---- icon: a pale mountain on a blue rounded square ----
+def inside(x, y, poly):
+    hit = False
+    for i, (ax, ay) in enumerate(poly):
+        bx, by = poly[i - 1]
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            hit = not hit
+    return hit
+
+
+def pixel(x, y):
+    r = .18
+    cx, cy = min(max(x, r), 1 - r), min(max(y, r), 1 - r)
+    if (x - cx) ** 2 + (y - cy) ** 2 > r * r:
+        return (0, 0, 0, 0)
+    if inside(x, y, [(.38, .42), (.47, .28), (.56, .43), (.51, .40), (.47, .46), (.43, .40)]):
+        return (255, 255, 255, 255)
+    if inside(x, y, [(.12, .78), (.47, .28), (.64, .55), (.72, .45), (.89, .78)]):
+        return (150, 205, 255, 255)
+    return (0, int(112 - 50 * y), int(224 - 80 * y), 255)
+
+
+def raster(n):
+    rows = []
+    for j in range(n):
+        row = []
+        for i in range(n):
+            s = [pixel((i + a) / n, (j + b) / n) for a in (.25, .75) for b in (.25, .75)]
+            alpha = sum(p[3] for p in s)
+            row.append(tuple(sum(p[k] * p[3] for p in s) // alpha if alpha else 0 for k in range(3)) + (alpha // 4,))
+        rows.append(row)
+    return rows
+
+
+def png(n):
+    raw = b''.join(b'\0' + bytes(v for p in row for v in p) for row in raster(n))
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+
+
+def dib(n):
+    body = b''.join(bytes(v for r, g, b, a in row for v in (b, g, r, a)) for row in reversed(raster(n)))
+    mask = bytes(((n + 31) // 32) * 4 * n)
+    return struct.pack('<IiiHHIIiiII', 40, n, n * 2, 1, 32, 0, len(body), 0, 0, 0, 0) + body + mask
+
+
+images = [(16, dib(16)), (32, dib(32)), (48, dib(48)), (256, png(256))]
+head, blobs, at = struct.pack('<HHH', 0, 1, len(images)), b'', 6 + 16 * len(images)
+for n, data in images:
+    head += struct.pack('<BBBBHHII', n % 256, n % 256, 0, 0, 1, 32, len(data), at)
+    blobs += data
+    at += len(data)
+open(os.path.join(HERE, 'studio.ico'), 'wb').write(head + blobs)
+ICON = '<link rel="icon" type="image/png" href="data:image/png;base64,%s">' % base64.b64encode(png(64)).decode()
+
+# ---- the pages ----
+css, js = read(HERE + '/shell.css'), read(HERE + '/shell.js')
+LAYOUT = '''<h2 id="studio">The editor layout</h2>
+<p>Terrain Tool Studio arranges the tool like a game engine editor. Where the rest of this guide mentions a section of the old sidebar, find it under the mode listed here.</p>
+<table>
+<tr><th>Part</th><th>What is there</th></tr>
+<tr><td>Menu bar</td><td>File (new, open, save, switch game), Edit, View, Export and Help.</td></tr>
+<tr><td>Toolbar</td><td>Save, open, undo, redo, the seven modes, the view buttons and Export.</td></tr>
+<tr><td>Left panel</td><td>The tools and settings for the mode you are in.</td></tr>
+<tr><td>Outliner (top right)</td><td>Everything you have placed. Click to select, double-click to look at it, or search by name.</td></tr>
+<tr><td>Details (bottom right)</td><td>What the tool in hand does, the brush, and the settings of the selected thing.</td></tr>
+</table>
+<table>
+<tr><th>Mode</th><th>Old sidebar sections</th></tr>
+<tr><td>World (Shift+1)</td><td>Project, Map, View</td></tr>
+<tr><td>Landscape (Shift+2)</td><td>Tools, Auto landscape, Auto smooth, Whole map</td></tr>
+<tr><td>Textures (Shift+3)</td><td>Auto texture painting</td></tr>
+<tr><td>Foliage (Shift+4)</td><td>Foliage</td></tr>
+<tr><td>Build (Shift+5)</td><td>Roads, buildings and walls</td></tr>
+<tr><td>Planning (Shift+6)</td><td>Planning</td></tr>
+<tr><td>Export (Shift+7)</td><td>Export maps, engine files, plant files, overview map</td></tr>
+</table>
+<p>To paint foliage, choose <strong>Foliage</strong>, click the plants you want in <strong>What the brush paints</strong>, and drag on either view with the <strong>Foliage brush</strong>. Hold <kbd>Shift</kbd> to erase; <kbd>Ctrl</kbd>+wheel changes the brush size.</p>
+<p>To keep the brush on certain ground, click one or more textures under <strong>Paint only on these layers</strong>. Plants then go only where those albedo layers are painted, and each plant's own ground filter is set aside; height, slope and water filters still apply. <strong>Show where the brush can paint</strong> colours the map green and red. Choose <strong>Any layer</strong> to turn it off. Erasing is not limited by layer.</p>
+<h3>Changing things already placed</h3>
+<p>Click anything in a view or in the Outliner and its settings appear in <strong>Details</strong>. With <strong>Update while dragging sliders</strong> ticked it rebuilds as you drag; large cities wait until you let go. Tick <strong>Change all … together</strong>, or press <strong>edit all</strong> beside a group in the Outliner, to copy each setting you change to every road, track, wall, wood, field area, city or base of that kind. <strong>Regenerate</strong> builds the selected thing again, and <strong>Regenerate everything</strong> rebuilds all roads, villages, fields, woods, cities and bases; buildings you moved or deleted by hand inside them come back.</p>
+<h3>Soviet cities and towns</h3>
+<p>With <strong>Natural streets</strong> ticked, a few long roads cross a city at odd angles and side streets cut the land between them into blocks of different shapes and sizes, meeting in T-junctions, sometimes round a large park. <strong>Curving streets</strong> sets how much roads bend, and <strong>Block width</strong> and <strong>Block depth</strong> set the usual block size. Untick it for a grid. A <strong>Soviet city</strong> has boulevard blocks and a square in the centre, and further out flats along the streets, end-on combs, loose ranks, towers in parkland, garage yards and works yards, with lanes, birch clumps, schools and playgrounds. The <strong>Soviet town</strong> village style sets matching blocks beside the road, some square to it, some end on and some at a slant. An older city takes the new look when you tick Natural streets or press <strong>Regenerate</strong>.</p>
+<h3>Adding points to a border</h3>
+<p>Hold <kbd>Alt</kbd> and drag the edge of a wood, city, field area or play boundary: a new point appears there and the area rebuilds when you let go. It works on roads, rivers, village streets, bridges and walls too, in either view. A village placed with the circle has no border of its own; reshape its streets instead.</p>
+<p>Tracks laid through a wood stay where they are when the wood is moved or reshaped. They are laid again if you change the wood's track settings or press <strong>Regenerate</strong>. With an area selected, dragging inside it moves the area even over a road; click the road without dragging to select it.</p>
+<h3>Which Unreal paste file</h3>
+<table>
+<tr><th>Export</th><th>What it needs</th></tr>
+<tr><td>Paste file for Unreal (Harsh Doorstop and Squad / Unreal screens)</td><td>Nothing to import: it is made of the engine's own cube. Every piece is a separate block.</td></tr>
+<tr><td>Unreal kit, the paste_ files in Swappable level</td><td>Import the FBX files in the kit's Meshes folder into the content folder named in its READ ME first, then paste. Replacing one mesh swaps every copy. Use a different content folder for each map, because building meshes are sized from that map.</td></tr>
+</table>
+<h3>Lines in the 3D view</h3>
+<p>Splines, their points, outlines of fields, woods, cities and boundaries, spawns, objectives, sightlines and balance routes are drawn over the perspective view, as is the line you are drawing. They show through hills. <strong>Lines: on / off</strong> beside the Perspective label hides them.</p>
+<h3>Importing a heightmap</h3>
+<p>Press the <strong>Import heightmap</strong> button on the toolbar (also at the top of the World and Landscape panels, and under File), or drag a PNG or JPG height image onto the window.</p>
+<p>Drag the black bars between panels to resize them. Press <kbd>F</kbd> to look at the selected thing.</p>
+'''
+EDITIONS = [('er2', 'Easy Red 2', 'ER2-Terrain-Tool', 'ER2 Terrain Tool.html'),
+            ('ohd', 'Operation: Harsh Doorstop', 'OHD-Terrain-Tool', 'OHD Terrain Tool.html'),
+            ('unreal', 'Squad / Unreal Engine', 'Unreal-Terrain-Tool', 'Unreal Terrain Tool.html')]
+files = ['index.html']
+write(OUT + '/index.html', read(HERE + '/index.html').replace('<!--ICON-->', ICON))
+for key, label, folder, name in EDITIONS:
+    s = read(f'share/{folder}/{name}')
+    a = s.index('</head>')
+    s = s[:a] + ICON + '\n<style>\n' + css + '</style>\n' + s[a:]
+    b = s.rindex('</body>')
+    s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n" % (key, label, key, js) + s[b:]
+    write(f'{OUT}/{key}.html', s)
+    g = read(f'share/{folder}/User Guide.html')
+    mark = '<h2 id="start">'
+    assert g.count(mark) == 1
+    write(f'{OUT}/guide_{key}.html', g.replace(mark, LAYOUT + mark))
+    files += [f'{key}.html', f'guide_{key}.html']
+
+# ---- the program ----
+target = 'share/Terrain-Tool-Studio'
+os.makedirs(target, exist_ok=True)
+csc = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+args = [csc, '/nologo', '/target:winexe', '/optimize+', '/out:' + os.path.abspath(target + '/Terrain Tool Studio.exe'),
+        '/win32icon:' + os.path.join(HERE, 'studio.ico'), '/reference:System.Windows.Forms.dll']
+args += [f'/resource:{os.path.join(OUT, f)},{f}' for f in files]
+subprocess.run(args + [os.path.join(HERE, 'Studio.cs')], check=True)
+write(target + '/READ ME.txt', '''TERRAIN TOOL STUDIO
+
+One program for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps.
+
+1. Unzip, then double-click "Terrain Tool Studio.exe". There is nothing to install.
+2. Pick what you are making a map for. File > Switch game takes you back to that screen.
+3. Help > Quick start walks through the order to work in.
+
+HANDY
+- Import heightmap: the button on the top bar, or drag a PNG or JPG onto the window.
+- Foliage: Foliage mode, pick plants, drag. "Paint only on these layers" keeps the brush
+  on chosen textures. Ctrl+wheel changes the brush size.
+- Editing: click anything placed, or pick it in the Outliner. Sliders rebuild as you drag.
+  "Change all ... together" or "edit all" changes every one of a kind.
+- Borders: Alt+drag the edge of a wood, field, city or road to add a point there.
+- Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
+  FBX files in its Meshes folder imported first.
+
+NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). The program shows
+the editor in its own window using Edge, so it runs at the same speed as Edge does.
+
+WINDOWS WARNING: the program is not code-signed, so Windows may show "Windows protected
+your PC" for a downloaded copy. Only run copies you got from someone you trust.
+
+MOVING YOUR OLD MAPS: the program keeps its own autosave. In the old browser version
+press Save, then in the program use File > Open.
+
+Autosaves are kept in %LOCALAPPDATA%\\TerrainToolStudio. Deleting that folder removes them.
+
+Exports go to your Downloads folder unless you are asked where to save.
+Nothing here has been tested in the games or engines themselves yet.
+''')
+print('built', os.path.getsize(target + '/Terrain Tool Studio.exe'), 'bytes')

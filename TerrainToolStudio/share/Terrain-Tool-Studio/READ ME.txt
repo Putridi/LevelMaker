@@ -1,0 +1,31 @@
+TERRAIN TOOL STUDIO
+
+One program for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps.
+
+1. Unzip, then double-click "Terrain Tool Studio.exe". There is nothing to install.
+2. Pick what you are making a map for. File > Switch game takes you back to that screen.
+3. Help > Quick start walks through the order to work in.
+
+HANDY
+- Import heightmap: the button on the top bar, or drag a PNG or JPG onto the window.
+- Foliage: Foliage mode, pick plants, drag. "Paint only on these layers" keeps the brush
+  on chosen textures. Ctrl+wheel changes the brush size.
+- Editing: click anything placed, or pick it in the Outliner. Sliders rebuild as you drag.
+  "Change all ... together" or "edit all" changes every one of a kind.
+- Borders: Alt+drag the edge of a wood, field, city or road to add a point there.
+- Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
+  FBX files in its Meshes folder imported first.
+
+NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). The program shows
+the editor in its own window using Edge, so it runs at the same speed as Edge does.
+
+WINDOWS WARNING: the program is not code-signed, so Windows may show "Windows protected
+your PC" for a downloaded copy. Only run copies you got from someone you trust.
+
+MOVING YOUR OLD MAPS: the program keeps its own autosave. In the old browser version
+press Save, then in the program use File > Open.
+
+Autosaves are kept in %LOCALAPPDATA%\TerrainToolStudio. Deleting that folder removes them.
+
+Exports go to your Downloads folder unless you are asked where to save.
+Nothing here has been tested in the games or engines themselves yet.

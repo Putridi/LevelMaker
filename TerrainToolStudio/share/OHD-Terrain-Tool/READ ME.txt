@@ -1,0 +1,38 @@
+OHD TERRAIN TOOL (UE4)
+Unofficial community tool for Operation: Harsh Doorstop mapping.
+
+Full instructions: open "User Guide.html".
+
+1. Unzip, then double-click "OHD Terrain Tool.html" (Chrome or Edge).
+2. Pick a map size (up to 4033 x 4033, 4.032 km) and click Generate.
+3. Shape, paint, add roads and villages, and plant, then click "Save UE4 landscape pack".
+4. In the SDK editor, import the heightmap and layer maps using the values
+   in import_settings.txt.
+
+Not yet tested in Unreal Engine or the OHD SDK. Try a small map first.
+
+BUILDINGS INTO UE4 OR UNITY
+- "Unreal kit": see its "Swappable level" folder. One shared mesh per kind of thing,
+  placed by pasting (no plugins) or by script (needs the Python plugin).
+- "Unity package": import it, then Tools > Terrain Tool > Build Blockout.
+Full steps are in the User Guide. None of this has been tested inside the engines yet.
+
+ALSO IN THE TOOL
+- Village styles: Afghan, Italian, Soviet, Russian, European, African, American.
+- Fields: farmland with tracks, village clusters, tree lines and optional walls.
+- Rivers (a Road / track kind), bridges and trench systems.
+- Foliage can be spawned by texture layer.
+
+BASES, FORESTS AND PLANNING
+- Military base: main base, FOB, outpost or road checkpoint, on levelled ground with a road.
+- Forest: draw an area and it fills with woods, clearings and tracks.
+- Spawns / objectives and Play boundary: exported as labelled placeholders and a CSV.
+- Team balance: each team's distance and time to every objective, with a fair-place button.
+- Sightline check: can you see from A to B?
+- Overview map: a top-down PNG with grid squares and your markers.
+
+CITIES AND EASIER DRAWING
+- City: draw an area and get streets, blocks, buildings, parks and landmarks. Eight city types.
+- Woodland: density and tree size redraw while you drag the sliders.
+- Fields, villages, cities and bases clear the woodland under them.
+- Tools put themselves away after you finish. Right-click or Esc also puts one away.
