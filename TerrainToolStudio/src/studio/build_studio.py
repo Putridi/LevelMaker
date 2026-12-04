@@ -134,7 +134,12 @@ for key, label, folder, name in EDITIONS:
 target = 'share/Terrain-Tool-Studio'
 os.makedirs(target, exist_ok=True)
 csc = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-args = [csc, '/nologo', '/target:winexe', '/optimize+', '/out:' + os.path.abspath(target + '/Terrain Tool Studio.exe'),
+exe = os.path.abspath(target + '/Terrain Tool Studio.exe')
+# on Windows use the .NET Framework compiler; elsewhere (Linux, Mac) Mono's mcs builds the same program
+tool = csc if os.path.exists(csc) else shutil.which('mcs')
+if not tool:
+    raise SystemExit('No C# compiler found: needs Windows (csc.exe) or Mono (mcs, e.g. apt install mono-mcs libmono-system-windows-forms4.0-cil).')
+args = [tool, '/nologo', '/target:winexe', '/optimize+', '/out:' + exe,
         '/win32icon:' + os.path.join(HERE, 'studio.ico'), '/reference:System.Windows.Forms.dll']
 args += [f'/resource:{os.path.join(OUT, f)},{f}' for f in files]
 subprocess.run(args + [os.path.join(HERE, 'Studio.cs')], check=True)
