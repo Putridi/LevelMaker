@@ -163,8 +163,8 @@ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
 const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),
-  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Switch game (project browser)',browser]]),
-  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
+  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Recover an earlier autosave…',openRecover],['Switch game (project browser)',browser]]),
+  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
   menu('Export',exportItems),
   menu('Help',[['Quick start',quick],['Controls',controls],['User guide',()=>open(S.guide)]]));
@@ -617,4 +617,43 @@ old.remove();
 if(foliage.types.length)renderPalette();
 showMode(toolMode(tool)||'build',false);setTool(tool);heading();relist();
 window.studio={showMode,look,choose,get mode(){return mode}};
+/* ----- history list and recoverable autosaves ----- */
+const listPopup=(title,items,empty)=>{
+  sheet.textContent='';
+  const list=make('div',{className:'plist'},...(items.length?items.map(([label,fn])=>btn(label,()=>{sheet.classList.remove('on');fn()},{})):[make('p',{textContent:empty||'Nothing here yet.'})]));
+  sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),list,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on');
+};
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+' s ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'};
+// each undo step remembers which tool was in hand and when, so the list means something
+const tagUndo=pushUndo;
+pushUndo=function(){tagUndo();const e=undoStack[undoStack.length-1],on=document.querySelector('[data-t].on');if(e&&!e.when){e.when=Date.now();e.what=on?on.textContent.trim():'Edit'}};
+function openHistory(){
+  const n=undoStack.length,items=undoStack.map((e,i)=>{const back=n-i;return[`${e.plants?'Foliage':(e.what||'Edit')}${e.when?'  ·  '+ago(e.when):''}  (go back ${back} step${back>1?'s':''})`,()=>busy(()=>{for(let k=0;k<back;k++)undo()})]}).reverse();
+  if(redoStack.length)items.unshift([`Redo all ${redoStack.length} undone step${redoStack.length>1?'s':''}`,()=>busy(()=>{while(redoStack.length)redo()})]);
+  listPopup('History: click a step to go back to before it',items,'No steps yet. Edit something and it appears here.');
+}
+// a copy of the map is kept every few minutes, so a bad change or crash can be wound back further than the last autosave
+const plainAutosave=autosave;let lastKeep=0;
+const KEEPS=5,keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
+autosave=async function(){
+  await plainAutosave();
+  if(editing||Date.now()-lastKeep<120000)return;
+  lastKeep=Date.now();
+  try{
+    const all=keeps(),n=all.length?Math.max(...all.map(a=>a.n))+1:1;
+    await request((await store('readwrite')).put({blob:projectBlob(),unsaved},'keep'+n));
+    all.push({n,t:Date.now(),name:$('pname').value});
+    while(all.length>KEEPS){const old=all.shift();await request((await store('readwrite')).delete('keep'+old.n))}
+    localStorage.setItem('studioKeeps-'+S.key,JSON.stringify(all));
+  }catch(e){}
+};
+function openRecover(){
+  const items=keeps().slice().reverse().map(a=>[`${new Date(a.t).toLocaleString()}  ·  ${a.name||'My terrain'}  (${ago(a.t)})`,async()=>{
+    if(!replaceOk())return;
+    try{const rec=await request((await store('readonly')).get('keep'+a.n));if(!rec)throw new Error('missing');
+      loading=true;try{await openProject(rec.blob)}finally{loading=false}
+      unsaved=true;status('Recovered the autosave from '+new Date(a.t).toLocaleTimeString()+'. Save it to keep it.')}
+    catch(e){alert('That autosave could not be opened.')}}]);
+  listPopup('Recover an earlier autosave',items,'None yet. A copy is kept every few minutes while you work.');
+}
 })();

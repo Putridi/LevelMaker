@@ -143,3 +143,4 @@ label b:empty{display:none}
 #lines3d{position:absolute;flex:none;background:none;pointer-events:none}
 #ue #tag3d{position:absolute;left:96px;top:8px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33}
 #ue #tag3d.on{border-color:var(--hi2);color:#fff}
+.plist{display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto;padding:10px 14px}.plist button{text-align:left}.plist p{color:#8a8a8a;margin:6px 0}
