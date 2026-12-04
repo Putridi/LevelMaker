@@ -78,7 +78,8 @@ const S = {
   radius:60, strength:50, hardness:.3, brush:'raise', setH:20, terrace:8,
   layer:0, lineTool:'river', lineW:12, lineFall:20, lineDepth:3, lineH:3, linePaint:true, lineLayer:4,
   ftool:'paint', ftype:0, fradius:40, hedgeStep:1.5,
-  origin:'center', showWater:true, showGrid:true, gridStep:250, baseLayer:0
+  origin:'center', bStyle:'normandy', bClass:'village', bMode:'generate', bScale:100, bDensity:70, bSeed:1, bFlatten:true, bRoads:true, bTrees:true, bClear:true, bRoadLayer:-1, bType:0, bRot:0, bEraseR:40,
+  showWater:true, showGrid:true, gridStep:250, baseLayer:0
 };
 // auto-texture rules (height as % of max height, slope in degrees)
 const RULES = [
@@ -179,7 +180,7 @@ function allocate(sz,res){
   waterMesh=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({color:0x2a6fa8,transparent:true,opacity:.55,depthWrite:false}));
   waterMesh.rotation.x=-Math.PI/2;scene.add(waterMesh);
   camera.far=size*8;camera.updateProjectionMatrix();
-  F=[];rebuildHash();LINE.length=0;drawLine();
+  F=[];B=[];bDirty=true;STREETS=[];rebuildHash();LINE.length=0;drawLine();
   markAll();
 }
 const LCOL=LAYERS.map(l=>new THREE.Color(l.c));
@@ -260,13 +261,14 @@ function pickTerrain(){
   return null;
 }
 let hover=null,painting=false,stroke=null,drag=null;
-const activeTool=()=>['sculpt','lines','texture','foliage'].includes(S.tab)?S.tab:null;
+const activeTool=()=>['sculpt','lines','texture','foliage','settle'].includes(S.tab)?S.tab:null;
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{
   canvas.setPointerCapture(e.pointerId);canvas.focus();
   const tool=activeTool();
   if(e.button===0&&tool){
     setMouse(e);hover=pickTerrain();if(!hover)return;
+    if(tool==='settle'){if(S.bMode==='generate')genSettlement(hover.x,hover.z);else if(S.bMode==='single')placeSingle(hover.x,hover.z);else eraseBuildings(hover.x,hover.z);return}
     if(tool==='lines'||(tool==='foliage'&&S.ftool==='hedgerow')){LINE.push({x:hover.x,z:hover.z});drawLine();return}
     pushUndo();stroke={ref:hover.y,type:tool};
     if(tool==='foliage'&&S.ftool==='single'){plantSingle(hover.x,hover.z);return}
@@ -303,9 +305,9 @@ function setRadius(r){const k=S.tab==='foliage'?'fradius':'radius';S[k]=clamp(Ma
 
 /* ---------- undo ---------- */
 const undoS=[],redoS=[];
-const snap=()=>({H:H.slice(),P:P.slice(),F:F.slice(),N,size});
+const snap=()=>({H:H.slice(),P:P.slice(),F:F.slice(),B:B.slice(),N,size});
 function pushUndo(){undoS.push(snap());if(undoS.length>16)undoS.shift();redoS.length=0}
-function restore(s){if(s.N!==N||s.size!==size){allocate(s.size,s.N)}H.set(s.H);P.set(s.P);F=s.F.slice();rebuildHash();markAll();changed()}
+function restore(s){if(s.N!==N||s.size!==size){allocate(s.size,s.N)}H.set(s.H);P.set(s.P);F=s.F.slice();B=s.B.slice();bDirty=true;rebuildHash();markAll();changed()}
 function undo(){if(!undoS.length)return toast('Nothing to undo');redoS.push(snap());restore(undoS.pop())}
 function redo(){if(!redoS.length)return toast('Nothing to redo');undoS.push(snap());restore(redoS.pop())}
 
@@ -495,6 +497,276 @@ function fillMap(){
 }
 function finishStroke(){drawLine();gridDirty=true;changed();foliageDirty=true}
 
+/* ---------- settlements (villages / towns / cities) ---------- */
+const BLIMIT=4000;let B=[],bDirty=true,STREETS=[];
+const CLASSES={hamlet:{r:60,n:0,label:'Hamlet'},village:{r:120,n:1,label:'Village'},town:{r:220,n:2,label:'Town'},city:{r:340,n:3,label:'City'}};
+// roles: home, farm, aux, shop, civic, church, tall, ind, terrace. once = placed once as a landmark. minC = smallest settlement class (0 hamlet..3 city)
+const BS={
+ normandy:{label:'1940s Normandy',setback:[4,12],gap:[6,28],grid:false,hedges:true,treeType:0,
+  zones:{c:{home:3,shop:2},m:{home:4,farm:2.5,aux:1},o:{farm:4,home:2,aux:2}},
+  types:[
+   {k:'farmhouse',n:'Stone farmhouse',w:14,d:8,h:6,wall:'#b8a98b',roof:'#4f4a55',role:'farm'},
+   {k:'barn',n:'Stone barn',w:18,d:10,h:7,wall:'#a39274',roof:'#5a5149',role:'aux'},
+   {k:'cottage',n:'Stone cottage',w:9,d:6,h:5,wall:'#c0b093',roof:'#6b5a4a',role:'home'},
+   {k:'townhouse',n:'Town house',w:10,d:8,h:8,wall:'#c7bda3',roof:'#4a4a55',role:'home',minC:1},
+   {k:'cafe',n:'Café / shop',w:9,d:8,h:7.5,wall:'#cdbf9f',roof:'#4a4a55',role:'shop',minC:1},
+   {k:'mairie',n:'Town hall (mairie)',w:15,d:10,h:9,wall:'#d1c7ad',roof:'#44444c',role:'civic',minC:1,once:1},
+   {k:'church',n:'Church',w:10,d:24,h:11,wall:'#b3a995',roof:'#4a4a50',role:'church',minC:1,tower:{s:6,h:20}},
+   {k:'shed',n:'Shed',w:5,d:4,h:3,wall:'#8d7e66',roof:'#5b4e40',role:'aux'}]},
+ english:{label:'English town / village',setback:[3,7],gap:[2,8],grid:false,hedges:true,treeType:0,shopClose:true,
+  zones:{c:{shop:4,terrace:4,home:1},m:{terrace:3,home:4},o:{home:3,aux:1}},
+  types:[
+   {k:'terrace_house',n:'Terraced house',w:5.5,d:8,h:7.5,wall:'#9b5a45',roof:'#4a4a52',role:'terrace'},
+   {k:'semi',n:'Semi-detached',w:10,d:8,h:7,wall:'#a8654e',roof:'#4f4f58',role:'home'},
+   {k:'cottage',n:'Thatched cottage',w:8,d:6,h:6,wall:'#d3c7a4',roof:'#a89560',role:'home'},
+   {k:'shop',n:'High-street shop',w:6,d:9,h:8,wall:'#8f5545',roof:'#4a4a52',role:'shop',minC:1},
+   {k:'pub',n:'Village pub',w:13,d:9,h:8.5,wall:'#7d4a3b',roof:'#44444c',role:'civic',minC:0,once:1},
+   {k:'church',n:'Parish church',w:9,d:22,h:13,wall:'#a9a392',roof:'#4a4a50',role:'church',minC:1,tower:{s:6,h:22}},
+   {k:'manor',n:'Manor house',w:22,d:12,h:10,wall:'#a56a52',roof:'#4a4a52',role:'civic',minC:1,once:1},
+   {k:'townhall',n:'Town hall',w:18,d:12,h:11,wall:'#b8aa8c',roof:'#44444c',role:'civic',minC:2,once:1},
+   {k:'barn',n:'Barn',w:16,d:9,h:6.5,wall:'#6b5236',roof:'#4a4038',role:'aux'}]},
+ chernarus:{label:'Chernarus-style',setback:[6,14],gap:[6,20],grid:true,hedges:false,treeType:2,
+  zones:{c:{tall:3,shop:1.5,home:1},m:{home:4,tall:1.5,aux:.8},o:{home:3,aux:2,farm:1,ind:.7}},
+  types:[
+   {k:'house_small',n:'Small plaster house',w:8,d:7,h:5,wall:'#d4ccb4',roof:'#8a3b2a',role:'home'},
+   {k:'house_brick',n:'Brick house',w:9,d:8,h:6,wall:'#a8573f',roof:'#5a5a5a',role:'home'},
+   {k:'shed',n:'Shed',w:4,d:4,h:3,wall:'#8a7a5c',roof:'#4f4f4f',role:'aux'},
+   {k:'apartment_block',n:'Apartment block (5 floors)',w:42,d:12,h:15,wall:'#b5b1a5',roof:'#6a6a6a',role:'tall',minC:2,flat:1},
+   {k:'apartment_small',n:'Apartment block (3 floors)',w:24,d:11,h:10,wall:'#bdb7a6',roof:'#6a6a6a',role:'tall',minC:2,flat:1},
+   {k:'store',n:'Store',w:12,d:8,h:5,wall:'#c9c1a8',roof:'#6a3a2a',role:'shop',minC:1},
+   {k:'admin',n:'Administration building',w:18,d:10,h:8,wall:'#c7c0aa',roof:'#4f4f4f',role:'civic',minC:1,once:1},
+   {k:'school',n:'School',w:38,d:14,h:8,wall:'#c4bda6',roof:'#6a3a2a',role:'civic',minC:2,once:1},
+   {k:'church',n:'Orthodox church',w:12,d:16,h:15,wall:'#e9e6da',roof:'#2f6b5a',role:'church',minC:1,tower:{s:5,h:23}},
+   {k:'factory',n:'Factory',w:50,d:28,h:10,wall:'#8c8a80',roof:'#5a5a5a',role:'ind',minC:3,flat:1},
+   {k:'barn',n:'Collective-farm barn',w:30,d:12,h:6,wall:'#7d6a4c',roof:'#4f4f4f',role:'farm'}]}
+};
+for(const st of Object.values(BS))for(const t of st.types){t._wc=new THREE.Color(t.wall);t._rc=new THREE.Color(t.roof)}
+const bName=b=>b.st+'_'+b.k;
+
+const boxG=new THREE.BoxGeometry(1,1,1);boxG.translate(0,.5,0);
+const roofG=new THREE.ConeGeometry(Math.SQRT1_2,1,4);roofG.rotateY(Math.PI/4);roofG.translate(0,.5,0);
+const bMat=new THREE.MeshLambertMaterial({color:0xffffff});
+const instWall=new THREE.InstancedMesh(boxG,bMat,BLIMIT*2),instRoof=new THREE.InstancedMesh(roofG,bMat,BLIMIT*2);
+for(const m of [instWall,instRoof]){m.frustumCulled=false;m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(BLIMIT*6),3);m.count=0;scene.add(m)}
+function setInst(mesh,n,x,y,z,r,sx,sy,sz,col,k){
+  const a=mesh.instanceMatrix.array,o=n*16,c=Math.cos(r),s=Math.sin(r);
+  a[o]=sx*c;a[o+1]=0;a[o+2]=-sx*s;a[o+3]=0;a[o+4]=0;a[o+5]=sy;a[o+6]=0;a[o+7]=0;a[o+8]=sz*s;a[o+9]=0;a[o+10]=sz*c;a[o+11]=0;a[o+12]=x;a[o+13]=y;a[o+14]=z;a[o+15]=1;
+  const ca=mesh.instanceColor.array;ca[n*3]=col.r*k;ca[n*3+1]=col.g*k;ca[n*3+2]=col.b*k;
+}
+function updateBuildingMesh(){
+  let nw=0,nr=0;
+  for(const b of B){
+    const sp=b.sp,k=.9+.2*b.tint,y=b.y-.25,rh=sp.flat?.6:Math.min(sp.w,sp.d)*.38;
+    setInst(instWall,nw++,b.x,y,b.z,b.r,sp.w,sp.h+.25,sp.d,sp._wc,k);
+    setInst(instRoof,nr++,b.x,y+sp.h+.25,b.z,b.r,sp.w*1.05,rh,sp.d*1.05,sp._rc,k);
+    if(sp.tower){const t=sp.tower,off=sp.d/2-t.s/2,tx=b.x+Math.sin(b.r)*off,tz=b.z+Math.cos(b.r)*off;
+      setInst(instWall,nw++,tx,y,tz,b.r,t.s,t.h+.25,t.s,sp._wc,k);setInst(instRoof,nr++,tx,y+t.h+.25,tz,b.r,t.s*1.05,t.s*1.4,t.s*1.05,sp._rc,k)}
+  }
+  instWall.count=nw;instRoof.count=nr;
+  for(const m of [instWall,instRoof]){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
+  bDirty=false;$('#bcount')&&($('#bcount').textContent=B.length.toLocaleString()+' buildings');
+}
+
+/* streets */
+function mkStreet(pts,w,main){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z));return{pts,cum,len:cum[cum.length-1],w,main}}
+function polyPoint(st,s){s=clamp(s,0,st.len);let i=1;while(i<st.cum.length-1&&st.cum[i]<s)i++;
+  const a=st.pts[i-1],b=st.pts[i],l=(st.cum[i]-st.cum[i-1])||1,t=(s-st.cum[i-1])/l;return{x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,tx:(b.x-a.x)/l,tz:(b.z-a.z)/l}}
+function ptSeg(px,pz,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz;let t=l2?((px-ax)*dx+(pz-az)*dz)/l2:0;t=clamp(t,0,1);const qx=ax+dx*t,qz=az+dz*t;return{d:Math.hypot(px-qx,pz-qz),qx,qz}}
+function streetEdgeDist(x,z){let best=1e9,qx=0,qz=0;for(const st of STREETS)for(let i=1;i<st.pts.length;i++){const r=ptSeg(x,z,st.pts[i-1].x,st.pts[i-1].z,st.pts[i].x,st.pts[i].z),e=r.d-st.w/2;if(e<best){best=e;qx=r.qx;qz=r.qz}}return{d:best,qx,qz}}
+
+/* building geometry helpers. Local x = (cos r, -sin r) along the width, local z = (sin r, cos r) = FRONT (faces the street) */
+function corners(x,z,w,d,r){const c=Math.cos(r),s=Math.sin(r);return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c])}
+function obbOverlap(a,b,margin){
+  const axes=[[Math.cos(a.r),-Math.sin(a.r)],[Math.sin(a.r),Math.cos(a.r)],[Math.cos(b.r),-Math.sin(b.r)],[Math.sin(b.r),Math.cos(b.r)]];
+  const dx=b.x-a.x,dz=b.z-a.z;
+  for(const[ux,uz]of axes){
+    const ra=a.w/2*Math.abs(ux*Math.cos(a.r)-uz*Math.sin(a.r))+a.d/2*Math.abs(ux*Math.sin(a.r)+uz*Math.cos(a.r));
+    const rb=b.w/2*Math.abs(ux*Math.cos(b.r)-uz*Math.sin(b.r))+b.d/2*Math.abs(ux*Math.sin(b.r)+uz*Math.cos(b.r));
+    if(Math.abs(dx*ux+dz*uz)>=ra+rb+margin)return false;
+  }
+  return true;
+}
+function siteOK(sp,x,z,r){
+  const cs=corners(x,z,sp.w,sp.d,r),hs=[];
+  for(const c of cs){if(Math.abs(c[0])>half-6||Math.abs(c[1])>half-6)return false;hs.push(hAt(c[0],c[1]))}
+  hs.push(hAt(x,z));const mn=Math.min(...hs),mx=Math.max(...hs);
+  if(mn<S.water+.3||mx-mn>(S.bFlatten?3.2:1.4)||slopeAt(x,z)>18)return false;
+  if(STREETS.length){if(streetEdgeDist(x,z).d<.8)return false;for(const c of cs)if(streetEdgeDist(c[0],c[1]).d<.8)return false}
+  return true;
+}
+function tryAdd(stName,sp,x,z,r,margin){
+  if(B.length>=BLIMIT-1||!siteOK(sp,x,z,r))return null;
+  const me={x,z,w:sp.w,d:sp.d,r};
+  for(const o of B){const q=o.sp;if(Math.hypot(o.x-x,o.z-z)>(sp.w+sp.d+q.w+q.d)*.55+4)continue;if(obbOverlap(me,{x:o.x,z:o.z,w:q.w,d:q.d,r:o.r},margin))return null}
+  const b={st:stName,k:sp.k,x,z,r,y:0,sp,tint:rnd()};B.push(b);return b;
+}
+function settleY(b){const cs=corners(b.x,b.z,b.sp.w,b.sp.d,b.r),hs=cs.map(c=>hAt(c[0],c[1]));hs.push(hAt(b.x,b.z));return S.bFlatten?hs.reduce((a,v)=>a+v,0)/hs.length:Math.min(...hs)}
+function flattenBuilding(b){
+  b.y=settleY(b);if(!S.bFlatten)return;
+  const w2=b.sp.w/2,d2=b.sp.d/2,m=4,rad=Math.hypot(w2,d2)+m+1,c=Math.cos(b.r),s=Math.sin(b.r);
+  const ci=Math.round((b.x+half)/cell),cj=Math.round((b.z+half)/cell),R=Math.ceil(rad/cell)+1;
+  for(let j=Math.max(0,cj-R);j<=Math.min(N-1,cj+R);j++)for(let i=Math.max(0,ci-R);i<=Math.min(N-1,ci+R);i++){
+    const dx=i*cell-half-b.x,dz=j*cell-half-b.z,lx=dx*c-dz*s,lz=dx*s+dz*c;
+    const dist=Math.hypot(Math.max(Math.abs(lx)-w2,0),Math.max(Math.abs(lz)-d2,0)),wt=1-smooth(0,m,dist);
+    if(wt>0)H[j*N+i]+=(b.y-H[j*N+i])*wt;
+  }
+  markDirty(ci-R,cj-R,ci+R,cj+R);
+}
+
+/* generator */
+function genSettlement(cx,cz){
+  const st=BS[S.bStyle],cls=CLASSES[S.bClass],R=Math.min(cls.r*S.bScale/100,size*.45);
+  rngState=((S.bSeed+1)*2654435761+Math.round(cx)*31+Math.round(cz)*17)>>>0||1;
+  pushUndo();
+  const startCount=B.length;
+  const lim=half-6,cl=v=>clamp(v,-lim,lim);
+  const d0=rnd()*Math.PI,dxm=Math.cos(d0),dzm=Math.sin(d0),nxm=-dzm,nzm=dxm;
+  const wander=st.grid?R*.03:R*.13;
+  const curvy=(ax,az,bx,bz,w,main,wd)=>{const L=Math.hypot(bx-ax,bz-az)||1,n=Math.max(2,Math.ceil(L/18)),px=-(bz-az)/L,pz=(bx-ax)/L,sd=rnd()*100,pts=[];
+    for(let i=0;i<=n;i++){const t=i/n,off=(vnoise(t*L/70+sd,sd*.7,5)-.5)*2*wd;pts.push({x:cl(ax+(bx-ax)*t+px*off),z:cl(az+(bz-az)*t+pz*off)})}return mkStreet(pts,w,main)};
+  const mainW=cls.n>=3?10:cls.n===2?8:6,brW=cls.n>=3?8:cls.n===2?6:4.5;
+  const L=(cls.n===0?1.4:1.9)*R;
+  const main=curvy(cx-dxm*L/2,cz-dzm*L/2,cx+dxm*L/2,cz+dzm*L/2,mainW,true,wander);
+  const streets=[main];
+  const br=(par,t,side,len,w)=>{const p=polyPoint(par,par.len*t),ang=Math.atan2(p.tz,p.tx)+side*(Math.PI/2+(st.grid?0:(rnd()-.5)*.7));
+    return curvy(p.x,p.z,p.x+Math.cos(ang)*len,p.z+Math.sin(ang)*len,w,false,wander*.7)};
+  if(cls.n===0){if(rnd()<.6)streets.push(br(main,.3+rnd()*.4,rnd()<.5?1:-1,R*.7,brW))}
+  else if(cls.n===1){for(let i=0;i<3;i++)streets.push(br(main,(i+1)/4+(rnd()-.5)*.1,i%2?1:-1,R*(.45+rnd()*.3),brW))}
+  else{
+    const offs=cls.n>=3?[-.46,.46]:[-.4];
+    const parents=[main];
+    for(const o of offs){const k=.85*L/2,off=o*R;parents.push(curvy(cx-dxm*k+nxm*off,cz-dzm*k+nzm*off,cx+dxm*k+nxm*off,cz+dzm*k+nzm*off,mainW-2,true,wander));}
+    streets.push(...parents.slice(1));
+    const k=cls.n>=3?5:3;
+    for(let i=0;i<k;i++){const t=(i+.6)/(k+.2)*.8+.1;
+      streets.push(br(main,t,1,R*.58,brW),br(main,t,-1,R*.58,brW));}
+    if(cls.n>=3)for(const p of parents.slice(1))streets.push(br(p,.25+rnd()*.5,rnd()<.5?1:-1,R*.35,brW));
+  }
+  STREETS=streets;
+  const roadLayer=S.bRoadLayer>=0?S.bRoadLayer:(S.bStyle==='normandy'?1:3);
+  // roads: flatten along grade and paint
+  if(S.bRoads){
+    for(const s of streets){const pts=[];const step=Math.max(cell*.75,1);
+      for(let d=0;d<s.len;d+=step){const q=polyPoint(s,d);pts.push({x:q.x,z:q.z})}pts.push(s.pts[s.pts.length-1]);
+      applyLineOp(pts,'road',{w:s.w,fall:6,depth:0,height:0,paint:true,layer:roadLayer});}
+  }
+  const zoneOf=(x,z)=>{const q=Math.hypot(x-cx,z-cz)/R;return q<.33?'c':q<.7?'m':'o'};
+  const pickType=(zone,noTerrace)=>{
+    const zt=st.zones[zone],items=[];let tot=0;
+    for(const[role,wt]of Object.entries(zt)){if(noTerrace&&role==='terrace')continue;
+      const a=st.types.filter(t=>t.role===role&&(t.minC||0)<=cls.n&&!t.once);const w2=(role==='farm'||role==='aux')&&zone!=='o'?wt/(1+cls.n*1.5):wt; // farms/sheds thin out toward town centres
+      if(a.length&&w2>0){items.push([w2,a]);tot+=w2}}
+    if(!tot)return null;let q=rnd()*tot;for(const[wt,a]of items){q-=wt;if(q<=0)return a[Math.floor(rnd()*a.length)]}return items[0][1][0];
+  };
+  const setbackFor=sp=>{let[a,b]=st.setback;
+    if(sp.role==='farm'||sp.role==='aux'){a+=3;b+=10}
+    if(sp.role==='tall'||sp.role==='ind'){a=14;b=22}
+    if(sp.role==='terrace'||(sp.role==='shop'&&st.shopClose)){a=1.5;b=3}
+    if(sp.role==='church'){a=10;b=18}
+    return a+rnd()*(b-a)};
+  const placeAt=(street,s,side,sp,setback,margin)=>{
+    const p=polyPoint(street,s),nx=-p.tz*side,nz=p.tx*side,off=street.w/2+setback+sp.d/2;
+    return tryAdd(S.bStyle,sp,p.x+nx*off,p.z+nz*off,Math.atan2(-nx,-nz),margin);
+  };
+  const dens=S.bDensity/70,gapOf=()=>(st.gap[0]+rnd()*(st.gap[1]-st.gap[0]))/dens;
+  // landmarks (church, civic buildings) near the middle of the settlement
+  const landmarks=st.types.filter(t=>(t.once||t.role==='church')&&(t.minC||0)<=cls.n);
+  for(const sp of landmarks){
+    for(let a=0;a<80;a++){
+      const s=streets[rnd()<.75?0:Math.floor(rnd()*streets.length)],t=s.main?.25+rnd()*.5:.2+rnd()*.6,pos=polyPoint(s,s.len*t);
+      if(Math.hypot(pos.x-cx,pos.z-cz)>R*.6)continue;
+      if(placeAt(s,s.len*t,rnd()<.5?1:-1,sp,setbackFor(sp),2.5))break;
+    }
+  }
+  // buildings along streets
+  for(const street of streets)for(const side of[1,-1]){
+    let s=2+rnd()*8;
+    while(s<street.len-2){
+      const pos=polyPoint(street,s),zone=zoneOf(pos.x,pos.z),spec=pickType(zone,false);
+      if(!spec){s+=10;continue}
+      if(rnd()>(zone==='c'?1:zone==='m'?.92:.65)){s+=gapOf()*.6+4;continue}
+      if(spec.role==='terrace'){
+        const run=3+Math.floor(rnd()*5);let ok=0,ss=s;const sb=setbackFor(spec);
+        for(let q=0;q<run;q++){if(placeAt(street,ss+spec.w/2,side,spec,sb,-.2)){ok++;ss+=spec.w}else break}
+        s=ss+(ok?gapOf():4);continue;
+      }
+      const b=placeAt(street,s+spec.w/2,side,spec,setbackFor(spec),2);
+      if(b){
+        if(spec.role==='farm'&&S.bStyle==='normandy'){
+          const barn=st.types.find(t=>t.k==='barn'),shed=st.types.find(t=>t.k==='shed'),fx=Math.sin(b.r),fz=Math.cos(b.r),lx=Math.cos(b.r),lz=-Math.sin(b.r);
+          const bo=spec.d/2+7+barn.d/2,lat=(rnd()-.5)*10;
+          tryAdd('normandy',barn,b.x-fx*bo+lx*lat,b.z-fz*bo+lz*lat,b.r,2);
+          if(rnd()<.6){const so=spec.w/2+6+shed.w/2;tryAdd('normandy',shed,b.x+lx*so,b.z+lz*so,b.r,2)}
+        }
+        s+=spec.w+gapOf();
+      }else s+=6;
+    }
+  }
+  // infill between streets (towns and cities)
+  if(cls.n>=1){
+    const tries=Math.round(dens*Math.pow(R/9,2)*[0,.25,.6,1][cls.n]);
+    for(let a=0;a<tries;a++){
+      const ang=rnd()*6.2832,rr=Math.sqrt(rnd())*R*.95,x=cx+Math.cos(ang)*rr,z=cz+Math.sin(ang)*rr,zone=zoneOf(x,z),spec=pickType(zone,true);
+      if(!spec)continue;
+      const ne=streetEdgeDist(x,z);if(ne.d<spec.d/2+3||ne.d>70)continue;
+      const fx=ne.qx-x,fz=ne.qz-z;
+      tryAdd(S.bStyle,spec,x,z,Math.atan2(fx,fz),2.5);
+    }
+  }
+  const made=B.slice(startCount);
+  for(const b of made)flattenBuilding(b);
+  // clear existing foliage inside the settlement footprint
+  if(S.bClear&&F.length){
+    const R2=(R+80)**2;
+    F=F.filter(f=>{
+      if((f.x-cx)**2+(f.z-cz)**2>R2)return true;
+      if(streetEdgeDist(f.x,f.z).d<1)return false;
+      for(const b of made){const dx=f.x-b.x,dz=f.z-b.z;if(dx*dx+dz*dz>(b.sp.w+b.sp.d)**2*.3)continue;
+        const lx=dx*Math.cos(b.r)-dz*Math.sin(b.r),lz=dx*Math.sin(b.r)+dz*Math.cos(b.r);if(Math.abs(lx)<b.sp.w/2+1.5&&Math.abs(lz)<b.sp.d/2+1.5)return false}
+      return true;
+    });rebuildHash();
+  }
+  // street trees and hedgerows
+  if(S.bTrees){
+    const near=(x,z)=>{for(const b of made){const dx=x-b.x,dz=z-b.z;if(dx*dx+dz*dz<(b.sp.w+b.sp.d)**2*.3){const lx=dx*Math.cos(b.r)-dz*Math.sin(b.r),lz=dx*Math.sin(b.r)+dz*Math.cos(b.r);if(Math.abs(lx)<b.sp.w/2+2&&Math.abs(lz)<b.sp.d/2+2)return true}}return false};
+    for(const street of streets)for(const side of[1,-1]){
+      let run=0;
+      for(let s=3;s<street.len-3;s+=1.6){
+        if(F.length>=LIMIT)break;
+        const p=polyPoint(street,s),off=street.w/2+1.5,x=p.x-p.tz*side*off,z=p.z+p.tx*side*off;
+        if(hAt(x,z)<S.water+.3||near(x,z)||Math.abs(x)>half-3||Math.abs(z)>half-3)continue;
+        if(st.hedges){if(run<=0&&rnd()<.02)run=8+rnd()*30;if(run>0){run--;addPlant(4,x+(rnd()-.5)*.3,z+(rnd()-.5)*.3);continue}}
+        if(rnd()<.045)addPlant(st.treeType,x,z);
+      }
+    }
+    foliageDirty=true;
+  }
+  bDirty=true;markAll();changed();
+  toast(`${cls.label} generated: ${made.length} buildings, ${streets.length} streets`);
+}
+function placeSingle(x,z){
+  const sp=BS[S.bStyle].types[S.bType]||BS[S.bStyle].types[0];if(B.length>=BLIMIT-1)return toast('Building limit reached');
+  pushUndo();const b={st:S.bStyle,k:sp.k,x,z,r:S.bRot*Math.PI/180,y:0,sp,tint:rnd()};B.push(b);flattenBuilding(b);bDirty=true;changed();
+}
+function eraseBuildings(x,z){
+  pushUndo();const n=B.length;B=B.filter(b=>Math.hypot(b.x-x,b.z-z)>S.bEraseR);bDirty=true;changed();toast((n-B.length)+' buildings removed');
+}
+function bYaw(b){return((180-b.r*57.29578)%360+360)%360} // Unity yaw: front (+Z) faces the street
+function buildingCSV(){
+  const rows=['style,type,name,x,y,z,yaw,width,depth,height'];
+  for(const b of B){const c=exportCoord(b);rows.push([b.st,b.k,bName(b),rnd2(c.x),rnd2(b.y),rnd2(c.z),Math.round(bYaw(b)),b.sp.w,b.sp.d,b.sp.h].join(','))}
+  return rows.join('\n');
+}
+function buildingLua(){
+  const names=[...new Set(B.map(bName))],out=['-- Generated by ER2 Terrain Tool (settlements)','-- Origin: '+(S.origin==='corner'?'south-west corner':'map centre')+'. x east, z north, y up. yaw in degrees (front/door faces +Z at yaw 0).',
+    '-- !! Replace the REPLACE_ME values with real Easy Red 2 building/prefab IDs and adapt SpawnBuilding() to the real spawn call (placeholders).','','local BUILDING_IDS = {'];
+  names.forEach(n=>out.push(`  ["${n}"] = "REPLACE_ME_${n.toUpperCase()}",`));
+  out.push('}','','local function SpawnBuilding(id, x, y, z, yaw)','  -- TODO: replace with the real ER2 spawn function','end','','local BUILDINGS = {');
+  for(const b of B){const c=exportCoord(b);out.push(`  {"${bName(b)}",${rnd2(c.x)},${rnd2(b.y)},${rnd2(c.z)},${Math.round(bYaw(b))}},`)}
+  out.push('}','','for _, b in ipairs(BUILDINGS) do','  SpawnBuilding(BUILDING_IDS[b[1]], b[2], b[3], b[4], b[5])','end');
+  return out.join('\n');
+}
+
 /* ---------- main loop ---------- */
 let last=performance.now(),lastFol=0;
 function frame(now){
@@ -505,12 +777,13 @@ function frame(now){
     else if(stroke.type==='foliage')foliagePaint(hover.x,hover.z,dt);
   }
   updateMesh();
+  if(bDirty)updateBuildingMesh();
   if(gridDirty&&!painting)updateGrid();
   if(foliageDirty&&now-lastFol>90){updateFoliageMesh();lastFol=now}
   waterMesh.visible=S.showWater;waterMesh.position.y=S.water;
   // brush ring
-  const tool=activeTool(),rr=tool==='foliage'?S.fradius:S.radius;
-  if(hover&&(tool==='sculpt'||tool==='texture'||(tool==='foliage'&&['paint','erase'].includes(S.ftool)))){
+  const tool=activeTool(),rr=tool==='foliage'?S.fradius:tool==='settle'?(S.bMode==='erase'?S.bEraseR:Math.min(CLASSES[S.bClass].r*S.bScale/100,size*.45)):S.radius;
+  if(hover&&(tool==='settle'?S.bMode!=='single':false||tool==='sculpt'||tool==='texture'||(tool==='foliage'&&['paint','erase'].includes(S.ftool)))){
     const a=ringGeo.attributes.position.array;for(let q=0;q<=64;q++){const t=q/64*6.2832,x=hover.x+Math.cos(t)*rr,z=hover.z+Math.sin(t)*rr;a[q*3]=x;a[q*3+1]=hAt(x,z)+1;a[q*3+2]=z}
     ringGeo.attributes.position.needsUpdate=true;ring.visible=true;
   }else ring.visible=false;
@@ -519,7 +792,7 @@ function frame(now){
 function updateHud(){
   if(!hover){$('#hud').textContent='';return}
   const ux=hover.x+(S.origin==='corner'?half:0),uz=-hover.z+(S.origin==='corner'?half:0);
-  $('#hud').textContent=`x ${ux.toFixed(0)}  z ${uz.toFixed(0)}  height ${hover.y.toFixed(1)} m  slope ${slopeAt(hover.x,hover.z).toFixed(0)}°  ground ${LAYERS[layerAt(hover.x,hover.z)].n}  plants ${F.length.toLocaleString()}`;
+  $('#hud').textContent=`x ${ux.toFixed(0)}  z ${uz.toFixed(0)}  height ${hover.y.toFixed(1)} m  slope ${slopeAt(hover.x,hover.z).toFixed(0)}°  ground ${LAYERS[layerAt(hover.x,hover.z)].n}  plants ${F.length.toLocaleString()}  buildings ${B.length}`;
 }
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
 
@@ -576,7 +849,7 @@ function projectJSON(){
   const h=new Uint16Array(N*N);for(let i=0;i<h.length;i++)h[i]=h16(i);
   const f=new Float32Array(F.length*5);F.forEach((p,i)=>{f.set([p.t,p.x,p.z,p.r,p.s],i*5)});
   const {tab,...settings}=S;
-  return JSON.stringify({app:'er2-terrain',v:1,N,size,settings,rules:RULES,types:TYPES,H:b64(new Uint8Array(h.buffer)),P:b64(P),F:b64(new Uint8Array(f.buffer))});
+  return JSON.stringify({app:'er2-terrain',v:1,N,size,settings,rules:RULES,types:TYPES,H:b64(new Uint8Array(h.buffer)),P:b64(P),F:b64(new Uint8Array(f.buffer)),B:B.map(b=>[b.st,b.k,b.x,b.z,b.r,b.y])});
 }
 function loadProject(txt){
   const o=JSON.parse(txt);if(o.app!=='er2-terrain')throw new Error('Not an ER2 terrain project');
@@ -586,7 +859,7 @@ function loadProject(txt){
   o.rules.forEach((r,i)=>Object.assign(RULES[i],r));
   o.types.forEach((t,i)=>{if(TYPES[i])Object.assign(TYPES[i],t)});
   const fb=unb64(o.F),f=new Float32Array(fb.buffer);F=[];for(let i=0;i<f.length;i+=5)F.push({t:f[i],x:f[i+1],z:f[i+2],r:f[i+3],s:f[i+4]});
-  rebuildHash();markAll();resetCamera();buildPanels();switchTab(S.tab);
+  rebuildHash();B=(o.B||[]).filter(a=>BS[a[0]]&&BS[a[0]].types.some(t=>t.k===a[1])).map(a=>({st:a[0],k:a[1],x:a[2],z:a[3],r:a[4],y:a[5],sp:BS[a[0]].types.find(t=>t.k===a[1]),tint:hash(Math.round(a[2]),Math.round(a[3]),3)}));bDirty=true;markAll();resetCamera();buildPanels();switchTab(S.tab);
 }
 const idb=async(mode,fn)=>{const db=await new Promise((res,rej)=>{const r=indexedDB.open('er2terrain',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
   return new Promise((res,rej)=>{const t=db.transaction('kv',mode),rq=fn(t.objectStore('kv'));t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error)})};
@@ -623,7 +896,7 @@ const panels={};
 
 function buildPanels(){
   syncs.length=0;$('#tabs').innerHTML='';$('#panels').innerHTML='';
-  const tabs=[['map','Map'],['sculpt','Sculpt'],['lines','Lines'],['texture','Texture'],['foliage','Foliage'],['export','Export']];
+  const tabs=[['map','Map'],['sculpt','Sculpt'],['lines','Lines'],['texture','Texture'],['foliage','Foliage'],['settle','Village'],['export','Export']];
   tabs.forEach(([k,t])=>{const b=h('button',{'data-t':k,onclick:()=>switchTab(k)},t);$('#tabs').append(b);panels[k]=h('div',{class:'panel'});$('#panels').append(panels[k])});
 
   /* MAP */
@@ -726,6 +999,33 @@ function buildPanels(){
   slider(p,S,'hedgeStep','Hedge spacing',.5,5,.1,' m');
   p.append(h('div',{class:'note'},'Hedgerow: click points along the ground, then Apply. Limit is '+LIMIT.toLocaleString()+' plants; Fill map scales density down automatically when needed.'));
 
+  /* VILLAGE */
+  p=panels.settle;p.append(h('h4',{},'Style'));
+  const typeSel=h('select');
+  const fillTypes=()=>{typeSel.innerHTML='';BS[S.bStyle].types.forEach((t,i)=>typeSel.append(h('option',{value:i},`${t.n} (${t.w}×${t.d} m)`)));typeSel.value=Math.min(S.bType,BS[S.bStyle].types.length-1)};
+  typeSel.onchange=()=>S.bType=+typeSel.value;
+  chips(p,Object.entries(BS).map(([k,v])=>[k,v.label]),()=>S.bStyle,v=>{S.bStyle=v;S.bType=0;fillTypes()});
+  p.append(h('h4',{},'Settlement size'));
+  chips(p,Object.entries(CLASSES).map(([k,v])=>[k,v.label+' ~'+v.r+' m']),()=>S.bClass,v=>S.bClass=v);
+  slider(p,S,'bScale','Radius scale',50,150,5,'%');
+  slider(p,S,'bDensity','Building density',30,120,5,'%');
+  const sr2=h('div',{class:'row'},h('span',{},'Seed'),h('input',{type:'number',value:S.bSeed,onchange:e=>S.bSeed=+e.target.value||0}),btn('🎲',()=>{S.bSeed=Math.floor(Math.random()*9999);sr2.querySelector('input').value=S.bSeed}));
+  p.append(sr2);
+  check(p,S,'bFlatten','Flatten terrain under buildings');
+  check(p,S,'bRoads','Build roads (flatten + paint)');
+  select(p,S,'bRoadLayer','Road surface',[[-1,'Auto'],...LAYERS.map((l,i)=>[i,l.n])]);
+  check(p,S,'bTrees','Street trees and hedgerows');
+  check(p,S,'bClear','Clear existing foliage inside');
+  p.append(h('h4',{},'Tool'));
+  chips(p,[['generate','Generate settlement'],['single','Single building'],['erase','Erase']],()=>S.bMode,v=>S.bMode=v);
+  p.append(h('div',{class:'note'},'Generate: click the terrain to build a settlement centred there (undo with Ctrl+Z; same seed + spot gives the same layout). Single: places the building below at the click, using the rotation. Erase: removes buildings inside the ring.'));
+  p.append(h('div',{class:'row'},h('span',{},'Building'),typeSel));fillTypes();
+  slider(p,S,'bRot','Rotation',0,359,1,'°');
+  slider(p,S,'bEraseR','Erase radius',5,300,1,' m');
+  p.append(h('div',{class:'row'},h('span',{},'Count'),h('b',{id:'bcount'},'0 buildings')));
+  p.append(btn('Remove all buildings',()=>{pushUndo();B=[];bDirty=true;changed()},'warn'));
+  p.append(h('div',{class:'note'},'Boxes with roofs are placeholders for the 3D preview. Real models are assigned in Unity (ER2 → Import Buildings). Normandy: farm courtyards, church and hedgerows. English: terraced rows, pub, church, manor. Chernarus: houses plus apartment blocks, school, factory in larger settlements.'));
+
   /* EXPORT */
   p=panels.export;p.append(h('h4',{},'Heightmap'));
   p.append(btn('16-bit PNG',()=>exp.png16()),btn('8-bit PNG',()=>exp.png8()),btn('RAW 16-bit (Unity)',()=>exp.raw16()));
@@ -736,6 +1036,9 @@ function buildPanels(){
   select(p,S,'origin','Coordinate origin',[['center','Map centre'],['corner','South-west corner']]);
   p.append(btn('CSV (Unity importer)',()=>download(new Blob([foliageCSV()],{type:'text/csv'}),'foliage.csv')),btn('Lua script',()=>download(new Blob([foliageLua()],{type:'text/plain'}),'foliage.lua')));
   p.append(h('div',{class:'note'},'The Lua file uses placeholder prop IDs and a stub SpawnProp(); both must be filled in with real ER2 values.'));
+  p.append(h('h4',{},'Buildings'));
+  p.append(btn('Buildings CSV (Unity importer)',()=>download(new Blob([buildingCSV()],{type:'text/csv'}),'buildings.csv')),btn('Buildings Lua',()=>download(new Blob([buildingLua()],{type:'text/plain'}),'buildings.lua')));
+  p.append(h('div',{class:'note'},'Uses the coordinate origin above. Building IDs in the Lua are placeholders.'));
   p.append(h('h4',{},'Other'));
   p.append(btn('Map info (.json)',()=>exp.info()),btn('Screenshot',()=>{canvas.toBlob(b=>download(b,'screenshot.png'))}));
 }
