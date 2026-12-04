@@ -1,4 +1,4 @@
-# Builds the three HTML editions and "Terrain Tool Studio.exe". Needs Python 3 on Windows.
+# Builds the three HTML editions and "Terrain Tool Studio.exe". Needs Python 3. The exe is built with csc.exe on Windows, or Mono mcs elsewhere.
 import os, shutil, subprocess, sys, zipfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
