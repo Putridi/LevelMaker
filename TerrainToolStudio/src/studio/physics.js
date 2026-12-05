@@ -1,0 +1,243 @@
+/* ===== collapse physics for the Building Maker =====
+   Destruction the way Red Faction does it: a building is hundreds of parts, each with a weight and a strength.
+   The parts are grouped into storeys. A storey fails when its remaining strength is less than the weight of everything
+   above it, and then it and everything above turn into free rigid bodies that fall, hit things and break them in turn.
+   Parts that lose their connection to the ground fall as well (the Teardown rule). */
+const PHYS=(()=>{
+const GRAV=9.81,V3=(x,y,z)=>[x,y,z];
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(a[0],a[1],a[2]);
+const mv=(R,v)=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+const mtv=(R,v)=>[R[0]*v[0]+R[3]*v[1]+R[6]*v[2],R[1]*v[0]+R[4]*v[1]+R[7]*v[2],R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
+const mm=(A,B)=>{const o=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)o[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return o};
+function q2R(q){const[w,x,y,z]=q;return[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]}
+function R2q(R){const t=R[0]+R[4]+R[8];let w,x,y,z;
+  if(t>0){const s=Math.sqrt(t+1)*2;w=s/4;x=(R[7]-R[5])/s;y=(R[2]-R[6])/s;z=(R[3]-R[1])/s}
+  else if(R[0]>R[4]&&R[0]>R[8]){const s=Math.sqrt(1+R[0]-R[4]-R[8])*2;w=(R[7]-R[5])/s;x=s/4;y=(R[1]+R[3])/s;z=(R[2]+R[6])/s}
+  else if(R[4]>R[8]){const s=Math.sqrt(1+R[4]-R[0]-R[8])*2;w=(R[2]-R[6])/s;x=(R[1]+R[3])/s;y=s/4;z=(R[5]+R[7])/s}
+  else{const s=Math.sqrt(1+R[8]-R[0]-R[4])*2;w=(R[3]-R[1])/s;x=(R[2]+R[6])/s;y=(R[5]+R[7])/s;z=s/4}
+  const l=Math.hypot(w,x,y,z)||1;return[w/l,x/l,y/l,z/l]}
+function eulerR(yaw,pitch,roll){const c=Math.cos(yaw||0),n=Math.sin(yaw||0),cp=Math.cos(pitch||0),sp=Math.sin(pitch||0),cr=Math.cos(roll||0),sr=Math.sin(roll||0);
+  const f=(lx,ly,lz)=>{const x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;return[x1*c-y2*n,x1*n+y2*c,z2]};
+  const a=f(1,0,0),b=f(0,1,0),d=f(0,0,1);return[a[0],b[0],d[0],a[1],b[1],d[1],a[2],b[2],d[2]]}
+function pieceR(p){if(p.rot){const R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw||0);return[c*R[0]-n*R[3],c*R[1]-n*R[4],c*R[2]-n*R[5],n*R[0]+c*R[3],n*R[1]+c*R[4],n*R[2]+c*R[5],R[6],R[7],R[8]]}return eulerR(p.yaw,p.pitch,p.roll)}
+const DENS={wall:1900,slab:2400,roof:1100,col:2500,rubble:2200,rebar:7800,glass:2500,tool:2400,def:1500};
+const BREAK={wall:1.6,slab:2.2,col:3.6,roof:1.4,def:.9,rubble:3,tool:1e9};              // impact speed (m/s) a part survives
+const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                                         // strength per kg it can hold up
+const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
+
+function create(pieces,opts){
+  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,...opts};
+  let pcs=JSON.parse(JSON.stringify(pieces));
+  const sim={pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
+  const bodies=sim.bodies;let nid=0;
+  const vol=p=>p.shape==='ball'?Math.PI/6*p.len*p.depth*p.height:p.len*p.depth*p.height*(p.shape==='box'||p.shape==='cyl'?1:.5);
+  const role=p=>{const k=p.kind;if(k==='wall'||k==='slab'||k==='roof'||k==='col')return'struct';if(k==='rubble'||k==='rebar')return'loose';if(p.collide&&p.shape==='box'&&vol(p)>.6&&p.kind!=='person')return'struct';return'detail'};
+  // 1. cut the big boxes into cells that can break off on their own
+  const np=[],roles=[];
+  for(const p of pcs){const r=role(p);
+    if(r==='struct'&&p.shape==='box'){const R=pieceR(p),nx=p.len>o.cell*1.35?Math.round(p.len/o.cell):1,ny=p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,nz=p.height>o.cell*1.35?Math.round(p.height/o.cell):1;
+      for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
+        np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
+    else if(r==='struct'&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
+      for(let i=0;i<n;i++){const w=mv(R,[-p.len/2+(i+.5)*p.len/n,0,0]);np.push({...p,len:p.len/n,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
+    else{np.push(p);roles.push(r)}}
+  pcs=sim.pcs=np;
+  const rawColour=pcs.map(p=>p.colour);sim.rawColour=rawColour;
+  const kindOf=p=>p.kind==='wall'||p.kind==='slab'||p.kind==='roof'||p.kind==='col'?p.kind:p.kind==='rubble'||p.kind==='rebar'?p.kind:'def';
+  // 2. one body per structural or loose piece; the frame of the body is the frame of its main piece
+  const mk=(pi,extra)=>{const p=pcs[pi],R=pieceR(p),H=p.height,pos=add([p.x,p.y,p.z],mv(R,[0,0,H/2])),kd=extra&&extra.kind||kindOf(p);
+    const b={id:nid++,shape:p.shape==='ball'?'ball':'box',h:[p.len/2,p.depth/2,H/2],r:p.len/2,pos,q:R2q(R),R,v:[0,0,0],w:[0,0,0],static:true,asleep:false,sleep:0,kind:kd,dens:(extra&&extra.dens)||DENS[kd]||DENS.def,
+      nb:[],kids:[{pi,Rr:[1,0,0,0,1,0,0,0,1],cr:[0,0,-H/2]}],mp:pi,tool:!!(extra&&extra.tool),imp:0,tier:0,comp:0,decor:false};
+    refit(b);bodies.push(b);byPiece[pi]=b;return b};
+  const byPiece=sim.byPiece=[];
+  function refit(b){const V=b.shape==='ball'?Math.PI*4/3*b.r**3:8*b.h[0]*b.h[1]*b.h[2];b.m=Math.max(5,b.dens*V*(b.kids.length>1?1.1:1));
+    if(b.fixedMass)b.m=b.fixedMass;
+    if(b.shape==='ball')b.ib=[1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r)];
+    else{const[x,y,z]=[2*b.h[0],2*b.h[1],2*b.h[2]];b.ib=[12/(b.m*(y*y+z*z)),12/(b.m*(x*x+z*z)),12/(b.m*(x*x+y*y))]}
+    b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);
+    b.cap=b.m*(CAPF[b.kind]||CAPF.def)*(b.kind==='rubble'||b.kind==='rebar'?0:1);setW(b)}
+  function setW(b){const R=b.R,d=b.ib;b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
+  function aabb(b){if(b.shape==='ball'){const r=b.r;return[b.pos[0]-r,b.pos[1]-r,b.pos[2]-r,b.pos[0]+r,b.pos[1]+r,b.pos[2]+r]}
+    const R=b.R,h=b.h,e=[0,1,2].map(i=>Math.abs(R[i*3])*h[0]+Math.abs(R[i*3+1])*h[1]+Math.abs(R[i*3+2])*h[2]);return[b.pos[0]-e[0],b.pos[1]-e[1],b.pos[2]-e[2],b.pos[0]+e[0],b.pos[1]+e[1],b.pos[2]+e[2]]}
+  pcs.forEach((p,i)=>{if(roles[i]==='struct'||roles[i]==='loose')mk(i)});
+  const mains=bodies.filter(b=>!b.tool);
+  // 3. everything else (frames, trim, glass, stairs, balconies) rides on the nearest structural part
+  const CS=3,key=(x,y,z)=>(x+512)*1048576+(y+512)*1024+(z+512);
+  const grid=new Map(),cells=(a,f)=>{for(let x=Math.floor(a[0]/CS);x<=Math.floor(a[3]/CS);x++)for(let y=Math.floor(a[1]/CS);y<=Math.floor(a[4]/CS);y++)for(let z=Math.floor(a[2]/CS);z<=Math.floor(a[5]/CS);z++)f(key(x,y,z))};
+  for(const b of mains){b.bb=aabb(b);if(b.kind==='rubble'||b.kind==='rebar')continue;cells(b.bb,k=>{let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(b)})}
+  const gap=(bb,p)=>Math.hypot(Math.max(bb[0]-p[0],0,p[0]-bb[3]),Math.max(bb[1]-p[1],0,p[1]-bb[4]),Math.max(bb[2]-p[2],0,p[2]-bb[5]));
+  pcs.forEach((p,i)=>{if(roles[i]!=='detail')return;const c=[p.x,p.y,p.z+p.height/2];let best=null,bd=1.0;
+    const k0=[Math.floor(c[0]/CS),Math.floor(c[1]/CS),Math.floor(c[2]/CS)];
+    for(let x=k0[0]-1;x<=k0[0]+1;x++)for(let y=k0[1]-1;y<=k0[1]+1;y++)for(let z=k0[2]-1;z<=k0[2]+1;z++){const l=grid.get(key(x,y,z));if(!l)continue;for(const b of l){const d=gap(b.bb,c);if(d<bd||(d===bd&&best&&b.m>best.m)){bd=d;best=b}}}
+    if(best){const Rp=pieceR(p),Rr=mm([best.R[0],best.R[3],best.R[6],best.R[1],best.R[4],best.R[7],best.R[2],best.R[5],best.R[8]],Rp),cr=mtv(best.R,sub([p.x,p.y,p.z],best.pos));best.kids.push({pi:i,Rr,cr});byPiece[i]=best}
+    else{const b=mk(i,{kind:'def'});b.decor=true;b.bb=aabb(b);cells(b.bb,k=>{let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(b)})}});
+  for(const b of bodies)refit(b);
+  // loose rubble starts free; the building starts welded in place
+  for(const b of bodies)if(b.kind==='rubble'||b.kind==='rebar'){b.static=false}
+  for(const b of bodies)b.bb=aabb(b);
+  // 4. welds between touching parts
+  const struct=bodies.filter(b=>b.static),sg=new Map();
+  for(const b of struct)cells(b.bb,k=>{let l=sg.get(k);if(!l)sg.set(k,l=[]);l.push(b)});
+  const seen=new Set();
+  for(const [k,l] of sg)for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){const a=l[i],c=l[j],pk=a.id<c.id?a.id*100000+c.id:c.id*100000+a.id;if(seen.has(pk))continue;seen.add(pk);
+    const ox=Math.min(a.bb[3],c.bb[3])-Math.max(a.bb[0],c.bb[0]),oy=Math.min(a.bb[4],c.bb[4])-Math.max(a.bb[1],c.bb[1]),oz=Math.min(a.bb[5],c.bb[5])-Math.max(a.bb[2],c.bb[2]);
+    if(ox<-.07||oy<-.07||oz<-.07)continue;const big=(ox>.1)+(oy>.1)+(oz>.1);if(big<2)continue;a.nb.push(c);c.nb.push(a)}
+  // 5. storeys and the stress calculation
+  const stor=o.storey;
+  for(const b of struct)b.tier=Math.max(0,Math.floor((b.bb[2]+.2)/stor));
+  const comps=()=>{let c=0;for(const b of struct)b.comp=-1;const list=[];
+    for(const b of struct){if(!b.static||b.comp>=0)continue;const q=[b],mem=[];b.comp=c;while(q.length){const x=q.pop();mem.push(x);for(const n of x.nb)if(n.static&&n.comp<0){n.comp=c;q.push(n)}}list.push(mem);c++}return list};
+  const stressOf=(mem)=>{const T=new Map();for(const b of mem){let t=T.get(b.tier);if(!t)T.set(b.tier,t={tier:b.tier,mass:0,cap:0,n:0});t.mass+=b.m;t.cap+=b.cap;t.n++}
+    const ts=[...T.values()].sort((a,b)=>a.tier-b.tier);let above=0;for(let i=ts.length-1;i>=0;i--){ts[i].load=above+ts[i].mass*.5;above+=ts[i].mass}
+    for(const t of ts)t.ratio=t.load>0?t.cap*sim.capScale/t.load:Infinity;return ts};
+  sim.capScale=1;
+  {let min=Infinity;for(const mem of comps()){for(const t of stressOf(mem))if(t.load>0&&t.ratio<min)min=t.ratio}
+   sim.capScale=min<Infinity&&min>0?o.sf/min:1}
+  sim.stress=()=>{const out=[];for(const mem of comps()){const ts=stressOf(mem);out.push({n:mem.length,tiers:ts});
+      if(sim.tint)for(const t of ts)for(const b of mem)if(b.tier===t.tier)tintBody(b,t.ratio)}return out};
+  const tintBody=(b,r)=>{const col=r>3?'#4caf50':r>2?'#9ccc3b':r>1.4?'#ffc107':r>1?'#ff7a1a':'#e53935';for(const k of b.kids)pcs[k.pi].colour=col;for(const k of b.kids)sim.moved.add(k.pi)};
+  sim.setTint=on=>{sim.tint=on;if(!on){pcs.forEach((p,i)=>{if(rawColour[i]!==undefined)p.colour=rawColour[i];sim.moved.add(i)})}else sim.stress()};
+  // 6. losing parts: weld removal, falling when cut off, and storey failure
+  const free=(b,v)=>{if(!b.static)return;b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
+  const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}};
+  const settleStress=()=>{sim.dirty=false;
+    // cut off from the ground?
+    const roots=struct.filter(b=>b.static&&b.bb[2]<.2);for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
+    while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
+    const fall=struct.filter(b=>b.static&&!b.seen);
+    // storeys that can no longer carry what is above
+    const list=comps(),fail=[];
+    for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){fail.push(...mem.filter(b=>b.tier>=t.tier&&b.static));break}}}
+    // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
+    const hor=struct.filter(b=>b.static&&(b.kind==='slab'||b.kind==='roof')),sup=new Map(),qq=[];
+    for(const b of hor)if(b.bb[2]<.3||b.nb.some(n=>n.static&&(n.kind==='wall'||n.kind==='col')&&n.bb[5]<=b.bb[2]+.45&&n.bb[2]<b.bb[2]-.4)){sup.set(b,0);qq.push(b)}
+    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
+    const hang=hor.filter(b=>!sup.has(b));if(hang.length)fail.push(...hang);
+    const all=new Set([...fall,...fail]);if(!all.size){if(sim.tint)sim.stress();return}
+    const delay=fail.length?.5+Math.random()*.4:.05;sim.pend.push({t:sim.t+delay,bodies:[...all]});sim.log.push(fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
+  sim.free=free;
+  // 7. spawning tool objects
+  const addPiece=p=>{pcs.push(p);rawColour.push(p.colour);return pcs.length-1};
+  sim.addObject=(type,x,y,z,yaw,vel,spin)=>{const D={block:{l:3,d:3,h:3,c:'#8f8c84',dens:2400},container:{l:6,d:2.4,h:2.6,c:'#a8452f',mass:3600},car:{l:4.4,d:1.8,h:1.5,c:'#3b5f8f',mass:1500},boulder:{l:3.2,d:3.2,h:3.2,c:'#77736a',dens:2600,ball:1},beam:{l:9,d:.5,h:.5,c:'#6c7076',dens:7800},slab:{l:6,d:4,h:.5,c:'#a9a69e',dens:2400}}[type]||{l:2,d:2,h:2,c:'#888',dens:2400};
+    const p={shape:D.ball?'ball':'box',x,y,z,len:D.l,depth:D.d,height:D.h,yaw:yaw||0,pitch:0,roll:0,colour:D.c,kind:'object',collide:false};const pi=addPiece(p),b=mk(pi,{kind:'tool',tool:true,dens:D.dens||1000});b.tool=true;b.keep=true;b.kind='tool';
+    if(D.mass)b.fixedMass=D.mass;refit(b);
+    const kid=(dx,dy,dz,l,d,h,c)=>{const q={shape:'box',x:x+dx,y:y+dy,z:z+dz,len:l,depth:d,height:h,yaw:yaw||0,colour:c,kind:'object',collide:false},qi=addPiece(q),R=pieceR(q);b.kids.push({pi:qi,Rr:mm([b.R[0],b.R[3],b.R[6],b.R[1],b.R[4],b.R[7],b.R[2],b.R[5],b.R[8]],R),cr:mtv(b.R,sub([q.x,q.y,q.z],b.pos))});byPiece[qi]=b};
+    const c=Math.cos(yaw||0),s=Math.sin(yaw||0),rot=(dx,dy)=>[dx*c-dy*s,dx*s+dy*c];
+    if(type==='car'){const a=rot(-.2,0),w=[[1.4,.85],[1.4,-.85],[-1.4,.85],[-1.4,-.85]];kid(a[0],a[1],.85,2.2,1.6,.65,'#2e4466');for(const[wx,wy]of w){const r=rot(wx,wy);kid(r[0],r[1],0,.8,.3,.7,'#1d1d1f')}}
+    if(type==='container'){for(const dd of[-3.02,3.02]){const r=rot(dd,0);kid(r[0],r[1],0,.08,2.2,2.5,'#7d3524')}}
+    b.static=false;b.v=vel?vel.slice():[0,0,0];if(spin)b.w=spin.slice();b.bb=aabb(b);sim.dirty=false;sim.moved.add(pi);for(const k of b.kids)sim.moved.add(k.pi);return b};
+  sim.addBall=(anchor,L,radius,start)=>{const p={shape:'ball',x:start[0],y:start[1],z:start[2]-radius,len:radius*2,depth:radius*2,height:radius*2,yaw:0,pitch:0,roll:0,colour:'#2f3338',kind:'tool',collide:false},pi=addPiece(p),b=mk(pi,{kind:'tool',tool:true,dens:7800});b.keep=false;b.static=false;
+    sim.pendulums.push({b,anchor,L,life:7});sim.moved.add(pi);return b};
+  // 8. tools on the building
+  sim.explode=(pt,power,R)=>{sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+    for(const b of bodies.slice()){if(b.tool&&!b.keep)continue;const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)continue;const f=Math.max(0,1-Math.max(d,0)/R);
+      const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
+      // the blast tears a part loose when it is bigger than what the part can take
+      const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
+      if(b.static){if(load>tough){free(b);const J=Math.min(13,power*f*f*3500/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2)frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
+      else{const J=Math.min(16,power*f*f*3500/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}}
+    sim.dirty=true;return n};
+  sim.knock=pi=>{const b=byPiece[pi];if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
+  sim.remove=pi=>{const b=byPiece[pi];if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
+  // fracture: cut a part in two (or four) so it breaks into chunks
+  function frag(b,n,pt){if(b.tool||bodies.length>=o.maxBodies||b.shape==='ball')return;
+    const mshape=pcs[b.mp].shape;if(mshape!=='box'&&mshape!=='gable'&&mshape!=='mono')return;
+    const ax=(mshape==='box'?[0,1,2]:[0]).sort((i,j)=>b.h[j]-b.h[i]);let parts=[b];
+    for(let s=0;s<Math.min(2,n>2?2:1);s++){const next=[];for(const p of parts){const a=ax[s];if(p.h[a]*2<.9){next.push(p);continue}const c=split(p,a,.4+Math.random()*.2);next.push(p,...c)}parts=next}}
+  function split(b,a,t){const H=b.h.slice(),full=H[a]*2,l1=full*t,l2=full-l1,R=b.R,axw=[R[a],R[3+a],R[6+a]],c1=-H[a]+l1/2,c2=-H[a]+l1+l2/2,cut=-H[a]+l1,oldPos=b.pos.slice(),oldKids=b.kids,I=[1,0,0,0,1,0,0,0,1];
+    const nb={...b,id:nid++,h:H.slice(),kids:[],nb:[],v:b.v.slice(),w:b.w.slice(),q:b.q.slice(),R:b.R.slice(),static:false,asleep:false,sleep:0,imp:0};
+    b.h=H.slice();b.h[a]=l1/2;nb.h[a]=l2/2;b.pos=add(oldPos,mul(axw,c1));nb.pos=add(oldPos,mul(axw,c2));
+    const mp=pcs[b.mp],np2={...mp};pcs.push(np2);rawColour.push(np2.colour);const npi=pcs.length-1,dk=['len','depth','height'][a];mp[dk]=l1;np2[dk]=l2;
+    const k1=[],k2=[];for(const k of oldKids){if(k.pi===b.mp)continue;const kk={pi:k.pi,Rr:k.Rr,cr:k.cr.slice()};if(k.cr[a]<cut){kk.cr[a]-=c1;k1.push(kk)}else{kk.cr[a]-=c2;k2.push(kk);byPiece[k.pi]=nb}}
+    b.kids=[{pi:b.mp,Rr:I,cr:[0,0,-b.h[2]]},...k1];nb.kids=[{pi:npi,Rr:I,cr:[0,0,-nb.h[2]]},...k2];nb.mp=npi;byPiece[npi]=nb;
+    b.v=add(b.v,mul(axw,-.7));nb.v=add(nb.v,mul(axw,.7));refit(b);refit(nb);b.bb=aabb(b);nb.bb=aabb(nb);bodies.push(nb);sync(b);sync(nb);return[nb]}
+  // 9. the physics step
+  const hash=new Map(),shash=new Map();let contacts=[];
+  const putS=b=>{b.bb=aabb(b);cells(b.bb,k=>{let l=shash.get(k);if(!l)shash.set(k,l=[]);l.push(b)})};
+  for(const b of bodies)if(b.static)putS(b);
+  const imv=b=>b.static||b.asleep?0:b.im;
+  function sync(b){const R=b.R;for(const k of b.kids){const p=pcs[k.pi],Rc=mm(R,k.Rr),o=add(b.pos,mv(R,k.cr));p.rot=Rc;p.x=o[0];p.y=o[1];p.z=o[2];p.yaw=0;p.pitch=0;p.roll=0;sim.moved.add(k.pi)}}
+  function boxBox(A,B){const a=[0,1,2].map(i=>[A.R[i],A.R[3+i],A.R[6+i]]),b=[0,1,2].map(i=>[B.R[i],B.R[3+i],B.R[6+i]]),t=sub(B.pos,A.pos);
+    let best=1e9,bn=null,bp=0,bt=0,bi=0;
+    const test=(L,ty,idx,bias)=>{const l=len(L);if(l<1e-5)return true;const n=[L[0]/l,L[1]/l,L[2]/l];let ra=0,rb=0;for(let i=0;i<3;i++){ra+=A.h[i]*Math.abs(dot(a[i],n));rb+=B.h[i]*Math.abs(dot(b[i],n))}
+      const d=dot(t,n),pen=ra+rb-Math.abs(d);if(pen<0)return false;const pe=pen*bias+(bias>1?.01:0);if(pe<best){best=pe;bp=pen;bt=ty;bi=idx;bn=d<0?[-n[0],-n[1],-n[2]]:n}return true};
+    for(let i=0;i<3;i++)if(!test(a[i],1,i,1))return null;for(let j=0;j<3;j++)if(!test(b[j],2,j,1))return null;
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(!test(cross(a[i],b[j]),3,0,1.06))return null;
+    const out=[],verts=(X,ax)=>{const r=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1])r.push(add(X.pos,add(mul(ax[0],sx*X.h[0]),add(mul(ax[1],sy*X.h[1]),mul(ax[2],sz*X.h[2])))));return r};
+    if(bt===1){for(const v of verts(B,b)){const rel=sub(v,A.pos),dist=dot(rel,bn),dep=A.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,a[k]))>A.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
+    else if(bt===2){const m=dot(b[bi],t)>0?mul(b[bi],-1):b[bi];for(const v of verts(A,a)){const rel=sub(v,B.pos),dist=dot(rel,m),dep=B.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,b[k]))>B.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
+    if(!out.length){const sa=add(A.pos,[0,1,2].reduce((s,i)=>add(s,mul(a[i],A.h[i]*Math.sign(dot(a[i],bn)||1))),[0,0,0])),sb=add(B.pos,[0,1,2].reduce((s,i)=>add(s,mul(b[i],-B.h[i]*Math.sign(dot(b[i],bn)||1))),[0,0,0]));out.push({p:mul(add(sa,sb),.5),n:bn,d:bp})}
+    out.sort((x,y)=>y.d-x.d);return out.slice(0,4)}
+  function ballBox(S,X){const l=mtv(X.R,sub(S.pos,X.pos)),c=[Math.max(-X.h[0],Math.min(X.h[0],l[0])),Math.max(-X.h[1],Math.min(X.h[1],l[1])),Math.max(-X.h[2],Math.min(X.h[2],l[2]))],df=sub(l,c),d=len(df);
+    if(d>S.r)return null;let nl,dep,pl;
+    if(d>1e-6){nl=mul(df,1/d);dep=S.r-d;pl=c}else{let k=0,m=1e9;for(let i=0;i<3;i++){const g=X.h[i]-Math.abs(l[i]);if(g<m){m=g;k=i}}nl=[0,0,0];nl[k]=l[k]<0?-1:1;dep=S.r+m;pl=l.slice();pl[k]=nl[k]*X.h[k]}
+    return[{p:add(X.pos,mv(X.R,pl)),n:mv(X.R,nl),d:dep}]}   // normal from the box to the ball
+  function narrow(A,B){if(A.shape==='ball'&&B.shape==='ball'){const d=sub(B.pos,A.pos),l=len(d);if(l>=A.r+B.r)return null;const n=l>1e-6?mul(d,1/l):[0,0,1];return[{p:add(A.pos,mul(n,A.r)),n,d:A.r+B.r-l}]}
+    if(A.shape==='box'&&B.shape==='box')return boxBox(A,B);
+    if(A.shape==='ball'){const c=ballBox(A,B);return c&&c.map(k=>({...k,n:mul(k.n,-1)}))}
+    return ballBox(B,A)}
+  function groundContacts(b){const out=[];if(b.shape==='ball'){if(b.pos[2]<b.r)out.push({p:[b.pos[0],b.pos[1],0],n:[0,0,1],d:b.r-b.pos[2]});return out}
+    for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const v=add(b.pos,mv(b.R,[sx*b.h[0],sy*b.h[1],sz*b.h[2]]));if(v[2]<.005)out.push({p:[v[0],v[1],0],n:[0,0,1],d:-v[2]})}return out}
+  const brk=(b,imp)=>{if(b.tool||b.gone)return;
+    if(b.static){if(imp>b.brk*2.6){free(b);if(b.m>120&&imp>b.brk*5)frag(b,2,null)}}
+    else if(imp>b.brk*5&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10?3:1,null)};
+  sim.step=function(dt){
+    sim.t+=dt;
+    const dyn=bodies.filter(b=>!b.static&&!b.gone);
+    for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
+    hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
+    contacts=[];const done=new Set();
+    for(const A of dyn){if(A.asleep&&!A.touched)continue;const ks=[];cells(A.bb,k=>ks.push(k));const cand=new Set();
+      for(const k of ks){const l=hash.get(k);if(l)for(const B of l)if(B!==A)cand.add(B);const s=shash.get(k);if(s)for(const B of s)if(B.static)cand.add(B)}
+      for(const B of cand){if(B.gone)continue;const pk=A.id<B.id?A.id*100000+B.id:B.id*100000+A.id;if(done.has(pk))continue;done.add(pk);
+        if(A.bb[0]>B.bb[3]||B.bb[0]>A.bb[3]||A.bb[1]>B.bb[4]||B.bb[1]>A.bb[4]||A.bb[2]>B.bb[5]||B.bb[2]>A.bb[5])continue;
+        if(A.asleep&&B.asleep)continue;
+        {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.shape==='ball'?A.r:Math.hypot(A.h[0],A.h[1],A.h[2]),rb=B.shape==='ball'?B.r:Math.hypot(B.h[0],B.h[1],B.h[2]);if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
+        const cs=narrow(A,B);if(!cs)continue;
+        if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>B.brk*2.6){free(B);if(B.m>120&&est>B.brk*6&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+        const fast=x=>!x.static&&!x.asleep&&(len(x.v)>.5||len(x.w)>1);
+        if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
+        for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}
+    for(const A of dyn){if(A.asleep)continue;if(A.bb[2]<.2||A.shape==='ball')for(const c of groundContacts(A))contacts.push({A:GROUND,B:A,p:c.p,n:c.n,d:c.d})}
+    // solve
+    const h=dt;for(const c of contacts){const{A,B}=c;c.ra=sub(c.p,A.pos);c.rb=sub(c.p,B.pos);c.ia=imv(A);c.ib2=imv(B);
+      const n=c.n,rn=(b,r,i)=>{if(!i)return 0;const q=cross(r,n),w=mv(b.iw,q);return dot(n,cross(w,r))};
+      c.kn=c.ia+c.ib2+(c.ia?rn(A,c.ra,1):0)+(c.ib2?rn(B,c.rb,1):0)||1;
+      const t1=Math.abs(n[0])<.9?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(t1);c.t1=mul(t1,1/l1);c.t2=cross(n,c.t1);
+      const kt=(t)=>{const f=(b,r,i)=>{if(!i)return 0;const q=cross(r,t),w=mv(b.iw,q);return dot(t,cross(w,r))};return c.ia+c.ib2+(c.ia?f(A,c.ra,1):0)+(c.ib2?f(B,c.rb,1):0)||1};
+      c.kt1=kt(c.t1);c.kt2=kt(c.t2);c.ln=0;c.lt1=0;c.lt2=0;
+      const vr=sub(add(B.v,cross(B.w,c.rb)),add(A.v,cross(A.w,c.ra))),vn=dot(vr,n);c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
+    const vel=(b,r)=>add(b.v,cross(b.w,r)),apply=(b,i,P,r)=>{if(!i)return;b.v=add(b.v,mul(P,i));b.w=add(b.w,mv(b.iw,cross(r,P)))};
+    for(let it=0;it<6;it++)for(const c of contacts){const{A,B,n}=c;
+      const vr=sub(vel(B,c.rb),vel(A,c.ra)),vn=dot(vr,n);let l=(-vn+c.bias)/c.kn;const nl=Math.max(0,c.ln+l);l=nl-c.ln;c.ln=nl;
+      if(l){const P=mul(n,l);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}
+      for(const [t,kt,key] of[[c.t1,c.kt1,'lt1'],[c.t2,c.kt2,'lt2']]){const vr2=sub(vel(B,c.rb),vel(A,c.ra)),vt=dot(vr2,t);let lt=-vt/kt;const mx=c.mu*c.ln,nt=Math.max(-mx,Math.min(mx,c[key]+lt));lt=nt-c[key];c[key]=nt;if(lt){const P=mul(t,lt);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}}}
+    // impacts break things (static parts tear loose, loose chunks shatter)
+    const impact=new Map();for(const c of contacts){for(const b of[c.A,c.B])if(b!==GROUND)impact.set(b,(impact.get(b)||0)+c.ln)}
+    const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
+    for(const [b,imp] of impact){if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
+    // move
+    for(const b of dyn){if(b.asleep||b.static||b.gone)continue;
+      b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
+      const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
+      if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
+      const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<.4&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>.35&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      sync(b)}
+    for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
+    sim.pendulums=sim.pendulums.filter(p=>p.life>0);
+    for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
+    // delayed storey collapses
+    if(sim.pend.length){const keep=[];for(const e of sim.pend){if(sim.t>=e.t){for(const b of e.bodies)if(b.static)free(b,[(Math.random()-.5)*.4,(Math.random()-.5)*.4,0])}else keep.push(e)}sim.pend=keep}
+    if(sim.dirty&&(!sim.lastStress||sim.t-sim.lastStress>.25)){sim.lastStress=sim.t;settleStress()}
+    // anything newly loose needs a place in the broad phase next step; static ones left the shash
+  };
+  sim.awake=()=>bodies.filter(b=>!b.static&&!b.asleep&&!b.gone).length;
+  sim.stats=()=>({bodies:bodies.filter(b=>!b.gone).length,awake:sim.awake(),mass:Math.round(bodies.filter(b=>!b.gone&&!b.tool).reduce((s,b)=>s+b.m,0)/1000)});
+  sim.pieceBody=pi=>byPiece[pi];
+  sim.freeze=keep=>{const drop=new Set();for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
+    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];out.push(q)});return out};
+  sim.settleStart=()=>{sim.dirty=true;settleStress()};
+  return sim}
+return{create}
+})();

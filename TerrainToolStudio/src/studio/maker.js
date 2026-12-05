@@ -325,7 +325,7 @@ function makeBuilding(P,seed){
         out.push({...p,height:cut});sup.push({x:p.x,y:p.y,ex:.2,ey:.2,top:p.z+cut});
         if(cut<p.height)for(let k=0;k<3;k++)emit({shape:'box',x:p.x+(k-1)*.1,y:p.y+(r()-.5)*.12,z:p.z+cut,len:.035,depth:.035,height:.5+r()*.6,colour:'#7a4a35',pitch:(r()-.5)*.35,roll:(r()-.5)*.35,kind:'rebar'})}
       else if(p.kind==='slab'||p.kind==='roof'){
-        if(p.kind==='slab'&&p.z<.1||!near(p,1.5)){out.push(p);tiles.push({...p,far:true});continue}
+        if(p.kind==='slab'&&p.z<.1||!near(p,4.5)){out.push(p);tiles.push({...p,far:true});continue}
         const c=Math.cos(p.yaw),n=Math.sin(p.yaw),pitched=p.shape!=='box',max=pitched?2.2:1.8,nx=Math.max(1,Math.ceil(p.len/max)),ny=pitched?1:Math.max(1,Math.ceil(p.depth/max));
         for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const u=((i+.5)/nx-.5)*p.len,w=((j+.5)/ny-.5)*p.depth;
           tiles.push({...p,shape:pitched&&p.shape!=='mono'?'gable':p.shape,x:p.x+u*c-w*n,y:p.y+u*n+w*c,len:p.len/nx,depth:p.depth/ny,src:p})}}
