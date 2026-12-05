@@ -1107,7 +1107,7 @@ function create(pieces,opts){
   const BRICKS=['#9b5a47','#a8644e','#8a4e3f','#b0705a','#94583f'];
   const weldOK=(a,c)=>{const ox=Math.min(a.bb[3],c.bb[3])-Math.max(a.bb[0],c.bb[0]),oy=Math.min(a.bb[4],c.bb[4])-Math.max(a.bb[1],c.bb[1]),oz=Math.min(a.bb[5],c.bb[5])-Math.max(a.bb[2],c.bb[2]);
     return !(ox<-.07||oy<-.07||oz<-.07)&&((ox>.1)+(oy>.1)+(oz>.1))>=2};
-  const brickify=b=>{if(b.brick||b.frame||b.gone||!b.static||!b.wall)return[];const mp=pcs[b.mp];if(!mp||mp.hide)return[];
+  const brickify0=b=>{if(b.brick||b.frame||b.gone||!b.static||!b.wall)return[];const mp=pcs[b.mp];if(!mp||mp.hide)return[];
     const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,T=(long?b.h[1]:b.h[0])*2,H=b.h[2]*2,coarse=!o.fine&&bodies.length>o.maxBodies*.55,nc=Math.max(2,Math.round(H/(o.fine?.15:coarse?.9:.4))),cH=H/nc,I=[1,0,0,0,1,0,0,0,1],plaster=rawColour[b.mp];
     const segs=[];for(let r=0;r<nc;r++){let x=-L/2,first=true;while(x<L/2-.02){let w=o.fine?.22+Math.random()*.18:coarse?.9+Math.random()*.4:.55+Math.random()*.3;if(first&&r%2)w*=.5;first=false;if(x+w>L/2-(o.fine?.08:.15))w=L/2-x;segs.push([x+w/2,w,r]);x+=w}}
     const oldKids=b.kids,oldNb=b.nb.slice(),made=[],oldMp={...mp};
@@ -1122,7 +1122,15 @@ function create(pieces,opts){
     b.nb=[];b.gone=true;b.static=false;sim.dirty=false;for(const m of made)sync(m);return made};
   sim.setBrick=v=>{o.brick=v};
   // a wall part that lets go falls as a crumble of bricks, not as one big slab
-  const crumble=b=>b.wall&&o.brick&&!o.studs&&b.static&&bodies.length+(bodies.length>o.maxBodies*.55?12:30)<o.maxBodies?brickify(b):[];
+  // torn plaster: a wall that breaks leaves sheets of its plaster hanging from the wall above
+  const flaps=(b,nbs)=>{if((sim.rebarN||0)>o.maxRebar||Math.random()<.5)return;const raw=rawColour[b.mp];if(!raw||raw[0]!=='#'||raw.length!==7)return;
+    const up=nbs.find(n=>n.static&&(n.wall||n.kind==='slab')&&!n.tool&&n.bb[2]>=b.bb[5]-.4&&Math.min(n.bb[3],b.bb[3])-Math.max(n.bb[0],b.bb[0])>-.05&&Math.min(n.bb[4],b.bb[4])-Math.max(n.bb[1],b.bb[1])>-.05);if(!up)return;
+    const tx=b.bb[3]-b.bb[0]<b.bb[4]-b.bb[1],k=1+(Math.random()<.5?1:0);
+    for(let i=0;i<k;i++){const sg=Math.random()<.5?1:-1,L=.3+Math.random()*.5,wp=[b.pos[0]+(tx?0:(Math.random()-.5)*(b.bb[3]-b.bb[0])*.8),b.pos[1]+(tx?(Math.random()-.5)*(b.bb[4]-b.bb[1])*.8:0),up.bb[2]],zd=[tx?sg*.3:0,tx?0:sg*.3,-1];
+      rod(up,wp,zd,L,mix2(raw,'#ffffff',.08+Math.random()*.12),.02,.35+Math.random()*.4)}
+    sync(up)};
+  const brickify=b=>{const nb0=b.nb.slice(),out=brickify0(b);if(out.length)flaps(b,nb0);return out};
+  const crumble=b=>{if(!(b.wall&&o.brick&&!o.studs&&b.static&&bodies.length+(bodies.length>o.maxBodies*.55?12:30)<o.maxBodies))return[];return brickify(b)};
   const wallBreak=b=>{if(!b.wall||!o.studs)return b.dmg>=b.hpMax;if(!b.frame&&b.dmg>=b.hpMax)frameUp(b);return !!b.frame&&b.dmg>=b.hpMax*(1+LAYER.stud)};
   sim.setStuds=v=>{o.studs=v};sim.toolLife=5;sim.setLife=v=>{sim.toolLife=v};
   const shade=b=>{if(sim.tint||b.tool)return;
@@ -1133,8 +1141,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   // concrete that breaks shows its reinforcement: rusty bars stick out of both sides of the broken face, some tied together
   const concrete=x=>!x.brick&&!x.frame&&!x.tool&&(x.kind==='slab'||x.kind==='col'||(x.wall&&x.kind!=='rubble'));
   const timber=x=>!x.brick&&!x.frame&&!x.tool&&x.kind==='roof'&&!x.decor;
-  const rod=(body,wp,zd,length,col,th)=>{const l=len(zd),z=[zd[0]/l,zd[1]/l,zd[2]/l],a=Math.abs(z[2])<.9?[0,0,1]:[1,0,0],u0=cross(a,z),ul=len(u0),u=[u0[0]/ul,u0[1]/ul,u0[2]/ul],y=cross(z,u),Rw=[u[0],y[0],z[0],u[1],y[1],z[1],u[2],y[2],z[2]],B=body.R,Bt=[B[0],B[3],B[6],B[1],B[4],B[7],B[2],B[5],B[8]];
-    const pc={shape:'box',x:0,y:0,z:0,len:th||.035,depth:th||.035,height:length,yaw:0,pitch:0,roll:0,colour:col,collide:false,kind:'rebar',rot:Rw.slice()};
+  const rod=(body,wp,zd,length,col,th,wd)=>{const l=len(zd),z=[zd[0]/l,zd[1]/l,zd[2]/l],a=Math.abs(z[2])<.9?[0,0,1]:[1,0,0],u0=cross(a,z),ul=len(u0),u=[u0[0]/ul,u0[1]/ul,u0[2]/ul],y=cross(z,u),Rw=[u[0],y[0],z[0],u[1],y[1],z[1],u[2],y[2],z[2]],B=body.R,Bt=[B[0],B[3],B[6],B[1],B[4],B[7],B[2],B[5],B[8]];
+    const pc={shape:'box',x:0,y:0,z:0,len:wd||th||.035,depth:th||.035,height:length,yaw:0,pitch:0,roll:0,colour:col,collide:false,kind:'rebar',rot:Rw.slice()};
     pcs.push(pc);rawColour.push(col);const pi=pcs.length-1;body.kids.push({pi,Rr:mm(Bt,Rw),cr:mtv(B,sub(wp,body.pos))});byPiece[pi]=body;sim.moved.add(pi);sim.rebarN=(sim.rebarN||0)+1};
   const addRebar=b=>{if(!o.rebar||(sim.rebarN||0)>o.maxRebar||!(concrete(b)||timber(b)))return;const tm=timber(b),TH=tm?.075:0;
     const faces=[];for(const n of b.nb){if(!n.static||!(tm?timber(n):concrete(n)))continue;
@@ -1429,7 +1437,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const impact=new Map();for(const c of contacts){for(const b of[c.A,c.B])if(b!==GROUND)impact.set(b,(impact.get(b)||0)+c.ln)}
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     {const sh=new Map();for(const c of contacts){if(c.A.sub&&c.sa>=0)(sh.get(c.A)||sh.set(c.A,new Map()).get(c.A)).set(c.sa,((sh.get(c.A).get(c.sa))||0)+c.ln);if(c.B.sub&&c.sb>=0)(sh.get(c.B)||sh.set(c.B,new Map()).get(c.B)).set(c.sb,((sh.get(c.B).get(c.sb))||0)+c.ln)}
-     for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
+     for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length>=3&&C.mem.length>=10&&sim.t-C.t0>.8&&splitChunk(C,mp,false))continue;if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
     for(const [b,imp] of impact){if(!b.static&&b.m>600&&imp>b.m*4&&sim.dust.length<28&&sim.t-(b.dustT||-9)>.6){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
       if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
     const T4=performance.now();
