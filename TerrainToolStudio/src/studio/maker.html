@@ -97,7 +97,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="g"><button id="gsnap" title="Grid snap (G)">Grid</button><select id="gsize" title="Grid snap size (cm)"><option value="5">5 cm</option><option value="10">10 cm</option><option value="25">25 cm</option><option value="50">50 cm</option><option value="100">1 m</option><option value="200">2 m</option><option value="500">5 m</option></select></div>
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
-<div class="g"><button id="trailBtn" title="Show the painted trail">Trail</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
 <div id="gallery"></div>
@@ -128,8 +128,8 @@ function project(pieces){
   return{polys,shadow};
 }
 const shadeHex=(hex,k)=>{const c=rgb(hex);return[clamp(c[0]*k,0,255)|0,clamp(c[1]*k,0,255)|0,clamp(c[2]*k,0,255)|0]};
-function raster(item,view,W,H,dpr){
-  const {polys,shadow}=item.proj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),sel=item.sel;
+function raster(item,pj,view,W,H,dpr){
+  const {polys,shadow}=pj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),sel=item.sel;
   const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
   let lo=[1e9,1e9],hi=[-1e9,-1e9];
   const T=polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
@@ -142,7 +142,7 @@ function raster(item,view,W,H,dpr){
       if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}};
   const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
   const fan=(q,col,bias,id)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias,id)};
-  const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
+  const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
   const gq=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>tr([gx+a*gr,gy+b*gr,-.02]));
   fan(gq,pack([46,52,58]),50,-1);
@@ -168,13 +168,20 @@ function gizmoGeom(item,C){
   const Lm=90*(window.devicePixelRatio>1?2:1)/(C.sc*C.k),P0=scr(C,c);
   return{c,P0,Lm,yaw0,axes:ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
     ring:Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]))}}
+/* a 1.7 m person to judge scale: orange so it stands out, never exported */
+const FIG=1e6;let showFig=false;
+function figOf(it){if(!it.fig){let x1=-1e9,y1=-1e9,x0=1e9;for(const p of it.pieces){x1=Math.max(x1,p.x+p.len/2);y1=Math.max(y1,p.y+p.depth/2);x0=Math.min(x0,p.x-p.len/2)}it.fig={x:Number.isFinite(x0)?(x0+x1)/2:0,y:(Number.isFinite(y1)?y1:3)+1.4}}return it.fig}
+function figPieces(f){const o=[],b=(dx,dy,z,l,d,h,c,sh)=>o.push({shape:'box',x:f.x+dx,y:f.y+dy,z,len:l,depth:d,height:h,yaw:0,colour:c,collide:!!sh,kind:'person'});
+  b(-.1,0,0,.16,.2,.82,'#3b4a63');b(.1,0,0,.16,.2,.82,'#3b4a63');b(0,0,.82,.4,.22,.6,'#ff8a1f',1);b(-.26,0,.78,.1,.1,.62,'#ff8a1f');b(.26,0,.78,.1,.1,.62,'#ff8a1f');b(0,0,1.42,.1,.1,.05,'#e9bf98');b(0,0,1.47,.2,.22,.23,'#e9bf98',1);return o}
 function draw(canvas,item,view){
   const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   if(!item.proj)item.proj=project(item.pieces);
-  const isBig=canvas.id==='big',key=[W,H,view.yaw,view.pitch,view.zoom,item.ver||0].join();
+  const isBig=canvas.id==='big';let pj=item.proj,fg=null;
+  if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
+  const key=[W,H,view.yaw,view.pitch,view.zoom,item.ver||0,fg?fg.x+'/'+fg.y:''].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){C=raster(item,view,W,H,dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){C=raster(item,pj,view,W,H,dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
@@ -237,6 +244,7 @@ function setTool(t){if(t==='paint'&&!(cur()&&cur().key)){return}tool=t;const it=
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 $('spc').onclick=()=>{gLocal=!gLocal;saveTb();tbSync();show()};
 $('gsnap').onclick=()=>{gOn=!gOn;saveTb();tbSync()};$('asnap').onclick=()=>{aOn=!aOn;saveTb();tbSync()};
+$('figBtn').onclick=()=>{showFig=!showFig;$('figBtn').classList.toggle('on',showFig);show()};
 $('trailBtn').onclick=()=>{showTrail=!showTrail;saveTb();tbSync();show()};
 $('gsize').onchange=$('asize').onchange=saveTb;
 $('frame').onclick=()=>{view={yaw:-.75,pitch:.5,zoom:1};show()};
@@ -327,6 +335,7 @@ big.onpointerdown=e=>{
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
+  if(showFig&&e.button===0&&tool!=='paint'){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
   const ed=cur();
   if(e.button===2&&ed){const id=pickId(e,ed);ctxAt=hitAt(e);if(id>=0&&!ed.sel.has(id)){ed.sel=new Set([id]);selTouch(ed)}st.id=id}
   if(e.button===0&&ed&&tool!=='paint'){
@@ -343,6 +352,7 @@ big.onpointermove=e=>{
   if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>3)st.moved=true;
   const ed=cur(),it=items[selected];
   if(st.mode==='paint'){paintAt(e);hover(e);return}
+  if(st.mode==='fig'){const p=planeAt(e,st.C,0);st.fig.x=st.f0.x+p.x-st.p0.x;st.fig.y=st.f0.y+p.y-st.p0.y;show();return}
   if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
   if(!st.moved||!ed)return;
   if(!st.pushed){pushUndo(ed);st.pushed=true}
@@ -353,7 +363,7 @@ big.onpointermove=e=>{
   else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
     const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
 };
-big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(s.mode==='paint')return;
+big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(s.mode==='paint'||s.mode==='fig')return;
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
