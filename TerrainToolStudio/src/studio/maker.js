@@ -14,6 +14,8 @@ function solidM(shape){
   if(shape==='hip')return{v:[A,B,C,D,[-.22,1,0],[.22,1,0]],f:[[3,2,5,4],[1,0,4,5],[2,1,5],[0,3,4],[0,1,2,3]]};
   if(shape==='pyr')return{v:[A,B,C,D,[0,1,0]],f:[[3,2,4],[1,0,4],[2,1,4],[0,3,4],[0,1,2,3]]};
   if(shape==='mono')return{v:[A,B,C,D,[-.5,1,-.5],[.5,1,-.5]],f:[[3,2,5,4],[1,0,4,5],[2,1,5],[0,3,4],[0,1,2,3]]};
+  if(shape==='ball'){const La=5,Lo=10,v=[[0,1,0]],f=[];for(let i=1;i<=La;i++){const t=Math.PI*i/(La+1);for(let j=0;j<Lo;j++){const a=2*Math.PI*j/Lo;v.push([.5*Math.sin(t)*Math.cos(a),.5+.5*Math.cos(t),.5*Math.sin(t)*Math.sin(a)])}}v.push([0,0,0]);
+    const id=(i,j)=>1+(i-1)*Lo+((j%Lo)+Lo)%Lo,bot=v.length-1;for(let j=0;j<Lo;j++){f.push([0,id(1,j+1),id(1,j)]);f.push([bot,id(La,j),id(La,j+1)]);for(let i=1;i<La;i++)f.push([id(i,j),id(i,j+1),id(i+1,j+1),id(i+1,j)])}return{v,f}}
   return solid(shape);
 }
 
@@ -222,7 +224,7 @@ function makeBuilding(P,seed){
         const along=v.w>=v.d,L=along?v.w:v.d,rooms=Math.floor(L/5.2);
         if(P.interior)for(let k=1;k<rooms;k++){const u=(k/rooms-.5)*L,p0=along?v.x+u:v.y+u,inner=(along?v.d:v.w)-2*t;
           if(stairs&&along&&p0>hx0-.9&&p0<hx1+.9)continue;
-          const dw2=1,dz=2.1,s2=(inner-dw2)/2,q=(a,b,z0,z1)=>{if(b-a<.04)return;put('box',along?p0:(v.x+(a+b)/2),along?(v.y+(a+b)/2):p0,z0,along?.15:b-a,along?b-a:.15,z1-z0,'#c9c3b2',{kind:'wall'})};
+          const dw2=1,dz=2.1,s2=(inner-dw2)/2,q=(a,b,z0,z1)=>{if(b-a<.04)return;put('box',along?p0:(a+b)/2,along?(a+b)/2:p0,z0,along?.15:b-a,along?b-a:.15,z1-z0,'#c9c3b2',{kind:'wall'})};
           const off=along?v.y:v.x,lo=-inner/2;q(off+lo,off+lo+s2,zb,zb+storey);q(off+lo+s2+dw2,off-lo,zb,zb+storey);q(off+lo+s2,off+lo+s2+dw2,zb+dz,zb+storey)}
       }}
 
@@ -362,13 +364,28 @@ function makeBuilding(P,seed){
     for(let k=0,n=autoD&&P.condition==='ruin'?130:70;k<n;k++){const bl=blasts[Math.floor(r()*blasts.length)],near2=r()<.6,x=near2?bl.x+(r()-.5)*bl.r*3.2:between(r,mnx-3,mxx+3),y=near2?bl.y+(r()-.5)*bl.r*3.2:between(r,mny-3,mxy+3);
       emit({shape:'box',x,y,z:0,len:.06+r()*.24,depth:.06+r()*.2,height:.03+r()*.1,yaw:r()*3.14,pitch:(r()-.5)*.8,roll:(r()-.5)*.8,colour:pick(r,concrete),kind:'rubble'})}
   }
+  settleLoose(pieces);
   const bb={x0:minX-cx,x1:maxX-cx,y0:minY-cy,y1:maxY-cy};
   return{pieces,info:{style:P.style,shape,floors:Math.max(...vols.map(v=>v.floors+v.z0/storey)),width:+(bb.x1-bb.x0).toFixed(1),depth:+(bb.y1-bb.y0).toFixed(1),height:+(maxTop+(style==='flat'?1:3)).toFixed(1),volumes:vols.length,pieces:pieces.length,colour:wall,condition:P.condition||'intact',interior:!!P.interior}};
+}
+
+// loose rubble lands: drop each piece straight down until it rests on the ground or on something below it, so nothing hangs in the air
+function settleLoose(pieces){
+  const box=p=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(const q of pieceVerts(p)){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];if(q[2]>z1)z1=q[2]}return{x0,x1,y0,y1,z0,z1}};
+  const inf=pieces.map(box),loose=[];pieces.forEach((p,i)=>{if(p.kind==='rubble')loose.push(i)});
+  loose.sort((a,b)=>inf[a].z0-inf[b].z0);
+  for(const i of loose){const a=inf[i];let top=0;
+    for(let j=0;j<pieces.length;j++){if(j===i)continue;const b=inf[j];
+      if(b.x1<a.x0+.05||b.x0>a.x1-.05||b.y1<a.y0+.05||b.y0>a.y1-.05)continue;
+      if(b.z1<=a.z0+.08&&b.z1>top)top=b.z1}
+    const d=a.z0-top;if(Math.abs(d)>.001){pieces[i].z-=d;a.z0-=d;a.z1-=d}}
 }
 
 /* ----- pieces to FBX parts (centimetres, door side +y) ----- */
 // the corners of a piece in metres: size it, lean it (pitch tips it along its length, roll along its depth), turn it, then place it
 function pieceVerts(p){
+  if(p.rot){const s0=solidM(p.shape),R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw||0);
+    return s0.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,wx=R[0]*lx+R[1]*ly+R[2]*lz,wy=R[3]*lx+R[4]*ly+R[5]*lz,wz=R[6]*lx+R[7]*ly+R[8]*lz;return[p.x+wx*c-wy*n,p.y+wx*n+wy*c,p.z+wz]})}
   const s=solidM(p.shape),c=Math.cos(p.yaw),n=Math.sin(p.yaw),cp=Math.cos(p.pitch||0),sp=Math.sin(p.pitch||0),cr=Math.cos(p.roll||0),sr=Math.sin(p.roll||0);
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
