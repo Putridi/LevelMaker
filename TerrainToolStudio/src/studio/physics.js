@@ -27,7 +27,7 @@ const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                              
 const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 function create(pieces,opts){
-  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,rebar:true,maxRebar:420,vscale:1,...opts};
+  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,rebar:true,maxRebar:420,vscale:1,fine:false,...opts};
   let pcs=JSON.parse(JSON.stringify(pieces));
   const sim={hit:{},pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
   const bodies=sim.bodies;let nid=0;
@@ -49,7 +49,7 @@ function create(pieces,opts){
   const mk=(pi,extra)=>{const p=pcs[pi],R=pieceR(p),H=p.height,pos=add([p.x,p.y,p.z],mv(R,[0,0,H/2])),kd=extra&&extra.kind||kindOf(p);
     const b={id:nid++,shape:p.shape==='ball'?'ball':'box',h:[p.len/2,p.depth/2,H/2],r:p.len/2,pos,q:R2q(R),R,v:[0,0,0],w:[0,0,0],static:true,asleep:false,sleep:0,kind:kd,dens:(extra&&extra.dens)||DENS[kd]||DENS.def,
       nb:[],kids:[{pi,Rr:[1,0,0,0,1,0,0,0,1],cr:[0,0,-H/2]}],mp:pi,tool:!!(extra&&extra.tool),imp:0,tier:0,comp:0,decor:false};
-    b.wall=!extra&&!p.mesh&&p.shape==='box'&&(p.kind==='wall'||p.kind==='')&&p.height>=1&&Math.min(p.len,p.depth)<=.75&&Math.max(p.len,p.depth)>=1;
+    b.wall=!extra&&!p.mesh&&p.shape==='box'&&(p.kind==='wall'||p.kind==='')&&p.height>=.5&&Math.min(p.len,p.depth)<=.75&&Math.max(p.len,p.depth)>=.5&&p.len*p.depth*p.height>.2;
     refit(b);bodies.push(b);byPiece[pi]=b;return b};
   const byPiece=sim.byPiece=[];
   function refit(b){const V=b.shape==='ball'?Math.PI*4/3*b.r**3:8*b.h[0]*b.h[1]*b.h[2];b.m=Math.max(5,b.dens*V*(b.kids.length>1?1.1:1));
@@ -98,7 +98,7 @@ function create(pieces,opts){
     while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
     for(const b of hor)if(b.gf&&!sup.has(b)){sup.set(b,0);qq.push(b)}
     while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
-    for(const b of struct){if(!b.static)continue;if(b.gf){b.carry=true;continue}if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
+    for(const b of struct){if(!b.static)continue;if(b.gf||b.fine){b.carry=true;continue}if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
       else b.carry=b.bb[2]<.3||b.nb.some(n=>n.static&&n.bb[5]>=b.bb[2]-.35&&n.bb[5]<=b.bb[2]+.35&&n.bb[2]<b.bb[2]-.3)}
     return{hor,sup}};
   updateCarry();
@@ -133,14 +133,14 @@ function create(pieces,opts){
   const weldOK=(a,c)=>{const ox=Math.min(a.bb[3],c.bb[3])-Math.max(a.bb[0],c.bb[0]),oy=Math.min(a.bb[4],c.bb[4])-Math.max(a.bb[1],c.bb[1]),oz=Math.min(a.bb[5],c.bb[5])-Math.max(a.bb[2],c.bb[2]);
     return !(ox<-.07||oy<-.07||oz<-.07)&&((ox>.1)+(oy>.1)+(oz>.1))>=2};
   const brickify=b=>{if(b.brick||b.frame||b.gone||!b.static||!b.wall)return[];const mp=pcs[b.mp];if(!mp||mp.hide)return[];
-    const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,T=(long?b.h[1]:b.h[0])*2,H=b.h[2]*2,nc=Math.max(2,Math.round(H/.3)),cH=H/nc,I=[1,0,0,0,1,0,0,0,1],plaster=rawColour[b.mp];
-    const segs=[];for(let r=0;r<nc;r++){let x=-L/2,first=true;while(x<L/2-.02){let w=.45+Math.random()*.3;if(first&&r%2)w*=.5;first=false;if(x+w>L/2-.15)w=L/2-x;segs.push([x+w/2,w,r]);x+=w}}
+    const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,T=(long?b.h[1]:b.h[0])*2,H=b.h[2]*2,nc=Math.max(2,Math.round(H/(o.fine?.15:.3))),cH=H/nc,I=[1,0,0,0,1,0,0,0,1],plaster=rawColour[b.mp];
+    const segs=[];for(let r=0;r<nc;r++){let x=-L/2,first=true;while(x<L/2-.02){let w=o.fine?.22+Math.random()*.18:.45+Math.random()*.3;if(first&&r%2)w*=.5;first=false;if(x+w>L/2-(o.fine?.08:.15))w=L/2-x;segs.push([x+w/2,w,r]);x+=w}}
     const oldKids=b.kids,oldNb=b.nb.slice(),made=[],oldMp={...mp};
     segs.forEach(([cx,w,r],i)=>{const loc=long?[cx,0,-H/2+(r+.5)*cH]:[0,cx,-H/2+(r+.5)*cH];
-      const col=Math.random()<.3&&plaster&&plaster[0]==='#'?plaster:BRICKS[Math.floor(Math.random()*BRICKS.length)],pc={...oldMp,len:long?w:T,depth:long?T:w,height:cH,colour:col,rot:b.R.slice(),yaw:0,pitch:0,roll:0};
+      const bk=BRICKS[Math.floor(Math.random()*BRICKS.length)],col=o.fine&&plaster&&plaster[0]==='#'?plaster:Math.random()<.3&&plaster&&plaster[0]==='#'?plaster:bk,pc={...oldMp,len:long?w:T,depth:long?T:w,height:cH,colour:col,rot:b.R.slice(),yaw:0,pitch:0,roll:0};
       let pi;if(i===0){pi=b.mp;Object.assign(mp,pc)}else{pcs.push(pc);rawColour.push(col);pi=pcs.length-1}rawColour[pi]=col;
       const nb={...b,id:nid++,h:[(long?w:T)/2,(long?T:w)/2,cH/2],kids:[{pi,Rr:I,cr:[0,0,-cH/2]}],nb:[],v:[0,0,0],w:[0,0,0],q:b.q.slice(),R:b.R.slice(),pos:add(b.pos,mv(b.R,loc)),static:true,asleep:false,sleep:0,dmg:0,hits:0,shd:0,wall:false,brick:true,fq:false,mp:pi,cl:loc,fixedMass:undefined,stp:0};
-      refit(nb);nb.hpMax*=5;nb.brk*=2;nb.bb=aabb(nb);bodies.push(nb);struct.push(nb);putS(nb);byPiece[pi]=nb;made.push(nb);sim.moved.add(pi)});
+      refit(nb);if(o.fine){nb.hpMax=1500;nb.brk=Math.max(nb.brk,300);nb.fine=true;nb.bk=bk;nb.pl=plaster}else{nb.hpMax*=5;nb.brk*=2}nb.bb=aabb(nb);bodies.push(nb);struct.push(nb);putS(nb);byPiece[pi]=nb;made.push(nb);sim.moved.add(pi)});
     for(const k of oldKids){if(k.pi===b.mp)continue;let best=made[0],bd=1e9;for(const m of made){const d=len(sub(k.cr,m.cl));if(d<bd){bd=d;best=m}}best.kids.push({pi:k.pi,Rr:k.Rr,cr:sub(k.cr,best.cl)});byPiece[k.pi]=best}
     for(let i=0;i<made.length;i++)for(let j=i+1;j<made.length;j++)if(weldOK(made[i],made[j])){made[i].nb.push(made[j]);made[j].nb.push(made[i])}
     for(const n of oldNb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1);for(const m of made)if(weldOK(m,n)){m.nb.push(n);n.nb.push(m)}}
@@ -149,6 +149,7 @@ function create(pieces,opts){
   const wallBreak=b=>{if(!b.wall||!o.studs)return b.dmg>=b.hpMax;if(!b.frame&&b.dmg>=b.hpMax)frameUp(b);return !!b.frame&&b.dmg>=b.hpMax*(1+LAYER.stud)};
   sim.setStuds=v=>{o.studs=v};
   const shade=b=>{if(sim.tint||b.tool)return;
+    if(b.fine){const t=Math.min(1,b.dmg/b.hpMax*3),c=t>.05?mix2(b.bk,'#4b3d37',Math.min(.5,b.dmg/b.hpMax)):b.pl;if(c&&b.shd!==c){b.shd=c;pcs[b.mp].colour=c;sim.moved.add(b.mp)}return}
     if(b.wall){const P=b.hpMax*LAYER.plaster,K=b.hpMax*LAYER.brick,fp=Math.min(1,b.dmg/P),fb=Math.max(0,Math.min(1,(b.dmg-P)/K)),f=fp*.5+fb*.5;if(Math.abs(f-(b.shd||0))<.03)return;b.shd=f;
       const raw=rawColour[b.mp];if(raw&&raw[0]==='#'&&raw.length===7&&!b.frame){pcs[b.mp].colour=mix2(mix2(raw,'#94604c',fp*.9),'#4b3d37',fb*.55);sim.moved.add(b.mp)}return}
 const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
@@ -382,6 +383,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
     const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt):out};
   sim.settleStart=()=>{};
+  if(o.fine)for(const b of bodies.slice())if(b.wall)brickify(b);
   return sim}
 return{create}
 })();
