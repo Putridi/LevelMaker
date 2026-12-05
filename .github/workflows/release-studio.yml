@@ -1,0 +1,40 @@
+name: Release Terrain Tool Studio
+
+# Push a tag like studio-v1.0.0 (or press "Run workflow") to build the exe on Windows
+# and publish it on the Releases page.
+on:
+  push:
+    tags: ['studio-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create, e.g. studio-v1.0.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build editions and exe
+        working-directory: TerrainToolStudio
+        run: python build.py --zip
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          cd TerrainToolStudio/share
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Terrain Tool Studio ${TAG#studio-v}" \
+            --notes "Download **Terrain Tool Studio.exe**, or the zip (exe plus READ ME), and double-click it. Needs Windows 10 or 11 with Microsoft Edge. Not code-signed, so Windows may show \"Windows protected your PC\". Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity. The single-game HTML editions are attached too." \
+            "Terrain-Tool-Studio/Terrain Tool Studio.exe" Terrain-Tool-Studio.zip ER2-Terrain-Tool.zip OHD-Terrain-Tool.zip Unreal-Terrain-Tool.zip

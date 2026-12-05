@@ -13,6 +13,9 @@ HANDY
 - Editing: click anything placed, or pick it in the Outliner. Sliders rebuild as you drag.
   "Change all ... together" or "edit all" changes every one of a kind.
 - Borders: Alt+drag the edge of a wood, field, city or road to add a point there.
+- Building maker: File > Building maker; style, floors, windows, balconies, stairs, Randomise, Export all as FBX pack
+- History: Edit > History steps back to any recent edit. File > Recover an earlier autosave
+  brings back one of the last five copies kept while you worked.
 - Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
   FBX files in its Meshes folder imported first.
 
