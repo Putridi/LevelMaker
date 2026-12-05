@@ -154,12 +154,20 @@ csc = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 exe = os.path.abspath(target + '/Terrain Tool Studio.exe')
 # on Windows use the .NET Framework compiler; elsewhere (Linux, Mac) Mono's mcs builds the same program
 tool = csc if os.path.exists(csc) else shutil.which('mcs')
-if not tool:
-    raise SystemExit('No C# compiler found: needs Windows (csc.exe) or Mono (mcs, e.g. apt install mono-mcs libmono-system-windows-forms4.0-cil).')
-args = [tool, '/nologo', '/target:winexe', '/optimize+', '/out:' + exe,
-        '/win32icon:' + os.path.join(HERE, 'studio.ico'), '/reference:System.Windows.Forms.dll']
-args += [f'/resource:{os.path.join(OUT, f)},{f}' for f in files]
-subprocess.run(args + [os.path.join(HERE, 'Studio.cs')], check=True)
+# the desktop program (Electron) takes the same pages
+app = os.path.join(os.path.dirname(HERE), '..', 'desktop', 'app')
+app = os.path.normpath(app)
+shutil.rmtree(app, ignore_errors=True)
+os.makedirs(app)
+for f in files:
+    shutil.copy(os.path.join(OUT, f), os.path.join(app, f))
+if tool:
+    args = [tool, '/nologo', '/target:winexe', '/optimize+', '/out:' + exe,
+            '/win32icon:' + os.path.join(HERE, 'studio.ico'), '/reference:System.Windows.Forms.dll']
+    args += [f'/resource:{os.path.join(OUT, f)},{f}' for f in files]
+    subprocess.run(args + [os.path.join(HERE, 'Studio.cs')], check=True)
+else:
+    print('No C# compiler found, so the small Windows launcher (.exe) is skipped. The desktop and portable editions are still built.')
 write(target + '/READ ME.txt', '''TERRAIN TOOL STUDIO
 
 One program for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps.
@@ -257,4 +265,4 @@ autosave. Use File > Save to keep a map file you can open anywhere.
 Inside the program: Help > Quick start walks through the order to work in. Exports go to your Downloads folder
 unless you are asked where to save. Nothing here has been tested in the games or engines themselves yet.
 """)
-print('built', os.path.getsize(target + '/Terrain Tool Studio.exe'), 'bytes and the portable edition')
+print('built the portable edition' + (', and the exe, ' + str(os.path.getsize(exe)) + ' bytes' if tool else ''))
