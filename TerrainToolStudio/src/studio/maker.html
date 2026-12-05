@@ -53,7 +53,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <body>
 <header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
 <a href="index.html">Studio start</a>
-<button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
+<button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="saveProj">Save project</button><button id="openProj">Open project</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"><button id="all" class="main">Export all as FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="erase">Erase</button></span>
@@ -555,14 +555,57 @@ UNITY
 
 manifest.csv lists each building's style, shape, floors, size in metres, how many pieces it has and its polygon and triangle counts.
 `.replace(/\n/g,'\r\n');
+const UE_PY=`# Unreal Engine editor script: Tools > Execute Python Script (or run from the Output Log: py "path/unreal_import.py")
+# Imports every .fbx under this folder, keeps the UCX_ collision, gives each mesh its own material slots
+# and (optionally) drops the meshes into the open level in a row.
+import os, unreal
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DEST = "/Game/BlockOut"
+PLACE = True
+tasks = []
+for d, _, fs in os.walk(ROOT):
+    for f in fs:
+        if f.lower().endswith(".fbx"):
+            t = unreal.AssetImportTask()
+            t.filename = os.path.join(d, f)
+            t.destination_path = DEST + "/" + os.path.basename(d)
+            t.automated = True; t.save = True; t.replace_existing = True
+            o = unreal.FbxImportUI()
+            o.import_mesh = True; o.import_materials = True; o.import_textures = False; o.import_as_skeletal = False
+            o.static_mesh_import_data.combine_meshes = False
+            o.static_mesh_import_data.auto_generate_collision = False
+            t.options = o
+            tasks.append(t)
+unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+if PLACE:
+    x = 0.0
+    for t in tasks:
+        for p in t.imported_object_paths:
+            mesh = unreal.EditorAssetLibrary.load_asset(p)
+            if isinstance(mesh, unreal.StaticMesh):
+                unreal.EditorLevelLibrary.spawn_actor_from_object(mesh, unreal.Vector(x, 0, 0))
+                b = mesh.get_bounds()
+                x += b.box_extent.x * 2 + 500
+unreal.log("Block-out import done: %d files" % len(tasks))
+`.replace(/\n/g,'\r\n');
 function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
 async function exportAll(){
   if(!items.length)return;
   const dir={building:'Buildings',kit:'Kit',props:'Props'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
-  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;
+/* ----- save / open the whole project ----- */
+$('saveProj').onclick=()=>{build();const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+  const P={app:'TerrainToolStudioMaker',v:1,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
+  if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}
+  download(new Blob([JSON.stringify(P)],{type:'application/json'}),($('kind').value==='interior'||$('kind').value==='custom'?(CUS.plan&&CUS.plan.name)||'Project':'MakerProject_seed'+$('seed').value)+'.ttsproj.json')};
+$('openProj').onclick=()=>$('projFile').click();
+$('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const P=JSON.parse(await f.text());if(P.app!=='TerrainToolStudioMaker')throw 0;
+  const set=(k,v)=>{if(v)localStorage.setItem(k,JSON.stringify(v))};set('studioMaker',P.maker);set('studioCustomPlan',P.custom);set('studioInteriorPlan',P.interior);set('studioMakerTb',P.toolbar);
+  localStorage.setItem('studioMakerExtra',JSON.stringify({ovr:P.ovr||{},gBase:P.gBase||null,gCount:P.gCount||0,dmg:P.dmg||{}}));location.reload()}catch(err){alert('That is not a Building Maker project file.')}};
+
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
@@ -573,6 +616,7 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
   if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','propset','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+try{const ex=JSON.parse(localStorage.getItem('studioMakerExtra')||'null');if(ex){localStorage.removeItem('studioMakerExtra');Object.assign(ovr,ex.ovr);Object.assign(dmg,ex.dmg);if(ex.gBase){gBase=ex.gBase;gCount=ex.gCount}}}catch(e){}
 /* ----- custom building plan editor ----- */
 const CUS={mode:'custom',plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
 const cusNew=()=>CUS.mode==='interior'?{style:'european',interior:true,theme:'ship',storey:THEMES.ship.storey,roof:'none',name:'Interior_01',floors:[{walls:[],rooms:[],ops:[],stairs:[]}]}:{style:'european',storey:3,roof:'flat',name:'Custom_01',floors:[{walls:[],rooms:[],ops:[],stairs:[]}]};
