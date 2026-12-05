@@ -1561,7 +1561,7 @@ function perItem(){const it=items[selected];return items.length>1&&$('kind').val
 function syncCond(){if(!perItem())return;const it=items[selected];$('detail').value=it.P.detail;$('clevel').value=it.P.level!==undefined?it.P.level:0;clevSync()}
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
-  const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
+  const P=read();try{localStorage.setItem('studioMaker',JSON.stringify(P))}catch(e){}
   $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);$('gP').style.display=P.kind==='props'?'':'none';
   items=[];
   const PG=P,multi=P.kind==='building'&&P.count>1;
@@ -1882,7 +1882,7 @@ $('all').onclick=exportAll;
 $('saveProj').onclick=()=>{build();const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
   const P={app:'TerrainToolStudioMaker',v:1,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
   if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}
-  download(new Blob([JSON.stringify(P)],{type:'application/json'}),($('kind').value==='interior'||$('kind').value==='custom'?(CUS.plan&&CUS.plan.name)||'Project':'MakerProject_seed'+$('seed').value)+'.ttsproj.json')};
+  download(new Blob([JSON.stringify(P)],{type:'application/json'}),($('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project').replace(/[^A-Za-z0-9_-]/g,'_'):'MakerProject_seed'+$('seed').value)+'.ttsproj.json')};
 $('openProj').onclick=()=>$('projFile').click();
 $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const P=JSON.parse(await f.text());if(P.app!=='TerrainToolStudioMaker')throw 0;
   const set=(k,v)=>{if(v)localStorage.setItem(k,JSON.stringify(v))};set('studioMaker',P.maker);set('studioCustomPlan',P.custom);set('studioInteriorPlan',P.interior);set('studioMakerTb',P.toolbar);
