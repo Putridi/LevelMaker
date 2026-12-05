@@ -35,9 +35,13 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <body>
 <header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
 <a href="index.html">Studio start</a>
-<button id="rand">Randomise</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
+<button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
 <main>
 <aside>
+<h3>Make</h3>
+<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option></select></label>
+<div id="gP" style="display:none"><label><span>Prop set</span><select id="propset"><option value="all">Everything</option><option value="fences">Fences, walls and hedges</option><option value="vehicles">Vehicles</option><option value="street">Street furniture</option><option value="farm">Farm</option><option value="military">Military</option></select></label></div>
+<div id="gB">
 <h3>Style</h3>
 <label><span>Style</span><select id="style"></select></label>
 <label class="tick" id="dtRow"><input type="checkbox" id="downtown"><span>Downtown tower block</span></label>
@@ -52,6 +56,9 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Balconies</span><select id="balconies"><option value="none">None</option><option value="some" selected>Some</option><option value="every">Every window</option></select></label>
 <label><span>Outside stairs</span><select id="stairs"><option value="auto">Style's own</option><option value="none">None</option><option value="side">Up to first floor</option><option value="roof">Up to the roof</option></select></label>
 <label><span>Detail level</span><select id="detail"><option value="1">1 · simple</option><option value="2" selected>2 · frames and sills</option><option value="3">3 · shutters and mullions</option></select></label>
+<label><span>Inside</span><select id="interior"><option value="0">Solid block-out</option><option value="1">Hollow, with floors, rooms and stairs</option></select></label>
+<label><span>Condition</span><select id="condition"><option value="intact">Intact</option><option value="damaged">Damaged (breaches, rubble)</option><option value="ruin">Ruin (broken walls, no roof)</option></select></label>
+</div>
 <h3>Variants</h3>
 <label><span>How many</span><input type="range" id="count" min="1" max="24" value="8"></label>
 <label><span>Seed</span><input type="number" id="seed" value="1"></label>
@@ -121,15 +128,20 @@ function draw(canvas,item,view){
 
 /* ----- state, controls, gallery ----- */
 const $=id=>document.getElementById(id);
-const ids=['style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+const ids=['kind','propset','interior','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
 // choosing a style fills in sensible sizes for it
 function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
-let items=[],selected=0,view={yaw:-.75,pitch:.5,zoom:1};
+let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:1};
 function build(){
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
-  items=[];for(let i=0;i<P.count;i++){const b=makeBuilding(P,P.seed*1000+i*7919+13);items.push({...b,name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}_${String(i+1).padStart(2,'0')}`})}
+  $('gB').style.display=P.kind==='props'?'none':'';$('gP').style.display=P.kind==='props'?'':'none';
+  items=[];
+  if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
+  else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  else for(let i=0;i<P.count;i++){const b=makeBuilding(P,P.seed*1000+i*7919+13);items.push({...b,name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);gallery();show();
 }
 function gallery(){
@@ -137,10 +149,11 @@ function gallery(){
   items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
+function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
-  const it=items[selected];if(!it)return;draw($('big'),it,view);
-  const f=it.info;$('info').textContent=`${it.name} · ${f.shape} · ${f.floors} floor${f.floors>1?'s':''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces`;
+  const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces`;
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
@@ -176,17 +189,21 @@ manifest.csv lists each building's style, shape, floors, size in metres and how 
 function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
 async function exportAll(){
   if(!items.length)return;
-  const files=items.map(it=>[`Buildings/${it.name}.fbx`,fbxOf(it)]);
+  const dir={building:'Buildings',kit:'Kit',props:'Props'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
   files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
-  download(await zip(files),`BuildingPack_${items[0].info.style}_seed${$('seed').value}.zip`);
+  download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;
+$('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
+$('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
+  const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
+  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,toParts(street.pieces))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
 $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
-  for(const k of['shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k])}else fillSizes()}catch(e){fillSizes()}
+  for(const k of['kind','propset','condition','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
 build();
 </script>
 </body>
