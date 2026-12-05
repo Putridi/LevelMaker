@@ -82,11 +82,14 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing inside walls (plaster, then brick, then studs)</span></label>
 <label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
 <div id="phCellNote" class="hint"></div>
 <label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+<label class="chk"><input type="checkbox" id="phPile" checked> <span>Swap debris for rubble piles when frozen (far fewer pieces)</span></label>
+<label><span>Rubble pile size</span><input type="range" id="phPileAmt" min=".4" max="2" step=".1" value="1"></label>
 <label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
 <div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
@@ -617,6 +620,58 @@ function pieceVerts(p){
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
 }
+/* ----- poly counts and rubble piles ----- */
+const _fc=new Map();
+function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}
+// a low-poly heap of broken masonry in the solid's frame (x, up, depth), about 45 triangles; fits any footprint
+function pileMesh(seed){let s=seed*7919+104729;const r=()=>((s=(s*9301+49297)%233280)/233280);
+  const rings=[[10,.5,0],[8,.36,.42],[6,.2,.78]],v=[],f=[],rows=[],ang=[];
+  rings.forEach(([n,rad,h],ri)=>{const row=[],an=[];for(let i=0;i<n;i++){const a=(i+r()*.4)/n*2*Math.PI,rr=rad*(.9+r()*.2);row.push(v.length);an.push(i/n);v.push([Math.cos(a)*rr,ri===0?0:Math.min(.96,h*(.88+r()*.24)),Math.sin(a)*rr])}rows.push(row)});
+  const apex=v.length;v.push([(r()-.5)*.1,1,(r()-.5)*.1]);
+  const join=(A,B)=>{const n=A.length,m=B.length;let pa=0,pb=0;while(pa<n||pb<m){if(pb>=m||(pa<n&&(pa+1)/n<=(pb+1)/m)){f.push([A[pa],A[(pa+1)%n],B[pb%m]]);pa++}else{f.push([A[pa%n],B[(pb+1)%m],B[pb]]);pb++}}};
+  join(rows[0],rows[1]);join(rows[1],rows[2]);const top=rows[2];for(let i=0;i<top.length;i++)f.push([top[i],top[(i+1)%top.length],apex]);
+  f.push(rows[0].slice().reverse());
+  // face every polygon outwards
+  let c=[0,0,0];for(const q of v){c[0]+=q[0]/v.length;c[1]+=q[1]/v.length;c[2]+=q[2]/v.length}
+  const out=f.map(fc=>{let nn=[0,0,0],fcn=[0,0,0];for(let i=0;i<fc.length;i++){const a=v[fc[i]],b=v[fc[(i+1)%fc.length]];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fcn[0]+=a[0]/fc.length;fcn[1]+=a[1]/fc.length;fcn[2]+=a[2]/fc.length}
+    return nn[0]*(fcn[0]-c[0])+nn[1]*(fcn[1]-c[1])+nn[2]*(fcn[2]-c[2])<0?fc.slice().reverse():fc});
+  let vol=0;for(const fc of out)for(let k=1;k<fc.length-1;k++){const a=v[fc[0]],b=v[fc[k]],d=v[fc[k+1]];vol+=a[0]*(b[1]*d[2]-b[2]*d[1])+a[1]*(b[2]*d[0]-b[0]*d[2])+a[2]*(b[0]*d[1]-b[1]*d[0])}
+  return{v,f:out,vol:Math.abs(vol)/6}}
+const PILES=[1,2,3,4].map(pileMesh);
+const _mx=(a,b,t)=>{const A=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),B=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));return'#'+A.map((x,i)=>Math.round(x*(1-t)+B[i]*t).toString(16).padStart(2,'0')).join('')};
+// swap every piece flagged .deb for a few rubble heaps: one heap per cluster of debris, sized by the volume it replaces
+function makePiles(pieces,amt){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
+  const cs=2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
+  const par=deb.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
+  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<2.2)par[find(i)]=find(j)}}}
+  const cl=new Map();deb.forEach((p,i)=>{const r=find(i);(cl.get(r)||cl.set(r,[]).get(r)).push(p)});
+  const out=keep.slice();let n=0;
+  for(const ps of cl.values()){if(ps.length<3){out.push(...ps.map(p=>{const q={...p};delete q.deb;return q}));continue}
+    let V=0,mx=0,my=0,W=0;const bot=[],col={};
+    for(const p of ps){const v=p.len*p.depth*p.height*(p.mesh?.5:p.shape==='box'?1:.5);V+=v;const w=Math.max(.05,v);mx+=p.x*w;my+=p.y*w;W+=w;bot.push(p.z);col[p.colour]=(col[p.colour]||0)+v}
+    mx/=W;my/=W;let cxx=0,cyy=0,cxy=0;for(const p of ps){const w=Math.max(.05,p.len*p.depth*p.height),dx=p.x-mx,dy=p.y-my;cxx+=w*dx*dx;cyy+=w*dy*dy;cxy+=w*dx*dy}cxx/=W;cyy/=W;cxy/=W;
+    const th=.5*Math.atan2(2*cxy,cxx-cyy),t=(cxx+cyy)/2,d=Math.sqrt(((cxx-cyy)/2)**2+cxy*cxy),l1=Math.sqrt(Math.max(.01,t+d)),l2=Math.sqrt(Math.max(.01,t-d));
+    let L=Math.min(7,2*l1*1.6+.9),D=Math.min(6,2*l2*1.6+.8);bot.sort((a,b)=>a-b);const z0=Math.max(0,bot[Math.floor(bot.length*.15)]);
+    const mesh=PILES[n%PILES.length],need=V*1.4*amt;let h=need/(mesh.vol*L*D);const hmax=Math.min(2.4,.24*(L+D)+.4);
+    if(h>hmax){const s=Math.sqrt(h/hmax);L*=s;D*=s;h=hmax}h=Math.max(.3,h);
+    const dom=Object.entries(col).sort((a,b)=>b[1]-a[1])[0][0],base=/^#[0-9a-f]{6}$/i.test(dom)?dom:'#8d8b85';
+    out.push({shape:'box',mesh,x:mx,y:my,z:z0,len:L,depth:D,height:h,yaw:th,pitch:0,roll:0,colour:_mx(base,'#7a756c',.62),collide:true,kind:'rubble'});
+    if(L>3.2)for(let k=0;k<(L>5?2:1);k++){const a=(n*2.4+k*3.1),m2=PILES[(n+k+1)%PILES.length],s=.45+.12*k;
+      out.push({shape:'box',mesh:m2,x:mx+Math.cos(th)*L*.3*Math.cos(a)-Math.sin(th)*D*.3*Math.sin(a),y:my+Math.sin(th)*L*.3*Math.cos(a)+Math.cos(th)*D*.3*Math.sin(a),z:z0,len:L*s,depth:D*s,height:h*s*.8,yaw:th+k+1,pitch:0,roll:0,colour:_mx(base,'#7b766d',.45),collide:false,kind:'rubble'})}
+    // what sticks out of the heap: slabs, bricks, wooden boards, rebar, and small bits round the edge
+    {let s=n*7717+31;const r=()=>((s=(s*9301+49297)%233280)/233280),ca=Math.cos(th),sa=Math.sin(th),area=L*D;
+      const on=(rad)=>{const a=r()*6.283,q=Math.sqrt(r())*rad,u=Math.cos(a)*q,v=Math.sin(a)*q,hh=h*Math.pow(Math.max(0,1-q*q*4),.75)*.82;
+        return{x:mx+(u*L)*ca-(v*D)*sa,y:my+(u*L)*sa+(v*D)*ca,z:z0+hh,u,v}};
+      const Z=1.6,add=(shape,pt,len,dep,hei,col,o={})=>out.push({shape,x:pt.x,y:pt.y,z:pt.z+(o.dz||0),len:len*Z,depth:dep*Z,height:hei*Z,yaw:r()*6.283,pitch:o.pitch||0,roll:o.roll||0,colour:col,collide:false,kind:o.kind||'rubble'});
+      const conc=['#a9a59c','#8d8982','#b4b0a6','#76726b'],brick=['#9b5a47','#b0674f','#8a4e3f','#a55f4b'],wood=['#8b6a45','#a88858','#74583a'],rb=['#5b4a42','#6a4a35'];
+      const pick=a=>a[Math.floor(r()*a.length)];
+      for(let k=0,nk=Math.min(9,2+Math.round(area/5));k<nk;k++){const pt=on(.8);add('box',pt,.7+r()*1.1,.5+r()*.9,.12+r()*.2,pick(conc),{pitch:(r()-.5)*.9,roll:(r()-.5)*.9,dz:-.08})}
+      for(let k=0,nk=Math.min(14,4+Math.round(area/2.5));k<nk;k++){const pt=on(.95);add('box',pt,.22+r()*.14,.11+r()*.05,.07+r()*.04,pick(brick),{pitch:(r()-.5)*1.2,roll:(r()-.5)*1.2,dz:-.03})}
+      for(let k=0,nk=Math.min(10,3+Math.round(area/4));k<nk;k++){const pt=on(.7);add('box',pt,1.1+r()*1.6,.14+r()*.06,.035+r()*.02,pick(wood),{pitch:.25+r()*.8,roll:(r()-.5)*.5,dz:-.1,kind:'rubble'})}
+      for(let k=0,nk=Math.min(5,1+Math.round(area/8));k<nk;k++){const pt=on(.6);add('box',pt,.035,.035,.9+r()*1.2,pick(rb),{pitch:(r()-.5)*1.4,roll:(r()-.5)*1.4,dz:-.15,kind:'rebar'})}
+      for(let k=0,nk=Math.min(16,5+Math.round(area/2));k<nk;k++){const a=r()*6.283,q=1.0+r()*.35,pt={x:mx+Math.cos(a)*q*L*.5*ca-Math.sin(a)*q*D*.5*sa,y:my+Math.cos(a)*q*L*.5*sa+Math.sin(a)*q*D*.5*ca,z:z0};add('box',pt,.1+r()*.16,.08+r()*.1,.05+r()*.07,r()<.6?pick(brick):pick(conc),{pitch:r()*.6,roll:r()*.6})}}
+    n++}
+  return out}
 function toParts(pieces){
   return pieces.map(p=>({faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
 }
@@ -751,7 +806,7 @@ const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                              
 const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 function create(pieces,opts){
-  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,...opts};
+  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,...opts};
   let pcs=JSON.parse(JSON.stringify(pieces));
   const sim={hit:{},pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
   const bodies=sim.bodies;let nid=0;
@@ -773,6 +828,7 @@ function create(pieces,opts){
   const mk=(pi,extra)=>{const p=pcs[pi],R=pieceR(p),H=p.height,pos=add([p.x,p.y,p.z],mv(R,[0,0,H/2])),kd=extra&&extra.kind||kindOf(p);
     const b={id:nid++,shape:p.shape==='ball'?'ball':'box',h:[p.len/2,p.depth/2,H/2],r:p.len/2,pos,q:R2q(R),R,v:[0,0,0],w:[0,0,0],static:true,asleep:false,sleep:0,kind:kd,dens:(extra&&extra.dens)||DENS[kd]||DENS.def,
       nb:[],kids:[{pi,Rr:[1,0,0,0,1,0,0,0,1],cr:[0,0,-H/2]}],mp:pi,tool:!!(extra&&extra.tool),imp:0,tier:0,comp:0,decor:false};
+    b.wall=!extra&&!p.mesh&&p.shape==='box'&&(p.kind==='wall'||p.kind==='')&&p.height>=1&&Math.min(p.len,p.depth)<=.75&&Math.max(p.len,p.depth)>=1;
     refit(b);bodies.push(b);byPiece[pi]=b;return b};
   const byPiece=sim.byPiece=[];
   function refit(b){const V=b.shape==='ball'?Math.PI*4/3*b.r**3:8*b.h[0]*b.h[1]*b.h[2];b.m=Math.max(5,b.dens*V*(b.kids.length>1?1.1:1));
@@ -839,7 +895,24 @@ function create(pieces,opts){
   sim.setTint=on=>{sim.tint=on;if(!on){pcs.forEach((p,i)=>{if(rawColour[i]!==undefined)p.colour=rawColour[i];sim.moved.add(i)})}else sim.stress()};
   // 6. losing parts: weld removal, falling when cut off, and storey failure
   const hexMix=(a,t)=>{const c=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16));return'#'+c.map(v=>Math.round(v*(1-t)+28*t).toString(16).padStart(2,'0')).join('')};
-  const shade=b=>{if(sim.tint||b.tool)return;const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
+  const mix2=(a,c,t)=>{const A=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),C=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return'#'+A.map((v,i)=>Math.round(v*(1-t)+C[i]*t).toString(16).padStart(2,'0')).join('')};
+  // walls are layered: plaster first, then brick (hits add up), then the stud frame if there is one
+  const LAYER={plaster:.12,brick:.88,stud:.35};
+  const dmgIn=(b,a)=>{if(!b.wall){b.dmg+=a;return}
+    const P=b.hpMax*LAYER.plaster,K=b.hpMax*LAYER.brick;if(a>b.hpMax*.015)b.hits=(b.hits||0)+1;const mult=1+Math.min(3,Math.max(0,(b.hits||1)-1)*.4);
+    const eff=b.dmg<P?a:b.dmg<P+K?a*.55*mult*(o.studs?.8:1):a*.7*mult;
+    b.dmg=o.studs&&!b.frame&&b.dmg+eff>=b.hpMax&&a<b.hpMax*1.2?b.hpMax:b.dmg+eff};
+  const frameUp=b=>{b.frame=true;const mp=pcs[b.mp];if(!mp)return;const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,H=b.h[2]*2,T=(long?b.h[1]:b.h[0])*2,n=Math.max(2,Math.floor(L/.4)+1),step=L/(n-1),I=[1,0,0,0,1,0,0,0,1],hold=[];
+    mp.hide=true;sim.moved.add(b.mp);
+    for(let i=0;i<n;i++){const off=-L/2+i*step,pc={shape:'box',x:0,y:0,z:0,len:long?.05:Math.min(.1,T*.8),depth:long?Math.min(.1,T*.8):.05,height:Math.max(.2,H-.12),yaw:0,pitch:0,roll:0,colour:'#b58a58',collide:false,kind:'stud'};
+      pcs.push(pc);rawColour.push(pc.colour);const pi=pcs.length-1;b.kids.push({pi,Rr:I,cr:long?[off,0,-H/2+.06]:[0,off,-H/2+.06]});byPiece[pi]=b;sim.moved.add(pi)}
+    const hp=b.hpMax,bk=b.brk;b.fixedMass=Math.max(8,b.m*.15);refit(b);b.hpMax=hp;b.brk=bk;b.cap*=.35;sim.dirty=true;sync(b)};
+  const wallBreak=b=>{if(!b.wall||!o.studs)return b.dmg>=b.hpMax;if(!b.frame&&b.dmg>=b.hpMax)frameUp(b);return !!b.frame&&b.dmg>=b.hpMax*(1+LAYER.stud)};
+  sim.setStuds=v=>{o.studs=v};
+  const shade=b=>{if(sim.tint||b.tool)return;
+    if(b.wall){const P=b.hpMax*LAYER.plaster,K=b.hpMax*LAYER.brick,fp=Math.min(1,b.dmg/P),fb=Math.max(0,Math.min(1,(b.dmg-P)/K)),f=fp*.5+fb*.5;if(Math.abs(f-(b.shd||0))<.03)return;b.shd=f;
+      const raw=rawColour[b.mp];if(raw&&raw[0]==='#'&&raw.length===7&&!b.frame){pcs[b.mp].colour=mix2(mix2(raw,'#94604c',fp*.9),'#4b3d37',fb*.55);sim.moved.add(b.mp)}return}
+const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
   const free=(b,v)=>{if(!b.static)return;b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
@@ -874,7 +947,7 @@ function create(pieces,opts){
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
-      if(b.static){b.dmg+=load*2.9;shade(b);if(b.dmg>=b.hpMax){free(b);const J=Math.min(5,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
+      if(b.static){dmgIn(b,load*2.9);shade(b);if(wallBreak(b)){free(b);const J=Math.min(5,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
       else{const J=Math.min(7,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}}
     sim.dirty=true;return n};
   sim.knock=pi=>{const b=byPiece[pi];if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
@@ -897,7 +970,7 @@ function create(pieces,opts){
   const fq=[];
   function frag(b,sev,pt){if(b.tool||b.shape==='ball'||o.frac<.02||b.fq)return;b.fq=true;fq.push([b,sev,pt])}
   function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
-    const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person')return;
+    const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person'||pp.hide)return;
     const sol=pp.mesh||solidM(pp.shape),Hp=pp.height,faces0=sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*pp.len,v[1]*Hp,v[2]*pp.depth]}));
     const V0=volOf(orient(faces0));if(V0<.12)return;
     const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
@@ -991,7 +1064,7 @@ function create(pieces,opts){
             if(A.small&&B.small)continue;
             {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
             const cs=narrow(A,B);if(!cs)continue;
-            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)B.dmg+=est*.9;if(!B.tool&&est>0)shade(B);if(!B.tool&&B.dmg>=B.hpMax){free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&wallBreak(B)){free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
             const fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);
             if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
             for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}}}
@@ -1046,8 +1119,9 @@ function create(pieces,opts){
   sim.awake=()=>bodies.filter(b=>!b.static&&!b.asleep&&!b.gone).length;
   sim.stats=()=>({bodies:bodies.filter(b=>!b.gone).length,awake:sim.awake(),mass:Math.round(bodies.filter(b=>!b.gone&&!b.tool).reduce((s,b)=>s+b.m,0)/1000)});
   sim.pieceBody=pi=>byPiece[pi];
-  sim.freeze=keep=>{const drop=new Set();for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
-    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];out.push(q)});return out};
+  sim.freeze=(keep,opt)=>{const drop=new Set(),deb=new Set();if(opt&&opt.piles)for(const b of bodies){if(b.gone||b.tool||b.decor)continue;if(b.kind==='rubble'||b.kind==='rebar'||(!b.static&&(b.small||(b.m<((b.kind==='slab'||b.kind==='roof')?1500:4200)))))for(const k of b.kids)deb.add(k.pi)}
+    for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
+    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt):out};
   sim.settleStart=()=>{};
   return sim}
 return{create}
@@ -1169,14 +1243,14 @@ function build(){
 }
 function gallery(){
   const box=$('gallery');box.textContent='';
-  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
+  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
-  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
@@ -1345,7 +1419,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
@@ -1358,18 +1432,19 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
   // when the physics cannot keep up, draw every other frame so it gets the time instead
   if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
-  if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t.`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
+  if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t. · ${triStr(it)}`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
 $('phBtn').onclick=()=>{if(PHY.on){$('phFreeze').click()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
-$('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked);phStop(false)};
+$('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles:$('phPile').checked,amt:+$('phPileAmt').value});phStop(false)};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
 $('phMax').onchange=()=>{if(PHY.on)phBuild()};
+$('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
@@ -1387,7 +1462,8 @@ tbSync();syncInsp();
 
 
 /* ----- export ----- */
-function csvRow(it){const f=it.info;return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces].join(',')}
+function triStr(it){const c=triCount(it.pieces);return `${c.polys.toLocaleString()} polys · ${c.tris.toLocaleString()} tris`}
+function csvRow(it){const f=it.info,c=triCount(it.pieces);return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces,c.polys,c.tris].join(',')}
 const HOW=`BUILDING PACK (FBX)
 
 Each .fbx is one block-out building: units are centimetres, the floor is at Z 0 and the building is centred on the origin.
@@ -1405,13 +1481,13 @@ UNITY
  2. In the Model tab keep Generate Colliders off and add a MeshCollider yourself where needed, or use the box colliders
     from the UCX_ shapes.
 
-manifest.csv lists each building's style, shape, floors, size in metres and how many pieces it has.
+manifest.csv lists each building's style, shape, floors, size in metres, how many pieces it has and its polygon and triangle counts.
 `.replace(/\n/g,'\r\n');
 function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
 async function exportAll(){
   if(!items.length)return;
   const dir={building:'Buildings',kit:'Kit',props:'Props'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
-  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;

@@ -82,11 +82,14 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing inside walls (plaster, then brick, then studs)</span></label>
 <label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
 <div id="phCellNote" class="hint"></div>
 <label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+<label class="chk"><input type="checkbox" id="phPile" checked> <span>Swap debris for rubble piles when frozen (far fewer pieces)</span></label>
+<label><span>Rubble pile size</span><input type="range" id="phPileAmt" min=".4" max="2" step=".1" value="1"></label>
 <label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
 <div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
@@ -245,14 +248,14 @@ function build(){
 }
 function gallery(){
   const box=$('gallery');box.textContent='';
-  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
+  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
-  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
@@ -421,7 +424,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
@@ -434,18 +437,19 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
   // when the physics cannot keep up, draw every other frame so it gets the time instead
   if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
-  if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t.`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
+  if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t. · ${triStr(it)}`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
 $('phBtn').onclick=()=>{if(PHY.on){$('phFreeze').click()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
-$('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked);phStop(false)};
+$('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles:$('phPile').checked,amt:+$('phPileAmt').value});phStop(false)};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
 $('phMax').onchange=()=>{if(PHY.on)phBuild()};
+$('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
@@ -463,7 +467,8 @@ tbSync();syncInsp();
 
 
 /* ----- export ----- */
-function csvRow(it){const f=it.info;return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces].join(',')}
+function triStr(it){const c=triCount(it.pieces);return `${c.polys.toLocaleString()} polys · ${c.tris.toLocaleString()} tris`}
+function csvRow(it){const f=it.info,c=triCount(it.pieces);return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces,c.polys,c.tris].join(',')}
 const HOW=`BUILDING PACK (FBX)
 
 Each .fbx is one block-out building: units are centimetres, the floor is at Z 0 and the building is centred on the origin.
@@ -481,13 +486,13 @@ UNITY
  2. In the Model tab keep Generate Colliders off and add a MeshCollider yourself where needed, or use the box colliders
     from the UCX_ shapes.
 
-manifest.csv lists each building's style, shape, floors, size in metres and how many pieces it has.
+manifest.csv lists each building's style, shape, floors, size in metres, how many pieces it has and its polygon and triangle counts.
 `.replace(/\n/g,'\r\n');
 function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
 async function exportAll(){
   if(!items.length)return;
   const dir={building:'Buildings',kit:'Kit',props:'Props'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
-  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;

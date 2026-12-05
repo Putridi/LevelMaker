@@ -391,6 +391,58 @@ function pieceVerts(p){
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
 }
+/* ----- poly counts and rubble piles ----- */
+const _fc=new Map();
+function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}
+// a low-poly heap of broken masonry in the solid's frame (x, up, depth), about 45 triangles; fits any footprint
+function pileMesh(seed){let s=seed*7919+104729;const r=()=>((s=(s*9301+49297)%233280)/233280);
+  const rings=[[10,.5,0],[8,.36,.42],[6,.2,.78]],v=[],f=[],rows=[],ang=[];
+  rings.forEach(([n,rad,h],ri)=>{const row=[],an=[];for(let i=0;i<n;i++){const a=(i+r()*.4)/n*2*Math.PI,rr=rad*(.9+r()*.2);row.push(v.length);an.push(i/n);v.push([Math.cos(a)*rr,ri===0?0:Math.min(.96,h*(.88+r()*.24)),Math.sin(a)*rr])}rows.push(row)});
+  const apex=v.length;v.push([(r()-.5)*.1,1,(r()-.5)*.1]);
+  const join=(A,B)=>{const n=A.length,m=B.length;let pa=0,pb=0;while(pa<n||pb<m){if(pb>=m||(pa<n&&(pa+1)/n<=(pb+1)/m)){f.push([A[pa],A[(pa+1)%n],B[pb%m]]);pa++}else{f.push([A[pa%n],B[(pb+1)%m],B[pb]]);pb++}}};
+  join(rows[0],rows[1]);join(rows[1],rows[2]);const top=rows[2];for(let i=0;i<top.length;i++)f.push([top[i],top[(i+1)%top.length],apex]);
+  f.push(rows[0].slice().reverse());
+  // face every polygon outwards
+  let c=[0,0,0];for(const q of v){c[0]+=q[0]/v.length;c[1]+=q[1]/v.length;c[2]+=q[2]/v.length}
+  const out=f.map(fc=>{let nn=[0,0,0],fcn=[0,0,0];for(let i=0;i<fc.length;i++){const a=v[fc[i]],b=v[fc[(i+1)%fc.length]];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fcn[0]+=a[0]/fc.length;fcn[1]+=a[1]/fc.length;fcn[2]+=a[2]/fc.length}
+    return nn[0]*(fcn[0]-c[0])+nn[1]*(fcn[1]-c[1])+nn[2]*(fcn[2]-c[2])<0?fc.slice().reverse():fc});
+  let vol=0;for(const fc of out)for(let k=1;k<fc.length-1;k++){const a=v[fc[0]],b=v[fc[k]],d=v[fc[k+1]];vol+=a[0]*(b[1]*d[2]-b[2]*d[1])+a[1]*(b[2]*d[0]-b[0]*d[2])+a[2]*(b[0]*d[1]-b[1]*d[0])}
+  return{v,f:out,vol:Math.abs(vol)/6}}
+const PILES=[1,2,3,4].map(pileMesh);
+const _mx=(a,b,t)=>{const A=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),B=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));return'#'+A.map((x,i)=>Math.round(x*(1-t)+B[i]*t).toString(16).padStart(2,'0')).join('')};
+// swap every piece flagged .deb for a few rubble heaps: one heap per cluster of debris, sized by the volume it replaces
+function makePiles(pieces,amt){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
+  const cs=2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
+  const par=deb.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
+  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<2.2)par[find(i)]=find(j)}}}
+  const cl=new Map();deb.forEach((p,i)=>{const r=find(i);(cl.get(r)||cl.set(r,[]).get(r)).push(p)});
+  const out=keep.slice();let n=0;
+  for(const ps of cl.values()){if(ps.length<3){out.push(...ps.map(p=>{const q={...p};delete q.deb;return q}));continue}
+    let V=0,mx=0,my=0,W=0;const bot=[],col={};
+    for(const p of ps){const v=p.len*p.depth*p.height*(p.mesh?.5:p.shape==='box'?1:.5);V+=v;const w=Math.max(.05,v);mx+=p.x*w;my+=p.y*w;W+=w;bot.push(p.z);col[p.colour]=(col[p.colour]||0)+v}
+    mx/=W;my/=W;let cxx=0,cyy=0,cxy=0;for(const p of ps){const w=Math.max(.05,p.len*p.depth*p.height),dx=p.x-mx,dy=p.y-my;cxx+=w*dx*dx;cyy+=w*dy*dy;cxy+=w*dx*dy}cxx/=W;cyy/=W;cxy/=W;
+    const th=.5*Math.atan2(2*cxy,cxx-cyy),t=(cxx+cyy)/2,d=Math.sqrt(((cxx-cyy)/2)**2+cxy*cxy),l1=Math.sqrt(Math.max(.01,t+d)),l2=Math.sqrt(Math.max(.01,t-d));
+    let L=Math.min(7,2*l1*1.6+.9),D=Math.min(6,2*l2*1.6+.8);bot.sort((a,b)=>a-b);const z0=Math.max(0,bot[Math.floor(bot.length*.15)]);
+    const mesh=PILES[n%PILES.length],need=V*1.4*amt;let h=need/(mesh.vol*L*D);const hmax=Math.min(2.4,.24*(L+D)+.4);
+    if(h>hmax){const s=Math.sqrt(h/hmax);L*=s;D*=s;h=hmax}h=Math.max(.3,h);
+    const dom=Object.entries(col).sort((a,b)=>b[1]-a[1])[0][0],base=/^#[0-9a-f]{6}$/i.test(dom)?dom:'#8d8b85';
+    out.push({shape:'box',mesh,x:mx,y:my,z:z0,len:L,depth:D,height:h,yaw:th,pitch:0,roll:0,colour:_mx(base,'#7a756c',.62),collide:true,kind:'rubble'});
+    if(L>3.2)for(let k=0;k<(L>5?2:1);k++){const a=(n*2.4+k*3.1),m2=PILES[(n+k+1)%PILES.length],s=.45+.12*k;
+      out.push({shape:'box',mesh:m2,x:mx+Math.cos(th)*L*.3*Math.cos(a)-Math.sin(th)*D*.3*Math.sin(a),y:my+Math.sin(th)*L*.3*Math.cos(a)+Math.cos(th)*D*.3*Math.sin(a),z:z0,len:L*s,depth:D*s,height:h*s*.8,yaw:th+k+1,pitch:0,roll:0,colour:_mx(base,'#7b766d',.45),collide:false,kind:'rubble'})}
+    // what sticks out of the heap: slabs, bricks, wooden boards, rebar, and small bits round the edge
+    {let s=n*7717+31;const r=()=>((s=(s*9301+49297)%233280)/233280),ca=Math.cos(th),sa=Math.sin(th),area=L*D;
+      const on=(rad)=>{const a=r()*6.283,q=Math.sqrt(r())*rad,u=Math.cos(a)*q,v=Math.sin(a)*q,hh=h*Math.pow(Math.max(0,1-q*q*4),.75)*.82;
+        return{x:mx+(u*L)*ca-(v*D)*sa,y:my+(u*L)*sa+(v*D)*ca,z:z0+hh,u,v}};
+      const Z=1.6,add=(shape,pt,len,dep,hei,col,o={})=>out.push({shape,x:pt.x,y:pt.y,z:pt.z+(o.dz||0),len:len*Z,depth:dep*Z,height:hei*Z,yaw:r()*6.283,pitch:o.pitch||0,roll:o.roll||0,colour:col,collide:false,kind:o.kind||'rubble'});
+      const conc=['#a9a59c','#8d8982','#b4b0a6','#76726b'],brick=['#9b5a47','#b0674f','#8a4e3f','#a55f4b'],wood=['#8b6a45','#a88858','#74583a'],rb=['#5b4a42','#6a4a35'];
+      const pick=a=>a[Math.floor(r()*a.length)];
+      for(let k=0,nk=Math.min(9,2+Math.round(area/5));k<nk;k++){const pt=on(.8);add('box',pt,.7+r()*1.1,.5+r()*.9,.12+r()*.2,pick(conc),{pitch:(r()-.5)*.9,roll:(r()-.5)*.9,dz:-.08})}
+      for(let k=0,nk=Math.min(14,4+Math.round(area/2.5));k<nk;k++){const pt=on(.95);add('box',pt,.22+r()*.14,.11+r()*.05,.07+r()*.04,pick(brick),{pitch:(r()-.5)*1.2,roll:(r()-.5)*1.2,dz:-.03})}
+      for(let k=0,nk=Math.min(10,3+Math.round(area/4));k<nk;k++){const pt=on(.7);add('box',pt,1.1+r()*1.6,.14+r()*.06,.035+r()*.02,pick(wood),{pitch:.25+r()*.8,roll:(r()-.5)*.5,dz:-.1,kind:'rubble'})}
+      for(let k=0,nk=Math.min(5,1+Math.round(area/8));k<nk;k++){const pt=on(.6);add('box',pt,.035,.035,.9+r()*1.2,pick(rb),{pitch:(r()-.5)*1.4,roll:(r()-.5)*1.4,dz:-.15,kind:'rebar'})}
+      for(let k=0,nk=Math.min(16,5+Math.round(area/2));k<nk;k++){const a=r()*6.283,q=1.0+r()*.35,pt={x:mx+Math.cos(a)*q*L*.5*ca-Math.sin(a)*q*D*.5*sa,y:my+Math.cos(a)*q*L*.5*sa+Math.sin(a)*q*D*.5*ca,z:z0};add('box',pt,.1+r()*.16,.08+r()*.1,.05+r()*.07,r()<.6?pick(brick):pick(conc),{pitch:r()*.6,roll:r()*.6})}}
+    n++}
+  return out}
 function toParts(pieces){
   return pieces.map(p=>({faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
 }
