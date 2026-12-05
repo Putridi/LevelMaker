@@ -33,7 +33,7 @@ CITIES AND EASIER DRAWING
 
 if __name__ == '__main__':
     for name in ('ER2-Terrain-Tool', 'OHD-Terrain-Tool', 'Unreal-Terrain-Tool'):
-        path = f'share/{name}/User Guide.html'
+        path = f'src/editions/{name}/User Guide.html'
         s = open(path, encoding='utf-8').read()
         if 'Putting tools away' in s:
             print(name, 'already done')
@@ -45,7 +45,7 @@ if __name__ == '__main__':
         open(path, 'w', encoding='utf-8', newline='\n').write(s)
         # the Unreal edition's READ ME is written by build_ue.py itself
         if name != 'Unreal-Terrain-Tool':
-            path = f'share/{name}/READ ME.txt'
+            path = f'src/editions/{name}/READ ME.txt'
             r = open(path, encoding='utf-8').read().rstrip('\n')
             open(path, 'w', encoding='utf-8', newline='\r\n').write(r + '\n' + TEXT)
         print(name, 'ok')

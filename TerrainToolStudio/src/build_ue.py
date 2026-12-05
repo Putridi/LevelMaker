@@ -1,11 +1,11 @@
 # third edition, made from the OHD (Unreal) edition: any Unreal Engine version, Squad included
 import os,re
-os.makedirs('share/Unreal-Terrain-Tool',exist_ok=True)
+os.makedirs('src/editions/Unreal-Terrain-Tool',exist_ok=True)
 def convert(s,pairs):
     for a,b in pairs:
         assert a in s,a; s=s.replace(a,b)
     return s
-s=open('share/OHD-Terrain-Tool/OHD Terrain Tool.html',encoding='utf-8').read()
+s=open('src/editions/OHD-Terrain-Tool/OHD Terrain Tool.html',encoding='utf-8').read()
 s=convert(s,[('OHD Terrain Tool (UE4)','Unreal Terrain Tool (UE4 / UE5 / Squad)'),
   ('Unofficial community tool for Operation: Harsh Doorstop mapping.','Unofficial tool for Squad and other Unreal Engine projects. Not affiliated with Epic Games or Offworld.'),
   ('Paste file for UE4','Paste file for Unreal'),('Save UE4 landscape pack (.zip)','Save landscape pack (.zip)'),('UE4 mesh path','Unreal mesh path'),
@@ -13,17 +13,17 @@ s=convert(s,[('OHD Terrain Tool (UE4)','Unreal Terrain Tool (UE4 / UE5 / Squad)'
   ('_UE4_${exportSize()}.zip','_Unreal_${exportSize()}.zip'),("indexedDB.open('ohdterrain',1)","indexedDB.open('ueterrain',1)")])
 for a,b in (('a UE4 landscape layer','an Unreal landscape layer'),('UE4 landscape','Unreal landscape'),('UE4 splines','Unreal splines'),('the UE4 editor','the Unreal editor')):
     s=s.replace(a,b)
-open('share/Unreal-Terrain-Tool/Unreal Terrain Tool.html','w',encoding='utf-8',newline='\n').write(s)
+open('src/editions/Unreal-Terrain-Tool/Unreal Terrain Tool.html','w',encoding='utf-8',newline='\n').write(s)
 print('left in tool:',[s[m.start()-45:m.end()+25] for m in re.finditer('UE4|OHD|Harsh',s)])
-g=open('share/OHD-Terrain-Tool/User Guide.html',encoding='utf-8').read()
+g=open('src/editions/OHD-Terrain-Tool/User Guide.html',encoding='utf-8').read()
 g=convert(g,[('An unofficial community tool for making Operation: Harsh Doorstop landscapes for the Unreal Engine 4 SDK.','An unofficial tool for making landscapes for the Squad SDK and other Unreal Engine 4 and 5 projects.'),
   ('OHD Terrain Tool.html','Unreal Terrain Tool.html'),('OHD Terrain Tool','Unreal Terrain Tool')])
 g=g.replace('imported into Unreal Engine or the OHD SDK','imported into Unreal Engine or the Squad SDK').replace('There is no in-game editor for Harsh Doorstop: you import the pack in the SDK\'s Unreal editor.','You import the pack in the Unreal editor, or in the Squad SDK editor.')
 g=g.replace('the Harsh Doorstop edition\'s landscape settings','this tool\'s landscape settings').replace('OHD SDK','Squad SDK').replace('Harsh Doorstop','your game').replace('Save UE4 landscape pack','Save landscape pack').replace('Paste file for UE4','Paste file for Unreal').replace('UE4','Unreal').replace('Unreal Engine 4 SDK','Unreal editor')
 g=g.replace('Unreal / UE5','UE4 / UE5').replace('(Unreal)','(UE4)')
-open('share/Unreal-Terrain-Tool/User Guide.html','w',encoding='utf-8',newline='\n').write(g)
+open('src/editions/Unreal-Terrain-Tool/User Guide.html','w',encoding='utf-8',newline='\n').write(g)
 print('left in guide:',[g[m.start()-45:m.end()+25] for m in re.finditer('OHD|Harsh|Unreal 4',g)])
-open('share/Unreal-Terrain-Tool/READ ME.txt','w',encoding='utf-8',newline='\r\n').write('''UNREAL TERRAIN TOOL (UE4 / UE5 / SQUAD)
+open('src/editions/Unreal-Terrain-Tool/READ ME.txt','w',encoding='utf-8',newline='\r\n').write('''UNREAL TERRAIN TOOL (UE4 / UE5 / SQUAD)
 Unofficial tool. Not affiliated with Epic Games or Offworld.
 
 Full instructions: open "User Guide.html".
@@ -40,9 +40,9 @@ Full instructions: open "User Guide.html".
 Not yet tested in any Unreal Engine version or in the Squad SDK. Try a small map first.
 ''')
 
-with open('share/Unreal-Terrain-Tool/READ ME.txt', encoding='utf-8') as f:
+with open('src/editions/Unreal-Terrain-Tool/READ ME.txt', encoding='utf-8') as f:
     text = f.read().rstrip()
-with open('share/Unreal-Terrain-Tool/READ ME.txt', 'w', encoding='utf-8') as f:
+with open('src/editions/Unreal-Terrain-Tool/READ ME.txt', 'w', encoding='utf-8') as f:
     f.write(text + '''
 
 BASES, FORESTS AND PLANNING
@@ -57,5 +57,5 @@ BASES, FORESTS AND PLANNING
 import sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from patch_guides_city import TEXT
-with open('share/Unreal-Terrain-Tool/READ ME.txt', 'a', encoding='utf-8') as f:
+with open('src/editions/Unreal-Terrain-Tool/READ ME.txt', 'a', encoding='utf-8') as f:
     f.write(TEXT)
