@@ -59,17 +59,42 @@ Object.assign(PAL,{mesa:[[196,120,84],[176,96,64],[150,74,52],[120,60,46],[220,1
 let biomeBackup=null;
 // recolours every texture layer for the climate and re-plans which layer lands where; the height colours follow
 function applyBiome(key){
-  const B=BIOMES[key];if(!B)return;
+  const mine=key.startsWith('my:')?MY[+key.slice(3)]:null,B=mine?{pal:mine.pal}:BIOMES[key];if(!B)return;
   biomeBackup=JSON.stringify(paint);const w=+$('water').value,seed=paint.seed;
-  if(!B.rules)paint=defaultPaint();
+  if(mine)paint=JSON.parse(JSON.stringify(mine.paint));
+  else if(!B.rules)paint=defaultPaint();
   else{const mats=defaultMats();for(const m of mats)if(B.mats[m.name])m.color=B.mats[m.name];
     for(const[n,c]of Object.entries(B.extra||{}))mats.push({name:n,color:c,image:null,tile:20});
     const ix=n=>mats.findIndex(m=>m.name===n);
     paint={materials:mats,base:ix(B.base),seed,rules:B.rules(w).map(([n,m,o])=>rule(n,ix(m),o))}}
   paint.seed=seed;$('colors').value=B.pal;solo=null;prepareMaterials();buildPanel();buildFoliage();refresh();
 }
-$('biome').innerHTML=Object.entries(BIOMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-$('biomeGo').onclick=()=>{if(paint.materials.some(m=>m.image)&&!confirm('A biome replaces the texture layers, including pictures you added. The Undo biome button brings them back. Continue?'))return;applyBiome($('biome').value);$('fnote').textContent=BIOMES[$('biome').value].label+' colours applied. Press Undo biome to go back.'};
+// your own presets: the current layers, colours and rules, kept in this program and exportable as a file
+let MY=[];try{MY=JSON.parse(localStorage.getItem('studioBiomes')||'[]')}catch(e){}
+const keepMy=()=>{try{localStorage.setItem('studioBiomes',JSON.stringify(MY))}catch(e){$('fnote').textContent='Could not store the preset (storage is full).'}};
+function fillBiomes(pick){
+  $('biome').innerHTML=Object.entries(BIOMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('')+(MY.length?'<optgroup label="My presets">'+MY.map((m,i)=>`<option value="my:${i}">${m.name.replace(/</g,'&lt;')}</option>`).join('')+'</optgroup>':'');
+  if(pick)$('biome').value=pick;
+}
+fillBiomes();
+const myNow=name=>({name,pal:$('colors').value,paint:JSON.parse(JSON.stringify(paint))});
+const mySel=()=>$('biome').value.startsWith('my:')?+$('biome').value.slice(3):-1;
+$('biomeName').oninput=()=>{};
+$('biomeSave').onclick=()=>{const name=$('biomeName').value.trim();if(!name){$('fnote').textContent='Type a name for the preset first.';return}
+  const at=MY.findIndex(m=>m.name===name);if(at>=0&&!confirm(`Replace your preset "${name}" with the current layers?`))return;
+  if(at>=0)MY[at]=myNow(name);else MY.push(myNow(name));keepMy();fillBiomes('my:'+(at>=0?at:MY.length-1));$('fnote').textContent=`Saved "${name}". It is in the Biome preset list under My presets.`};
+$('biomeUpdate').onclick=()=>{const i=mySel();if(i<0){$('fnote').textContent='Pick one of your own presets in the list first.';return}
+  const name=$('biomeName').value.trim()||MY[i].name;MY[i]=myNow(name);keepMy();fillBiomes('my:'+i);$('fnote').textContent=`Updated "${name}" with the current layers.`};
+$('biomeDelete').onclick=()=>{const i=mySel();if(i<0){$('fnote').textContent='Pick one of your own presets in the list first.';return}
+  if(!confirm(`Delete your preset "${MY[i].name}"?`))return;MY.splice(i,1);keepMy();fillBiomes();$('fnote').textContent='Preset deleted.'};
+$('biome').addEventListener('change',()=>{const i=mySel();if(i>=0)$('biomeName').value=MY[i].name});
+$('biomeExport').onclick=()=>{if(!MY.length){$('fnote').textContent='You have no presets of your own yet.';return}download(new Blob([JSON.stringify({app:'terrain-biomes',presets:MY})],{type:'application/json'}),'my-biome-presets.json')};
+$('biomeImport').onclick=()=>$('biomeFile').click();
+$('biomeFile').onchange=async()=>{const f=$('biomeFile').files[0];$('biomeFile').value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(j.app!=='terrain-biomes'||!Array.isArray(j.presets))throw 0;let n=0;
+    for(const p of j.presets){if(!p||!p.name||!p.paint||!Array.isArray(p.paint.materials)||!Array.isArray(p.paint.rules))continue;const at=MY.findIndex(m=>m.name===p.name);if(at>=0)MY[at]=p;else MY.push(p);n++}
+    keepMy();fillBiomes();$('fnote').textContent=`Imported ${n} preset${n===1?'':'s'}.`}catch(e){$('fnote').textContent='That file is not a biome preset file.'}};
+$('biomeGo').onclick=()=>{if(paint.materials.some(m=>m.image)&&!confirm('A biome replaces the texture layers, including pictures you added. The Undo biome button brings them back. Continue?'))return;const k=$('biome').value;applyBiome(k);$('fnote').textContent=(k.startsWith('my:')?MY[+k.slice(3)].name:BIOMES[k].label)+' colours applied. Press Undo biome to go back.'};
 $('biomeUndo').onclick=()=>{if(!biomeBackup)return;paint=JSON.parse(biomeBackup);biomeBackup=null;solo=null;prepareMaterials();buildPanel();buildFoliage();refresh()};
 // the preset maps come with their own climate
 const SCENARIO_BIOME={bocage:'temperate',afghan:'desert',italian:'mediterranean',eastern:'temperate',desert:'desert',coast:'temperate'};
@@ -81,7 +106,7 @@ rep('/* --- military bases --- */', NEW)
 rep('<option value="winter">Winter</option></select></label>',
     '<option value="winter">Winter</option><option value="mesa">Mesa</option><option value="swamp">Swamp</option><option value="jungle">Jungle</option><option value="savanna">Savanna</option><option value="mediterranean">Mediterranean</option><option value="volcanic">Volcanic</option><option value="autumn">Autumn</option></select></label>')
 rep('<div id="baseBox"></div>',
-    '<label><span>Biome preset</span><select id="biome"></select></label>\n<div class="row"><button id="biomeGo">Apply biome colours</button><button id="biomeUndo">Undo biome</button></div>\n<p>A biome recolours every texture layer and re-plans where each one goes (strata on a mesa, mud and peat in a swamp, leaf litter in a jungle). You can still edit the layers and rules afterwards.</p>\n<div id="baseBox"></div>')
+    '<label><span>Biome preset</span><select id="biome"></select></label>\n<div class="row"><button id="biomeGo">Apply biome colours</button><button id="biomeUndo">Undo biome</button></div>\n<p>A biome recolours every texture layer and re-plans where each one goes (strata on a mesa, mud and peat in a swamp, leaf litter in a jungle). You can still edit the layers and rules afterwards.</p>\n<label><span>My preset name</span><input type="text" id="biomeName" placeholder="e.g. Dusty plateau"></label>\n<div class="row"><button id="biomeSave">Save current as new</button><button id="biomeUpdate">Update selected</button></div>\n<div class="row"><button id="biomeDelete">Delete selected</button><button id="biomeExport">Export my presets</button><button id="biomeImport">Import</button></div>\n<p>Edit the base texture, layer colours and rules below until the map looks right, type a name, and save it. Your presets appear in the list above and are kept in this program; export them to share or back them up.</p>\n<input type="file" id="biomeFile" accept=".json,application/json" hidden>\n<div id="baseBox"></div>')
 
 open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)
 print('ok', len(s))
