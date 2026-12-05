@@ -253,6 +253,7 @@ function create(pieces,opts){
     sim.t+=dt;const T0=performance.now();
     for(let n=0;n<4&&fq.length;n++){const e=fq.shift();fragNow(e[0],e[1],e[2])}
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
+    let na=0;for(const b of dyn)if(!b.asleep)na++;sim.nAwake=na;
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
     hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
     const T1=performance.now();contacts=[];let stamp=sim.stamp||0;
@@ -307,7 +308,7 @@ function create(pieces,opts){
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
       const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
-      const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<(b.small?.7:.4)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.12:.35)&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<(b.small?(sim.nAwake>350?1.6:.7):.4)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.12:.35)&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
