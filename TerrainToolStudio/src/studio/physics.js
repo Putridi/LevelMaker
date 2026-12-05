@@ -171,20 +171,21 @@ function create(pieces,opts){
 const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
   // concrete that breaks shows its reinforcement: rusty bars stick out of both sides of the broken face, some tied together
   const concrete=x=>!x.brick&&!x.frame&&!x.tool&&(x.kind==='slab'||x.kind==='col'||(x.wall&&x.kind!=='rubble'));
-  const rod=(body,wp,zd,length,col)=>{const l=len(zd),z=[zd[0]/l,zd[1]/l,zd[2]/l],a=Math.abs(z[2])<.9?[0,0,1]:[1,0,0],u0=cross(a,z),ul=len(u0),u=[u0[0]/ul,u0[1]/ul,u0[2]/ul],y=cross(z,u),Rw=[u[0],y[0],z[0],u[1],y[1],z[1],u[2],y[2],z[2]],B=body.R,Bt=[B[0],B[3],B[6],B[1],B[4],B[7],B[2],B[5],B[8]];
-    const pc={shape:'box',x:0,y:0,z:0,len:.035,depth:.035,height:length,yaw:0,pitch:0,roll:0,colour:col,collide:false,kind:'rebar',rot:Rw.slice()};
+  const timber=x=>!x.brick&&!x.frame&&!x.tool&&x.kind==='roof'&&!x.decor;
+  const rod=(body,wp,zd,length,col,th)=>{const l=len(zd),z=[zd[0]/l,zd[1]/l,zd[2]/l],a=Math.abs(z[2])<.9?[0,0,1]:[1,0,0],u0=cross(a,z),ul=len(u0),u=[u0[0]/ul,u0[1]/ul,u0[2]/ul],y=cross(z,u),Rw=[u[0],y[0],z[0],u[1],y[1],z[1],u[2],y[2],z[2]],B=body.R,Bt=[B[0],B[3],B[6],B[1],B[4],B[7],B[2],B[5],B[8]];
+    const pc={shape:'box',x:0,y:0,z:0,len:th||.035,depth:th||.035,height:length,yaw:0,pitch:0,roll:0,colour:col,collide:false,kind:'rebar',rot:Rw.slice()};
     pcs.push(pc);rawColour.push(col);const pi=pcs.length-1;body.kids.push({pi,Rr:mm(Bt,Rw),cr:mtv(B,sub(wp,body.pos))});byPiece[pi]=body;sim.moved.add(pi);sim.rebarN=(sim.rebarN||0)+1};
-  const addRebar=b=>{if(!o.rebar||(sim.rebarN||0)>o.maxRebar||!concrete(b))return;
-    const faces=[];for(const n of b.nb){if(!n.static||!concrete(n))continue;
+  const addRebar=b=>{if(!o.rebar||(sim.rebarN||0)>o.maxRebar||!(concrete(b)||timber(b)))return;const tm=timber(b),TH=tm?.075:0;
+    const faces=[];for(const n of b.nb){if(!n.static||!(tm?timber(n):concrete(n)))continue;
       const ov=[0,1,2].map(i=>Math.min(b.bb[i+3],n.bb[i+3])-Math.max(b.bb[i],n.bb[i])),a=ov.indexOf(Math.min(...ov)),p=[0,1,2].filter(i=>i!==a);if(ov[p[0]]<.12||ov[p[1]]<.12)continue;
       faces.push({n,a,p,area:ov[p[0]]*ov[p[1]],lo:[Math.max(b.bb[p[0]],n.bb[p[0]]),Math.max(b.bb[p[1]],n.bb[p[1]])],hi:[Math.min(b.bb[p[0]+3],n.bb[p[0]+3]),Math.min(b.bb[p[1]+3],n.bb[p[1]+3])],sg:n.pos[a]>b.pos[a]?1:-1,pl:(n.pos[a]>b.pos[a]?(b.bb[a+3]+n.bb[a])/2:(b.bb[a]+n.bb[a+3])/2)})}
-    faces.sort((x,y)=>y.area-x.area);const RUST=['#6e4a37','#5f4636','#7a5238','#4f4038'];
+    faces.sort((x,y)=>y.area-x.area);const RUST=tm?['#9a7448','#8a6a47','#a88458','#7a5c3a']:['#6e4a37','#5f4636','#7a5238','#4f4038'];
     for(const f of faces.slice(0,3)){const ax=[0,0,0];ax[f.a]=f.sg;const toB=ax.map(v=>-v),toN=ax,w0=f.hi[0]-f.lo[0],w1=f.hi[1]-f.lo[1],n0=Math.max(1,Math.floor(w0/.3)),n1=Math.max(1,Math.floor(w1/.3)),cand=[];
       for(let i=0;i<n0;i++)for(let j=0;j<n1;j++)cand.push([f.lo[0]+(i+.5+(Math.random()-.5)*.4)*w0/n0,f.lo[1]+(j+.5+(Math.random()-.5)*.4)*w1/n1]);
-      cand.sort(()=>Math.random()-.5);const L=.3+Math.random()*.55;
+      cand.sort(()=>Math.random()-.5);const L=(.3+Math.random()*.55)*(tm?1.5:1);
       for(const c of cand.slice(0,8)){const wp=[0,0,0];wp[f.a]=f.pl;wp[f.p[0]]=c[0];wp[f.p[1]]=c[1];const col=RUST[Math.floor(Math.random()*RUST.length)];
-        rod(f.n,wp,toB,L,col);rod(b,wp,toN,L*.8,col)}
-      if(Math.random()<.5){const lg=w0>=w1?0:1,dir=[0,0,0];dir[f.p[lg]]=1;const span=(lg?w1:w0)*.85,mid=[0,0,0];mid[f.a]=f.pl-f.sg*L*.85;mid[f.p[0]]=(f.lo[0]+f.hi[0])/2;mid[f.p[1]]=(f.lo[1]+f.hi[1])/2;mid[f.p[lg]]-=span/2;rod(f.n,mid,dir,span,RUST[0])}}
+        rod(f.n,wp,toB,L,col,TH);rod(b,wp,toN,L*.8,col,TH)}
+      if(Math.random()<.5){const lg=w0>=w1?0:1,dir=[0,0,0];dir[f.p[lg]]=1;const span=(lg?w1:w0)*.85,mid=[0,0,0];mid[f.a]=f.pl-f.sg*L*.85;mid[f.p[0]]=(f.lo[0]+f.hi[0])/2;mid[f.p[1]]=(f.lo[1]+f.hi[1])/2;mid[f.p[lg]]-=span/2;rod(f.n,mid,dir,span,RUST[0],TH)}}
     sync(b);for(const f of faces.slice(0,3))sync(f.n)};
   sim.setRebar=v=>{o.rebar=v};
   const free=(b,v)=>{if(!b.static)return;if(!b.inC)sim.hitPt=b.pos.slice();b.pend=false;addRebar(b);b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
@@ -281,7 +282,9 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     sim.pendulums.push({b,anchor,L,life:7});sim.moved.add(pi);return b};
   const fm=()=>.4+1.2*(1-o.frac);sim.setFrac=v=>{o.frac=v};
   // 8. tools on the building
-  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();sim.dust.push({x:pt[0],y:pt[1],z:pt[2],r:R*.9,t:0,life:2.6,c:[70,66,62]});sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+  sim.smokeOn=false;sim.setSmoke=v=>{sim.smokeOn=!!v};
+  const plume=(x,y,z,k)=>{if(!sim.smokeOn||sim.dust.length>46)return;for(let i=0;i<k;i++){const ox=(Math.random()-.5)*2.4,oy=(Math.random()-.5)*2.4;sim.dust.push({x:x+ox,y:y+oy,z:Math.max(0,z),r:1+Math.random()*.8,t:0,life:7+Math.random()*4,c:[58,56,54],rise:.7+Math.random()*.5,smoke:true,a:.34});if(Math.random()<.45)sim.dust.push({x:x+ox*.6,y:y+oy*.6,z:Math.max(0,z),r:.5+Math.random()*.4,t:0,life:4+Math.random()*3,c:[255,140,40],fire:true,a:.55})}};
+  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();plume(pt[0],pt[1],pt[2],R>2.5?3:1);sim.dust.push({x:pt[0],y:pt[1],z:pt[2],r:R*.9,t:0,life:2.6,c:[70,66,62]});sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
     const blast=b=>{if(b.tool&&!b.keep)return;
       if(b.sub){const near=b.mem.filter(e=>len(sub(add(b.pos,mv(b.R,e.cr)),pt))<R*.9);if(near.length){n+=near.length;for(const x of shed(b,near,true))blast(x)}return}
       const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R);
@@ -296,7 +299,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   // one click: the load-bearing walls on one side of the ground floor let go, and the storeys above follow
   sim.collapse=(dir)=>{const g=bodies.filter(b=>b.static&&!b.tool&&!b.decor&&b.bb[2]<.3&&(b.kind==='wall'||b.kind==='col'));if(!g.length)return 0;
     const a=dir===undefined?Math.random()*Math.PI*2:dir,d=[Math.cos(a),Math.sin(a)],pr=b=>b.pos[0]*d[0]+b.pos[1]*d[1],sorted=g.slice().sort((x,y)=>pr(y)-pr(x)),n=Math.max(2,Math.round(g.length*.55));
-    sim.hitPt=sorted[0].pos.slice();sim.log.push('Ground-floor walls give way');let k=0;for(const b of sorted.slice(0,n)){const w=b;const wb=crumble(w);for(const x of wb.length?wb:[w]){free(x,[d[0]*.3,d[1]*.3,0]);k++}}sim.dirty=true;return k};
+    sim.hitPt=sorted[0].pos.slice();plume(sorted[0].pos[0],sorted[0].pos[1],0,3);sim.log.push('Ground-floor walls give way');let k=0;for(const b of sorted.slice(0,n)){const w=b;const wb=crumble(w);for(const x of wb.length?wb:[w]){free(x,[d[0]*.3,d[1]*.3,0]);k++}}sim.dirty=true;return k};
   // an earthquake cracks everything and shakes loose the weakest parts
   sim.quake=(power)=>{const s=Math.max(.1,Math.min(1,power/100));let n=0;for(const b of bodies.slice()){if(!b.static||b.tool||b.decor)continue;dmgIn(b,b.hpMax*(.4+Math.random()*1.3)*s*(1+Math.min(1.2,b.pos[2]/9)*.6));shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x,[(Math.random()-.5)*.8,(Math.random()-.5)*.8,0])}n++}}
     for(const b of bodies)if(!b.static&&!b.asleep===false&&!b.tool){b.asleep=false;b.sleep=0}sim.dust.push({x:0,y:0,z:0,r:8,t:0,life:3,c:[150,146,138]});sim.dirty=true;return n};
@@ -466,7 +469,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     {const sh=new Map();for(const c of contacts){if(c.A.sub&&c.sa>=0)(sh.get(c.A)||sh.set(c.A,new Map()).get(c.A)).set(c.sa,((sh.get(c.A).get(c.sa))||0)+c.ln);if(c.B.sub&&c.sb>=0)(sh.get(c.B)||sh.set(c.B,new Map()).get(c.B)).set(c.sb,((sh.get(c.B).get(c.sb))||0)+c.ln)}
      for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
-    for(const [b,imp] of impact){if(!b.static&&b.m>600&&imp>b.m*4&&sim.dust.length<28&&sim.t-(b.dustT||-9)>.6){b.dustT=sim.t;sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
+    for(const [b,imp] of impact){if(!b.static&&b.m>600&&imp>b.m*4&&sim.dust.length<28&&sim.t-(b.dustT||-9)>.6){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
       if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
     const T4=performance.now();
     // move
