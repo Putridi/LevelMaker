@@ -52,7 +52,7 @@ const [hBrushSet,hLayers,hPlantOut]=heads(foliageNodes);
 const brushSet=[lineOf('pfade'),lineOf('pspace'),lineOf('psize'),lineOf('pvary'),lineOf('pback'),lineOf('brushReset')];
 const paintBrush=[lineOf('pden'),$('pdenNote'),lineOf('eden')];
 const typeNodes=[$('types'),lineOf('addType'),lineOf('obey'),lineOf('eraseSel'),lineOf('clumps'),lineOf('fill'),lineOf('tidy'),$('plantTotal'),$('plantNote')];
-const plantShow=[lineOf('showPlants'),lineOf('plantScale')];
+const plantShow=[lineOf('showPlants'),lineOf('plantScale'),lineOf('showFig'),lineOf('figMul'),lineOf('figPlace')];
 const layerNodes=after(hLayers),plantOut=after(hPlantOut);
 const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewNodes=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
 const exportName=[...old.querySelectorAll(':scope>details>summary')].map(e=>e.textContent.trim()).find(n=>/export/i.test(n)),exportNodes=body(exportName);

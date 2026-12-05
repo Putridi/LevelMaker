@@ -14,6 +14,7 @@ run('src/patch_water.py')     # rivers with meanders and flood plains, lakes, br
 run('src/patch_roads.py')     # kerbs, flared junctions, roundabouts
 run('src/patch_scenarios.py') # one-click preset maps
 run('src/patch_compare.py')   # remember the terrain and show where it changed
+run('src/patch_biomes.py')    # biome presets that recolour the whole map
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Squad / Unreal edition

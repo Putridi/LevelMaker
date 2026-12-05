@@ -157,6 +157,9 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 <p id="plantTotal"></p><p id="plantNote"></p>
 <label><span>Show plants</span><input type="checkbox" id="showPlants" checked></label>
 <label><span>3D plant size</span><input type="range" id="plantScale" min="1" max="6" step="0.5" value="1.5"><b></b></label>
+<label><span>Show 1.7 m person (scale check)</span><input type="checkbox" id="showFig"></label>
+<label><span>Person size</span><select id="figMul"><option value="1">True size</option><option value="5">5 times (easier to find)</option><option value="20">20 times</option></select></label>
+<label><span>Move person to view centre</span><button type="button" id="figPlace">Place</button></label>
 <h3>Spawn by texture layer</h3>
 <p>Open a layer and set how many of each plant grow on it. 0 means none.</p>
 <div id="layerBox"></div>
@@ -607,7 +610,7 @@ o=vec4(c,1);}`));
     gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
     gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform2f(U.pan,v3.x,v3.z);
     gl.uniform2f(U.brush,cursor?cursor[0]/(N-1):0,cursor?cursor[1]/(N-1):0);gl.uniform1f(U.br,cursor&&(!FEATURE_TOOLS.includes(tool)||ringTool())?radiusPx()/(N-1):0);gl.uniform1f(U.soft,+$('soft').value);
-    gl.uniform1f(U.grid,$('grid').checked?mapM()/250:0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_INT,0);renderPlants();renderPieces()};
+    gl.uniform1f(U.grid,$('grid').checked?mapM()/250:0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_INT,0);renderPlants();renderFigure();renderPieces()};
 }
 // Finds the terrain point under a position in the 3D view by walking the view ray.
 function pickAt(ndcx,ndcy,aspect){
@@ -1018,7 +1021,7 @@ function treeTriangles(kind,light){
 }
 
 /* 3D view: one small model per shape, drawn once per plant; the shader sets each on the terrain */
-let renderPlants=()=>{};
+let renderPlants=()=>{};let renderFigure=()=>{};const figPos={x:.5,z:.5};
 if(gl){
   const compile=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
   const pr=gl.createProgram();
@@ -1042,6 +1045,21 @@ precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
     const ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,ib);for(const[loc,size,off]of[[1,4,0],[2,4,16]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,off);gl.vertexAttribDivisor(loc,1)}
     gl.bindVertexArray(null);return{shape,vao,vb,ib,verts:0,count:0}});
   const U={};for(const k of['hm','yaw','pitch','zoom','vs','wl','aspect','n','mapm','disp','pan'])U[k]=gl.getUniformLocation(pr,k);
+  // a 1.7 m person, drawn at true size on the terrain so you can judge scale
+  const figTris=(()=>{const o=[],box=(x0,y0,z0,x1,y1,z1,k)=>{const q=(a,b,c,d,sh)=>{for(const v of[a,b,c,a,c,d])o.push(...v,sh*k)},P=(x,y,z)=>[x,y,z];
+      q(P(x0,y1,z0),P(x1,y1,z0),P(x1,y1,z1),P(x0,y1,z1),1.1);q(P(x0,y0,z0),P(x0,y0,z1),P(x1,y0,z1),P(x1,y0,z0),.5);
+      q(P(x0,y0,z1),P(x0,y1,z1),P(x1,y1,z1),P(x1,y0,z1),.9);q(P(x0,y0,z0),P(x1,y0,z0),P(x1,y1,z0),P(x0,y1,z0),.75);
+      q(P(x1,y0,z0),P(x1,y0,z1),P(x1,y1,z1),P(x1,y1,z0),.8);q(P(x0,y0,z0),P(x0,y1,z0),P(x0,y1,z1),P(x0,y0,z1),.65)};
+    box(-.18,0,-.09,-.02,.82,.09,.8);box(.02,0,-.09,.18,.82,.09,.8);box(-.2,.82,-.11,.2,1.42,.11,1);
+    box(-.31,.78,-.05,-.21,1.4,.05,.9);box(.21,.78,-.05,.31,1.4,.05,.9);box(-.05,1.42,-.05,.05,1.47,.05,1);box(-.1,1.47,-.11,.1,1.7,.11,1.15);
+    return new Float32Array(o)})();
+  const fvao=gl.createVertexArray();gl.bindVertexArray(fvao);const fvb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fvb);gl.bufferData(gl.ARRAY_BUFFER,figTris,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
+  const fib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fib);gl.bufferData(gl.ARRAY_BUFFER,32,gl.DYNAMIC_DRAW);for(const[loc,size,off]of[[1,4,0],[2,4,16]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,off);gl.vertexAttribDivisor(loc,1)}gl.bindVertexArray(null);
+  renderFigure=()=>{if(!$('showFig').checked)return;
+    gl.bindBuffer(gl.ARRAY_BUFFER,fib);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array([figPos.x,figPos.z,1,1,1,.55,.12,0.6]));
+    gl.useProgram(pr);gl.uniform1i(U.hm,0);gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('figMul').value);gl.uniform2f(U.pan,v3.x,v3.z);
+    gl.bindVertexArray(fvao);gl.drawArraysInstanced(gl.TRIANGLES,0,figTris.length/4,1);gl.bindVertexArray(null)};
   let built=-1;
   renderPlants=()=>{
     const plants=allPlants();if(!$('showPlants').checked||!plants.length)return;
@@ -1095,6 +1113,7 @@ $('addType').onclick=()=>{foliage.types.push(plantType(Math.max(0,...foliage.typ
 $('resetTypes').onclick=()=>{if(!confirm('Replace the plant types with the defaults? All plants on the map are removed and this cannot be undone.'))return;undoStack=undoStack.filter(e=>!e.plants);redoStack=[];foliage={types:defaultTypes(),plants:[]};buildFoliage();plantsChanged(true)};
 $('fill').onclick=fillMap;$('tidy').onclick=removeMisplaced;$('clearPlants').onclick=clearPlants;
 $('grow').onclick=()=>{showGrow=!showGrow;$('grow').classList.toggle('on',showGrow);paintAll()};
+$('showFig').onchange=()=>{if($('showFig').checked){figPos.x=v3.x;figPos.z=v3.z}schedule()};$('figMul').onchange=schedule;$('figPlace').onclick=()=>{figPos.x=v3.x;figPos.z=v3.z;$('showFig').checked=true;schedule()};
 $('showPlants').onchange=schedule;$('plantScale').oninput=()=>{labels();schedule()};
 
 /* export */
