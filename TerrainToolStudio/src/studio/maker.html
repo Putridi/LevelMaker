@@ -98,7 +98,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
 <div id="phBox"><h3>Physics</h3>
 <p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
-<label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
+<label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
 <label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
 <label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
 <label><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
@@ -377,7 +377,7 @@ function paintAt(e){const h=hitAt(e);if(!h||h.z<.05)return false;const it=items[
   else{const k=.3*R,C=h.C,last=l[l.length-1],b={x:h.x-C.cp*C.sy*k,y:h.y+C.cp*C.cy*k,z:h.z-C.sp*k,r:R};
     if(last&&Math.hypot(last.x-b.x,last.y-b.y,last.z-b.z)<R*.45)return false;l.push(b);tl.push({x:h.x,y:h.y,z:h.z,r:R*.9})}
   clearTimeout(regenT);regenT=setTimeout(regen,70);show();return true}
-function hover(e){const it=items[selected];if(!it)return;if(PHY.on){const h=hitAt(e),tl=$('phTool').value;it.hover=h&&tl==='explode'?{x:h.x,y:h.y,z:h.z,r:+$('phRad').value}:h&&tl==='ball'?{x:h.x,y:h.y,z:h.z,r:+$('phBall').value}:null;show();return}
+function hover(e){const it=items[selected];if(!it)return;if(PHY.on){const h=hitAt(e),tl=$('phTool').value;it.hover=h&&tl==='explode'?{x:h.x,y:h.y,z:h.z,r:+$('phRad').value}:h&&tl==='trail'?{x:h.x,y:h.y,z:h.z,r:Math.max(.6,+$('phRad').value*.5)}:h&&tl==='ball'?{x:h.x,y:h.y,z:h.z,r:+$('phBall').value}:null;show();return}
   if(tool!=='paint'||!it.key){if(it.hover){it.hover=null;show()}return}
   const h=hitAt(e);it.hover=h&&h.z>=.05?{x:h.x,y:h.y,z:h.z,r:+$('brush').value,erase:$('erase').checked||e.altKey}:null;show()}
 $('dmgClear').onclick=()=>{const it=items[selected];if(it&&it.key){delete dmg[it.key];delete trail[it.key];regen()}};
@@ -395,6 +395,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
 big.onpointerdown=e=>{
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
+  if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
   if(showFig&&e.button===0&&tool!=='paint'){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
   if(PHY.on){st.mode='orbit';return}
@@ -413,6 +414,7 @@ big.onpointermove=e=>{
   if(!st){hover(e);return}
   if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>3)st.moved=true;
   const ed=cur(),it=items[selected];
+  if(st.mode==='ptrail'){phTrail(e);return}
   if(st.mode==='paint'){paintAt(e);hover(e);return}
   if(st.mode==='fig'){const p=planeAt(e,st.C,0);st.fig.x=st.f0.x+p.x-st.p0.x;st.fig.y=st.f0.y+p.y-st.p0.y;show();return}
   if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
@@ -425,7 +427,7 @@ big.onpointermove=e=>{
   else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
     const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
 };
-big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
+big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptrail')return;if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
@@ -485,6 +487,8 @@ $('phLife').onchange=()=>{if(PHY.sim)PHY.sim.setLife(Math.max(0,+$('phLife').val
 $('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
+function phTrail(e){const sim=PHY.sim,h=hitAt(e);if(!h||!sim)return;const C=h.C,pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4],R=Math.max(.6,+$('phRad').value*.5),l=st.last;
+  if(l&&Math.hypot(pt[0]-l[0],pt[1]-l[1],pt[2]-l[2])<R*.8)return;st.last=pt;sim.explode(pt,+$('phPow').value*.6,R);PHY.running=true;$('phRun').textContent='Pause'}
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
   const pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4];
   if(tl==='explode')sim.explode(pt,+$('phPow').value,+$('phRad').value);
