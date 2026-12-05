@@ -91,6 +91,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select></span>
 <span class="g" id="pBldG"><b>Building</b><select id="pStyle"></select><label style="display:flex;gap:4px;align-items:center;margin:0">Storey m <input type="number" id="pStorey" min="2.4" max="5" step=".1" style="width:60px"></label><select id="pRoof"><option value="flat">Flat roof</option><option value="gable">Gable roof</option><option value="hip">Hipped roof</option><option value="mono">Single slope</option><option value="none">No roof</option></select><input id="pName" style="width:120px;background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:3px 6px"></span>
+<span class="g"><b>Auto</b><select id="pAutoSz" title="Footprint of the generated layout"><option value="12,8">Small 12×8 m</option><option value="20,12" selected>Medium 20×12 m</option><option value="30,16">Large 30×16 m</option></select><select id="pAutoF" title="Floors"><option value="1">1 floor</option><option value="2">2 floors</option><option value="3">3 floors</option></select><button id="pAuto" title="Replace the plan with a generated layout: corridor, rooms, doors, windows and stairs">Auto layout</button></span>
 <span class="g"><button id="pUndo">Undo</button><button id="pClear">Clear floor</button><button id="pDone" class="main">Build in 3D</button><button id="pClose">Close</button></span>
 </div>
 <canvas id="pc"></canvas><div id="pInfo"></div>
@@ -515,7 +516,7 @@ function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.7),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
-  if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
+  if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<(PHY.sim.bodies.length>+$('phMax').value*2.2?9:4.5)){cell=Math.round((cell+(cell>=4.5?1.5:.8))*10)/10;PHY.sim=mkSim(cell)}
   PHY.sim.setLife(Math.max(0,+$('phLife').value||0));
   phWrap(PHY.sim);
   $('phCellNote').textContent=cell!==+$('phCell').value?'Auto-enlarged to '+cell+' m parts for speed':'';it.pieces=PHY.sim.pcs;
@@ -682,6 +683,24 @@ function cusAddWall(fl,w){ // add a wall, skipping the parts that already have o
     for(const p of parts){if(eb<=p[0]||ea>=p[1]){nx.push(p);continue}if(ea>p[0])nx.push([p[0],ea]);if(eb<p[1])nx.push([eb,p[1]])}parts=nx}
   for(const p of parts)if(p[1]-p[0]>=1)fl.walls.push(hor?[p[0],line,p[1],line]:[line,p[0],line,p[1]])}
 function cusAddRoom(fl,x0,y0,x1,y1){const q=customRect([x0,y0,x1,y1]);fl.rooms.push([q.x0,q.y0,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x1,q.y0]);cusAddWall(fl,[q.x0,q.y1,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x0,q.y1]);cusAddWall(fl,[q.x1,q.y0,q.x1,q.y1])}
+
+/* auto floor plan: a central corridor with rooms down both sides, doors, windows and a stair hall */
+function cusAuto(sz,nf){
+  const plan=cusPlan(),I=CUS.mode==='interior',th=plan.theme||'ship',W=Math.round(sz[0]/CG),D=Math.round(sz[1]/CG),CW=th==='sewer'||th==='cave'?6:4,tunnel=th==='sewer'||th==='cave',
+        hall=nf>1?12:0,yc0=Math.floor((D-CW)/2)&~1,yc1=yc0+CW,rw=W-hall,rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+  const door=th==='prison'?'bars':th==='bunker'||th==='office'||th==='hospital'?'leaf':'door',win=I&&(tunnel)?null:(th==='office'?'big':'win');
+  const floors=[];
+  for(let f=0;f<nf;f++){const fl={walls:[],rooms:[],ops:[],stairs:[]};
+    cusAddRoom(fl,0,yc0,W,yc1);
+    for(const band of[[0,yc0],[yc1,D]]){let x=0;while(x<rw){let w=rnd(tunnel?8:6,tunnel?14:12);if(rw-(x+w)<6)w=rw-x;
+      cusAddRoom(fl,x,band[0],x+w,band[1]);const mx=x+Math.floor(w/2),wy=band[0]===0?yc0:yc1;
+      fl.ops.push({t:door,x:mx,y:wy});
+      if(win&&w>=6){const ey=band[0]===0?0:D;if(w>=10)for(const ox of[-2,2])fl.ops.push({t:win,x:mx+ox*1,y:ey});else fl.ops.push({t:win,x:mx,y:ey})}
+      x+=w}}
+    fl.ops.push({t:'door',x:0,y:yc0+CW/2});
+    if(nf>1&&f<nf-1)fl.stairs.push({kind:'S',x:rw+1,y:yc0+CW/2,dir:3});
+    floors.push(fl)}
+  plan.floors=floors;CUS.f=0;plan.name=(I?'Interior_':'Custom_')+th[0].toUpperCase()+th.slice(1);if($('pName'))$('pName').value=plan.name}
 function cusExample(kind){const p=cusNew();
   if(kind==='house'){p.style='european';p.roof='gable';p.name='Custom_House';
     for(let f=0;f<2;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
@@ -807,6 +826,7 @@ $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
 $('pDup').onclick=()=>{cusPush();const p=cusPlan(),f=p.floors[CUS.f],c=JSON.parse(JSON.stringify(f));c.stairs=[];if(CUS.f+1>=p.floors.length)p.floors.push(c);else p.floors[CUS.f+1]=c;CUS.f++;cusSave();cusSyncBar();cusDraw()};
 $('pDelF').onclick=()=>{const p=cusPlan();if(p.floors.length<2)return;cusPush();p.floors.splice(CUS.f,1);CUS.f=Math.min(CUS.f,p.floors.length-1);cusSave();cusSyncBar();cusDraw()};
+$('pAuto').onclick=()=>{cusPush();const z=$('pAutoSz').value.split(',').map(Number);cusAuto(z,+$('pAutoF').value);cusSave();cusFloors();cusDraw();$('pInfo').textContent='Auto layout made. Undo brings back your plan.'};
 $('pClear').onclick=()=>{cusPush();const fl=cusFl();fl.walls=[];fl.rooms=[];fl.ops=[];fl.stairs=[];cusSave();cusDraw()};
 $('pUndo').onclick=()=>{const s=CUS.hist.pop();if(s){CUS.plan=JSON.parse(s);CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);cusSave();cusSyncBar();cusDraw()}};
 $('pTheme').onchange=()=>{const p=cusPlan();p.theme=$('pTheme').value;cusSave();$('cTheme').value=p.theme};$('cLight').onchange=()=>show();$('cCeil').onchange=()=>{cusPlan().ceiling=$('cCeil').checked;cusSave();build()};$('cTheme').onchange=()=>{const p=cusPlan();p.theme=$('cTheme').value;if(!p.storeyCustom)p.storey=THEMES[p.theme].storey;cusSave();build()};

@@ -43,8 +43,8 @@ const STYLES={
 };
 STYLES.industrial={label:'Warehouse',walls:['#8c9096','#a39d8f','#7b8a96','#b0a58c'],roofs:['#6b6f75','#59616a'],trim:'#d9b43a',glass:'#2b343c',storey:5,floors:[1,2],width:[22,40],depth:[14,26],
   win:{w:2.4,h:.9,sill:3.6,gap:4.5,look:'wide'},roof:'flat',parapet:.5,balcony:'none',stairs:'fire',door:[3.2,3.6],extras:'tank',shapes:{rect:6,L:2,T:1}};
-STYLES.skyscraper={label:'Skyscraper',walls:['#7e8a96','#6c7a88','#9aa5ae','#5f6b75'],roofs:['#4a5057'],trim:'#c9d1d8',glass:'#27323a',storey:3.8,floors:[14,30],width:[24,36],depth:[24,34],
-  win:{w:2.6,h:2.6,sill:.8,gap:3.2,look:'wide'},roof:'flat',parapet:1.1,balcony:'none',stairs:'none',door:[2.4,3.2],shapes:{rect:5,stepped:4}};
+STYLES.skyscraper={label:'Skyscraper',walls:['#7e8a96','#6c7a88','#9aa5ae','#5f6b75'],roofs:['#4a5057'],trim:'#c9d1d8',glass:'#27323a',storey:3.8,floors:[10,24],width:[24,36],depth:[24,34],
+  win:{w:4.6,h:2.6,sill:.8,gap:6,look:'wide'},roof:'flat',parapet:1.1,balcony:'none',stairs:'none',door:[2.4,3.2],shapes:{rect:5,stepped:4}};
 STYLES.british={label:'British',walls:['#a5573f','#9c4e38','#b86a4e','#8f7b69'],roofs:['#4e545c','#5b4a45'],trim:'#e8e4d8',glass:'#2b343c',storey:2.9,floors:[2,3],width:[7,12],depth:[8,11],
   win:{w:.9,h:1.4,sill:.9,gap:2.8,look:'tall'},roof:'gable',overhang:.25,balcony:'none',stairs:'stoop',door:[1,2.1],porch:'porch',chimney:2,shapes:{rect:5,L:1}};
 STYLES.scandinavian={label:'Scandinavian',walls:['#a8432f','#c9a23a','#d9d6c9','#6d7d8f','#8d6e4a'],roofs:['#3d3f44','#4a3b32'],trim:'#efe9dc',glass:'#2b343c',storey:2.8,floors:[1,2],width:[8,14],depth:[6,9],
