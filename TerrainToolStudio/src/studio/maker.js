@@ -607,7 +607,17 @@ function makeCustom(plan){
     else if(roof==='mono')put('mono',ox,oy,zt,L+oh*2,D+oh*2,Math.min(1.6,D*.18),rc,{collide:true,yaw:Math.PI});
     else if(roof==='flat'){for(const r of top.rooms){const q=customRect(r);put('box',(q.x0+q.x1)*CG/2-cx,(q.y0+q.y1)*CG/2-cy,zt,(q.x1-q.x0)*CG+.2,(q.y1-q.y0)*CG+.2,.25,rc,{collide:true,kind:'roof'})}
       const pa=S.parapet||.5;for(const w of top.walls)if(wallIsExt(top,w)){const hor=w[1]===w[3];put('box',(w[0]+w[2])*CG/2-cx,(w[1]+w[3])*CG/2-cy,zt+.25,hor?(w[2]-w[0])*CG+.3:.24,hor?.24:(w[3]-w[1])*CG+.3,pa,S.trim)}}}
-  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:IN?IN.wall:S.walls[0],interior:!!IN}}}
+  // gameplay markers, plus the lists the exporters use: rooms, doors, lights and markers
+  const MKC={spawn:['#2fb34a','PlayerStart'],enemy:['#d9372b','EnemySpawn'],cover:['#d9a82b','Cover'],objective:['#2a6df4','Objective'],patrol:['#b04ad9','PatrolPoint'],exit:['#f2f2f2','Exit']},markers=[],rooms=[],doors=[];
+  plan.floors.forEach((fl,f)=>{const zf=f*storey+(f===0?.15:0);
+    for(const m of fl.marks||[]){const c=MKC[m.k];if(!c)continue;const x=m.x*CG-cx,y=m.y*CG-cy,yaw=(m.dir||0)*Math.PI/2,sh=m.k==='cover'?1.1:1.7;
+      pieces.push({shape:'cyl',x,y,z:zf,len:.5,depth:.5,height:sh,yaw:0,colour:c[0],collide:false,kind:'marker'});
+      if(m.k!=='cover')pieces.push({shape:'box',x:x-Math.sin(yaw)*.45,y:y+Math.cos(yaw)*.45,z:zf+sh*.8,len:.2,depth:.2,height:.2,yaw,colour:c[0],collide:false,kind:'marker'});
+      markers.push({name:c[1]+'_'+(markers.length+1),kind:m.k,floor:f+1,x:+x.toFixed(2),y:+y.toFixed(2),z:+zf.toFixed(2),yaw:(m.dir||0)*90})}
+    fl.rooms.forEach((r,i)=>{const q=customRect(r);rooms.push({id:'Room_F'+(f+1)+'_'+(i+1),type:r[4]||'',floor:f+1,x0:+(q.x0*CG-cx).toFixed(2),y0:+(q.y0*CG-cy).toFixed(2),x1:+(q.x1*CG-cx).toFixed(2),y1:+(q.y1*CG-cy).toFixed(2),z0:+(f*storey).toFixed(2),z1:+((f+1)*storey).toFixed(2)})});
+    for(const o of fl.ops)doors.push({type:o.t,floor:f+1,x:+(o.x*CG-cx).toFixed(2),y:+(o.y*CG-cy).toFixed(2),width:OPW[o.t]||1})});
+  const lights=pieces.filter(q=>q.kind==='light').map(q=>({x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2),colour:q.colour}));
+  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:IN?IN.wall:S.walls[0],interior:!!IN,markers,rooms,doors,lights,storey,ox:cx,oy:cy}}}
 /* ----- poly counts and rubble piles ----- */
 const _fc=new Map();
 function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}
