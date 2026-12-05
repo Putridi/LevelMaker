@@ -655,9 +655,21 @@ function makePiles(pieces,amt){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=
     const mesh=PILES[n%PILES.length],need=V*1.4*amt;let h=need/(mesh.vol*L*D);const hmax=Math.min(2.4,.24*(L+D)+.4);
     if(h>hmax){const s=Math.sqrt(h/hmax);L*=s;D*=s;h=hmax}h=Math.max(.3,h);
     const dom=Object.entries(col).sort((a,b)=>b[1]-a[1])[0][0],base=/^#[0-9a-f]{6}$/i.test(dom)?dom:'#8d8b85';
-    out.push({shape:'box',mesh,x:mx,y:my,z:z0,len:L,depth:D,height:h,yaw:th,pitch:0,roll:0,colour:_mx(base,'#a39f96',.72),collide:true,kind:'rubble'});
+    out.push({shape:'box',mesh,x:mx,y:my,z:z0,len:L,depth:D,height:h,yaw:th,pitch:0,roll:0,colour:_mx(base,'#7a756c',.62),collide:true,kind:'rubble'});
     if(L>3.2)for(let k=0;k<(L>5?2:1);k++){const a=(n*2.4+k*3.1),m2=PILES[(n+k+1)%PILES.length],s=.45+.12*k;
       out.push({shape:'box',mesh:m2,x:mx+Math.cos(th)*L*.3*Math.cos(a)-Math.sin(th)*D*.3*Math.sin(a),y:my+Math.sin(th)*L*.3*Math.cos(a)+Math.cos(th)*D*.3*Math.sin(a),z:z0,len:L*s,depth:D*s,height:h*s*.8,yaw:th+k+1,pitch:0,roll:0,colour:_mx(base,'#7b766d',.45),collide:false,kind:'rubble'})}
+    // what sticks out of the heap: slabs, bricks, wooden boards, rebar, and small bits round the edge
+    {let s=n*7717+31;const r=()=>((s=(s*9301+49297)%233280)/233280),ca=Math.cos(th),sa=Math.sin(th),area=L*D;
+      const on=(rad)=>{const a=r()*6.283,q=Math.sqrt(r())*rad,u=Math.cos(a)*q,v=Math.sin(a)*q,hh=h*Math.pow(Math.max(0,1-q*q*4),.75)*.82;
+        return{x:mx+(u*L)*ca-(v*D)*sa,y:my+(u*L)*sa+(v*D)*ca,z:z0+hh,u,v}};
+      const Z=1.6,add=(shape,pt,len,dep,hei,col,o={})=>out.push({shape,x:pt.x,y:pt.y,z:pt.z+(o.dz||0),len:len*Z,depth:dep*Z,height:hei*Z,yaw:r()*6.283,pitch:o.pitch||0,roll:o.roll||0,colour:col,collide:false,kind:o.kind||'rubble'});
+      const conc=['#a9a59c','#8d8982','#b4b0a6','#76726b'],brick=['#9b5a47','#b0674f','#8a4e3f','#a55f4b'],wood=['#8b6a45','#a88858','#74583a'],rb=['#5b4a42','#6a4a35'];
+      const pick=a=>a[Math.floor(r()*a.length)];
+      for(let k=0,nk=Math.min(9,2+Math.round(area/5));k<nk;k++){const pt=on(.8);add('box',pt,.7+r()*1.1,.5+r()*.9,.12+r()*.2,pick(conc),{pitch:(r()-.5)*.9,roll:(r()-.5)*.9,dz:-.08})}
+      for(let k=0,nk=Math.min(14,4+Math.round(area/2.5));k<nk;k++){const pt=on(.95);add('box',pt,.22+r()*.14,.11+r()*.05,.07+r()*.04,pick(brick),{pitch:(r()-.5)*1.2,roll:(r()-.5)*1.2,dz:-.03})}
+      for(let k=0,nk=Math.min(10,3+Math.round(area/4));k<nk;k++){const pt=on(.7);add('box',pt,1.1+r()*1.6,.14+r()*.06,.035+r()*.02,pick(wood),{pitch:.25+r()*.8,roll:(r()-.5)*.5,dz:-.1,kind:'rubble'})}
+      for(let k=0,nk=Math.min(5,1+Math.round(area/8));k<nk;k++){const pt=on(.6);add('box',pt,.035,.035,.9+r()*1.2,pick(rb),{pitch:(r()-.5)*1.4,roll:(r()-.5)*1.4,dz:-.15,kind:'rebar'})}
+      for(let k=0,nk=Math.min(16,5+Math.round(area/2));k<nk;k++){const a=r()*6.283,q=1.0+r()*.35,pt={x:mx+Math.cos(a)*q*L*.5*ca-Math.sin(a)*q*D*.5*sa,y:my+Math.cos(a)*q*L*.5*sa+Math.sin(a)*q*D*.5*ca,z:z0};add('box',pt,.1+r()*.16,.08+r()*.1,.05+r()*.07,r()<.6?pick(brick):pick(conc),{pitch:r()*.6,roll:r()*.6})}}
     n++}
   return out}
 function toParts(pieces){
