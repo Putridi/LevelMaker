@@ -82,6 +82,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing inside walls (plaster, then brick, then studs)</span></label>
 <label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
 <div id="phCellNote" class="hint"></div>
@@ -421,7 +422,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
@@ -446,6 +447,7 @@ $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.runn
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
 $('phMax').onchange=()=>{if(PHY.on)phBuild()};
+$('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
