@@ -2,8 +2,9 @@
 /er2-terrain-tool.html
 /src/studio/out/
 /src/studio/studio.ico
-/share/Terrain-Tool-Studio/*.exe
-/share/*.zip
+/src/editions/*/*Terrain Tool.html
+/src/editions/Unreal-Terrain-Tool/
+/desktop/app/
+/desktop/node_modules/
+/desktop/dist/
 __pycache__/
-# ready-to-download copies, committed on purpose
-!/downloads/*.zip

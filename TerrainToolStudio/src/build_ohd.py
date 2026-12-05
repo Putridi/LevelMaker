@@ -63,8 +63,8 @@ rep("$('newProj').onclick=()=>{if(!replaceOk())return;","$('newProj').onclick=()
 rep("PNG height steps are ${(maxH()/255).toFixed(2)} m.","16-bit height steps are ${(maxH()/65535*100).toFixed(1)} cm.")
 rep('<button id="fobj">3D model (OBJ)</button>','<button id="fue">Paste file for UE4</button>')
 rep("$('fobj').onclick=()=>{if(!noFeatures())download(new Blob([blockoutOBJ()]),fileName()+'_blockout.obj')};\n","")
-os.makedirs('share/OHD-Terrain-Tool',exist_ok=True)
-open('share/OHD-Terrain-Tool/OHD Terrain Tool.html','w',encoding='utf-8',newline='\n').write(s)
+os.makedirs('src/editions/OHD-Terrain-Tool',exist_ok=True)
+open('src/editions/OHD-Terrain-Tool/OHD Terrain Tool.html','w',encoding='utf-8',newline='\n').write(s)
 import re
 for bad in ["er2terrain","$('orient')","$('png16')","ER2","paintBlob","foliageLua","$('lua')"]:
     print(bad,[s[m.start()-50:m.start()+40].replace('\n',' ') for m in re.finditer(re.escape(bad),s)][:6])

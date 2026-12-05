@@ -1,41 +1,43 @@
 # Terrain Tool Studio
 
-Landscape and block-out editor for **Easy Red 2**, **Operation: Harsh Doorstop** and
-**Squad / Unreal Engine** maps: heightmaps, automatic texture painting, foliage, roads,
-villages, cities, fields, woods, military bases and planning markers.
+One installable program for making maps for **Easy Red 2**, **Operation: Harsh Doorstop** and
+**Squad / Unreal Engine**: heightmaps, automatic texture painting, foliage, roads, rivers, villages, cities,
+fields, woods, military bases, planning markers, plus a **Building Maker** (procedural block-out buildings,
+modular kits, props and streets exported as FBX).
 
-Unofficial tools, not affiliated with any game or engine maker. Exports have not yet been
-tested in the games or engines themselves.
+Unofficial tools, not affiliated with any game or engine maker. Exports have not yet been tested in the games or
+engines themselves.
 
-## Use it
+## Install
 
-- `share/` holds the three single-file HTML editions with their user guides. Open the HTML
-  file in a browser. These do not have the editor-style layout or the program-only features.
-- The Windows program, **Terrain Tool Studio**, is built from source (below). It needs
-  Windows 10 or 11 with Microsoft Edge.
+Download the installer for your system from the Releases page (or from the latest workflow run's Artifacts):
 
-## Build
+- **Windows:** the setup `.exe`.
+- **Mac:** the `.dmg`; drag the app to Applications. Not signed, so the first time right-click it and choose Open.
+- **Linux:** the `.AppImage` (make it executable, then run) or the `.deb`.
 
-Python 3 on Windows. The C# compiler that ships with the .NET Framework is used for the
-program, so nothing else has to be installed.
+It runs in its own window and does not need a browser.
 
-```powershell
-python build.py --zip
+## Build it yourself
+
+```
+python build.py                 # makes the editor pages (needs Python 3)
+cd desktop
+npm install
+npm start                       # run it
+npm run dist                    # make the installer for your system, in desktop/dist
 ```
 
-The program appears in `share/Terrain-Tool-Studio/`. It is not code-signed, so Windows may
-warn about a downloaded copy.
+The GitHub workflow `.github/workflows/release-studio.yml` builds all three installers.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `src/er2-terrain-tool.before-city.html` | Base editor |
-| `src/patch_city.py`, `city*.js`, `live.js`, `clear.js` | Cities and live editing, applied to the base |
-| `src/patch_soviet.py`, `soviet.js`, `natural.js` | Soviet blocks and natural street plans |
-| `src/build_*.py`, `ohd_export.js` | The three editions |
-| `src/studio/` | Editor layout and the Windows program |
-| `share/` | Built editions, user guides and read-me files |
-| `unity/` | Unity editor scripts |
+| `desktop/` | The desktop program (Electron) and its installer settings |
+| `src/studio/` | The Studio shell, start page and Building Maker |
+| `src/editions/` | Internal build workspace: the user guides are edited here; the editor pages built here are generated |
+| `src/` | The editor itself: a base file plus the patches that add cities, villages, rivers, roads, preset maps and so on |
+| `unity/` | Unity editor scripts for importing exported maps |
 
-`src/build_*.py` rewrites the HTML files in `share/`; the user guides there are edited in place.
+`python build.py` regenerates everything that is not committed (the editor pages and `desktop/app`).

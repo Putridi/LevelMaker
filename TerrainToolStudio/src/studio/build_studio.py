@@ -1,4 +1,4 @@
-# Builds "Terrain Tool Studio.exe" from the three finished editions. Run from the working folder.
+# Builds the Studio pages from the three editions in src/editions. Run via build.py.
 import base64, os, shutil, struct, subprocess, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
@@ -121,20 +121,20 @@ EDITIONS = [('er2', 'Easy Red 2', 'ER2-Terrain-Tool', 'ER2 Terrain Tool.html'),
 files = ['index.html']
 write(OUT + '/index.html', read(HERE + '/index.html').replace('<!--ICON-->', ICON))
 for key, label, folder, name in EDITIONS:
-    s = read(f'share/{folder}/{name}')
+    s = read(f'src/editions/{folder}/{name}')
     a = s.index('</head>')
     s = s[:a] + ICON + '\n<style>\n' + css + '</style>\n' + s[a:]
     b = s.rindex('</body>')
     s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n" % (key, label, key, js) + s[b:]
     write(f'{OUT}/{key}.html', s)
-    g = read(f'share/{folder}/User Guide.html')
+    g = read(f'src/editions/{folder}/User Guide.html')
     mark = '<h2 id="start">'
     assert g.count(mark) == 1
     write(f'{OUT}/guide_{key}.html', g.replace(mark, LAYOUT + mark))
     files += [f'{key}.html', f'guide_{key}.html']
 
 # ---- the building maker page: it borrows the editor's FBX writer, zip writer and shape library ----
-src = read('share/Unreal-Terrain-Tool/Unreal Terrain Tool.html')
+src = read('src/editions/Unreal-Terrain-Tool/Unreal Terrain Tool.html')
 
 
 def between(a, b):
@@ -147,122 +147,10 @@ page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/'
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 
-# ---- the program ----
-target = 'share/Terrain-Tool-Studio'
-os.makedirs(target, exist_ok=True)
-csc = r'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-exe = os.path.abspath(target + '/Terrain Tool Studio.exe')
-# on Windows use the .NET Framework compiler; elsewhere (Linux, Mac) Mono's mcs builds the same program
-tool = csc if os.path.exists(csc) else shutil.which('mcs')
-# the desktop program (Electron) takes the same pages
-app = os.path.join(os.path.dirname(HERE), '..', 'desktop', 'app')
-app = os.path.normpath(app)
+# ---- the desktop program takes the same pages (see desktop/) ----
+app = os.path.normpath(os.path.join(HERE, '..', '..', 'desktop', 'app'))
 shutil.rmtree(app, ignore_errors=True)
 os.makedirs(app)
 for f in files:
     shutil.copy(os.path.join(OUT, f), os.path.join(app, f))
-if tool:
-    args = [tool, '/nologo', '/target:winexe', '/optimize+', '/out:' + exe,
-            '/win32icon:' + os.path.join(HERE, 'studio.ico'), '/reference:System.Windows.Forms.dll']
-    args += [f'/resource:{os.path.join(OUT, f)},{f}' for f in files]
-    subprocess.run(args + [os.path.join(HERE, 'Studio.cs')], check=True)
-else:
-    print('No C# compiler found, so the small Windows launcher (.exe) is skipped. The desktop and portable editions are still built.')
-write(target + '/READ ME.txt', '''TERRAIN TOOL STUDIO
-
-One program for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps.
-
-1. Unzip, then double-click "Terrain Tool Studio.exe". There is nothing to install.
-2. Pick what you are making a map for. File > Switch game takes you back to that screen.
-3. Help > Quick start walks through the order to work in.
-
-HANDY
-- Import heightmap: the button on the top bar, or drag a PNG or JPG onto the window.
-- Foliage: Foliage mode, pick plants, drag. "Paint only on these layers" keeps the brush
-  on chosen textures. Ctrl+wheel changes the brush size.
-- Editing: click anything placed, or pick it in the Outliner. Sliders rebuild as you drag.
-  "Change all ... together" or "edit all" changes every one of a kind.
-- Borders: Alt+drag the edge of a wood, field, city or road to add a point there.
-- Building maker: File > Building maker; style, floors, windows, balconies, stairs, Randomise, Export all as FBX pack
-- History: Edit > History steps back to any recent edit. File > Recover an earlier autosave
-  brings back one of the last five copies kept while you worked.
-- Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
-  FBX files in its Meshes folder imported first.
-
-NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). On Mac or Linux, or without the exe, use
-Terrain-Tool-Studio-Portable.zip instead: unzip it and run the Start Studio launcher for your system. The program shows
-the editor in its own window using Edge, so it runs at the same speed as Edge does.
-
-WINDOWS WARNING: the program is not code-signed, so Windows may show "Windows protected
-your PC" for a downloaded copy. Only run copies you got from someone you trust.
-
-MOVING YOUR OLD MAPS: the program keeps its own autosave. In the old browser version
-press Save, then in the program use File > Open.
-
-Autosaves are kept in %LOCALAPPDATA%\\TerrainToolStudio. Deleting that folder removes them.
-
-Exports go to your Downloads folder unless you are asked where to save.
-Nothing here has been tested in the games or engines themselves yet.
-''')
-
-
-# ---- the portable edition: the same pages as plain files, with a launcher each for Windows, Mac and Linux ----
-port = 'share/Terrain-Tool-Studio-Portable'
-shutil.rmtree(port, ignore_errors=True)
-os.makedirs(port + '/app')
-for f in files:
-    shutil.copy(os.path.join(OUT, f), port + '/app/' + f)
-def put(name, text, nl='\n'):
-    with open(port + '/' + name, 'w', encoding='utf-8', newline='') as fh:
-        fh.write(text.replace('\n', nl))
-put('Start Studio (Windows).bat', r"""@echo off
-rem Opens Terrain Tool Studio in its own window using Edge or Chrome, or in your normal browser if neither is found.
-setlocal
-set "PAGE=%~dp0app\index.html"
-set "URL=file:///%PAGE:\=/%"
-set "URL=%URL: =%20%"
-for %%B in ("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe") do (
-  if exist %%B (start "" %%B "--app=%URL%" & exit /b)
-)
-start "" "%PAGE%"
-""", '\r\n')
-put('Start Studio (Mac).command', r"""#!/bin/bash
-# Opens Terrain Tool Studio in its own window using Chrome, Edge, Brave or Chromium, or in your normal browser otherwise.
-cd "$(dirname "$0")" || exit 1
-PAGE="$PWD/app/index.html"; URL="file://${PAGE// /%20}"
-for APP in "Google Chrome" "Microsoft Edge" "Brave Browser" "Chromium"; do
-  if [ -d "/Applications/$APP.app" ] || [ -d "$HOME/Applications/$APP.app" ]; then open -na "$APP" --args "--app=$URL"; exit 0; fi
-done
-open "$PAGE"
-""")
-put('Start Studio (Linux).sh', r"""#!/bin/bash
-# Opens Terrain Tool Studio in its own window using Chrome, Edge, Brave or Chromium, or in your normal browser otherwise.
-cd "$(dirname "$0")" || exit 1
-PAGE="$PWD/app/index.html"; URL="file://${PAGE// /%20}"
-for B in google-chrome google-chrome-stable microsoft-edge microsoft-edge-stable brave-browser chromium chromium-browser; do
-  if command -v "$B" >/dev/null 2>&1; then nohup "$B" "--app=$URL" >/dev/null 2>&1 & exit 0; fi
-done
-xdg-open "$PAGE" 2>/dev/null || sensible-browser "$PAGE" 2>/dev/null || echo "Open $PAGE in a browser."
-""")
-put('READ ME.txt', r"""TERRAIN TOOL STUDIO - PORTABLE (Windows, Mac and Linux)
-
-The same program as the Windows .exe, as plain web pages. Nothing is installed and nothing leaves your computer.
-
-START IT
-- Windows: double-click "Start Studio (Windows).bat".
-- Mac: double-click "Start Studio (Mac).command". The first time, right-click it and choose Open, then Open again,
-  because macOS does not trust downloaded scripts by default. If it will not run: open Terminal, type
-  chmod +x, a space, drag the file onto the Terminal window, press Return.
-- Linux: run "Start Studio (Linux).sh" (right-click > Run, or ./ in a terminal; chmod +x it first if needed).
-- Or just open app/index.html in any recent browser. The launchers only add a clean window without browser toolbars.
-
-BROWSERS: Chrome, Edge, Brave and Chromium give the best result (and show a "save as" window for exports). Firefox and
-Safari work too; they save exports to your Downloads folder.
-
-Your autosave is kept by the browser for this folder's address, so moving the folder to another place starts a fresh
-autosave. Use File > Save to keep a map file you can open anywhere.
-
-Inside the program: Help > Quick start walks through the order to work in. Exports go to your Downloads folder
-unless you are asked where to save. Nothing here has been tested in the games or engines themselves yet.
-""")
-print('built the portable edition' + (', and the exe, ' + str(os.path.getsize(exe)) + ' bytes' if tool else ''))
+print('pages ready for the desktop program in', app)

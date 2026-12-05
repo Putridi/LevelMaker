@@ -7,7 +7,7 @@ on:
   push:
     tags: ['studio-v*']
     branches: ['terrain-tool-studio-*']
-    paths: ['TerrainToolStudio/desktop/**', '.github/workflows/release-studio.yml']
+    paths: ['TerrainToolStudio/desktop/**', 'TerrainToolStudio/src/**', '.github/workflows/release-studio.yml']
   workflow_dispatch:
     inputs:
       tag:
@@ -36,7 +36,7 @@ jobs:
           node-version: '22'
       - name: Build the editor pages
         working-directory: TerrainToolStudio
-        run: python build.py --zip
+        run: python build.py
       - name: Build the installer
         working-directory: TerrainToolStudio/desktop
         run: |
@@ -48,7 +48,6 @@ jobs:
           mkdir out
           cd TerrainToolStudio/desktop/dist
           for f in *.exe *.dmg *.AppImage *.deb; do [ -f "$f" ] && cp "$f" ../../../out/ || true; done
-          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then cp ../../share/Terrain-Tool-Studio-Portable.zip ../../share/ER2-Terrain-Tool.zip ../../share/OHD-Terrain-Tool.zip ../../share/Unreal-Terrain-Tool.zip ../../../out/; fi
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.os }}
@@ -71,5 +70,5 @@ jobs:
           ls -la files
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Terrain Tool Studio ${TAG#studio-v}" \
-            --notes "Install it like any other program. **Windows:** run the Windows setup .exe. **Mac:** open the .dmg and drag the app to Applications (not signed, so the first time right-click it and choose Open). **Linux:** the .AppImage (make it executable, then run) or the .deb (sudo apt install ./file.deb). No browser needed. Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity. The single-game HTML editions and a browser-based portable copy are attached too." \
+            --notes "Install it like any other program. **Windows:** run the Windows setup .exe. **Mac:** open the .dmg and drag the app to Applications (not signed, so the first time right-click it and choose Open). **Linux:** the .AppImage (make it executable, then run) or the .deb (sudo apt install ./file.deb). No browser needed. One program covers Easy Red 2, Operation: Harsh Doorstop, Squad / Unreal and the Building Maker. Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity." \
             files/*
