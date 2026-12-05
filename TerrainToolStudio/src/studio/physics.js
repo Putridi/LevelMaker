@@ -27,7 +27,7 @@ const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                              
 const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 function create(pieces,opts){
-  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,...opts};
+  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,rebar:true,maxRebar:420,...opts};
   let pcs=JSON.parse(JSON.stringify(pieces));
   const sim={hit:{},pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
   const bodies=sim.bodies;let nid=0;
@@ -152,7 +152,25 @@ function create(pieces,opts){
     if(b.wall){const P=b.hpMax*LAYER.plaster,K=b.hpMax*LAYER.brick,fp=Math.min(1,b.dmg/P),fb=Math.max(0,Math.min(1,(b.dmg-P)/K)),f=fp*.5+fb*.5;if(Math.abs(f-(b.shd||0))<.03)return;b.shd=f;
       const raw=rawColour[b.mp];if(raw&&raw[0]==='#'&&raw.length===7&&!b.frame){pcs[b.mp].colour=mix2(mix2(raw,'#94604c',fp*.9),'#4b3d37',fb*.55);sim.moved.add(b.mp)}return}
 const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
-  const free=(b,v)=>{if(!b.static)return;b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
+  // concrete that breaks shows its reinforcement: rusty bars stick out of both sides of the broken face, some tied together
+  const concrete=x=>!x.brick&&!x.frame&&!x.tool&&(x.kind==='slab'||x.kind==='col'||(x.wall&&x.kind!=='rubble'));
+  const rod=(body,wp,zd,length,col)=>{const l=len(zd),z=[zd[0]/l,zd[1]/l,zd[2]/l],a=Math.abs(z[2])<.9?[0,0,1]:[1,0,0],u0=cross(a,z),ul=len(u0),u=[u0[0]/ul,u0[1]/ul,u0[2]/ul],y=cross(z,u),Rw=[u[0],y[0],z[0],u[1],y[1],z[1],u[2],y[2],z[2]],B=body.R,Bt=[B[0],B[3],B[6],B[1],B[4],B[7],B[2],B[5],B[8]];
+    const pc={shape:'box',x:0,y:0,z:0,len:.035,depth:.035,height:length,yaw:0,pitch:0,roll:0,colour:col,collide:false,kind:'rebar',rot:Rw.slice()};
+    pcs.push(pc);rawColour.push(col);const pi=pcs.length-1;body.kids.push({pi,Rr:mm(Bt,Rw),cr:mtv(B,sub(wp,body.pos))});byPiece[pi]=body;sim.moved.add(pi);sim.rebarN=(sim.rebarN||0)+1};
+  const addRebar=b=>{if(!o.rebar||(sim.rebarN||0)>o.maxRebar||!concrete(b))return;
+    const faces=[];for(const n of b.nb){if(!n.static||!concrete(n))continue;
+      const ov=[0,1,2].map(i=>Math.min(b.bb[i+3],n.bb[i+3])-Math.max(b.bb[i],n.bb[i])),a=ov.indexOf(Math.min(...ov)),p=[0,1,2].filter(i=>i!==a);if(ov[p[0]]<.12||ov[p[1]]<.12)continue;
+      faces.push({n,a,p,area:ov[p[0]]*ov[p[1]],lo:[Math.max(b.bb[p[0]],n.bb[p[0]]),Math.max(b.bb[p[1]],n.bb[p[1]])],hi:[Math.min(b.bb[p[0]+3],n.bb[p[0]+3]),Math.min(b.bb[p[1]+3],n.bb[p[1]+3])],sg:n.pos[a]>b.pos[a]?1:-1,pl:(n.pos[a]>b.pos[a]?(b.bb[a+3]+n.bb[a])/2:(b.bb[a]+n.bb[a+3])/2)})}
+    faces.sort((x,y)=>y.area-x.area);const RUST=['#6e4a37','#5f4636','#7a5238','#4f4038'];
+    for(const f of faces.slice(0,3)){const ax=[0,0,0];ax[f.a]=f.sg;const toB=ax.map(v=>-v),toN=ax,w0=f.hi[0]-f.lo[0],w1=f.hi[1]-f.lo[1],n0=Math.max(1,Math.floor(w0/.3)),n1=Math.max(1,Math.floor(w1/.3)),cand=[];
+      for(let i=0;i<n0;i++)for(let j=0;j<n1;j++)cand.push([f.lo[0]+(i+.5+(Math.random()-.5)*.4)*w0/n0,f.lo[1]+(j+.5+(Math.random()-.5)*.4)*w1/n1]);
+      cand.sort(()=>Math.random()-.5);const L=.3+Math.random()*.55;
+      for(const c of cand.slice(0,8)){const wp=[0,0,0];wp[f.a]=f.pl;wp[f.p[0]]=c[0];wp[f.p[1]]=c[1];const col=RUST[Math.floor(Math.random()*RUST.length)];
+        rod(f.n,wp,toB,L,col);rod(b,wp,toN,L*.8,col)}
+      if(Math.random()<.5){const lg=w0>=w1?0:1,dir=[0,0,0];dir[f.p[lg]]=1;const span=(lg?w1:w0)*.85,mid=[0,0,0];mid[f.a]=f.pl-f.sg*L*.85;mid[f.p[0]]=(f.lo[0]+f.hi[0])/2;mid[f.p[1]]=(f.lo[1]+f.hi[1])/2;mid[f.p[lg]]-=span/2;rod(f.n,mid,dir,span,RUST[0])}}
+    sync(b);for(const f of faces.slice(0,3))sync(f.n)};
+  sim.setRebar=v=>{o.rebar=v};
+  const free=(b,v)=>{if(!b.static)return;addRebar(b);b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
     // cut off from the ground?
