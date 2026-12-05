@@ -29,7 +29,7 @@ const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0
 function create(pieces,opts){
   const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,rebar:true,maxRebar:420,vscale:1,fine:false,...opts};
   let pcs=JSON.parse(JSON.stringify(pieces));
-  const sim={hit:{},pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
+  const sim={hit:{},pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],dust:[],o,tint:false};
   const bodies=sim.bodies;let nid=0;
   const vol=p=>p.shape==='ball'?Math.PI/6*p.len*p.depth*p.height:p.len*p.depth*p.height*(p.shape==='box'||p.shape==='cyl'?1:.5);
   const role=p=>{const k=p.kind;if(k==='wall'||k==='slab'||k==='roof'||k==='col')return'struct';if(k==='rubble'||k==='rebar')return'loose';if(p.collide&&p.shape==='box'&&vol(p)>.6&&p.kind!=='person')return'struct';return'detail'};
@@ -281,7 +281,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     sim.pendulums.push({b,anchor,L,life:7});sim.moved.add(pi);return b};
   const fm=()=>.4+1.2*(1-o.frac);sim.setFrac=v=>{o.frac=v};
   // 8. tools on the building
-  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();sim.dust.push({x:pt[0],y:pt[1],z:pt[2],r:R*.9,t:0,life:2.6,c:[70,66,62]});sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
     const blast=b=>{if(b.tool&&!b.keep)return;
       if(b.sub){const near=b.mem.filter(e=>len(sub(add(b.pos,mv(b.R,e.cr)),pt))<R*.9);if(near.length){n+=near.length;for(const x of shed(b,near,true))blast(x)}return}
       const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R);
@@ -293,6 +293,13 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       else{const J=Math.min(7*o.vscale,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}};
     for(const b of bodies.slice())blast(b);
     sim.dirty=true;return n};
+  // one click: the load-bearing walls on one side of the ground floor let go, and the storeys above follow
+  sim.collapse=(dir)=>{const g=bodies.filter(b=>b.static&&!b.tool&&!b.decor&&b.bb[2]<.3&&(b.kind==='wall'||b.kind==='col'));if(!g.length)return 0;
+    const a=dir===undefined?Math.random()*Math.PI*2:dir,d=[Math.cos(a),Math.sin(a)],pr=b=>b.pos[0]*d[0]+b.pos[1]*d[1],sorted=g.slice().sort((x,y)=>pr(y)-pr(x)),n=Math.max(2,Math.round(g.length*.55));
+    sim.hitPt=sorted[0].pos.slice();sim.log.push('Ground-floor walls give way');let k=0;for(const b of sorted.slice(0,n)){const w=b;const wb=crumble(w);for(const x of wb.length?wb:[w]){free(x,[d[0]*.3,d[1]*.3,0]);k++}}sim.dirty=true;return k};
+  // an earthquake cracks everything and shakes loose the weakest parts
+  sim.quake=(power)=>{const s=Math.max(.1,Math.min(1,power/100));let n=0;for(const b of bodies.slice()){if(!b.static||b.tool||b.decor)continue;dmgIn(b,b.hpMax*(.4+Math.random()*1.3)*s*(1+Math.min(1.2,b.pos[2]/9)*.6));shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x,[(Math.random()-.5)*.8,(Math.random()-.5)*.8,0])}n++}}
+    for(const b of bodies)if(!b.static&&!b.asleep===false&&!b.tool){b.asleep=false;b.sleep=0}sim.dust.push({x:0,y:0,z:0,r:8,t:0,life:3,c:[150,146,138]});sim.dirty=true;return n};
   sim.knock=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
   sim.remove=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
   // fracture: shatter a part into irregular convex chunks (Voronoi cells, clustered round the hit)
@@ -459,7 +466,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     {const sh=new Map();for(const c of contacts){if(c.A.sub&&c.sa>=0)(sh.get(c.A)||sh.set(c.A,new Map()).get(c.A)).set(c.sa,((sh.get(c.A).get(c.sa))||0)+c.ln);if(c.B.sub&&c.sb>=0)(sh.get(c.B)||sh.set(c.B,new Map()).get(c.B)).set(c.sb,((sh.get(c.B).get(c.sb))||0)+c.ln)}
      for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
-    for(const [b,imp] of impact){if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
+    for(const [b,imp] of impact){if(!b.static&&b.m>600&&imp>b.m*4&&sim.dust.length<28&&sim.t-(b.dustT||-9)>.6){b.dustT=sim.t;sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
+      if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
     const T4=performance.now();
     // move
     for(const b of dyn){if(b.asleep||b.static||b.gone)continue;
@@ -475,6 +483,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
     sim.pendulums=sim.pendulums.filter(p=>p.life>0);
     for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
+    for(const d of sim.dust)d.t+=dt;if(sim.dust.length)sim.dust=sim.dust.filter(d=>d.t<d.life);
     // delayed storey collapses
     if(sim.pend.length){const keep=[];for(const e of sim.pend){if(sim.t>=e.t){if(e.solid){const live=e.solid.filter(b=>b.static&&!b.gone);
         for(const b of struct){if(!b.static||b.gone||b.pend||b.nb.length||b.tool||live.includes(b))continue;

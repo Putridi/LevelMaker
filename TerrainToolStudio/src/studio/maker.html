@@ -102,6 +102,8 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
 <div id="phBox"><h3>Physics</h3>
 <p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
+<label><span>Preset</span><select id="phPreset"><option value="">Custom</option><option value="light">Light blast</option><option value="heavy">Heavy blast</option><option value="shell">Artillery shell</option><option value="quake">Earthquake</option></select></label>
+<div class="row"><button id="phCollapse" title="Knock out the ground-floor walls on one side and let the building fall">Collapse it</button><button id="phUndoHit" title="Go back to before the last hit">Undo last hit</button></div>
 <label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
 <label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
 <label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
@@ -246,6 +248,7 @@ function draw(canvas,item,view){
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
+    if(PHY.on&&PHY.sim)for(const f of PHY.sim.dust)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.5+f.t/f.life)},f.c,.3*(1-f.t/f.life));
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.fx)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.35+f.t*1.6)},[255,210,80],.75*(1-f.t/.5));
     if(item.hover&&(tool==='paint'||PHY.on))splat(buf,C,item.hover,item.hover.erase?[255,70,70]:[90,200,255],.45)}
   const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);
@@ -475,6 +478,7 @@ function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
   PHY.sim.setLife(Math.max(0,+$('phLife').value||0));
+  phWrap(PHY.sim);
   $('phCellNote').textContent=cell!==+$('phCell').value?'Auto-enlarged to '+cell+' m parts for speed':'';it.pieces=PHY.sim.pcs;
   it.wb=null;it.proj=project(it.pieces);it.pcache=it.proj.cache;it.bx=null;it.sel=new Set();
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z1=0;for(const p of it.pieces){x0=Math.min(x0,p.x-p.len/2);x1=Math.max(x1,p.x+p.len/2);y0=Math.min(y0,p.y-p.depth/2);y1=Math.max(y1,p.y+p.depth/2);z1=Math.max(z1,p.z+p.height)}
@@ -483,7 +487,7 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   const dt=Math.min(.05,Math.max(0,(ts-(PHY.last||ts))/1000))*(+$('phTime').value);PHY.last=ts;
   if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();const hs=sim.nAwake>650?1/48:sim.nAwake>300?1/58:1/70;while(PHY.acc>=hs&&n<5&&performance.now()-t0<15){sim.step(hs);PHY.acc-=hs;n++}PHY.behind=PHY.acc>hs;if(PHY.acc>1/20)PHY.acc=0}
   // when the physics cannot keep up, draw every other frame so it gets the time instead
-  const fxNow=sim.fx.length>0;if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||fxNow||PHY.fxWas){PHY.fxWas=fxNow;const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
+  const fxNow=sim.fx.length>0||sim.dust.length>0;if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||fxNow||PHY.fxWas){PHY.fxWas=fxNow;const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
   if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t. · ${triStr(it)}`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
@@ -502,6 +506,17 @@ $('phLife').onchange=()=>{if(PHY.sim)PHY.sim.setLife(Math.max(0,+$('phLife').val
 $('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
+// everything the user does to the building is logged so the last hit can be undone by replaying the rest
+function phWrap(sim){PHY.log=[];for(const k of['explode','addBall','addObject','knock','remove','collapse','quake']){const f=sim[k];sim[k]=(...a)=>{if(!PHY.replaying)PHY.log.push({m:k,a:JSON.parse(JSON.stringify(a)),at:sim.t});return f(...a)}}}
+function phAdvance(sim,t){let n=0;while(sim.t<t&&n<4000){sim.step(1/70);n++}}
+function phUndoHit(){if(!PHY.on||!PHY.log||!PHY.log.length)return;const log=PHY.log.slice(0,-1),last=PHY.log[PHY.log.length-1];
+  phBuild();PHY.replaying=true;const sim=PHY.sim;for(const r of log){phAdvance(sim,r.at);sim[r.m](...r.a)}phAdvance(sim,last.at);PHY.replaying=false;PHY.log=log;
+  sim.moved.clear();for(let i=0;i<sim.pcs.length;i++)sim.moved.add(i);PHY.running=false;$('phRun').textContent='Resume'}
+$('phUndoHit').onclick=phUndoHit;
+$('phCollapse').onclick=()=>{if(!PHY.sim)return;PHY.sim.collapse();PHY.running=true;$('phRun').textContent='Pause'};
+const PRESETS={light:{pow:25,rad:4,frac:.4},heavy:{pow:80,rad:9,frac:.6},shell:{pow:100,rad:12,frac:.8}};
+$('phPreset').onchange=()=>{const v=$('phPreset').value;if(!v)return;if(v==='quake'){if(PHY.sim){PHY.sim.quake(70);PHY.running=true;$('phRun').textContent='Pause'}return}
+  const q=PRESETS[v];$('phTool').value='explode';$('phPow').value=q.pow;$('phRad').value=q.rad;$('phFrac').value=q.frac;if(PHY.sim)PHY.sim.setFrac(q.frac)};
 function phTrail(e){const sim=PHY.sim,h=hitAt(e);if(!h||!sim)return;const C=h.C,pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4],R=Math.max(.6,+$('phRad').value*.5),l=st.last;
   if(l&&Math.hypot(pt[0]-l[0],pt[1]-l[1],pt[2]-l[2])<R*.8)return;st.last=pt;sim.explode(pt,+$('phPow').value*.6,R);PHY.running=true;$('phRun').textContent='Pause'}
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
