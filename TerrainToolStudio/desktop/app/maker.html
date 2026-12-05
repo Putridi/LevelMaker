@@ -81,6 +81,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
+<label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
 <label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
 <label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
@@ -807,12 +808,21 @@ function create(pieces,opts){
   for(const b of struct)b.tier=Math.max(0,Math.floor((b.bb[2]+.2)/stor));
   const comps=()=>{let c=0;for(const b of struct)b.comp=-1;const list=[];
     for(const b of struct){if(!b.static||b.comp>=0)continue;const q=[b],mem=[];b.comp=c;while(q.length){const x=q.pop();mem.push(x);for(const n of x.nb)if(n.static&&n.comp<0){n.comp=c;q.push(n)}}list.push(mem);c++}return list};
-  const stressOf=(mem)=>{const T=new Map();for(const b of mem){let t=T.get(b.tier);if(!t)T.set(b.tier,t={tier:b.tier,mass:0,cap:0,n:0});t.mass+=b.m;t.cap+=b.cap;t.n++}
+  const stressOf=(mem)=>{const T=new Map();for(const b of mem){let t=T.get(b.tier);if(!t)T.set(b.tier,t={tier:b.tier,mass:0,cap:0,n:0});t.mass+=b.m;t.cap+=b.carry===false?0:b.cap;t.n++}
     const ts=[...T.values()].sort((a,b)=>a.tier-b.tier);let above=0;for(let i=ts.length-1;i>=0;i--){ts[i].load=above+ts[i].mass*.5;above+=ts[i].mass}
     for(const t of ts)t.ratio=t.load>0?t.cap*sim.capScale/t.load:Infinity;return ts};
+  // does a part actually stand on something? Parts that no longer have support under them carry nothing.
+  const updateCarry=()=>{const hor=struct.filter(b=>b.static&&(b.kind==='slab'||b.kind==='roof')),sup=new Map(),qq=[];
+    for(const b of hor)if(b.bb[2]<.3||b.nb.some(n=>n.static&&(n.kind==='wall'||n.kind==='col')&&n.bb[5]<=b.bb[2]+.45&&n.bb[2]<b.bb[2]-.4)){sup.set(b,0);qq.push(b)}
+    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
+    for(const b of struct){if(!b.static)continue;if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
+      else b.carry=b.bb[2]<.3||b.nb.some(n=>n.static&&n.bb[5]>=b.bb[2]-.35&&n.bb[5]<=b.bb[2]+.35&&n.bb[2]<b.bb[2]-.3)}
+    return{hor,sup}};
+  updateCarry();
   sim.capScale=1;
   {let min=Infinity;for(const mem of comps()){for(const t of stressOf(mem))if(t.load>0&&t.ratio<min)min=t.ratio}
-   sim.capScale=min<Infinity&&min>0?o.sf/min:1}
+   sim.baseMin=min;sim.capScale=min<Infinity&&min>0?o.sf/min:1}
+  sim.setSF=v=>{if(sim.baseMin<Infinity&&sim.baseMin>0)sim.capScale=v/sim.baseMin;sim.dirty=true};
   sim.stress=()=>{const out=[];for(const mem of comps()){const ts=stressOf(mem);out.push({n:mem.length,tiers:ts});
       if(sim.tint)for(const t of ts)for(const b of mem)if(b.tier===t.tier)tintBody(b,t.ratio)}return out};
   const tintBody=(b,r)=>{const col=r>3?'#4caf50':r>2?'#9ccc3b':r>1.4?'#ffc107':r>1?'#ff7a1a':'#e53935';for(const k of b.kids)pcs[k.pi].colour=col;for(const k of b.kids)sim.moved.add(k.pi)};
@@ -826,12 +836,9 @@ function create(pieces,opts){
     while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
     const fall=struct.filter(b=>b.static&&!b.seen);
     // storeys that can no longer carry what is above
-    const list=comps(),fail=[];
+    const {hor,sup}=updateCarry();const list=comps(),fail=[];
     for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){fail.push(...mem.filter(b=>b.tier>=t.tier&&b.static));break}}}
     // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
-    const hor=struct.filter(b=>b.static&&(b.kind==='slab'||b.kind==='roof')),sup=new Map(),qq=[];
-    for(const b of hor)if(b.bb[2]<.3||b.nb.some(n=>n.static&&(n.kind==='wall'||n.kind==='col')&&n.bb[5]<=b.bb[2]+.45&&n.bb[2]<b.bb[2]-.4)){sup.set(b,0);qq.push(b)}
-    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
     const hang=hor.filter(b=>!sup.has(b));if(hang.length)fail.push(...hang);
     const all=new Set([...fall,...fail]);if(!all.size){if(sim.tint)sim.stress();return}
     const delay=fail.length?.5+Math.random()*.4:.05;sim.pend.push({t:sim.t+delay,bodies:[...all]});sim.log.push(fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
@@ -854,8 +861,8 @@ function create(pieces,opts){
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
-      if(b.static){if(load>tough){free(b);const J=Math.min(13,power*f*f*3500/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2)frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
-      else{const J=Math.min(16,power*f*f*3500/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}}
+      if(b.static){if(load>tough){free(b);const J=Math.min(5,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2)frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
+      else{const J=Math.min(7,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}}
     sim.dirty=true;return n};
   sim.knock=pi=>{const b=byPiece[pi];if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
   sim.remove=pi=>{const b=byPiece[pi];if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
@@ -870,7 +877,7 @@ function create(pieces,opts){
     const mp=pcs[b.mp],np2={...mp};pcs.push(np2);rawColour.push(np2.colour);const npi=pcs.length-1,dk=['len','depth','height'][a];mp[dk]=l1;np2[dk]=l2;
     const k1=[],k2=[];for(const k of oldKids){if(k.pi===b.mp)continue;const kk={pi:k.pi,Rr:k.Rr,cr:k.cr.slice()};if(k.cr[a]<cut){kk.cr[a]-=c1;k1.push(kk)}else{kk.cr[a]-=c2;k2.push(kk);byPiece[k.pi]=nb}}
     b.kids=[{pi:b.mp,Rr:I,cr:[0,0,-b.h[2]]},...k1];nb.kids=[{pi:npi,Rr:I,cr:[0,0,-nb.h[2]]},...k2];nb.mp=npi;byPiece[npi]=nb;
-    b.v=add(b.v,mul(axw,-.7));nb.v=add(nb.v,mul(axw,.7));refit(b);refit(nb);b.bb=aabb(b);nb.bb=aabb(nb);bodies.push(nb);sync(b);sync(nb);return[nb]}
+    b.v=add(b.v,mul(axw,-.25));nb.v=add(nb.v,mul(axw,.25));refit(b);refit(nb);b.bb=aabb(b);nb.bb=aabb(nb);bodies.push(nb);sync(b);sync(nb);return[nb]}
   // 9. the physics step
   const hash=new Map(),shash=new Map();let contacts=[];
   const putS=b=>{b.bb=aabb(b);cells(b.bb,k=>{let l=shash.get(k);if(!l)shash.set(k,l=[]);l.push(b)})};
@@ -1251,7 +1258,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  PHY.sim=PHYS.create(it.pieces,{storey:st,cell:+$('phCell').value});it.pieces=PHY.sim.pcs;
+  PHY.sim=PHYS.create(it.pieces,{storey:st,cell:+$('phCell').value,sf:+$('phWeak').value});it.pieces=PHY.sim.pcs;
   it.wb=null;it.proj=project(it.pieces);it.pcache=it.proj.cache;it.bx=null;it.sel=new Set();
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z1=0;for(const p of it.pieces){x0=Math.min(x0,p.x-p.len/2);x1=Math.max(x1,p.x+p.len/2);y0=Math.min(y0,p.y-p.depth/2);y1=Math.max(y1,p.y+p.depth/2);z1=Math.max(z1,p.z+p.height)}
   it.wb=[x0-4,y0-4,0,x1+4,y1+4,z1+3];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
@@ -1270,6 +1277,7 @@ $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pa
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
+$('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
   const pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4];
   if(tl==='explode')sim.explode(pt,+$('phPow').value,+$('phRad').value);
