@@ -99,8 +99,8 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div id="phBox"><h3>Physics</h3>
 <p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
 <label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
-<label><span>Blast power</span><input type="range" id="phPow" min="5" max="100" value="40"></label>
-<label><span>Blast radius (m)</span><input type="range" id="phRad" min="2" max="14" step=".5" value="6"></label>
+<label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
+<label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
 <label><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
 <label><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
@@ -112,7 +112,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
 <div id="phCellNote" class="hint"></div>
-<label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
+<label><span>Part size (m)</span><select id="phCell"><option value="0.9">0.9 (small pieces, for modular kit parts)</option><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
 <label class="chk"><input type="checkbox" id="phPile" checked> <span>Swap debris for rubble piles when frozen (far fewer pieces)</span></label>
 <label><span>Rubble pile size</span><input type="range" id="phPileAmt" min=".4" max="2" step=".1" value="1"></label>
@@ -446,12 +446,13 @@ function phStart(){
   let it=cur();if(!it)return;
   if(it.P&&!it.P.interior&&it.key){$('interior').value='1';build();it=cur();if(!it)return}
   if(PHY.on)return;
+  if(it.info&&it.info.shape==='kit'){$('phCell').value='0.9';$('phPow').value=7;$('phRad').value=1.6;$('phFrac').value=.35}   // a single wall panel: small parts, a small blast
   setTool('select');pushUndo(it);PHY.orig=JSON.stringify(it.pieces);PHY.item=it;PHY.on=true;PHY.running=true;$('phRun').textContent='Pause';
   $('phBox').style.display='block';$('dmgBox').style.display='none';$('selBox').style.display='none';
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.storey||(it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3);
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),vscale:it.info&&it.info.shape==='kit'?.45:1,sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
