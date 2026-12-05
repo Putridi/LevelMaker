@@ -113,7 +113,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div id="keys"><div><h2>Keyboard and mouse</h2>
 <h4>Preview</h4><table><tr><td>Drag</td><td>Turn the view</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Click / Shift-click</td><td>Select a piece / add to selection</td></tr><tr><td>Right-click</td><td>Copy, paste, duplicate, delete, mirror, turn</td></tr><tr><td>Ctrl+C / V / D</td><td>Copy / paste / duplicate</td></tr><tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo edit</td></tr><tr><td>Ctrl+A, Esc, Delete</td><td>Select all, select none, delete</td></tr></table>
 <h4>Physics</h4><table><tr><td>Space</td><td>Run or pause</td></tr><tr><td>Click</td><td>Use the chosen tool where you click</td></tr></table>
-<h4>Plan editor</h4><table><tr><td>Click / drag</td><td>Place or draw with the chosen tool</td></tr><tr><td>R</td><td>Turn stairs, ladders, hatches and furniture</td></tr><tr><td>Enter / double-click</td><td>Finish a curved tunnel</td></tr><tr><td>Middle or right drag</td><td>Pan</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Ctrl+Z</td><td>Undo</td></tr><tr><td>Esc</td><td>Cancel a tunnel, or close the editor</td></tr></table>
+<h4>Plan editor</h4><table><tr><td>Click / drag</td><td>Place or draw with the chosen tool</td></tr><tr><td>R</td><td>Turn stairs, ladders, hatches and furniture</td></tr><tr><td>Enter / double-click / right-click</td><td>Finish a curved tunnel. Click for points or drag to paint a line. Backspace removes the last point, Esc cancels, and dragging a yellow dot reshapes a tunnel</td></tr><tr><td>Middle or right drag</td><td>Pan</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Ctrl+Z</td><td>Undo</td></tr><tr><td>Esc</td><td>Cancel a tunnel, or close the editor</td></tr></table>
 <p class="note">Press ? or Esc to close.</p></div></div>
 <main>
 <aside>
@@ -830,10 +830,13 @@ const THEMES={
 };
 const FUR={crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
-function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[],n=P.length,g=i=>P[Math.max(0,Math.min(n-1,i))];
-  for(let i=0;i<n-1;i++){const a=g(i-1),b=g(i),c=g(i+1),d=g(i+2),L=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.max(1,Math.round(L/.8));
-    for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,f=(u,v,w,x)=>.5*((2*v)+(-u+w)*t+(2*u-5*v+4*w-x)*t2+(-u+3*v-3*w+x)*t3);out.push([f(a[0],b[0],c[0],d[0]),f(a[1],b[1],c[1],d[1])])}}
-  out.push(P[n-1]);return out}
+function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
+  // centripetal Catmull-Rom, the same curve the terrain tool uses for roads and rivers
+  const knot=(p,q)=>Math.max(1e-4,Math.sqrt(Math.hypot(q[0]-p[0],q[1]-p[1])));
+  for(let k=0;k<n-1;k++){const a=P[Math.max(0,k-1)],b=P[k],c=P[k+1],d=P[Math.min(n-1,k+2)],len=Math.hypot(c[0]-b[0],c[1]-b[1]),m=Math.max(1,Math.ceil(len/.8)),t1=knot(a,b),t2=t1+knot(b,c),t3=t2+knot(c,d);
+    for(let s=1;s<=m;s++){const t=lerp(t1,t2,s/m),mix=(p,q,u,v)=>{const f=(t-u)/(v-u);return[lerp(p[0],q[0],f),lerp(p[1],q[1],f)]};
+      const A=mix(a,b,0,t1),B=mix(b,c,t1,t2),C=mix(c,d,t2,t3);out.push(mix(mix(A,B,0,t2),mix(B,C,t1,t3),t1,t2))}}
+  return out}
 // rooms with a type get matching furniture
 function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
   const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
@@ -2202,7 +2205,8 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
     const a0=T(0,.3),a1=T(0,gm.kind!=='U'?gm.len-.3:gm.len-.3);g.fillStyle='#ffe2a8';g.font='bold 11px sans-serif';const lp=T(0,gm.kind!=='U'?gm.len/2:gm.len/2);g.fillText('UP',X(lp[0]/CG)-8,Y(lp[1]/CG)+4);
     const e=T(gm.kind!=='U'?0:0,0.0);g.fillStyle='#7fe08f';g.beginPath();g.arc(X(e[0]/CG),Y(e[1]/CG),3,0,6.3);g.fill()};
   const drawTube=(pts,r,pend)=>{const path=tubePath(pend&&CUS.hover?pts.concat([CUS.hover]):pts);if(path.length<2)return;g.lineCap='round';g.lineJoin='round';g.strokeStyle=pend?'rgba(38,160,255,.25)':'rgba(120,150,170,.35)';g.lineWidth=r*2/CG*Z;g.beginPath();path.forEach((q,i)=>i?g.lineTo(X(q[0]/CG),Y(q[1]/CG)):g.moveTo(X(q[0]/CG),Y(q[1]/CG)));g.stroke();g.strokeStyle=pend?'#26a0ff':'#9fb6c6';g.lineWidth=Math.max(2,.15*CUS.zoom);for(const sd of[-1,1]){g.beginPath();let first=1;for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l*r*sd,ny=(b[0]-a[0])/l*r*sd,px=X((path[i][0]+nx)/CG),py=Y((path[i][1]+ny)/CG);first?g.moveTo(px,py):g.lineTo(px,py);first=0}g.stroke()}};
-  for(const tb of fl.tubes||[])drawTube(tb.pts,tb.r,false);if(CUS.tubeP)drawTube(CUS.tubeP,+$('pTubeR').value,true);
+  for(const tb of fl.tubes||[])drawTube(tb.pts,tb.r,false);if(CUS.tubeP){drawTube(CUS.tubeP.concat(CUS.tpaint&&CUS.tpaint.on?CUS.tpaint.pts.slice(1):[]),+$('pTubeR').value,true);for(const q of CUS.tubeP){g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=1;g.beginPath();g.arc(X(q[0]),Y(q[1]),4,0,6.3);g.fill();g.stroke()}}
+  if(CUS.tool==='tube'||CUS.tool==='sel')for(const tb of fl.tubes||[])for(const q of tb.pts){g.fillStyle='#ffdd55';g.strokeStyle='#000';g.lineWidth=1;g.beginPath();g.arc(X(q[0]),Y(q[1]),4.5,0,6.3);g.fill();g.stroke()}
   for(const s of fl.stairs)drawStair(s,false);
   for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,w=(sw?F.d[1]:F.d[0])/CG*Z,h=(sw?F.d[0]:F.d[1])/CG*Z;g.fillStyle=F.c;g.globalAlpha=.9;g.fillRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);g.globalAlpha=1;g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);if(Z>14){g.fillStyle='#fff';g.font='9px sans-serif';g.fillText(F.n[0],X(it.x)-3,Y(it.y)+3)}}
   // what the cursor is about to do
@@ -2227,8 +2231,9 @@ function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.wall
 $('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 function cusTubeDone(){const tp=CUS.tubeP;CUS.tubeP=null;if(tp&&tp.length>1){cusPush();const fl=cusFl();(fl.tubes=fl.tubes||[]).push({pts:tp,r:+$('pTubeR').value});cusSave()}cusDraw()}
 const pc=$('pc');
-pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
+pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy,btn:e.button,moved:false};return}
   if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
+  if((t==='sel'||t==='tube')&&!CUS.tubeP){const raw=cusRaw(e);for(const tb of fl.tubes||[])for(let i=0;i<tb.pts.length;i++)if(Math.hypot(tb.pts[i][0]-raw[0],tb.pts[i][1]-raw[1])<Math.max(.5,7/(CUS.zoom*CG))){cusPush();CUS.sd={mode:'tpt',tb,i};return}}
   if(t==='sel'){cusSelDown(e,p);return}
   if(t==='mark'){cusPush();(fl.marks=fl.marks||[]).push({k:$('pMarkK').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
@@ -2236,7 +2241,8 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
   if(t==='door'||t==='dbl'||t==='win'||t==='big'||t==='leaf'||t==='arch'||t==='bars'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
     cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
   if(t==='hatch'){if(CUS.f<1){$('pInfo').textContent='Hatches cut the floor above: switch to a higher deck first';return}cusPush();cusPlan().floors[CUS.f-1].stairs.push({kind:'H',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
-  if(t==='tube'){const tp=CUS.tubeP;if(!tp){CUS.tubeP=[p];cusDraw();return}const l=tp[tp.length-1];if(l[0]===p[0]&&l[1]===p[1]){cusTubeDone();return}tp.push(p);cusDraw();return}
+  if(t==='tube'&&CUS.tJust&&e.timeStamp-CUS.tJust<500)return;
+  if(t==='tube'){const tp=CUS.tubeP,now=e.timeStamp;if(!tp){CUS.tubeP=[p];CUS.tAt=now}else{const l=tp[tp.length-1];if(Math.hypot(l[0]-p[0],l[1]-p[1])<.01||now-CUS.tAt<450&&Math.hypot(l[0]-p[0],l[1]-p[1])*CG<1.5){CUS.tJust=now;cusTubeDone();return}tp.push(p);CUS.tAt=now}CUS.tpaint={pts:[cusRaw(e)],on:false};cusDraw();return}
   if(t==='fur'){cusPush();(fl.items=fl.items||[]).push({k:$('pFur').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='stairU'||t==='stairS'||t==='ladder'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':t==='ladder'?'L':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='erase'){const raw=cusRaw(e);cusPush();
@@ -2249,8 +2255,11 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
     const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
-pc.addEventListener('pointermove',e=>{if(CUS.sd){cusSelMove(e);return}if(CUS.pan){CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
-pc.addEventListener('pointerup',e=>{if(CUS.sd){cusSelUp(e);return}if(CUS.pan){CUS.pan=null;return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
+pc.addEventListener('pointermove',e=>{if(CUS.sd){cusSelMove(e);return}
+  if(CUS.tpaint){const tp=CUS.tpaint,r=cusRaw(e),l=tp.pts[tp.pts.length-1];if(Math.hypot(r[0]-l[0],r[1]-l[1])>.25){tp.pts.push(r);if(Math.hypot(r[0]-tp.pts[0][0],r[1]-tp.pts[0][1])>.8)tp.on=true}CUS.hover=cusPt(e);cusDraw();return}if(CUS.pan){if(Math.hypot(e.clientX-CUS.pan.x,e.clientY-CUS.pan.y)>4)CUS.pan.moved=true;CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
+pc.addEventListener('pointerup',e=>{if(CUS.sd){cusSelUp(e);return}if(CUS.pan){const pn=CUS.pan;CUS.pan=null;if(pn.btn===2&&!pn.moved&&CUS.tubeP){if(CUS.tubeP.length<2)$('pInfo').textContent='Add at least 2 points first. Esc cancels.';else cusTubeDone()}return}
+  if(CUS.tpaint){const tp=CUS.tpaint;CUS.tpaint=null;if(tp.on&&CUS.tubeP){const tol=.75/CG,thin=q=>{if(q.length<3)return q;const a=q[0],b=q[q.length-1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey;let far=0,at=0;for(let i=1;i<q.length-1;i++){const t=L?Math.max(0,Math.min(1,((q[i][0]-a[0])*ex+(q[i][1]-a[1])*ey)/L)):0,d=Math.hypot(q[i][0]-a[0]-ex*t,q[i][1]-a[1]-ey*t);if(d>far){far=d;at=i}}return far>tol?thin(q.slice(0,at+1)).slice(0,-1).concat(thin(q.slice(at))):[a,b]};
+    for(const q of thin(tp.pts).slice(1))CUS.tubeP.push([+q[0].toFixed(2),+q[1].toFixed(2)]);CUS.tAt=-1e9}cusDraw();return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
   if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
 pc.addEventListener('contextmenu',e=>e.preventDefault());
@@ -2271,7 +2280,7 @@ $('cEdit').onclick=cusOpen;
 $('cExI').onchange=()=>{const v=$('cExI').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cExI').value='';$('cTheme').value=CUS.plan.theme||'ship';build()};
 $('cEx').onchange=()=>{const v=$('cEx').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cEx').value='';build()};
 addEventListener('resize',()=>{if(CUS.open)cusDraw()});
-addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
+addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='backspace'&&CUS.tubeP){CUS.tubeP.pop();if(!CUS.tubeP.length)CUS.tubeP=null;cusDraw();e.preventDefault()}else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
 
 build();
 
@@ -2302,10 +2311,10 @@ function selDelete(fl,S){for(const k of SELK){const set=new Set(S[k]);fl[k]=(fl[
 function cusSelDown(e,p){const fl=cusFl(),raw=cusRaw(e),S=CUS.sel,b=S&&selBox(S);
   if(b&&raw[0]>=b.x0-.3&&raw[0]<=b.x1+.3&&raw[1]>=b.y0-.3&&raw[1]<=b.y1+.3){cusPush();CUS.sd={mode:'move',last:p};return}
   CUS.sel=null;CUS.sd={mode:'box',a:p,b:p};cusDraw()}
-function cusSelMove(e){const p=cusPt(e),d=CUS.sd;CUS.hover=p;
+function cusSelMove(e){const p=cusPt(e),d=CUS.sd;CUS.hover=p;if(d.mode==='tpt'){d.tb.pts[d.i]=p;cusDraw();return}
   if(d.mode==='box'){d.b=p;const w=Math.abs(p[0]-d.a[0])*CG,h=Math.abs(p[1]-d.a[1])*CG;$('pInfo').textContent=`${w.toFixed(1)} × ${h.toFixed(1)} m selection`}
   else{const dx=p[0]-d.last[0],dy=p[1]-d.last[1];if(dx||dy){selShift(CUS.sel,dx,dy);d.last=p}}cusDraw()}
-function cusSelUp(e){const d=CUS.sd;CUS.sd=null;if(d.mode==='box'){const r={x0:Math.min(d.a[0],d.b[0]),y0:Math.min(d.a[1],d.b[1]),x1:Math.max(d.a[0],d.b[0]),y1:Math.max(d.a[1],d.b[1])};
+function cusSelUp(e){const d=CUS.sd;CUS.sd=null;if(d.mode==='tpt'){cusSave();cusDraw();return}if(d.mode==='box'){const r={x0:Math.min(d.a[0],d.b[0]),y0:Math.min(d.a[1],d.b[1]),x1:Math.max(d.a[0],d.b[0]),y1:Math.max(d.a[1],d.b[1])};
     const S=cusSelIn(cusFl(),r);CUS.sel=selCount(S)?S:null;$('pInfo').textContent=CUS.sel?`${selCount(S)} items selected. Drag to move, Ctrl+C to copy, Delete to remove, Mirror to flip.`:''}
   else cusSave();cusDraw()}
 function cusDrawSel(g,X,Y,Z){const d=CUS.sd,S=CUS.sel;

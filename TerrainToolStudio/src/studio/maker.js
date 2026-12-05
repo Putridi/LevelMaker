@@ -516,10 +516,13 @@ const THEMES={
 };
 const FUR={crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
-function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[],n=P.length,g=i=>P[Math.max(0,Math.min(n-1,i))];
-  for(let i=0;i<n-1;i++){const a=g(i-1),b=g(i),c=g(i+1),d=g(i+2),L=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.max(1,Math.round(L/.8));
-    for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,f=(u,v,w,x)=>.5*((2*v)+(-u+w)*t+(2*u-5*v+4*w-x)*t2+(-u+3*v-3*w+x)*t3);out.push([f(a[0],b[0],c[0],d[0]),f(a[1],b[1],c[1],d[1])])}}
-  out.push(P[n-1]);return out}
+function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
+  // centripetal Catmull-Rom, the same curve the terrain tool uses for roads and rivers
+  const knot=(p,q)=>Math.max(1e-4,Math.sqrt(Math.hypot(q[0]-p[0],q[1]-p[1])));
+  for(let k=0;k<n-1;k++){const a=P[Math.max(0,k-1)],b=P[k],c=P[k+1],d=P[Math.min(n-1,k+2)],len=Math.hypot(c[0]-b[0],c[1]-b[1]),m=Math.max(1,Math.ceil(len/.8)),t1=knot(a,b),t2=t1+knot(b,c),t3=t2+knot(c,d);
+    for(let s=1;s<=m;s++){const t=lerp(t1,t2,s/m),mix=(p,q,u,v)=>{const f=(t-u)/(v-u);return[lerp(p[0],q[0],f),lerp(p[1],q[1],f)]};
+      const A=mix(a,b,0,t1),B=mix(b,c,t1,t2),C=mix(c,d,t2,t3);out.push(mix(mix(A,B,0,t2),mix(B,C,t1,t3),t1,t2))}}
+  return out}
 // rooms with a type get matching furniture
 function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
   const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
