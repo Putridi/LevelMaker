@@ -86,8 +86,8 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
 <label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
-<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main">Freeze and keep</button></div>
-<div class="row"><button id="phReset">Reset</button><button id="phExit">Cancel</button></div>
+<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
+<div class="row"><button id="phReset">Reset</button><button id="phExit" title="Put the building back how it was before physics">Cancel (put it back)</button></div>
 <p class="note" id="phStats"></p></div>
 <div id="selBox"><h3>Selection</h3>
 <p class="note" id="selInfo"></p>
@@ -114,7 +114,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="g"><button id="gsnap" title="Grid snap (G)">Grid</button><select id="gsize" title="Grid snap size (cm)"><option value="5">5 cm</option><option value="10">10 cm</option><option value="25">25 cm</option><option value="50">50 cm</option><option value="100">1 m</option><option value="200">2 m</option><option value="500">5 m</option></select></div>
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
-<div class="g"><button id="phBtn" title="Physics: bring the building down">Physics</button></div>
+<div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
@@ -428,7 +428,7 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
-$('phBtn').onclick=()=>{PHY.on?phStop(true):phStart()};
+$('phBtn').onclick=()=>{if(PHY.on){$('phFreeze').click()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
 $('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked);phStop(false)};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
