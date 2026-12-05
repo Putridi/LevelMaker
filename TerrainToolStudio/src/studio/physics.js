@@ -507,7 +507,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   sim.pieceBody=pi=>byPiece[pi];
   sim.freeze=(keep,opt)=>{const drop=new Set(),deb=new Set();if(opt&&opt.piles)for(const b of bodies){if(b.gone||b.tool||b.decor)continue;if(b.kind==='rubble'||b.kind==='rebar'||(!b.static&&(b.small||(b.m<((b.kind==='slab'||b.kind==='roof')?1500:4200)))))for(const k of b.kids)deb.add(k.pi)}
     for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
-    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt):out};
+    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt,opt.join):out};
   sim.settleStart=()=>{};
   if(o.fine)for(const b of bodies.slice())if(b.wall)brickify(b);
   return sim}

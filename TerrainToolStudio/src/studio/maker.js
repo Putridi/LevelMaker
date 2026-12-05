@@ -558,10 +558,10 @@ function pileMesh(seed){let s=seed*7919+104729;const r=()=>((s=(s*9301+49297)%23
 const PILES=[1,2,3,4].map(pileMesh);
 const _mx=(a,b,t)=>{const A=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),B=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));return'#'+A.map((x,i)=>Math.round(x*(1-t)+B[i]*t).toString(16).padStart(2,'0')).join('')};
 // swap every piece flagged .deb for a few rubble heaps: one heap per cluster of debris, sized by the volume it replaces
-function makePiles(pieces,amt){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
-  const cs=2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
+function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
+  const cs=join||2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
   const par=deb.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
-  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<2.2)par[find(i)]=find(j)}}}
+  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<Math.max(2.2,cs*.85))par[find(i)]=find(j)}}}
   const cl=new Map();deb.forEach((p,i)=>{const r=find(i);(cl.get(r)||cl.set(r,[]).get(r)).push(p)});
   const out=keep.slice();let n=0;
   for(const ps of cl.values()){if(ps.length<3){out.push(...ps.map(p=>{const q={...p};delete q.deb;return q}));continue}

@@ -74,6 +74,10 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 #keys>div{background:#1c2127;border:1px solid #3a444f;border-radius:8px;padding:18px 24px;max-width:620px;max-height:80vh;overflow:auto}
 #keys h2{margin:0 0 10px;font-size:15px;color:#fff}#keys h4{margin:14px 0 4px;color:#8fb4d8;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 #keys table{border-collapse:collapse;width:100%}#keys td{padding:3px 0;border-bottom:1px solid #2a323a}#keys td:first-child{white-space:nowrap;padding-right:22px;color:#fff;font-family:ui-monospace,monospace}
+#pileBox{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
+#pileBox.on{display:flex}#pileBox>div{background:#1c2127;border:1px solid #3a444f;border-radius:8px;padding:18px 22px;width:420px}
+#pileBox h2{margin:0 0 6px;font-size:15px;color:#fff}#pileBox .row2{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#pileBox label{grid-template-columns:1fr 170px}
+#pileEst{color:#9fc3e8;margin:8px 0 0;min-height:2.6em}
 </style>
 </head>
 <body>
@@ -96,6 +100,12 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 </div>
 <canvas id="pc"></canvas><div id="pInfo"></div>
 </div>
+<div id="pileBox"><div><h2>Swap debris for rubble piles?</h2>
+<p class="note">Rubble piles replace the loose broken pieces with a few simple meshes. The building keeps its standing walls. This saves a lot of polygons and loads faster in the engine.</p>
+<label>Number of piles <select id="pileCnt"><option value="12">Very few, huge heaps</option><option value="7">Few, big heaps</option><option value="4">Fewer</option><option value="2.6" selected>Normal</option><option value="1.8">More</option><option value="1.2">Many, small heaps</option></select></label>
+<label>Pile size <input type="range" id="pileAmt" min=".4" max="2" step=".1" value="1"></label>
+<div id="pileEst"></div>
+<div class="row2"><button id="pileCancel">Keep running</button><button id="pileKeep">Keep all pieces</button><button id="pileYes" class="main">Use rubble piles</button></div></div></div>
 <div id="toast"></div>
 <div id="keys"><div><h2>Keyboard and mouse</h2>
 <h4>Preview</h4><table><tr><td>Drag</td><td>Turn the view</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Click / Shift-click</td><td>Select a piece / add to selection</td></tr><tr><td>Right-click</td><td>Copy, paste, duplicate, delete, mirror, turn</td></tr><tr><td>Ctrl+C / V / D</td><td>Copy / paste / duplicate</td></tr><tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo edit</td></tr><tr><td>Ctrl+A, Esc, Delete</td><td>Select all, select none, delete</td></tr></table>
@@ -859,10 +869,10 @@ function pileMesh(seed){let s=seed*7919+104729;const r=()=>((s=(s*9301+49297)%23
 const PILES=[1,2,3,4].map(pileMesh);
 const _mx=(a,b,t)=>{const A=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),B=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));return'#'+A.map((x,i)=>Math.round(x*(1-t)+B[i]*t).toString(16).padStart(2,'0')).join('')};
 // swap every piece flagged .deb for a few rubble heaps: one heap per cluster of debris, sized by the volume it replaces
-function makePiles(pieces,amt){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
-  const cs=2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
+function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEach(p=>(p.deb&&!p.hide?deb:keep).push(p));
+  const cs=join||2.6,cell=p=>Math.floor(p.x/cs)+','+Math.floor(p.y/cs),grid=new Map();deb.forEach((p,i)=>{const k=cell(p);(grid.get(k)||grid.set(k,[]).get(k)).push(i)});
   const par=deb.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
-  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<2.2)par[find(i)]=find(j)}}}
+  for(const [k,l] of grid){const [cx,cy]=k.split(',').map(Number);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const o=grid.get((cx+dx)+','+(cy+dy));if(!o)continue;for(const i of l)for(const j of o){const a=deb[i],b=deb[j];if(Math.hypot(a.x-b.x,a.y-b.y)<cs*.9&&Math.abs(a.z-b.z)<Math.max(2.2,cs*.85))par[find(i)]=find(j)}}}
   const cl=new Map();deb.forEach((p,i)=>{const r=find(i);(cl.get(r)||cl.set(r,[]).get(r)).push(p)});
   const out=keep.slice();let n=0;
   for(const ps of cl.values()){if(ps.length<3){out.push(...ps.map(p=>{const q={...p};delete q.deb;return q}));continue}
@@ -1505,7 +1515,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   sim.pieceBody=pi=>byPiece[pi];
   sim.freeze=(keep,opt)=>{const drop=new Set(),deb=new Set();if(opt&&opt.piles)for(const b of bodies){if(b.gone||b.tool||b.decor)continue;if(b.kind==='rubble'||b.kind==='rebar'||(!b.static&&(b.small||(b.m<((b.kind==='slab'||b.kind==='roof')?1500:4200)))))for(const k of b.kids)deb.add(k.pi)}
     for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
-    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt):out};
+    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt,opt.join):out};
   sim.settleStart=()=>{};
   if(o.fine)for(const b of bodies.slice())if(b.wall)brickify(b);
   return sim}
@@ -1840,9 +1850,18 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
-$('phBtn').onclick=()=>{if(PHY.on){$('phFreeze').click()}else phStart()};
+$('phBtn').onclick=()=>{if(PHY.on){pileAsk()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
-$('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles:$('phPile').checked,amt:+$('phPileAmt').value});phStop(false)};
+function phDoFreeze(piles){if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles,amt:+$('pileAmt').value,join:+$('pileCnt').value});phStop(false)}
+let pileT=0;
+function pileEst(){clearTimeout(pileT);$('pileEst').textContent='Counting…';pileT=setTimeout(()=>{if(!PHY.on||!PHY.sim)return;try{const a=PHY.sim.freeze($('phKeep').checked,{piles:false}),b=PHY.sim.freeze($('phKeep').checked,{piles:true,amt:+$('pileAmt').value,join:+$('pileCnt').value}),r=b.filter(p=>p.kind==='rubble'&&p.mesh).length;$('pileEst').textContent=`${a.length.toLocaleString()} pieces now. With piles: ${b.length.toLocaleString()} pieces, ${r} rubble heaps (${(100-b.length/a.length*100).toFixed(0)}% fewer).`}catch(e){$('pileEst').textContent=''}},60)}
+function pileAsk(){if(!PHY.on)return;$('pileAmt').value=$('phPileAmt').value;$('pileBox').classList.add('on');pileEst()}
+$('pileCnt').onchange=$('pileAmt').oninput=()=>{$('phPileAmt').value=$('pileAmt').value;pileEst()};
+$('pileYes').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(true)};
+$('pileKeep').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(false)};
+$('pileCancel').onclick=()=>$('pileBox').classList.remove('on');
+$('pileBox').onclick=e=>{if(e.target===$('pileBox'))$('pileBox').classList.remove('on')};
+$('phFreeze').onclick=pileAsk;
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 let REC=null;
