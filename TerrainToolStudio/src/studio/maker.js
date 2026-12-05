@@ -204,15 +204,29 @@ function makeBuilding(P,seed){
         const a=horiz?Math.max(v.x-v.w/2,o.x-o.w/2):Math.max(v.y-v.d/2,o.y-o.d/2),b=horiz?Math.min(v.x+v.w/2,o.x+o.w/2):Math.min(v.y+v.d/2,o.y+o.d/2);if(b-a<1.8)continue;
         const sideIdx=horiz?(sg>0?0:1):(sg>0?2:3);if(ops.some(p=>p.v===v&&p.side===sideIdx&&p.z0<.5&&p.w<1.4&&!p.isWin))continue;
         const mid=(a+b)/2-(horiz?v.x:v.y);for(let f=0;f<Math.min(v.floors,o.floors);f++)ops.push({v,side:sideIdx,u:mid,w:1.3,z0:v.z0+f*storey,z1:v.z0+f*storey+2.1,isWin:false})}}
+    // stair cores: a switchback stair in its own enclosed core that opens off the entrance hall, so every flight arrives on a landing with floor beyond it
+    const tread=.27,sn=Math.ceil(storey/.18),sn1=Math.ceil(sn/2),sn2=sn-sn1,riser=storey/sn,cores=[],sections=[];
+    {const X0=front.x-front.w/2+t,X1=front.x+front.w/2-t,Y0=front.y-front.d/2+t,Y1=front.y+front.d/2-t,secs=P.style==='soviet'?sovN:1;
+      for(let i=0;i<secs;i++){const sx0=secs>1?front.x+(i/secs-.5)*front.w+(i?.1:t):X0,sx1=secs>1?front.x+((i+1)/secs-.5)*front.w-(i<secs-1?.1:t):X1;sections.push({x0:sx0,x1:sx1});
+        if(front.floors<2)continue;const cxm=secs>1?(sx0+sx1)/2:doorX,cx=clamp(cxm,sx0+1.5,sx1-1.5),yL=Y1-1.3,yB=yL-sn1*tread-1.1,yH=yB+1.1+sn2*tread;
+        if(sx1-sx0>=5.8&&yB>Y0+.2)cores.push({cx,x0:cx-1.4,x1:cx+1.4,yL,yB,yH,Y1,Y0,sx0,sx1})}}
+    // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
+    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall'})};
+      let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
+    // rooms: cut a rectangle across its long axis into rooms about 3.5 m deep, each wall with a doorway; fromEnd = which end the entrance is at (-1 low, 1 high)
+    const rooms=(zb,x0,x1,y0,y1,axis,fromEnd)=>{if(x1-x0<1.6||y1-y0<1.6)return;const ax=axis||((x1-x0)>=(y1-y0)?'x':'y'),len=ax==='x'?x1-x0:y1-y0,n=clamp(Math.floor(len/3.5),1,4);
+      for(let k=1;k<n;k++){const p=(ax==='x'?x0:y0)+len*k/n,lo=ax==='x'?y0:x0,hi=ax==='x'?y1:x1,c=lo+(hi-lo)*(k%2?.3:.7);pwall(zb,ax==='x',p,lo,hi,[{c,w:.95}])}};
     for(const v of vols){
-      const stairs=v.floors>=2&&v.w>=7&&v.d>=5.5,hx1=v.x+v.w/2-t-.25,hx0=hx1-Math.min(4.4,storey/.19*.24),hy0=v.y-v.d/2+t+.25,hy1=hy0+1.3;
       for(let f=0;f<=v.floors;f++){const zb=v.z0+f*storey;
         const slab=(x0,x1,y0,y1,z,h)=>{if(x1-x0>.05&&y1-y0>.05)put('box',(x0+x1)/2,(y0+y1)/2,z,x1-x0,y1-y0,h,'#8f8a7d',{kind:'slab',collide:true})};
-        const X0=v.x-v.w/2+t,X1=v.x+v.w/2-t,Y0=v.y-v.d/2+t,Y1=v.y+v.d/2-t;
+        const X0=v.x-v.w/2+t,X1=v.x+v.w/2-t,Y0=v.y-v.d/2+t,Y1=v.y+v.d/2-t,vc=v===front?cores:[];
         if(f===0){if(v.z0===0)slab(X0,X1,Y0,Y1,0,.15)}
-        else if(f<v.floors&&stairs){const z=zb-.2;slab(X0,hx0,Y0,Y1,z,.2);slab(hx1,X1,Y0,Y1,z,.2);slab(hx0,hx1,hy1,Y1,z,.2);slab(hx0,hx1,Y0,hy0,z,.2)}
+        else if(f<v.floors&&vc.length){const z=zb-.2;let cur=X0;for(const c of vc.slice().sort((a,b)=>a.cx-b.cx)){slab(cur,c.cx-1.33,Y0,Y1,z,.2);slab(c.cx-1.33,c.cx+1.33,Y0,c.yB,z,.2);slab(c.cx-1.33,c.cx+1.33,c.yH,Y1,z,.2);cur=c.cx+1.33}slab(cur,X1,Y0,Y1,z,.2)}
         else slab(X0,X1,Y0,Y1,f===v.floors?v.top-.2:zb-.2,.2);
-        if(f>=1&&f<v.floors&&stairs){const lower=v.z0+(f-1)*storey,n=Math.ceil(storey/.19),run=(hx1-hx0)/n;for(let k=0;k<n;k++)put('box',hx0+(k+.5)*run,(hy0+hy1)/2,lower,run,1.2,(k+1)*storey/n,'#8f8a7d',{kind:'stair',collide:true})}
+        if(f>=1&&f<v.floors)for(const c of vc){const lower=v.z0+(f-1)*storey,S2='#8f8a7d';
+          for(let k=0;k<sn1;k++)put('box',c.cx-.7,c.yL-(k+.5)*tread,lower,1.2,tread,(k+1)*riser,S2,{kind:'stair',collide:true});
+          put('box',c.cx,c.yB+.55,lower,2.6,1.1,sn1*riser,S2,{kind:'stair',collide:true});
+          for(let k=0;k<sn2;k++)put('box',c.cx+.7,c.yB+1.1+(k+.5)*tread,lower,1.2,tread,(sn1+k+1)*riser,S2,{kind:'stair',collide:true})}
         if(f===v.floors)break;
         // walls
         for(let side=0;side<4;side++){
@@ -221,12 +235,18 @@ function makeBuilding(P,seed){
           const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',horiz?wx+(a+b)/2:wx,horiz?wy:wy+(a+b)/2,z0,horiz?b-a:t,horiz?t:b-a,z1-z0,wallcol,{kind:'wall',collide:true})};
           let c=-span/2;for(const o of list){const a=clamp(o.u-o.w/2,-span/2,span/2),b=clamp(o.u+o.w/2,-span/2,span/2);if(a<c)continue;seg(c,a,zb,zb+storey);seg(a,b,zb,o.z0);seg(a,b,o.z1,zb+storey);c=b}
           seg(c,span/2,zb,zb+storey)}
-        // partitions: rooms with a doorway each
-        const along=v.w>=v.d,L=along?v.w:v.d,rooms=Math.floor(L/5.2);
-        if(P.interior)for(let k=1;k<rooms;k++){const u=(k/rooms-.5)*L,p0=along?v.x+u:v.y+u,inner=(along?v.d:v.w)-2*t;
-          if(stairs&&along&&p0>hx0-.9&&p0<hx1+.9)continue;
-          const dw2=1,dz=2.1,s2=(inner-dw2)/2,q=(a,b,z0,z1)=>{if(b-a<.04)return;put('box',along?p0:(a+b)/2,along?(a+b)/2:p0,z0,along?.15:b-a,along?b-a:.15,z1-z0,'#c9c3b2',{kind:'wall'})};
-          const off=along?v.y:v.x,lo=-inner/2;q(off+lo,off+lo+s2,zb,zb+storey);q(off+lo+s2+dw2,off-lo,zb,zb+storey);q(off+lo+s2,off+lo+s2+dw2,zb+dz,zb+storey)}
+        if(!P.interior)continue;
+        // interior walls: the stair core, then rooms off it (or the whole floor split into rooms when there is no core)
+        if(v===front&&vc.length){
+          for(const c of vc){
+            pwall(zb,true,c.x0,c.Y0,c.Y1,[{c:c.yL+.65,w:1},...(c.yB-.075-c.Y0>2.2?[{c:(c.Y0+c.yB)/2,w:.95}]:[])]);
+            pwall(zb,true,c.x1,c.yB-.075,c.Y1,[{c:c.yL+.65,w:1}]);
+            pwall(zb,false,c.yB-.075,c.x0,c.x1,[]);
+            rooms(zb,c.sx0,c.x0,c.Y0,c.Y1,null,1);rooms(zb,c.x1,c.sx1,c.Y0,c.Y1,null,-1);
+            if(c.yB-.075-c.Y0>2.2)rooms(zb,c.x0,c.x1,c.Y0,c.yB-.075,null,1)}
+          for(let i=1;i<sections.length;i++)pwall(zb,true,sections[i].x0-.1,Y0,Y1,[],.2)}
+        else if(v===front){for(let i=1;i<sections.length;i++)pwall(zb,true,sections[i].x0-.1,Y0,Y1,[],.2);for(const s of sections)rooms(zb,s.x0,s.x1,Y0,Y1,null,1)}
+        else{const j=ops.find(o=>o.v===v&&!o.isWin&&o.w===1.3),ax=j?(j.side<2?'y':'x'):null;rooms(zb,X0,X1,Y0,Y1,ax,j?1:0)}
       }}
 
     // a concrete frame: columns at the corners and between window bays, running the full height
@@ -391,6 +411,59 @@ function pieceVerts(p){
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
 }
+/* ----- custom buildings: a plan drawn on a snap grid (cells of 0.5 m) becomes walls, floors, doors, windows, stairs and a roof ----- */
+const CG=.5;
+const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4};
+function customRect(r){return{x0:Math.min(r[0],r[2]),y0:Math.min(r[1],r[3]),x1:Math.max(r[0],r[2]),y1:Math.max(r[1],r[3])}}
+// the rooms on a floor cover a side of a wall: exterior walls have a room on one side only
+function wallIsExt(fl,w){const hor=w[1]===w[3],mx=(w[0]+w[2])/2,my=(w[1]+w[3])/2,e=.5,ins=(x,y)=>fl.rooms.some(r=>{const q=customRect(r);return x>q.x0+.01&&x<q.x1-.01&&y>q.y0+.01&&y<q.y1-.01});
+  const a=hor?ins(mx,my-e):ins(mx-e,my),b=hor?ins(mx,my+e):ins(mx+e,my);return a!==b}
+// geometry of a stair in its own frame (a across, b along, metres): landing at b=0, treads from there; returns steps, hole and footprint
+function stairGeom(kind,storey){const tread=.27,sn=Math.ceil(storey/.18),n1=Math.ceil(sn/2),n2=sn-n1,riser=storey/sn;
+  if(kind==='S')return{kind,sn,riser,tread,w:1.2,len:sn*tread,hole:[-.65,0,.65,sn*tread],foot:[-.65,0,.65,sn*tread]};
+  const bL=1.3,bB=bL+n1*tread+1.1;return{kind,sn,n1,n2,riser,tread,w:2.8,len:bB,hole:[-1.33,bL+(n1-n2)*tread,1.33,bB],foot:[-1.4,0,1.4,bB]}}
+function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a,b]:k===1?[-b,a]:k===2?[-a,-b]:[b,-a];return[s.x*CG+p,s.y*CG+q]}}
+function customHoles(fl,storey){const out=[];for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),c=[T(g.hole[0],g.hole[1]),T(g.hole[2],g.hole[3])];out.push({x0:Math.min(c[0][0],c[1][0]),y0:Math.min(c[0][1],c[1][1]),x1:Math.max(c[0][0],c[1][0]),y1:Math.max(c[0][1],c[1][1])})}return out}
+function makeCustom(plan){
+  const S=resolve(plan.style,{style:plan.style}),storey=plan.storey||3,pieces=[],nf=plan.floors.length,t0=.3,t1=.15;
+  const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const grow=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
+  for(const fl of plan.floors){for(const r of fl.rooms){const q=customRect(r);grow(q.x0*CG,q.y0*CG);grow(q.x1*CG,q.y1*CG)}for(const w of fl.walls){grow(w[0]*CG,w[1]*CG);grow(w[2]*CG,w[3]*CG)}}
+  if(x0>x1){x0=y0=0;x1=y1=4}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2;
+  const slab=(ax0,ay0,ax1,ay1,z,h,holes)=>{let rs=[[ax0,ay0,ax1,ay1]];for(const H of holes){const nx=[];for(const r of rs){if(H.x1<=r[0]||H.x0>=r[2]||H.y1<=r[1]||H.y0>=r[3]){nx.push(r);continue}
+      if(H.x0>r[0])nx.push([r[0],r[1],H.x0,r[3]]);if(H.x1<r[2])nx.push([H.x1,r[1],r[2],r[3]]);const lx=Math.max(r[0],H.x0),hx=Math.min(r[2],H.x1);if(H.y0>r[1])nx.push([lx,r[1],hx,H.y0]);if(H.y1<r[3])nx.push([lx,H.y1,hx,r[3]])}rs=nx}
+    for(const r of rs)if(r[2]-r[0]>.05&&r[3]-r[1]>.05)put('box',(r[0]+r[2])/2-cx,(r[1]+r[3])/2-cy,z,r[2]-r[0],r[3]-r[1],h,'#8f8a7d',{kind:'slab',collide:true})};
+  plan.floors.forEach((fl,f)=>{const zb=f*storey,holes=f>0?customHoles(plan.floors[f-1],storey):[];
+    // floors
+    for(const r of fl.rooms){const q=customRect(r);slab(q.x0*CG,q.y0*CG,q.x1*CG,q.y1*CG,f===0?0:zb-.2,f===0?.15:.2,holes)}
+    // walls with their doorways and windows cut out
+    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=ext?t0:t1,col=ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
+      const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
+      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext})};
+      const head=Math.min(2.3,storey-.4);let c=a0;
+      for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
+        if(q.o.t==='win'||q.o.t==='big'){const sill=q.o.t==='big'?.5:.9;seg(lo,hi,0,sill);seg(lo,hi,head,storey);
+          put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,head-sill,S.glass||'#2b343c',{kind:'glass'});
+          if(ext)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim)}
+        else{const dh=Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);if(f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20')}
+        c=Math.max(c,hi)}
+      seg(c,a1,0,storey)}
+    // stairs up to the next floor
+    for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),sb=(a,b,len,dep,z,h)=>{const p=T(a,b),sw=((s.dir||0)%2)===1;put('box',p[0]-cx,p[1]-cy,zb+z,sw?dep:len,sw?len:dep,h,'#8f8a7d',{kind:'stair',collide:true})};
+      if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
+      else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
+        for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
+  });
+  // roof over the top floor
+  const top=plan.floors[nf-1],zt=nf*storey,roof=plan.roof||'flat';
+  if(top.rooms.length){let rx0=1e9,ry0=1e9,rx1=-1e9,ry1=-1e9;for(const r of top.rooms){const q=customRect(r);rx0=Math.min(rx0,q.x0*CG);ry0=Math.min(ry0,q.y0*CG);rx1=Math.max(rx1,q.x1*CG);ry1=Math.max(ry1,q.y1*CG)}
+    const L=rx1-rx0,D=ry1-ry0,ox=(rx0+rx1)/2-cx,oy=(ry0+ry1)/2-cy,rc=S.roofs[0],oh=S.overhang||.4;
+    if(roof==='gable'||roof==='hip'){const along=L>=D,span=along?D:L,rise=Math.min(5,span*.4);put(roof==='hip'?(Math.abs(L-D)<1.5?'pyr':'hip'):'gable',ox,oy,zt,(along?L:D)+oh*2,span+oh*2,rise,rc,{collide:true,yaw:along?0:Math.PI/2})}
+    else if(roof==='mono')put('mono',ox,oy,zt,L+oh*2,D+oh*2,Math.min(1.6,D*.18),rc,{collide:true,yaw:Math.PI});
+    else if(roof==='flat'){for(const r of top.rooms){const q=customRect(r);put('box',(q.x0+q.x1)*CG/2-cx,(q.y0+q.y1)*CG/2-cy,zt,(q.x1-q.x0)*CG+.2,(q.y1-q.y0)*CG+.2,.25,rc,{collide:true,kind:'roof'})}
+      const pa=S.parapet||.5;for(const w of top.walls)if(wallIsExt(top,w)){const hor=w[1]===w[3];put('box',(w[0]+w[2])*CG/2-cx,(w[1]+w[3])*CG/2-cy,zt+.25,hor?(w[2]-w[0])*CG+.3:.24,hor?.24:(w[3]-w[1])*CG+.3,pa,S.trim)}}}
+  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:S.walls[0]}}}
 /* ----- poly counts and rubble piles ----- */
 const _fc=new Map();
 function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}

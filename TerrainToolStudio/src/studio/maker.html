@@ -40,17 +40,41 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #gallery canvas{width:100%;aspect-ratio:5/4;display:block;background:radial-gradient(#242a30,#13161a);border:2px solid #2a2a2a;border-radius:4px;cursor:pointer}
 #gallery canvas.on{border-color:#26a0ff}
 .note{color:#8a8a8a;line-height:1.45;margin:6px 0}
+#plan{position:fixed;inset:0;z-index:60;background:#101418;display:flex;flex-direction:column}
+#ptb{display:flex;gap:8px;flex-wrap:wrap;padding:8px;background:#161b20;border-bottom:1px solid #000}
+#ptb .g{display:flex;align-items:center;gap:3px;background:#1d242b;border:1px solid #333b44;border-radius:6px;padding:3px 6px;color:#aab}
+#ptb button,#ptb select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:4px 8px;font-size:12px;width:auto;cursor:pointer}
+#ptb button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#ptb button.main{background:#1f9d55;border-color:#1f9d55;color:#fff}
+#pc{flex:1;width:100%;min-height:0;cursor:crosshair;touch-action:none}
+#pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
 </style>
 </head>
 <body>
 <header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
 <a href="index.html">Studio start</a>
 <button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
+<div id="plan" style="display:none">
+<div id="ptb">
+<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
+<span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
+<span class="g"><b>Building</b><select id="pStyle"></select><label style="display:flex;gap:4px;align-items:center;margin:0">Storey m <input type="number" id="pStorey" min="2.4" max="5" step=".1" style="width:60px"></label><select id="pRoof"><option value="flat">Flat roof</option><option value="gable">Gable roof</option><option value="hip">Hipped roof</option><option value="mono">Single slope</option><option value="none">No roof</option></select><input id="pName" style="width:120px;background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:3px 6px"></span>
+<span class="g"><button id="pUndo">Undo</button><button id="pClear">Clear floor</button><button id="pDone" class="main">Build in 3D</button><button id="pClose">Close</button></span>
+</div>
+<canvas id="pc"></canvas><div id="pInfo"></div>
+</div>
 <main>
 <aside>
 <h3>Make</h3>
-<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option></select></label>
+<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option><option value="custom">Custom building (draw your own plan)</option></select></label>
 <div id="gP" style="display:none"><label><span>Prop set</span><select id="propset"><option value="all">Everything</option><option value="fences">Fences, walls and hedges</option><option value="vehicles">Vehicles</option><option value="street">Street furniture</option><option value="farm">Farm</option><option value="military">Military</option></select></label></div>
+<div id="gC" style="display:none">
+<h3>Custom building</h3>
+<p class="note">Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
+<button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
+<label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="blank">Blank</option></select></label>
+</div>
 <div id="gB">
 <h3>Style</h3>
 <label><span>Style</span><select id="style"></select></label>
@@ -74,23 +98,26 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
 <div id="phBox"><h3>Physics</h3>
 <p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
-<label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
-<label><span>Blast power</span><input type="range" id="phPow" min="5" max="100" value="40"></label>
-<label><span>Blast radius (m)</span><input type="range" id="phRad" min="2" max="14" step=".5" value="6"></label>
+<label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
+<label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
+<label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
 <label><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
 <label><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label class="chk"><input type="checkbox" id="phBrick" checked> <span>Brick walls crumble along the bricks (once the plaster is gone)</span></label>
+<label class="chk"><input type="checkbox" id="phRebar" checked> <span>Rebar sticks out of broken concrete edges</span></label>
 <label class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing inside walls (plaster, then brick, then studs)</span></label>
 <label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
 <div id="phCellNote" class="hint"></div>
-<label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
+<label><span>Part size (m)</span><select id="phCell"><option value="0.9">0.9 (small pieces, for modular kit parts)</option><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
 <label class="chk"><input type="checkbox" id="phPile" checked> <span>Swap debris for rubble piles when frozen (far fewer pieces)</span></label>
 <label><span>Rubble pile size</span><input type="range" id="phPileAmt" min=".4" max="2" step=".1" value="1"></label>
-<label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
+<label><span>Tools vanish after (s, 0 = never)</span><input type="number" id="phLife" min="0" max="60" step="1" value="5"></label>
+<label class="chk"><input type="checkbox" id="phKeep"> <span>Keep any remaining tools in the export</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
 <div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
 <div class="row"><button id="phReset">Reset</button><button id="phExit" title="Put the building back how it was before physics">Cancel (put it back)</button></div>
@@ -162,7 +189,7 @@ function raster(item,pj,view,W,H,dpr){
   let lo=[1e9,1e9],hi=[-1e9,-1e9];
   const T=polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
   if(item.wb){lo=[1e9,1e9];hi=[-1e9,-1e9];const w=item.wb;for(const x of[w[0],w[3]])for(const y of[w[1],w[4]])for(const z of[w[2],w[5]]){const q=tr([x,y,z]);lo=[Math.min(lo[0],q[0]),Math.min(lo[1],q[1])];hi=[Math.max(hi[0],q[0]),Math.max(hi[1],q[1])]}}
-  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom,ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
+  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
   const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
   const tri=(A,B,C,col,bias,id)=>{
     const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
@@ -238,10 +265,11 @@ let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
-  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'?'none':'';$('gP').style.display=P.kind==='props'?'':'none';
+  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'?'none':'';$('gC').style.display=P.kind==='custom'?'':'none';$('gP').style.display=P.kind==='props'?'':'none';
   items=[];
   if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  else if(P.kind==='custom'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||'Custom').replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=P.seed*1000+i*7919+13,nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
@@ -349,7 +377,7 @@ function paintAt(e){const h=hitAt(e);if(!h||h.z<.05)return false;const it=items[
   else{const k=.3*R,C=h.C,last=l[l.length-1],b={x:h.x-C.cp*C.sy*k,y:h.y+C.cp*C.cy*k,z:h.z-C.sp*k,r:R};
     if(last&&Math.hypot(last.x-b.x,last.y-b.y,last.z-b.z)<R*.45)return false;l.push(b);tl.push({x:h.x,y:h.y,z:h.z,r:R*.9})}
   clearTimeout(regenT);regenT=setTimeout(regen,70);show();return true}
-function hover(e){const it=items[selected];if(!it)return;if(PHY.on){const h=hitAt(e),tl=$('phTool').value;it.hover=h&&tl==='explode'?{x:h.x,y:h.y,z:h.z,r:+$('phRad').value}:h&&tl==='ball'?{x:h.x,y:h.y,z:h.z,r:+$('phBall').value}:null;show();return}
+function hover(e){const it=items[selected];if(!it)return;if(PHY.on){const h=hitAt(e),tl=$('phTool').value;it.hover=h&&tl==='explode'?{x:h.x,y:h.y,z:h.z,r:+$('phRad').value}:h&&tl==='trail'?{x:h.x,y:h.y,z:h.z,r:Math.max(.6,+$('phRad').value*.5)}:h&&tl==='ball'?{x:h.x,y:h.y,z:h.z,r:+$('phBall').value}:null;show();return}
   if(tool!=='paint'||!it.key){if(it.hover){it.hover=null;show()}return}
   const h=hitAt(e);it.hover=h&&h.z>=.05?{x:h.x,y:h.y,z:h.z,r:+$('brush').value,erase:$('erase').checked||e.altKey}:null;show()}
 $('dmgClear').onclick=()=>{const it=items[selected];if(it&&it.key){delete dmg[it.key];delete trail[it.key];regen()}};
@@ -367,6 +395,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
 big.onpointerdown=e=>{
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
+  if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
   if(showFig&&e.button===0&&tool!=='paint'){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
   if(PHY.on){st.mode='orbit';return}
@@ -385,6 +414,7 @@ big.onpointermove=e=>{
   if(!st){hover(e);return}
   if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>3)st.moved=true;
   const ed=cur(),it=items[selected];
+  if(st.mode==='ptrail'){phTrail(e);return}
   if(st.mode==='paint'){paintAt(e);hover(e);return}
   if(st.mode==='fig'){const p=planeAt(e,st.C,0);st.fig.x=st.f0.x+p.x-st.p0.x;st.fig.y=st.f0.y+p.y-st.p0.y;show();return}
   if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
@@ -397,13 +427,13 @@ big.onpointermove=e=>{
   else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
     const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
 };
-big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
+big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptrail')return;if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
 big.onwheel=e=>{e.preventDefault();view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
-addEventListener('keydown',e=>{if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
+addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
   const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
   if(c&&k==='c'){copySel();e.preventDefault()}else if(c&&k==='v'){pasteAt(null);e.preventDefault()}else if(c&&k==='d'){dupSel();e.preventDefault()}
@@ -419,24 +449,26 @@ function phStart(){
   let it=cur();if(!it)return;
   if(it.P&&!it.P.interior&&it.key){$('interior').value='1';build();it=cur();if(!it)return}
   if(PHY.on)return;
+  if(it.info&&it.info.shape==='kit'){$('phCell').value='0.9';$('phPow').value=7;$('phRad').value=.8;$('phFrac').value=.35}   // a single wall panel: small parts, a small blast
   setTool('select');pushUndo(it);PHY.orig=JSON.stringify(it.pieces);PHY.item=it;PHY.on=true;PHY.running=true;$('phRun').textContent='Pause';
   $('phBox').style.display='block';$('dmgBox').style.display='none';$('selBox').style.display='none';
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
-  const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked});
+  const st=it.storey||(it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3);
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.7),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
+  PHY.sim.setLife(Math.max(0,+$('phLife').value||0));
   $('phCellNote').textContent=cell!==+$('phCell').value?'Auto-enlarged to '+cell+' m parts for speed':'';it.pieces=PHY.sim.pcs;
   it.wb=null;it.proj=project(it.pieces);it.pcache=it.proj.cache;it.bx=null;it.sel=new Set();
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z1=0;for(const p of it.pieces){x0=Math.min(x0,p.x-p.len/2);x1=Math.max(x1,p.x+p.len/2);y0=Math.min(y0,p.y-p.depth/2);y1=Math.max(y1,p.y+p.depth/2);z1=Math.max(z1,p.z+p.height)}
-  it.wb=[x0-4,y0-4,0,x1+4,y1+4,z1+3];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
+  const pad=it.info&&it.info.shape==='kit'?.8:4;it.wb=[x0-pad,y0-pad,0,x1+pad,y1+pad,z1+(pad>1?3:.3)];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
 function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   const dt=Math.min(.05,Math.max(0,(ts-(PHY.last||ts))/1000))*(+$('phTime').value);PHY.last=ts;
   if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
   // when the physics cannot keep up, draw every other frame so it gets the time instead
-  if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
+  const fxNow=sim.fx.length>0;if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||fxNow||PHY.fxWas){PHY.fxWas=fxNow;const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
   if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t. · ${triStr(it)}`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
@@ -449,9 +481,14 @@ $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.runn
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
 $('phMax').onchange=()=>{if(PHY.on)phBuild()};
+$('phBrick').onchange=()=>{if(PHY.sim)PHY.sim.setBrick($('phBrick').checked)};
+$('phRebar').onchange=()=>{if(PHY.sim)PHY.sim.setRebar($('phRebar').checked)};
+$('phLife').onchange=()=>{if(PHY.sim)PHY.sim.setLife(Math.max(0,+$('phLife').value||0))};
 $('phStuds').onchange=()=>{if(PHY.sim)PHY.sim.setStuds($('phStuds').checked)};
 $('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
+function phTrail(e){const sim=PHY.sim,h=hitAt(e);if(!h||!sim)return;const C=h.C,pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4],R=Math.max(.6,+$('phRad').value*.5),l=st.last;
+  if(l&&Math.hypot(pt[0]-l[0],pt[1]-l[1],pt[2]-l[2])<R*.8)return;st.last=pt;sim.explode(pt,+$('phPow').value*.6,R);PHY.running=true;$('phRun').textContent='Pause'}
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
   const pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4];
   if(tl==='explode')sim.explode(pt,+$('phPow').value,+$('phRad').value);
@@ -506,6 +543,112 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
   for(const k of['kind','propset','condition','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+/* ----- custom building plan editor ----- */
+const CUS={plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
+const cusNew=()=>({style:'european',storey:3,roof:'flat',name:'Custom_01',floors:[{walls:[],rooms:[],ops:[],stairs:[]}]});
+function cusAddWall(fl,w){ // add a wall, skipping the parts that already have one
+  const hor=w[1]===w[3];let a=hor?Math.min(w[0],w[2]):Math.min(w[1],w[3]),b=hor?Math.max(w[0],w[2]):Math.max(w[1],w[3]);const line=hor?w[1]:w[0];if(b-a<1)return;
+  let parts=[[a,b]];for(const e of fl.walls){const eh=e[1]===e[3];if(eh!==hor||(eh?e[1]:e[0])!==line)continue;const ea=eh?e[0]:e[1],eb=eh?e[2]:e[3],nx=[];
+    for(const p of parts){if(eb<=p[0]||ea>=p[1]){nx.push(p);continue}if(ea>p[0])nx.push([p[0],ea]);if(eb<p[1])nx.push([eb,p[1]])}parts=nx}
+  for(const p of parts)if(p[1]-p[0]>=1)fl.walls.push(hor?[p[0],line,p[1],line]:[line,p[0],line,p[1]])}
+function cusAddRoom(fl,x0,y0,x1,y1){const q=customRect([x0,y0,x1,y1]);fl.rooms.push([q.x0,q.y0,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x1,q.y0]);cusAddWall(fl,[q.x0,q.y1,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x0,q.y1]);cusAddWall(fl,[q.x1,q.y0,q.x1,q.y1])}
+function cusExample(kind){const p=cusNew();
+  if(kind==='house'){p.style='european';p.roof='gable';p.name='Custom_House';
+    for(let f=0;f<2;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
+      cusAddRoom(fl,0,0,24,18);cusAddWall(fl,[14,0,14,18]);cusAddWall(fl,[14,9,24,9]);
+      fl.ops.push({t:'win',x:4,y:0},{t:'win',x:9,y:0},{t:'win',x:19,y:0},{t:'win',x:0,y:5},{t:'win',x:0,y:13},{t:'win',x:24,y:4},{t:'win',x:24,y:14},{t:'win',x:4,y:18},{t:'win',x:19,y:18},{t:'door',x:14,y:13},{t:'door',x:19,y:9});
+      if(!f)fl.ops.push({t:'door',x:10,y:18});else fl.ops.push({t:'win',x:10,y:18})}
+    p.floors[0].stairs.push({kind:'U',x:10,y:17,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===9&&o.y===0))}
+  else if(kind==='flat'){p.style='soviet';p.roof='flat';p.name='Custom_Flats';
+    for(let f=0;f<3;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
+      cusAddRoom(fl,0,0,60,24);cusAddRoom(fl,24,10,36,24);cusAddWall(fl,[24,0,24,10]);cusAddWall(fl,[36,0,36,10]);cusAddWall(fl,[12,0,12,24]);cusAddWall(fl,[48,0,48,24]);cusAddWall(fl,[24,5,36,5]);
+      for(const x of[4,8,16,20,40,44,52,56]){fl.ops.push({t:'win',x,y:0},{t:'win',x,y:24})}fl.ops.push({t:'win',x:30,y:24},{t:'door',x:24,y:16},{t:'door',x:36,y:16},{t:'door',x:12,y:12},{t:'door',x:48,y:12},{t:'door',x:30,y:10});if(!f)fl.ops.push({t:'door',x:30,y:24})}
+    p.floors[0].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[1].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===30&&o.y===24))}
+  return p}
+function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem('studioCustomPlan')||'null')}catch(e){}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample('house')}return CUS.plan}
+const cusSave=()=>{try{localStorage.setItem('studioCustomPlan',JSON.stringify(CUS.plan))}catch(e){}};
+const cusPush=()=>{CUS.hist.push(JSON.stringify(CUS.plan));if(CUS.hist.length>80)CUS.hist.shift()};
+const cusFl=()=>cusPlan().floors[CUS.f];
+const cusSnap=()=>+$('pSnap').value;
+function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(c.width!==W*dpr||c.height!==H*dpr){c.width=W*dpr;c.height=H*dpr}
+  const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0f1317';g.fillRect(0,0,W,H);const Z=CUS.zoom*CG,X=gx=>CUS.ox+gx*Z,Y=gy=>CUS.oy+gy*Z,pl=cusPlan(),fl=cusFl(),st=pl.storey;
+  // grid: a line every cell, stronger every metre and every five
+  const gx0=Math.floor(-CUS.ox/Z)-1,gx1=Math.ceil((W-CUS.ox)/Z)+1,gy0=Math.floor(-CUS.oy/Z)-1,gy1=Math.ceil((H-CUS.oy)/Z)+1;
+  for(let i=gx0;i<=gx1;i++){const maj=i%10===0,m1=i%2===0;if(!maj&&!m1&&Z<9)continue;g.strokeStyle=maj?'#33414d':m1?'#1f2830':'#171e24';g.lineWidth=maj?1.2:1;g.beginPath();g.moveTo(X(i),0);g.lineTo(X(i),H);g.stroke()}
+  for(let i=gy0;i<=gy1;i++){const maj=i%10===0,m1=i%2===0;if(!maj&&!m1&&Z<9)continue;g.strokeStyle=maj?'#33414d':m1?'#1f2830':'#171e24';g.lineWidth=maj?1.2:1;g.beginPath();g.moveTo(0,Y(i));g.lineTo(W,Y(i));g.stroke()}
+  g.fillStyle='#5d7387';g.font='10px sans-serif';for(let i=Math.ceil(gx0/10)*10;i<=gx1;i+=10)g.fillText(i*CG+' m',X(i)+3,12);for(let i=Math.ceil(gy0/10)*10;i<=gy1;i+=10)g.fillText(i*CG+' m',3,Y(i)-3);
+  // the floor below, faint, to line things up
+  if(CUS.f>0){g.strokeStyle='#3b4652';g.lineWidth=Math.max(1,.2*CUS.zoom*.5);for(const w of pl.floors[CUS.f-1].walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}}
+  for(const r of fl.rooms){const q=customRect(r);g.fillStyle='rgba(60,95,130,.28)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+  // stairwells coming up from the floor below
+  if(CUS.f>0)for(const h of customHoles(pl.floors[CUS.f-1],st)){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(X(h.x0/CG),Y(h.y0/CG),(h.x1-h.x0)*CUS.zoom,(h.y1-h.y0)*CUS.zoom)}
+  // walls
+  for(const w of fl.walls){const ext=wallIsExt(fl,w);g.strokeStyle=ext?'#efe9d6':'#b7b19f';g.lineWidth=Math.max(2,(ext?.3:.15)*CUS.zoom);g.lineCap='square';g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
+  // openings
+  for(const o of fl.ops){const w=OPW[o.t]||1,hor=fl.walls.find(e=>(e[1]===e[3]&&e[1]===o.y&&o.x>=e[0]&&o.x<=e[2]))?true:false,cx=X(o.x),cy=Y(o.y),L=w/CG*Z/2;
+    g.save();g.translate(cx,cy);if(!hor)g.rotate(Math.PI/2);
+    if(o.t==='win'||o.t==='big'){g.strokeStyle='#0f1317';g.lineWidth=.34*CUS.zoom;g.beginPath();g.moveTo(-L,0);g.lineTo(L,0);g.stroke();g.strokeStyle='#52c7ff';g.lineWidth=2;g.beginPath();g.moveTo(-L,-3);g.lineTo(L,-3);g.moveTo(-L,3);g.lineTo(L,3);g.stroke()}
+    else{g.strokeStyle='#0f1317';g.lineWidth=.34*CUS.zoom;g.beginPath();g.moveTo(-L,0);g.lineTo(L,0);g.stroke();g.strokeStyle='#ffb04a';g.lineWidth=2;g.beginPath();g.moveTo(-L,0);g.lineTo(-L,-2*L);g.stroke();g.beginPath();g.arc(-L,0,2*L,-Math.PI/2,0);g.stroke()}
+    g.restore()}
+  // stairs
+  const drawStair=(s,ghost)=>{const gm=stairGeom(s.kind,st),T=stairXf(s),pts=[[gm.foot[0],gm.foot[1]],[gm.foot[2],gm.foot[1]],[gm.foot[2],gm.foot[3]],[gm.foot[0],gm.foot[3]]].map(p=>T(p[0],p[1]));
+    g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]/CG),Y(p[1]/CG)):g.moveTo(X(p[0]/CG),Y(p[1]/CG)));g.closePath();g.fillStyle=ghost?'rgba(255,200,90,.18)':'rgba(255,200,90,.3)';g.fill();g.strokeStyle=ghost?'#ffd27a':'#e8a53a';g.lineWidth=2;g.stroke();
+    const n=gm.kind==='S'?gm.sn:gm.n1;g.lineWidth=1;g.strokeStyle='rgba(255,220,150,.7)';
+    for(let k=0;k<n;k++){const b=gm.kind==='S'?k*gm.tread:1.3+k*gm.tread,A=gm.kind==='S'?[-.6,.6]:[-1.3,-.1],p0=T(A[0],b),p1=T(A[1],b);g.beginPath();g.moveTo(X(p0[0]/CG),Y(p0[1]/CG));g.lineTo(X(p1[0]/CG),Y(p1[1]/CG));g.stroke()}
+    const a0=T(0,.3),a1=T(0,gm.kind==='S'?gm.len-.3:gm.len-.3);g.fillStyle='#ffe2a8';g.font='bold 11px sans-serif';const lp=T(0,gm.kind==='S'?gm.len/2:gm.len/2);g.fillText('UP',X(lp[0]/CG)-8,Y(lp[1]/CG)+4);
+    const e=T(gm.kind==='S'?0:0,0.0);g.fillStyle='#7fe08f';g.beginPath();g.arc(X(e[0]/CG),Y(e[1]/CG),3,0,6.3);g.fill()};
+  for(const s of fl.stairs)drawStair(s,false);
+  // what the cursor is about to do
+  const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
+    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
+      g.strokeStyle='#26a0ff';g.lineWidth=2;g.setLineDash([6,4]);if(CUS.tool==='room')g.strokeRect(X(d[0]),Y(d[1]),(ex-d[0])*Z,(ey-d[1])*Z);else{g.beginPath();g.moveTo(X(d[0]),Y(d[1]));g.lineTo(X(ex),Y(ey));g.stroke()}g.setLineDash([]);
+      const w=Math.abs(ex-d[0])*CG,h2=Math.abs(ey-d[1])*CG;$('pInfo').textContent=CUS.tool==='room'?`${w.toFixed(1)} × ${h2.toFixed(1)} m · ${(w*h2).toFixed(1)} m²`:`${Math.max(w,h2).toFixed(1)} m`}
+    else{g.fillStyle='#26a0ff';g.beginPath();g.arc(sx,sy,4,0,6.3);g.fill();$('pInfo').textContent=`x ${(hv[0]*CG).toFixed(1)} m · y ${(hv[1]*CG).toFixed(1)} m · floor ${CUS.f+1} of ${pl.floors.length}`}
+    if(CUS.tool==='stairU'||CUS.tool==='stairS')drawStair({kind:CUS.tool==='stairU'?'U':'S',x:hv[0],y:hv[1],dir:CUS.dir},true)}}
+function cusFloors(){const box=$('pFloors');box.textContent='';cusPlan().floors.forEach((f,i)=>{const b=document.createElement('button');b.textContent=i+1;if(i===CUS.f)b.className='on';b.onclick=()=>{CUS.f=i;cusFloors();cusDraw()};box.append(b)})}
+function cusSyncBar(){const p=cusPlan();$('pStyle').value=p.style;$('pStorey').value=p.storey;$('pRoof').value=p.roof;$('pName').value=p.name||'';document.querySelectorAll('#ptb [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===CUS.tool));cusFloors()}
+function cusOpen(){cusPlan();CUS.open=true;CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);$('plan').style.display='flex';CUS.hist=[];
+  if(!$('pStyle').options.length)for(const k of Object.keys(STYLES)){const o=document.createElement('option');o.value=k;o.textContent=STYLES[k].label;$('pStyle').append(o)}
+  // frame the existing plan
+  const c=$('pc'),W=c.clientWidth||innerWidth,H=c.clientHeight||innerHeight-60;let mx=0,my=0;for(const f of CUS.plan.floors)for(const r of f.rooms){const q=customRect(r);mx=Math.max(mx,q.x1);my=Math.max(my,q.y1)}
+  CUS.zoom=Math.max(14,Math.min(60,Math.min(W/((mx||30)*CG+6),H/((my||24)*CG+6))));CUS.ox=(W-(mx*CG)*CUS.zoom)/2;CUS.oy=(H-(my*CG)*CUS.zoom)/2;cusSyncBar();requestAnimationFrame(cusDraw)}
+function cusClose(rebuild){CUS.open=false;$('plan').style.display='none';cusSave();if(rebuild){$('kind').value='custom';build()}}
+const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*CG;return[Math.round(((e.clientX-r.left-CUS.ox)/Z)/s)*s,Math.round(((e.clientY-r.top-CUS.oy)/Z)/s)*s]};
+const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
+function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
+const pc=$('pc');
+pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
+  if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
+  if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='door'||t==='dbl'||t==='win'||t==='big'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
+    cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
+  if(t==='stairU'||t==='stairS'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
+  if(t==='erase'){const raw=cusRaw(e);cusPush();
+    const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
+    const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
+    const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
+    const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
+pc.addEventListener('pointermove',e=>{if(CUS.pan){CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
+pc.addEventListener('pointerup',e=>{if(CUS.pan){CUS.pan=null;return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
+  if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
+  else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
+pc.addEventListener('contextmenu',e=>e.preventDefault());
+pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
+document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
+$('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
+$('pSnap').onchange=cusDraw;
+$('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
+$('pDup').onclick=()=>{cusPush();const p=cusPlan(),f=p.floors[CUS.f],c=JSON.parse(JSON.stringify(f));c.stairs=[];if(CUS.f+1>=p.floors.length)p.floors.push(c);else p.floors[CUS.f+1]=c;CUS.f++;cusSave();cusSyncBar();cusDraw()};
+$('pDelF').onclick=()=>{const p=cusPlan();if(p.floors.length<2)return;cusPush();p.floors.splice(CUS.f,1);CUS.f=Math.min(CUS.f,p.floors.length-1);cusSave();cusSyncBar();cusDraw()};
+$('pClear').onclick=()=>{cusPush();const fl=cusFl();fl.walls=[];fl.rooms=[];fl.ops=[];fl.stairs=[];cusSave();cusDraw()};
+$('pUndo').onclick=()=>{const s=CUS.hist.pop();if(s){CUS.plan=JSON.parse(s);CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);cusSave();cusSyncBar();cusDraw()}};
+$('pStyle').onchange=()=>{cusPlan().style=$('pStyle').value;cusSave()};$('pStorey').onchange=()=>{cusPlan().storey=Math.max(2.4,Math.min(5,+$('pStorey').value||3));cusSave();cusDraw()};$('pRoof').onchange=()=>{cusPlan().roof=$('pRoof').value;cusSave()};$('pName').onchange=()=>{cusPlan().name=$('pName').value||'Custom';cusSave()};
+$('pDone').onclick=()=>cusClose(true);$('pClose').onclick=()=>cusClose(false);
+$('cEdit').onclick=cusOpen;
+$('cEx').onchange=()=>{const v=$('cEx').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cEx').value='';build()};
+addEventListener('resize',()=>{if(CUS.open)cusDraw()});
+addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape')cusClose(false);else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
+
 build();
 </script>
 </body>
