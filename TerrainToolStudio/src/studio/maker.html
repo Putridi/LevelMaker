@@ -269,15 +269,22 @@ clevSync();
 function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
 const dmg={},dkey=(P,sd)=>P.style+'|'+P.downtown+'|'+sd;
 let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:1};
+// with several buildings in the pack, Detail and Condition belong to the selected one
+const ovr={};let gBase=null,gCount=0,skipBase=false;
+const condOf=v=>v===0?'intact':v<=55?'damaged':'ruin';
+function perItem(){const it=items[selected];return items.length>1&&$('kind').value==='building'&&it&&it.seed!==undefined&&!it.custom}
+function syncCond(){if(!perItem())return;const it=items[selected];$('detail').value=it.P.detail;$('clevel').value=it.P.level!==undefined?it.P.level:0;clevSync()}
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
   $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);$('gP').style.display=P.kind==='props'?'':'none';
   items=[];
+  const PG=P,multi=P.kind==='building'&&P.count>1;
+  if(!multi){gBase=null;for(const k in ovr)delete ovr[k]}else if(!skipBase&&(!gBase||gCount!==P.count)){gBase={detail:P.detail,level:P.level};gCount=P.count}
   if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
-  else for(let i=0;i<P.count;i++){const sd=P.seed*1000+i*7919+13,nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
 }
@@ -292,7 +299,7 @@ function show(){
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
   const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
-for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();if(id==='clevel')clevSync();build()});
+for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();if(id==='clevel')clevSync();if((id==='detail'||id==='clevel')&&perItem()){const sd=items[selected].seed;ovr[sd]={...(ovr[sd]||{}),detail:+$('detail').value,level:+$('clevel').value};skipBase=true;build();skipBase=false;return}build()});
 $('clevel').addEventListener('input',clevSync);
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
 const big=$('big');
@@ -349,7 +356,7 @@ function selectNone(){const it=cur();if(!it)return;it.sel=new Set();selTouch(it)
 function selectSame(){const it=cur();if(!it||!it.sel.size)return;const f=it.pieces[[...it.sel][0]];it.sel=new Set();it.pieces.forEach((p,i)=>{if(p.shape===f.shape&&p.colour===f.colour&&(p.kind||'')===(f.kind||''))it.sel.add(i)});selTouch(it)}
 // inspector in the sidebar: exact numbers for one selected piece
 const FLD=[['ix','x'],['iy','y'],['iz','z'],['il','len'],['id','depth'],['ih','height']];
-function syncInsp(){const it=cur(),n=it&&it.sel?it.sel.size:0;$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
+function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
   $('insp').style.display=n===1?'':'none';if(n===1){const p=it.pieces[[...it.sel][0]];for(const[f,k]of FLD)$(f).value=+p[k].toFixed(3);$('ia').value=Math.round((p.yaw*180/Math.PI)%360*100)/100;$('ic').value=p.colour}}
 for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]][k]=+$(f).value});
 $('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
