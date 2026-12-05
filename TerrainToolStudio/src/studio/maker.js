@@ -459,6 +459,7 @@ const THEMES={
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
   dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
 };
+const FUR={crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 function makeCustom(plan){
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
@@ -494,6 +495,8 @@ function makeCustom(plan){
       else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
+    // furniture placed by hand in the plan editor
+    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':'furniture',collide:it.k==='pillar'})}
     // furnishings and lights from the theme
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));

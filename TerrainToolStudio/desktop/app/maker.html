@@ -56,7 +56,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="saveProj">Save project</button><button id="openProj">Open project</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"><button id="all" class="main">Export all as FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
-<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
 <span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select></span>
@@ -74,6 +74,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <h3 id="cTitle">Custom building</h3>
 <p class="note" id="cNote">Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
 <label id="cThemeRow" style="display:none"><span>Theme</span><select id="cTheme"></select></label>
+<label class="chk" id="cLightRow" style="display:none"><input type="checkbox" id="cLight"> <span>Preview light glow</span></label>
 <label class="chk" id="cCeilRow" style="display:none"><input type="checkbox" id="cCeil"> <span>Ceiling on the top deck (leave off to look inside)</span></label>
 <button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
 <label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="blank">Blank</option></select></label>
@@ -721,6 +722,7 @@ const THEMES={
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
   dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
 };
+const FUR={crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 function makeCustom(plan){
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
@@ -756,6 +758,8 @@ function makeCustom(plan){
       else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
+    // furniture placed by hand in the plan editor
+    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':'furniture',collide:it.k==='pillar'})}
     // furnishings and lights from the theme
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
@@ -1530,6 +1534,7 @@ function draw(canvas,item,view){
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
+    if(!PHY.on&&item.P&&item.P.interior&&$('cLight').checked&&$('cLightRow').style.display!=='none'){if(!item.lights)item.lights=item.pieces.filter(q=>q.kind==='light');for(const q of item.lights)for(const rr of[2.8,1.9,1])splat(buf,C,{x:q.x,y:q.y,z:q.z,r:rr},[255,226,150],.07)}
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.dust)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.5+f.t/f.life)},f.c,.3*(1-f.t/f.life));
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.fx)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.35+f.t*1.6)},[255,210,80],.75*(1-f.t/.5));
     if(item.hover&&(tool==='paint'||PHY.on))splat(buf,C,item.hover,item.hover.erase?[255,70,70]:[90,200,255],.45)}
@@ -1905,7 +1910,7 @@ const cusNew=()=>CUS.mode==='interior'?{style:'european',interior:true,theme:'sh
 const cusKey=()=>CUS.mode==='interior'?'studioInteriorPlan':'studioCustomPlan';
 function cusModeUI(kind){const m=kind==='interior'?'interior':'custom';if(kind!=='interior'&&kind!=='custom')return;
   if(CUS.mode!==m){if(CUS.plan)cusSave();CUS.mode=m;CUS.plan=null;CUS.f=0;CUS.hist=[]}
-  const I=m==='interior';$('cTitle').textContent=I?'Interior level':'Custom building';$('cThemeRow').style.display=I?'':'none';$('cCeilRow').style.display=I?'':'none';if(I)$('cCeil').checked=!!cusPlan().ceiling;$('cExIRow').style.display=I?'':'none';$('cEx').parentElement.style.display=I?'none':'';
+  const I=m==='interior';$('cTitle').textContent=I?'Interior level':'Custom building';$('cThemeRow').style.display=I?'':'none';$('cCeilRow').style.display=I?'':'none';$('cLightRow').style.display=I?'':'none';if(I)$('cCeil').checked=!!cusPlan().ceiling;$('cExIRow').style.display=I?'':'none';$('cEx').parentElement.style.display=I?'none':'';
   $('cNote').textContent=I?'Block out an interior level on a snap grid: rooms, corridors, doors, viewports and stairs, deck by deck. Pick a theme for spaceships, sewers, bunkers, offices or dungeons. Knock holes in the walls with the physics tools, then export the meshes.':'Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.';
   $('pThemeG').style.display=I?'':'none';$('pBldG').style.display=I?'none':'';
   document.querySelectorAll('#ptb [data-t="win"]').forEach(b=>b.textContent=I?'Viewport':'Window');document.querySelectorAll('#ptb [data-t="big"]').forEach(b=>b.textContent=I?'Wide viewport':'Big window');
@@ -1987,6 +1992,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
     const a0=T(0,.3),a1=T(0,gm.kind!=='U'?gm.len-.3:gm.len-.3);g.fillStyle='#ffe2a8';g.font='bold 11px sans-serif';const lp=T(0,gm.kind!=='U'?gm.len/2:gm.len/2);g.fillText('UP',X(lp[0]/CG)-8,Y(lp[1]/CG)+4);
     const e=T(gm.kind!=='U'?0:0,0.0);g.fillStyle='#7fe08f';g.beginPath();g.arc(X(e[0]/CG),Y(e[1]/CG),3,0,6.3);g.fill()};
   for(const s of fl.stairs)drawStair(s,false);
+  for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,w=(sw?F.d[1]:F.d[0])/CG*Z,h=(sw?F.d[0]:F.d[1])/CG*Z;g.fillStyle=F.c;g.globalAlpha=.9;g.fillRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);g.globalAlpha=1;g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);if(Z>14){g.fillStyle='#fff';g.font='9px sans-serif';g.fillText(F.n[0],X(it.x)-3,Y(it.y)+3)}}
   // what the cursor is about to do
   const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
     if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
@@ -2005,14 +2011,17 @@ function cusClose(rebuild){CUS.open=false;$('plan').style.display='none';cusSave
 const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*CG;return[Math.round(((e.clientX-r.left-CUS.ox)/Z)/s)*s,Math.round(((e.clientY-r.top-CUS.oy)/Z)/s)*s]};
 const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
 function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
+$('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 const pc=$('pc');
 pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
   if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
   if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
   if(t==='door'||t==='dbl'||t==='win'||t==='big'||t==='leaf'||t==='arch'||t==='bars'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
     cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
+  if(t==='fur'){cusPush();(fl.items=fl.items||[]).push({k:$('pFur').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='stairU'||t==='stairS'||t==='ladder'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':t==='ladder'?'L':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='erase'){const raw=cusRaw(e);cusPush();
+    const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){fl.items.splice(ii,1);cusSave();cusDraw();return}
     const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
@@ -2031,7 +2040,7 @@ $('pDup').onclick=()=>{cusPush();const p=cusPlan(),f=p.floors[CUS.f],c=JSON.pars
 $('pDelF').onclick=()=>{const p=cusPlan();if(p.floors.length<2)return;cusPush();p.floors.splice(CUS.f,1);CUS.f=Math.min(CUS.f,p.floors.length-1);cusSave();cusSyncBar();cusDraw()};
 $('pClear').onclick=()=>{cusPush();const fl=cusFl();fl.walls=[];fl.rooms=[];fl.ops=[];fl.stairs=[];cusSave();cusDraw()};
 $('pUndo').onclick=()=>{const s=CUS.hist.pop();if(s){CUS.plan=JSON.parse(s);CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);cusSave();cusSyncBar();cusDraw()}};
-$('pTheme').onchange=()=>{const p=cusPlan();p.theme=$('pTheme').value;cusSave();$('cTheme').value=p.theme};$('cCeil').onchange=()=>{cusPlan().ceiling=$('cCeil').checked;cusSave();build()};$('cTheme').onchange=()=>{const p=cusPlan();p.theme=$('cTheme').value;if(!p.storeyCustom)p.storey=THEMES[p.theme].storey;cusSave();build()};
+$('pTheme').onchange=()=>{const p=cusPlan();p.theme=$('pTheme').value;cusSave();$('cTheme').value=p.theme};$('cLight').onchange=()=>show();$('cCeil').onchange=()=>{cusPlan().ceiling=$('cCeil').checked;cusSave();build()};$('cTheme').onchange=()=>{const p=cusPlan();p.theme=$('cTheme').value;if(!p.storeyCustom)p.storey=THEMES[p.theme].storey;cusSave();build()};
 $('pStyle').onchange=()=>{cusPlan().style=$('pStyle').value;cusSave()};$('pStorey').onchange=()=>{cusPlan().storey=Math.max(2.4,Math.min(5,+$('pStorey').value||3));cusPlan().storeyCustom=true;cusSave();cusDraw()};$('pRoof').onchange=()=>{cusPlan().roof=$('pRoof').value;cusSave()};$('pName').onchange=()=>{cusPlan().name=$('pName').value||'Custom';cusSave()};
 $('pDone').onclick=()=>cusClose(true);$('pClose').onclick=()=>cusClose(false);
 $('cEdit').onclick=cusOpen;
