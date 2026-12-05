@@ -520,6 +520,21 @@ function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)retur
   for(let i=0;i<n-1;i++){const a=g(i-1),b=g(i),c=g(i+1),d=g(i+2),L=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.max(1,Math.round(L/.8));
     for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,f=(u,v,w,x)=>.5*((2*v)+(-u+w)*t+(2*u-5*v+4*w-x)*t2+(-u+3*v-3*w+x)*t3);out.push([f(a[0],b[0],c[0],d[0]),f(a[1],b[1],c[1],d[1])])}}
   out.push(P[n-1]);return out}
+// rooms with a type get matching furniture
+function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
+  const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
+  const nx=Math.max(1,Math.floor((W-1.2)/1.1)),ny=Math.max(1,Math.floor((D-1.2)/1.1));
+  switch(t){
+    case 'armoury':rowX('locker',nx,Y0+.4,.6,0);rowX('shelf',Math.max(1,Math.floor((W-1)/1.5)),Y1-.4,1.5,0);F('crate',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'cell':F('bed',X0+1.1,Y0+.6,0);F('barrel',X1-.5,Y1-.5,0);break;
+    case 'engine':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('barrel',X1-.7,Y1-.7,0);F('barrel',X1-1.4,Y1-.7,0);F('pillar',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'medbay':for(let i=0;i<Math.min(4,Math.floor(W/2.2));i++)F('bed',X0+1.2+i*2.2,Y0+.7,0);F('shelf',X1-.4,Y1-.3,0);break;
+    case 'storage':for(let i=0;i<nx;i++)for(let j=0;j<Math.min(ny,3);j++)if((i+j)%2===0)F('crate',X0+.8+i*1.1,Y0+.8+j*1.1,0);break;
+    case 'office':for(let i=0;i<Math.min(3,Math.floor(W/2.4));i++)F('desk',X0+1.3+i*2.4,Y0+1.2,0);F('shelf',X1-.3,(Y0+Y1)/2,1);break;
+    case 'canteen':for(let i=0;i<Math.min(3,Math.floor(W/2.2));i++)for(let j=0;j<Math.min(2,Math.floor(D/2.2));j++)F('table',X0+1.2+i*2.2,Y0+1.2+j*2.2,0);break;
+    case 'bridge':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('console',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'toilet':for(let i=0;i<Math.max(1,Math.floor(W/1.2));i++)F('locker',X0+.4+i*1.2,Y0+.3,0);break;
+    case 'lab':F('table',X0+1.2,(Y0+Y1)/2,0);F('table',(X0+X1)/2+1,(Y0+Y1)/2,0);F('shelf',X1-.3,Y0+1.2,1);F('console',X0+.5,Y1-.5,0);break}}
 function makeCustom(plan){
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
@@ -568,7 +583,8 @@ function makeCustom(plan){
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
       for(let i=0;i<lx;i++)for(let k=0;k<ly;k++)put('box',X0+(i+.5)*W/lx-cx,Y0+(k+.5)*D/ly-cy,zc-.05,Math.min(1.2,W/lx*.4),Math.min(.5,D/ly*.3),.06,IN.light,{kind:'light'});
-      const long=W>=D,inset=.25,pz=zb+storey-.45;
+      if(r[4])roomType(r[4],X0,Y0,X1,Y1,W,D,zb+(f===0?.15:0),cx,cy,put,storey);
+       const long=W>=D,inset=.25,pz=zb+storey-.45;
       if(plan.theme==='ship'||plan.theme==='sewer'||plan.theme==='bunker'){const L=long?W-.6:D-.6;if(L>2)put('box',long?mx:X0+inset+.1-cx,long?Y0+inset+.1-cy:my,pz,long?L:.14,long?.14:L,.14,IN.pipe,{kind:'pipe'});if(L>2&&plan.theme==='sewer')put('box',long?mx:X1-inset-.1-cx,long?Y1-inset-.1-cy:my,pz-.2,long?L:.2,long?.2:L,.2,IN.pipe,{kind:'pipe'})}
       if(plan.theme==='sewer'&&Math.min(W,D)>=1.8){const L=long?W:D;put('box',mx,my,zb+(f===0?.15:0),long?L-.1:Math.min(1.4,D*.5),long?Math.min(1.4,D*.5):L-.1,.04,IN.water,{kind:'water'})}
       if(plan.theme==='ship'&&W>3&&D>3){for(let k=0;k<Math.min(4,Math.floor((long?W:D)/1.6));k++){const a=(k+.5)*1.6+.3,px=long?X0+a-cx:X0+.35-cx,py=long?Y1-.35-cy:Y0+a-cy;put('box',px,py,zb+(f===0?.15:0),long?1.2:.6,long?.6:1.2,1.0,'#2b3340',{kind:'console'});put('box',px,py,zb+(f===0?.15:0)+1.0,long?1.0:.05,long?.05:1.0,.4,'#6fd2ff',{kind:'glass'})}}

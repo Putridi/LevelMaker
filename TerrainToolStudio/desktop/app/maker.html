@@ -91,6 +91,8 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
+<span class="g"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
 <span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select></span>
@@ -831,6 +833,21 @@ function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)retur
   for(let i=0;i<n-1;i++){const a=g(i-1),b=g(i),c=g(i+1),d=g(i+2),L=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.max(1,Math.round(L/.8));
     for(let j=0;j<k;j++){const t=j/k,t2=t*t,t3=t2*t,f=(u,v,w,x)=>.5*((2*v)+(-u+w)*t+(2*u-5*v+4*w-x)*t2+(-u+3*v-3*w+x)*t3);out.push([f(a[0],b[0],c[0],d[0]),f(a[1],b[1],c[1],d[1])])}}
   out.push(P[n-1]);return out}
+// rooms with a type get matching furniture
+function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
+  const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
+  const nx=Math.max(1,Math.floor((W-1.2)/1.1)),ny=Math.max(1,Math.floor((D-1.2)/1.1));
+  switch(t){
+    case 'armoury':rowX('locker',nx,Y0+.4,.6,0);rowX('shelf',Math.max(1,Math.floor((W-1)/1.5)),Y1-.4,1.5,0);F('crate',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'cell':F('bed',X0+1.1,Y0+.6,0);F('barrel',X1-.5,Y1-.5,0);break;
+    case 'engine':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('barrel',X1-.7,Y1-.7,0);F('barrel',X1-1.4,Y1-.7,0);F('pillar',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'medbay':for(let i=0;i<Math.min(4,Math.floor(W/2.2));i++)F('bed',X0+1.2+i*2.2,Y0+.7,0);F('shelf',X1-.4,Y1-.3,0);break;
+    case 'storage':for(let i=0;i<nx;i++)for(let j=0;j<Math.min(ny,3);j++)if((i+j)%2===0)F('crate',X0+.8+i*1.1,Y0+.8+j*1.1,0);break;
+    case 'office':for(let i=0;i<Math.min(3,Math.floor(W/2.4));i++)F('desk',X0+1.3+i*2.4,Y0+1.2,0);F('shelf',X1-.3,(Y0+Y1)/2,1);break;
+    case 'canteen':for(let i=0;i<Math.min(3,Math.floor(W/2.2));i++)for(let j=0;j<Math.min(2,Math.floor(D/2.2));j++)F('table',X0+1.2+i*2.2,Y0+1.2+j*2.2,0);break;
+    case 'bridge':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('console',(X0+X1)/2,(Y0+Y1)/2,0);break;
+    case 'toilet':for(let i=0;i<Math.max(1,Math.floor(W/1.2));i++)F('locker',X0+.4+i*1.2,Y0+.3,0);break;
+    case 'lab':F('table',X0+1.2,(Y0+Y1)/2,0);F('table',(X0+X1)/2+1,(Y0+Y1)/2,0);F('shelf',X1-.3,Y0+1.2,1);F('console',X0+.5,Y1-.5,0);break}}
 function makeCustom(plan){
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
@@ -879,7 +896,8 @@ function makeCustom(plan){
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
       for(let i=0;i<lx;i++)for(let k=0;k<ly;k++)put('box',X0+(i+.5)*W/lx-cx,Y0+(k+.5)*D/ly-cy,zc-.05,Math.min(1.2,W/lx*.4),Math.min(.5,D/ly*.3),.06,IN.light,{kind:'light'});
-      const long=W>=D,inset=.25,pz=zb+storey-.45;
+      if(r[4])roomType(r[4],X0,Y0,X1,Y1,W,D,zb+(f===0?.15:0),cx,cy,put,storey);
+       const long=W>=D,inset=.25,pz=zb+storey-.45;
       if(plan.theme==='ship'||plan.theme==='sewer'||plan.theme==='bunker'){const L=long?W-.6:D-.6;if(L>2)put('box',long?mx:X0+inset+.1-cx,long?Y0+inset+.1-cy:my,pz,long?L:.14,long?.14:L,.14,IN.pipe,{kind:'pipe'});if(L>2&&plan.theme==='sewer')put('box',long?mx:X1-inset-.1-cx,long?Y1-inset-.1-cy:my,pz-.2,long?L:.2,long?.2:L,.2,IN.pipe,{kind:'pipe'})}
       if(plan.theme==='sewer'&&Math.min(W,D)>=1.8){const L=long?W:D;put('box',mx,my,zb+(f===0?.15:0),long?L-.1:Math.min(1.4,D*.5),long?Math.min(1.4,D*.5):L-.1,.04,IN.water,{kind:'water'})}
       if(plan.theme==='ship'&&W>3&&D>3){for(let k=0;k<Math.min(4,Math.floor((long?W:D)/1.6));k++){const a=(k+.5)*1.6+.3,px=long?X0+a-cx:X0+.35-cx,py=long?Y1-.35-cy:Y0+a-cy;put('box',px,py,zb+(f===0?.15:0),long?1.2:.6,long?.6:1.2,1.0,'#2b3340',{kind:'console'});put('box',px,py,zb+(f===0?.15:0)+1.0,long?1.0:.05,long?.05:1.0,.4,'#6fd2ff',{kind:'glass'})}}
@@ -2157,6 +2175,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   for(const s of fl.stairs)drawStair(s,false);
   for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,w=(sw?F.d[1]:F.d[0])/CG*Z,h=(sw?F.d[0]:F.d[1])/CG*Z;g.fillStyle=F.c;g.globalAlpha=.9;g.fillRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);g.globalAlpha=1;g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);if(Z>14){g.fillStyle='#fff';g.font='9px sans-serif';g.fillText(F.n[0],X(it.x)-3,Y(it.y)+3)}}
   // what the cursor is about to do
+  cusDrawSel(g,X,Y,Z);
   const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
     if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
       g.strokeStyle='#26a0ff';g.lineWidth=2;g.setLineDash([6,4]);if(CUS.tool==='room')g.strokeRect(X(d[0]),Y(d[1]),(ex-d[0])*Z,(ey-d[1])*Z);else{g.beginPath();g.moveTo(X(d[0]),Y(d[1]));g.lineTo(X(ex),Y(ey));g.stroke()}g.setLineDash([]);
@@ -2179,6 +2198,8 @@ function cusTubeDone(){const tp=CUS.tubeP;CUS.tubeP=null;if(tp&&tp.length>1){cus
 const pc=$('pc');
 pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
   if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
+  if(t==='sel'){cusSelDown(e,p);return}
+  if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
   if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
   if(t==='door'||t==='dbl'||t==='win'||t==='big'||t==='leaf'||t==='arch'||t==='bars'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
     cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
@@ -2195,8 +2216,8 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
     const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
-pc.addEventListener('pointermove',e=>{if(CUS.pan){CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
-pc.addEventListener('pointerup',e=>{if(CUS.pan){CUS.pan=null;return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
+pc.addEventListener('pointermove',e=>{if(CUS.sd){cusSelMove(e);return}if(CUS.pan){CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
+pc.addEventListener('pointerup',e=>{if(CUS.sd){cusSelUp(e);return}if(CUS.pan){CUS.pan=null;return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
   if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
 pc.addEventListener('contextmenu',e=>e.preventDefault());
@@ -2221,6 +2242,59 @@ addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();i
 
 build();
 
+
+/* ----- plan editor: select, move, copy, paste, mirror, prefabs, room types ----- */
+const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine room',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen',bridge:'Bridge / control',toilet:'Toilets',lab:'Laboratory'};
+$('pRoomT').innerHTML=Object.entries(RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+const SELK=['rooms','walls','ops','stairs','items','tubes','marks'];
+CUS.sel=null;CUS.sd=null;CUS.clip=null;
+function cusSelIn(fl,r){const inn=(x,y)=>x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1,L=(a)=>a||[];
+  return{rooms:fl.rooms.filter(q=>{const c=customRect(q);return inn(c.x0,c.y0)&&inn(c.x1,c.y1)}),walls:fl.walls.filter(w=>inn(w[0],w[1])&&inn(w[2],w[3])),ops:fl.ops.filter(o=>inn(o.x,o.y)),stairs:L(fl.stairs).filter(o=>inn(o.x,o.y)),items:L(fl.items).filter(o=>inn(o.x,o.y)),tubes:L(fl.tubes).filter(t=>t.pts.every(q=>inn(q[0],q[1]))),marks:L(fl.marks).filter(o=>inn(o.x,o.y))}}
+const selCount=S=>S?SELK.reduce((n,k)=>n+S[k].length,0):0;
+function selBox(S){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
+  for(const r of S.rooms){const q=customRect(r);add(q.x0,q.y0);add(q.x1,q.y1)}for(const w of S.walls){add(w[0],w[1]);add(w[2],w[3])}
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k])add(o.x,o.y);for(const t of S.tubes)for(const q of t.pts)add(q[0],q[1]);return x0>x1?null:{x0,y0,x1,y1}}
+function selShift(S,dx,dy){for(const r of S.rooms){r[0]+=dx;r[2]+=dx;r[1]+=dy;r[3]+=dy}for(const w of S.walls){w[0]+=dx;w[2]+=dx;w[1]+=dy;w[3]+=dy}
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k]){o.x+=dx;o.y+=dy}for(const t of S.tubes)for(const q of t.pts){q[0]+=dx;q[1]+=dy}}
+function selMirror(S,axis){const b=selBox(S);if(!b)return;const cx=b.x0+b.x1,cy=b.y0+b.y1,mx=x=>cx-x,my=y=>cy-y,X=axis==='x';
+  for(const r of S.rooms){const q=customRect(r);if(X){r[0]=mx(q.x1);r[2]=mx(q.x0);r[1]=q.y0;r[3]=q.y1}else{r[1]=my(q.y1);r[3]=my(q.y0);r[0]=q.x0;r[2]=q.x1}}
+  for(const w of S.walls){if(X){const a=mx(w[2]),c=mx(w[0]);w[0]=a;w[2]=c}else{const a=my(w[3]),c=my(w[1]);w[1]=a;w[3]=c}}
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k]){if(X)o.x=mx(o.x);else o.y=my(o.y);if(o.dir!==undefined){const d=((o.dir%4)+4)%4;o.dir=X?(d===1?3:d===3?1:d):(d===0?2:d===2?0:d)}}
+  for(const t of S.tubes)for(const q of t.pts){if(X)q[0]=mx(q[0]);else q[1]=my(q[1])}}
+const selClone=S=>JSON.parse(JSON.stringify(S));
+function selPaste(fl,C,at){const b=selBox(C);if(!b)return null;const dx=at[0]-b.x0,dy=at[1]-b.y0,N=selClone(C);selShift(N,dx,dy);
+  for(const k of SELK){fl[k]=fl[k]||[];for(const o of N[k])fl[k].push(o)}return N}
+function selDelete(fl,S){for(const k of SELK){const set=new Set(S[k]);fl[k]=(fl[k]||[]).filter(o=>!set.has(o))}
+  const ow=new Set(S.walls);fl.ops=fl.ops.filter(o=>!S.ops.includes(o))}
+function cusSelDown(e,p){const fl=cusFl(),raw=cusRaw(e),S=CUS.sel,b=S&&selBox(S);
+  if(b&&raw[0]>=b.x0-.3&&raw[0]<=b.x1+.3&&raw[1]>=b.y0-.3&&raw[1]<=b.y1+.3){cusPush();CUS.sd={mode:'move',last:p};return}
+  CUS.sel=null;CUS.sd={mode:'box',a:p,b:p};cusDraw()}
+function cusSelMove(e){const p=cusPt(e),d=CUS.sd;CUS.hover=p;
+  if(d.mode==='box'){d.b=p;const w=Math.abs(p[0]-d.a[0])*CG,h=Math.abs(p[1]-d.a[1])*CG;$('pInfo').textContent=`${w.toFixed(1)} × ${h.toFixed(1)} m selection`}
+  else{const dx=p[0]-d.last[0],dy=p[1]-d.last[1];if(dx||dy){selShift(CUS.sel,dx,dy);d.last=p}}cusDraw()}
+function cusSelUp(e){const d=CUS.sd;CUS.sd=null;if(d.mode==='box'){const r={x0:Math.min(d.a[0],d.b[0]),y0:Math.min(d.a[1],d.b[1]),x1:Math.max(d.a[0],d.b[0]),y1:Math.max(d.a[1],d.b[1])};
+    const S=cusSelIn(cusFl(),r);CUS.sel=selCount(S)?S:null;$('pInfo').textContent=CUS.sel?`${selCount(S)} items selected. Drag to move, Ctrl+C to copy, Delete to remove, Mirror to flip.`:''}
+  else cusSave();cusDraw()}
+function cusDrawSel(g,X,Y,Z){const d=CUS.sd,S=CUS.sel;
+  if(d&&d.mode==='box'){g.strokeStyle='#ffb04a';g.setLineDash([5,4]);g.lineWidth=1.5;g.fillStyle='rgba(255,176,74,.08)';const x=X(Math.min(d.a[0],d.b[0])),y=Y(Math.min(d.a[1],d.b[1])),w=Math.abs(d.a[0]-d.b[0])*Z,h=Math.abs(d.a[1]-d.b[1])*Z;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h);g.setLineDash([])}
+  if(S){g.strokeStyle='#ffb04a';g.lineWidth=3;for(const w of S.walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
+    for(const r of S.rooms){const q=customRect(r);g.fillStyle='rgba(255,176,74,.15)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+    for(const k of['ops','stairs','items','marks'])for(const o of S[k]){g.beginPath();g.arc(X(o.x),Y(o.y),6,0,6.3);g.stroke()}
+    for(const t of S.tubes)for(const q of t.pts){g.beginPath();g.arc(X(q[0]),Y(q[1]),6,0,6.3);g.stroke()}}
+  // room type labels
+  const fl=cusFl();g.fillStyle='#cfe3f5';g.font='bold 11px sans-serif';for(const r of fl.rooms)if(r[4]){const q=customRect(r);g.fillText(RTYPES[r[4]]||r[4],X((q.x0+q.x1)/2)-28,Y((q.y0+q.y1)/2)+4)}}
+$('pMirX').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'x');cusSave();cusDraw()};
+$('pMirY').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'y');cusSave();cusDraw()};
+const PF_KEY='studioPrefabs';const pfGet=()=>{try{return JSON.parse(localStorage.getItem(PF_KEY))||{}}catch(e){return{}}};
+function pfFill(){const sel=$('pPrefSel'),P=pfGet();sel.innerHTML='<option value="">Prefabs…</option>'+Object.keys(P).map(k=>`<option value="${k}">${k}</option>`).join('')}
+pfFill();
+$('pPref').onclick=()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=(prompt('Name for this prefab:','Room 1')||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};
+$('pPrefSel').onchange=()=>{const n=$('pPrefSel').value;if(!n)return;const C=pfGet()[n];if(!C)return;cusPush();const at=CUS.hover||[2,2];CUS.sel=selPaste(cusFl(),C,at);cusSave();CUS.tool='sel';cusSyncBar();cusDraw();$('pPrefSel').value=''};
+addEventListener('keydown',e=>{if(!CUS.open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
+  if(c&&k==='c'&&CUS.sel){CUS.clip=selClone(CUS.sel);toast('Copied');e.preventDefault()}
+  else if(c&&k==='v'&&CUS.clip){cusPush();CUS.sel=selPaste(cusFl(),CUS.clip,CUS.hover||[2,2]);cusSave();cusDraw();e.preventDefault()}
+  else if(c&&k==='a'){const b=cusFl();CUS.sel=cusSelIn(b,{x0:-1e4,y0:-1e4,x1:1e4,y1:1e4});if(!selCount(CUS.sel))CUS.sel=null;cusDraw();e.preventDefault()}
+  else if((k==='delete'||k==='backspace')&&CUS.sel){cusPush();selDelete(cusFl(),CUS.sel);CUS.sel=null;cusSave();cusDraw();e.preventDefault()}},true);
 /* ----- tidy-up: collapsible panels, menus, help, toast ----- */
 (function(){
   const asd=document.querySelector('aside'),st=(()=>{try{return JSON.parse(localStorage.getItem('studioMakerAcc'))||{}}catch(e){return{}}})();
