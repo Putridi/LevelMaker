@@ -407,20 +407,21 @@ function makeBuilding(P,seed){
     for(let k=0,n=autoD?40+Math.round(LV*.9):70;k<n;k++){const bl=blasts[Math.floor(r()*blasts.length)],near2=r()<.6,x=near2?bl.x+(r()-.5)*bl.r*3.2:between(r,mnx-3,mxx+3),y=near2?bl.y+(r()-.5)*bl.r*3.2:between(r,mny-3,mxy+3);
       emit({shape:'box',x,y,z:0,len:.06+r()*.24,depth:.06+r()*.2,height:.03+r()*.1,yaw:r()*3.14,pitch:(r()-.5)*.8,roll:(r()-.5)*.8,colour:pick(r,concrete),kind:'rubble'})}
   }
-  if(LV>0||P.blasts&&P.blasts.length)dropUnsupported(pieces);
+  if(LV>0||P.blasts&&P.blasts.length)for(let k=0;k<4&&dropUnsupported(pieces)>0;k++);
   settleLoose(pieces);
   const bb={x0:minX-cx,x1:maxX-cx,y0:minY-cy,y1:maxY-cy};
   return{pieces,info:{style:P.style,shape,floors:Math.max(...vols.map(v=>v.floors+v.z0/storey)),width:+(bb.x1-bb.x0).toFixed(1),depth:+(bb.y1-bb.y0).toFixed(1),height:+(maxTop+(style==='flat'?1:3)).toFixed(1),volumes:vols.length,pieces:pieces.length,colour:wall,condition:P.condition||'intact',interior:!!P.interior}};
 }
 
 // whatever is left hanging in the air in a damaged building falls: slabs, roofs, stairs and columns need something under them
+const BXC=new WeakMap();
 function dropUnsupported(pieces){
   const STR=new Set(['slab','roof','stair','col']);
-  const bx=p=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(const q of pieceVerts(p)){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];if(q[2]>z1)z1=q[2]}return{x0,x1,y0,y1,z0,z1}};
+  const bx=p=>{let c=BXC.get(p);if(c)return c;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(const q of pieceVerts(p)){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];if(q[2]>z1)z1=q[2]}c={x0,x1,y0,y1,z0,z1};BXC.set(p,c);return c};
   const idx=[];pieces.forEach((p,i)=>{if(p.shape&&p.kind!=='rubble'&&p.kind!=='rebar'&&p.kind!=='glass'&&!p.gone)idx.push(i)});
   const B=new Map(idx.map(i=>[i,bx(pieces[i])])),grid=new Map(),kx=v=>Math.floor(v/3);
   for(const i of idx){const b=B.get(i);for(let x=kx(b.x0);x<=kx(b.x1);x++)for(let y=kx(b.y0);y<=kx(b.y1);y++){const k=x+','+y;let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(i)}}
-  const dead=new Set();let n=0;
+  const dead=new Set();let n=0,total=0;
   for(let pass=0;pass<5;pass++){let ch=0;
     for(const i of idx){const p=pieces[i];if(dead.has(i)||!STR.has(p.kind))continue;const b=B.get(i);if(b.z0<.25)continue;
       let ok=false;const seen=new Set();
@@ -434,13 +435,37 @@ function dropUnsupported(pieces){
     for(const l of g2.values())for(let a=0;a<l.length;a++)for(let c=a+1;c<l.length;c++){const b=B.get(l[a]),o=B.get(l[c]);if(b.x0<=o.x1+T&&o.x0<=b.x1+T&&b.y0<=o.y1+T&&o.y0<=b.y1+T&&b.z0<=o.z1+T&&o.z0<=b.z1+T)par.set(f(l[a]),f(l[c]))}
     const ground=new Set();for(const i of all)if(B.get(i).z0<.25)ground.add(f(i));
     for(const i of all)if(!ground.has(f(i)))dead.add(i)}
+  // walls hold only if they stand on something, span a gap between two firm neighbours, or stick out a short way from one
+  {const W=idx.filter(i=>!dead.has(i)&&pieces[i].kind==='wall'),firm=idx.filter(i=>!dead.has(i)&&pieces[i].kind!=='wall'),d=new Map();
+    for(const i of firm)d.set(i,0);for(const i of W)d.set(i,B.get(i).z0<.25?0:9);
+    const nb=new Map(),T=.12;for(const i of W){const b=B.get(i),r=[],seen=new Set();for(let x=kx(b.x0-T);x<=kx(b.x1+T);x++)for(let y=kx(b.y0-T);y<=kx(b.y1+T);y++){const l=grid.get(x+','+y);if(l)for(const j of l){if(j===i||seen.has(j)||dead.has(j))continue;seen.add(j);r.push(j)}}nb.set(i,r)}
+    for(let pass=0;pass<12;pass++){let ch=0;
+      for(const i of W){if(d.get(i)===0)continue;const b=B.get(i);let best=9,L=false,R=false,Bk=false,F=false;
+        for(const j of nb.get(i)){const dj=d.get(j);if(dj===undefined||dj>1)continue;const o=B.get(j),ox=Math.min(o.x1,b.x1)-Math.max(o.x0,b.x0),oy=Math.min(o.y1,b.y1)-Math.max(o.y0,b.y0),oz=Math.min(o.z1,b.z1)-Math.max(o.z0,b.z0);
+          if(oz<-.001&&Math.abs(o.z1-b.z0)<=.3&&ox>.1&&oy>.1){best=Math.min(best,dj===0?0:2);continue}   // standing on it
+          if(oz>.1){if(Math.abs(o.x1-b.x0)<=T&&oy>.1){dj===0?L=true:F=true}else if(Math.abs(o.x0-b.x1)<=T&&oy>.1){dj===0?R=true:F=true}
+            else if(Math.abs(o.y1-b.y0)<=T&&ox>.1){dj===0?L=true:F=true}else if(Math.abs(o.y0-b.y1)<=T&&ox>.1){dj===0?R=true:F=true}}}
+        // two firm sides: a lintel or span. One firm side only: a short stub.
+        let v=best;if(v>1&&L&&R)v=0;else if(v>1&&(L||R)&&Math.min(b.x1-b.x0,b.y1-b.y0)<=1.7&&Math.max(b.x1-b.x0,b.y1-b.y0)<=2.2)v=1;
+        if(v<d.get(i)){d.set(i,v);ch++}}
+      if(!ch)break}
+    for(const i of W)if(d.get(i)>1)dead.add(i)}
   // window glass with nothing to sit in goes
   const gl=[];pieces.forEach((p,i)=>{if(p.shape&&p.kind==='glass'&&!dead.has(i)&&bx(p).z0>.25)gl.push(i)});
   const solid=idx.filter(i=>!dead.has(i)&&pieces[i].kind!=='glass');
   for(const i of gl){const b=bx(pieces[i]);if(!solid.some(j=>{const o=B.get(j);return b.x0<=o.x1+.12&&o.x0<=b.x1+.12&&b.y0<=o.y1+.12&&o.y0<=b.y1+.12&&b.z0<=o.z1+.12&&o.z0<=b.z1+.12}))dead.add(i)}
-  for(const i of dead){const p=pieces[i];if(p.kind==='glass'){p.gone=true;continue}p.kind='rubble';p.collide=false;p.pitch=(p.pitch||0)+(Math.random()-.5)*.5;p.roll=(p.roll||0)+(Math.random()-.5)*.5;p.mat=undefined;n++}
-  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone&&pieces[i].kind==='glass')pieces.splice(i,1);
-  return n}
+  const add=[];for(const i of dead){const p=pieces[i];if(p.kind==='glass'){p.gone=true;continue}if(B.get(i)&&B.get(i).z0>1.8){p.gone=true;if(Math.random()<.4){const sz=Math.max(.25,Math.min(1.1,Math.min(p.len,p.depth,p.height)*.9));add.push({shape:'box',x:p.x+(Math.random()-.5)*3,y:p.y+(Math.random()-.5)*3,z:0,len:sz*(.8+Math.random()*.8),depth:sz*(.7+Math.random()*.6),height:sz*(.4+Math.random()*.5),yaw:Math.random()*3.14,pitch:(Math.random()-.5)*.5,roll:(Math.random()-.5)*.5,colour:p.colour,kind:'rubble',collide:false})}continue}p.kind='rubble';p.collide=false;p.pitch=(p.pitch||0)+(Math.random()-.5)*.5;p.roll=(p.roll||0)+(Math.random()-.5)*.5;p.mat=undefined;n++}
+  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone)pieces.splice(i,1);pieces.push(...add);total=dead.size;
+  // details (frames, trim, glass, rebar) only stay where some structure still holds them
+  {const SU=new Set(['wall','col','slab','roof','stair']),str=[],det=[];
+    pieces.forEach((p,i)=>{if(!p.shape||p.kind==='rubble')return;(SU.has(p.kind)?str:det).push(i)});
+    const g3=new Map(),b3=new Map(),T=.2;for(const i of str){const b=bx(pieces[i]);b3.set(i,b);for(let x=kx(b.x0-T);x<=kx(b.x1+T);x++)for(let y=kx(b.y0-T);y<=kx(b.y1+T);y++){const k=x+','+y;let l=g3.get(k);if(!l)g3.set(k,l=[]);l.push(i)}}
+    const drop=new Set();
+    for(const i of det){const b=bx(pieces[i]);if(b.z0<.4)continue;let ok=false;const l=g3.get(kx((b.x0+b.x1)/2)+','+kx((b.y0+b.y1)/2));
+      for(const [k,lst] of [[0,l]])if(lst)for(const j of lst){const o=b3.get(j);if(b.x0<=o.x1+T&&o.x0<=b.x1+T&&b.y0<=o.y1+T&&o.y0<=b.y1+T&&b.z0<=o.z1+T&&o.z0<=b.z1+T){ok=true;break}}
+      if(!ok)drop.add(i)}
+    total+=drop.size;if(drop.size){const keep=pieces.filter((p,i)=>!drop.has(i));pieces.length=0;pieces.push(...keep)}}
+  return total}
 // loose rubble lands: drop each piece straight down until it rests on the ground or on something below it, so nothing hangs in the air
 function settleLoose(pieces){
   const box=p=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(const q of pieceVerts(p)){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];if(q[2]>z1)z1=q[2]}return{x0,x1,y0,y1,z0,z1}};
