@@ -453,7 +453,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.storey||(it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3);
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.7),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}

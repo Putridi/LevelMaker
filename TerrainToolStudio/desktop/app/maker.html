@@ -1012,8 +1012,8 @@ function create(pieces,opts){
   const weldOK=(a,c)=>{const ox=Math.min(a.bb[3],c.bb[3])-Math.max(a.bb[0],c.bb[0]),oy=Math.min(a.bb[4],c.bb[4])-Math.max(a.bb[1],c.bb[1]),oz=Math.min(a.bb[5],c.bb[5])-Math.max(a.bb[2],c.bb[2]);
     return !(ox<-.07||oy<-.07||oz<-.07)&&((ox>.1)+(oy>.1)+(oz>.1))>=2};
   const brickify=b=>{if(b.brick||b.frame||b.gone||!b.static||!b.wall)return[];const mp=pcs[b.mp];if(!mp||mp.hide)return[];
-    const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,T=(long?b.h[1]:b.h[0])*2,H=b.h[2]*2,nc=Math.max(2,Math.round(H/(o.fine?.15:.3))),cH=H/nc,I=[1,0,0,0,1,0,0,0,1],plaster=rawColour[b.mp];
-    const segs=[];for(let r=0;r<nc;r++){let x=-L/2,first=true;while(x<L/2-.02){let w=o.fine?.22+Math.random()*.18:.45+Math.random()*.3;if(first&&r%2)w*=.5;first=false;if(x+w>L/2-(o.fine?.08:.15))w=L/2-x;segs.push([x+w/2,w,r]);x+=w}}
+    const long=b.h[0]>=b.h[1],L=(long?b.h[0]:b.h[1])*2,T=(long?b.h[1]:b.h[0])*2,H=b.h[2]*2,coarse=!o.fine&&bodies.length>o.maxBodies*.55,nc=Math.max(2,Math.round(H/(o.fine?.15:coarse?.9:.4))),cH=H/nc,I=[1,0,0,0,1,0,0,0,1],plaster=rawColour[b.mp];
+    const segs=[];for(let r=0;r<nc;r++){let x=-L/2,first=true;while(x<L/2-.02){let w=o.fine?.22+Math.random()*.18:coarse?.9+Math.random()*.4:.55+Math.random()*.3;if(first&&r%2)w*=.5;first=false;if(x+w>L/2-(o.fine?.08:.15))w=L/2-x;segs.push([x+w/2,w,r]);x+=w}}
     const oldKids=b.kids,oldNb=b.nb.slice(),made=[],oldMp={...mp};
     segs.forEach(([cx,w,r],i)=>{const loc=long?[cx,0,-H/2+(r+.5)*cH]:[0,cx,-H/2+(r+.5)*cH];
       const bk=BRICKS[Math.floor(Math.random()*BRICKS.length)],col=o.fine&&plaster&&plaster[0]==='#'?plaster:Math.random()<.3&&plaster&&plaster[0]==='#'?plaster:bk,pc={...oldMp,len:long?w:T,depth:long?T:w,height:cH,colour:col,rot:b.R.slice(),yaw:0,pitch:0,roll:0};
@@ -1025,6 +1025,8 @@ function create(pieces,opts){
     for(const n of oldNb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1);for(const m of made)if(weldOK(m,n)){m.nb.push(n);n.nb.push(m)}}
     b.nb=[];b.gone=true;b.static=false;sim.dirty=false;for(const m of made)sync(m);return made};
   sim.setBrick=v=>{o.brick=v};
+  // a wall part that lets go falls as a crumble of bricks, not as one big slab
+  const crumble=b=>b.wall&&o.brick&&!o.studs&&b.static&&bodies.length+(bodies.length>o.maxBodies*.55?12:30)<o.maxBodies?brickify(b):[];
   const wallBreak=b=>{if(!b.wall||!o.studs)return b.dmg>=b.hpMax;if(!b.frame&&b.dmg>=b.hpMax)frameUp(b);return !!b.frame&&b.dmg>=b.hpMax*(1+LAYER.stud)};
   sim.setStuds=v=>{o.studs=v};sim.toolLife=5;sim.setLife=v=>{sim.toolLife=v};
   const shade=b=>{if(sim.tint||b.tool)return;
@@ -1084,7 +1086,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
-      if(b.static){dmgIn(b,load*2.9);shade(b);if(wallBreak(b)){free(b);const J=Math.min(5*o.vscale,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}
+      if(b.static){dmgIn(b,load*2.9);shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x);const J=Math.min(5*o.vscale,power*f*f*1800/Math.max(300,x.m))*(parts.length?.5+Math.random()*.7:1);x.v=mul(dir,J);x.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3]}if(!parts.length&&b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}
         else if(b.wall&&o.brick&&!o.studs&&b.dmg>=b.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies){for(const nb of brickify(b))blast(nb)}}
       else{const J=Math.min(7*o.vscale,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}};
     for(const b of bodies.slice())blast(b);
@@ -1203,7 +1205,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
             if(A.small&&B.small)continue;
             {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
             const cs=narrow(A,B);if(!cs)continue;
-            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&!wallBreak(B)&&B.wall&&o.brick&&!o.studs&&B.dmg>=B.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies)brickify(B);else if(!B.tool&&wallBreak(B)){free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&!wallBreak(B)&&B.wall&&o.brick&&!o.studs&&B.dmg>=B.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies)brickify(B);else if(!B.tool&&wallBreak(B)){const parts=crumble(B);if(parts.length){for(const x of parts){free(x);x.v=add(x.v,mul(A.v,.3+Math.random()*.3))}}else free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
             const fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);
             if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
             for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}}}
@@ -1253,7 +1255,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     sim.pendulums=sim.pendulums.filter(p=>p.life>0);
     for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
     // delayed storey collapses
-    if(sim.pend.length){const keep=[];for(const e of sim.pend){if(sim.t>=e.t){for(const b of e.bodies)if(b.static)free(b,[(Math.random()-.5)*.4,(Math.random()-.5)*.4,0])}else keep.push(e)}sim.pend=keep}
+    if(sim.pend.length){const keep=[];for(const e of sim.pend){if(sim.t>=e.t){for(const b of e.bodies)if(b.static){const parts=crumble(b);for(const x of parts.length?parts:[b])free(x,[(Math.random()-.5)*.4,(Math.random()-.5)*.4,0]);if(!parts.length&&b.m>500&&!b.tool)frag(b,2,null)}}else keep.push(e)}sim.pend=keep}
     if(sim.dirty&&(!sim.lastStress||sim.t-sim.lastStress>.25)){sim.lastStress=sim.t;settleStress()}
     // anything newly loose needs a place in the broad phase next step; static ones left the shash
   };
@@ -1563,7 +1565,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.storey||(it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3);
-  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
+  const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.7),vscale:it.info&&it.info.shape==='kit'?.45:1,fine:!!(it.info&&it.info.shape==='kit'),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
   if($('phCell').value!=='auto-off')while(PHY.sim.bodies.length>(+$('phMax').value)&&cell<4.5){cell=Math.round((cell+.8)*10)/10;PHY.sim=mkSim(cell)}
