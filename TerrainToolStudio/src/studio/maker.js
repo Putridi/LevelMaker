@@ -431,13 +431,14 @@ function pieceVerts(p){
 }
 /* ----- custom buildings: a plan drawn on a snap grid (cells of 0.5 m) becomes walls, floors, doors, windows, stairs and a roof ----- */
 const CG=.5;
-const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4};
+const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4,leaf:1.0,arch:2.4,bars:1.0};
 function customRect(r){return{x0:Math.min(r[0],r[2]),y0:Math.min(r[1],r[3]),x1:Math.max(r[0],r[2]),y1:Math.max(r[1],r[3])}}
 // the rooms on a floor cover a side of a wall: exterior walls have a room on one side only
 function wallIsExt(fl,w){const hor=w[1]===w[3],mx=(w[0]+w[2])/2,my=(w[1]+w[3])/2,e=.5,ins=(x,y)=>fl.rooms.some(r=>{const q=customRect(r);return x>q.x0+.01&&x<q.x1-.01&&y>q.y0+.01&&y<q.y1-.01});
   const a=hor?ins(mx,my-e):ins(mx-e,my),b=hor?ins(mx,my+e):ins(mx+e,my);return a!==b}
 // geometry of a stair in its own frame (a across, b along, metres): landing at b=0, treads from there; returns steps, hole and footprint
-function stairGeom(kind,storey){const tread=.27,sn=Math.ceil(storey/.18),n1=Math.ceil(sn/2),n2=sn-n1,riser=storey/sn;
+function stairGeom(kind,storey){if(kind==='L')return{kind,sn:3,riser:.3,tread:.3,w:.7,len:.9,hole:[-.45,0,.45,.9],foot:[-.45,0,.45,.9]};
+  const tread=.27,sn=Math.ceil(storey/.18),n1=Math.ceil(sn/2),n2=sn-n1,riser=storey/sn;
   if(kind==='S')return{kind,sn,riser,tread,w:1.2,len:sn*tread,hole:[-.65,0,.65,sn*tread],foot:[-.65,0,.65,sn*tread]};
   const bL=1.3,bB=bL+n1*tread+1.1;return{kind,sn,n1,n2,riser,tread,w:2.8,len:bB,hole:[-1.33,bL+(n1-n2)*tread,1.33,bB],foot:[-1.4,0,1.4,bB]}}
 function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a,b]:k===1?[-b,a]:k===2?[-a,-b]:[b,-a];return[s.x*CG+p,s.y*CG+q]}}
@@ -448,6 +449,10 @@ const THEMES={
   office:{label:'Office / building',wall:'#d8d4c8',floor:'#7a7468',ceil:'#e6e3da',trim:'#5b564c',light:'#fff6d6',pipe:'#9a968a',storey:3},
   sewer:{label:'Sewer / tunnels',wall:'#6f7568',floor:'#4a5046',ceil:'#5d6358',trim:'#3a3f36',light:'#b7d98a',pipe:'#7a5a3b',storey:3.2,water:'#2f4a3d'},
   bunker:{label:'Bunker / military',wall:'#8d8b82',floor:'#5f5d56',ceil:'#7b796f',trim:'#4a483f',light:'#f2d38a',pipe:'#5e6b57',storey:2.8},
+  hospital:{label:'Hospital / clinic',wall:'#cfe0d6',floor:'#9aa8a0',ceil:'#eef3ef',trim:'#4f7f9a',light:'#ffffff',pipe:'#b8c4be',storey:3},
+  prison:{label:'Prison / cell block',wall:'#8a8d90',floor:'#5a5d60',ceil:'#74777a',trim:'#2e3033',light:'#e9e2c4',pipe:'#6a6d70',storey:3.2},
+  subway:{label:'Subway station',wall:'#c9c6ba',floor:'#55585c',ceil:'#8b8e92',trim:'#e8c53b',light:'#f4f1e0',pipe:'#6a6d70',storey:4.2},
+  cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
   dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
 };
 function makeCustom(plan){
@@ -472,14 +477,17 @@ function makeCustom(plan){
         if(q.o.t==='win'||q.o.t==='big'){const sill=q.o.t==='big'?.5:.9;seg(lo,hi,0,sill);seg(lo,hi,head,storey);
           put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,head-sill,S.glass||'#2b343c',{kind:'glass'});
           if(ext&&!IN)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim)}
-        else{const dh=Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);
-          if(IN){const fw=.1,mid=(lo+hi)/2;for(const sd of[-1,1]){const p=mid+sd*((hi-lo)/2-fw/2);put('box',hor?p-cx:line-cx,hor?line-cy:p-cy,zb,hor?fw:th+.04,hor?th+.04:fw,dh,IN.trim)}put('box',hor?mid-cx:line-cx,hor?line-cy:mid-cy,zb+dh-.1,hor?hi-lo:th+.04,hor?th+.04:hi-lo,.1,IN.trim)}
+        else{const dh=q.o.t==='arch'?Math.min(2.5,storey-.3):Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);
+          if(q.o.t==='leaf'){put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo-.2:.06,hor?.06:hi-lo-.2,dh-.05,IN?'#7a6a55':'#3a2c20',{kind:'door'})}
+          if(q.o.t==='bars'){const n=Math.floor((hi-lo)/.14);for(let k=0;k<=n;k++){const pp=lo+.05+k*((hi-lo-.1)/n);put('box',hor?pp-cx:line-cx,hor?line-cy:pp-cy,zb,.025,.025,dh,'#3a3d42',{kind:'bars'})}}
+          if(IN&&q.o.t!=='arch'){const fw=.1,mid=(lo+hi)/2;for(const sd of[-1,1]){const p=mid+sd*((hi-lo)/2-fw/2);put('box',hor?p-cx:line-cx,hor?line-cy:p-cy,zb,hor?fw:th+.04,hor?th+.04:fw,dh,IN.trim)}put('box',hor?mid-cx:line-cx,hor?line-cy:mid-cy,zb+dh-.1,hor?hi-lo:th+.04,hor?th+.04:hi-lo,.1,IN.trim)}
           if(!IN&&f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20')}
         c=Math.max(c,hi)}
       seg(c,a1,0,storey)}
     // stairs up to the next floor
     for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),sb=(a,b,len,dep,z,h)=>{const p=T(a,b),sw=((s.dir||0)%2)===1;put('box',p[0]-cx,p[1]-cy,zb+z,sw?dep:len,sw?len:dep,h,'#8f8a7d',{kind:'stair',collide:true})};
-      if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
+      if(g.kind==='L'){const T2=T(0,.2),nr=Math.floor(storey/.3);for(const sx of[-.25,.25]){const p=T(sx,.2);put('box',p[0]-cx,p[1]-cy,zb,.05,.05,storey,'#5d6168',{kind:'ladder'})}for(let k=1;k<=nr;k++)sb(0,.2,.5,.04,k*.3-.04,.04);for(const q of pieces.slice(-nr))q.colour='#8c9096'}
+      else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
     // furnishings and lights from the theme
@@ -492,6 +500,11 @@ function makeCustom(plan){
       if(plan.theme==='ship'&&W>3&&D>3){for(let k=0;k<Math.min(4,Math.floor((long?W:D)/1.6));k++){const a=(k+.5)*1.6+.3,px=long?X0+a-cx:X0+.35-cx,py=long?Y1-.35-cy:Y0+a-cy;put('box',px,py,zb+(f===0?.15:0),long?1.2:.6,long?.6:1.2,1.0,'#2b3340',{kind:'console'});put('box',px,py,zb+(f===0?.15:0)+1.0,long?1.0:.05,long?.05:1.0,.4,'#6fd2ff',{kind:'glass'})}}
       if(plan.theme==='office'&&W>3&&D>3&&W*D>=14){const n=Math.min(4,Math.floor(W*D/14));for(let k=0;k<n;k++)put('box',X0+1.2+(k%2)*Math.min(3,W/2-1)-cx,Y0+1+Math.floor(k/2)*1.8-cy,zb+(f===0?.15:0),1.6,.8,.75,IN.trim,{kind:'furniture'})}
       if(plan.theme==='bunker'&&W>3&&D>3){for(let k=0;k<2+seed%3;k++)put('box',X1-.7-(k%2)*.8-cx,Y1-.6-Math.floor(k/2)*.7-cy,zb+(f===0?.15:0)+(k>1?.5:0),.7,.6,.5,'#6a5a3a',{kind:'furniture'})}
+      if(plan.theme==='hospital'&&W>3&&D>3){const n=Math.min(5,Math.floor(long?W/2.4:D/2.4));for(let k=0;k<n;k++){const a=(k+.5)*(long?W:D)/n,px=long?X0+a-cx:X0+.6-cx,py=long?Y1-.7-cy:Y0+a-cy;put('box',px,py,zb+(f===0?.15:0)+.2,long?.9:2,long?2:.9,.35,'#e8f0f4',{kind:'furniture'});put('box',px,py,zb+(f===0?.15:0)+.55,long?.9:.5,long?.5:.9,.1,IN.trim,{kind:'furniture'})}}
+      if(plan.theme==='prison'&&W*D<26&&W>1.8&&D>1.8){const z0=zb+(f===0?.15:0);put('box',X0+.55-cx,Y0+1.1-cy,z0+.3,.9,2,.1,'#6a6d70',{kind:'furniture'});put('box',X0+.55-cx,Y0+1.1-cy,z0+1.1,.9,2,.1,'#6a6d70',{kind:'furniture'});put('box',X1-.4-cx,Y1-.4-cy,z0,.5,.5,.5,'#c9ccce',{kind:'furniture'})}
+      if(plan.theme==='subway'&&W>6&&D>3){const z0=zb+(f===0?.15:0);const ex=long?X0+.3-cx:mx,ey=long?my:Y0+.3-cy;put('box',long?mx:X0+.15-cx,long?Y1-.3-cy:my,z0,long?W-.6:.3,long?.3:D-.6,.02,IN.trim,{kind:'furniture'});
+        for(let k=0;k<Math.floor((long?W:D)/4);k++){const a=(k+.5)*4+.5,px=long?X0+a-cx:mx,py=long?my:Y0+a-cy;put('box',px,py,z0,.5,.5,storey-.4,IN.wall==='#c9c6ba'?'#9a978c':IN.wall,{kind:'col',collide:true});if(k%2===0)put('box',long?px+1.5:px,long?py+1.2:py+1.5,z0,1.6,.5,.5,IN.trim,{kind:'furniture'})}}
+      if(plan.theme==='cave'&&W>3&&D>3){for(let k=0;k<3+seed;k++){const px=X0+.6+((k*37)%100)/100*(W-1.2)-cx,py=Y0+.6+((k*61)%100)/100*(D-1.2)-cy,h=.5+((k*23)%10)/10*1.4;put('pyr',px,py,zb+(f===0?.15:0),.5+h*.3,.5+h*.3,h,IN.wall,{kind:'rock'})}}
       if(plan.theme==='dungeon'&&W>3&&D>3){for(const[sx,sy]of[[X0+.5,Y0+.5],[X1-.5,Y0+.5],[X0+.5,Y1-.5],[X1-.5,Y1-.5]])put('box',sx-cx,sy-cy,zb+(f===0?.15:0),.4,.4,storey-.2,IN.trim,{kind:'col',collide:true})}}
   });
   // a ceiling over the top floor of an interior level
