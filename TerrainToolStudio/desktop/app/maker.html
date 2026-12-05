@@ -40,17 +40,41 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #gallery canvas{width:100%;aspect-ratio:5/4;display:block;background:radial-gradient(#242a30,#13161a);border:2px solid #2a2a2a;border-radius:4px;cursor:pointer}
 #gallery canvas.on{border-color:#26a0ff}
 .note{color:#8a8a8a;line-height:1.45;margin:6px 0}
+#plan{position:fixed;inset:0;z-index:60;background:#101418;display:flex;flex-direction:column}
+#ptb{display:flex;gap:8px;flex-wrap:wrap;padding:8px;background:#161b20;border-bottom:1px solid #000}
+#ptb .g{display:flex;align-items:center;gap:3px;background:#1d242b;border:1px solid #333b44;border-radius:6px;padding:3px 6px;color:#aab}
+#ptb button,#ptb select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:4px 8px;font-size:12px;width:auto;cursor:pointer}
+#ptb button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#ptb button.main{background:#1f9d55;border-color:#1f9d55;color:#fff}
+#pc{flex:1;width:100%;min-height:0;cursor:crosshair;touch-action:none}
+#pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
 </style>
 </head>
 <body>
 <header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
 <a href="index.html">Studio start</a>
 <button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="all" class="main">Export all as FBX pack</button></header>
+<div id="plan" style="display:none">
+<div id="ptb">
+<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
+<span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
+<span class="g"><b>Building</b><select id="pStyle"></select><label style="display:flex;gap:4px;align-items:center;margin:0">Storey m <input type="number" id="pStorey" min="2.4" max="5" step=".1" style="width:60px"></label><select id="pRoof"><option value="flat">Flat roof</option><option value="gable">Gable roof</option><option value="hip">Hipped roof</option><option value="mono">Single slope</option><option value="none">No roof</option></select><input id="pName" style="width:120px;background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:3px 6px"></span>
+<span class="g"><button id="pUndo">Undo</button><button id="pClear">Clear floor</button><button id="pDone" class="main">Build in 3D</button><button id="pClose">Close</button></span>
+</div>
+<canvas id="pc"></canvas><div id="pInfo"></div>
+</div>
 <main>
 <aside>
 <h3>Make</h3>
-<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option></select></label>
+<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option><option value="custom">Custom building (draw your own plan)</option></select></label>
 <div id="gP" style="display:none"><label><span>Prop set</span><select id="propset"><option value="all">Everything</option><option value="fences">Fences, walls and hedges</option><option value="vehicles">Vehicles</option><option value="street">Street furniture</option><option value="farm">Farm</option><option value="military">Military</option></select></label></div>
+<div id="gC" style="display:none">
+<h3>Custom building</h3>
+<p class="note">Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
+<button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
+<label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="blank">Blank</option></select></label>
+</div>
 <div id="gB">
 <h3>Style</h3>
 <label><span>Style</span><select id="style"></select></label>
@@ -642,6 +666,59 @@ function pieceVerts(p){
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
 }
+/* ----- custom buildings: a plan drawn on a snap grid (cells of 0.5 m) becomes walls, floors, doors, windows, stairs and a roof ----- */
+const CG=.5;
+const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4};
+function customRect(r){return{x0:Math.min(r[0],r[2]),y0:Math.min(r[1],r[3]),x1:Math.max(r[0],r[2]),y1:Math.max(r[1],r[3])}}
+// the rooms on a floor cover a side of a wall: exterior walls have a room on one side only
+function wallIsExt(fl,w){const hor=w[1]===w[3],mx=(w[0]+w[2])/2,my=(w[1]+w[3])/2,e=.5,ins=(x,y)=>fl.rooms.some(r=>{const q=customRect(r);return x>q.x0+.01&&x<q.x1-.01&&y>q.y0+.01&&y<q.y1-.01});
+  const a=hor?ins(mx,my-e):ins(mx-e,my),b=hor?ins(mx,my+e):ins(mx+e,my);return a!==b}
+// geometry of a stair in its own frame (a across, b along, metres): landing at b=0, treads from there; returns steps, hole and footprint
+function stairGeom(kind,storey){const tread=.27,sn=Math.ceil(storey/.18),n1=Math.ceil(sn/2),n2=sn-n1,riser=storey/sn;
+  if(kind==='S')return{kind,sn,riser,tread,w:1.2,len:sn*tread,hole:[-.65,0,.65,sn*tread],foot:[-.65,0,.65,sn*tread]};
+  const bL=1.3,bB=bL+n1*tread+1.1;return{kind,sn,n1,n2,riser,tread,w:2.8,len:bB,hole:[-1.33,bL+(n1-n2)*tread,1.33,bB],foot:[-1.4,0,1.4,bB]}}
+function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a,b]:k===1?[-b,a]:k===2?[-a,-b]:[b,-a];return[s.x*CG+p,s.y*CG+q]}}
+function customHoles(fl,storey){const out=[];for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),c=[T(g.hole[0],g.hole[1]),T(g.hole[2],g.hole[3])];out.push({x0:Math.min(c[0][0],c[1][0]),y0:Math.min(c[0][1],c[1][1]),x1:Math.max(c[0][0],c[1][0]),y1:Math.max(c[0][1],c[1][1])})}return out}
+function makeCustom(plan){
+  const S=resolve(plan.style,{style:plan.style}),storey=plan.storey||3,pieces=[],nf=plan.floors.length,t0=.3,t1=.15;
+  const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const grow=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
+  for(const fl of plan.floors){for(const r of fl.rooms){const q=customRect(r);grow(q.x0*CG,q.y0*CG);grow(q.x1*CG,q.y1*CG)}for(const w of fl.walls){grow(w[0]*CG,w[1]*CG);grow(w[2]*CG,w[3]*CG)}}
+  if(x0>x1){x0=y0=0;x1=y1=4}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2;
+  const slab=(ax0,ay0,ax1,ay1,z,h,holes)=>{let rs=[[ax0,ay0,ax1,ay1]];for(const H of holes){const nx=[];for(const r of rs){if(H.x1<=r[0]||H.x0>=r[2]||H.y1<=r[1]||H.y0>=r[3]){nx.push(r);continue}
+      if(H.x0>r[0])nx.push([r[0],r[1],H.x0,r[3]]);if(H.x1<r[2])nx.push([H.x1,r[1],r[2],r[3]]);const lx=Math.max(r[0],H.x0),hx=Math.min(r[2],H.x1);if(H.y0>r[1])nx.push([lx,r[1],hx,H.y0]);if(H.y1<r[3])nx.push([lx,H.y1,hx,r[3]])}rs=nx}
+    for(const r of rs)if(r[2]-r[0]>.05&&r[3]-r[1]>.05)put('box',(r[0]+r[2])/2-cx,(r[1]+r[3])/2-cy,z,r[2]-r[0],r[3]-r[1],h,'#8f8a7d',{kind:'slab',collide:true})};
+  plan.floors.forEach((fl,f)=>{const zb=f*storey,holes=f>0?customHoles(plan.floors[f-1],storey):[];
+    // floors
+    for(const r of fl.rooms){const q=customRect(r);slab(q.x0*CG,q.y0*CG,q.x1*CG,q.y1*CG,f===0?0:zb-.2,f===0?.15:.2,holes)}
+    // walls with their doorways and windows cut out
+    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=ext?t0:t1,col=ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
+      const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
+      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext})};
+      const head=Math.min(2.3,storey-.4);let c=a0;
+      for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
+        if(q.o.t==='win'||q.o.t==='big'){const sill=q.o.t==='big'?.5:.9;seg(lo,hi,0,sill);seg(lo,hi,head,storey);
+          put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,head-sill,S.glass||'#2b343c',{kind:'glass'});
+          if(ext)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim)}
+        else{const dh=Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);if(f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20')}
+        c=Math.max(c,hi)}
+      seg(c,a1,0,storey)}
+    // stairs up to the next floor
+    for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),sb=(a,b,len,dep,z,h)=>{const p=T(a,b),sw=((s.dir||0)%2)===1;put('box',p[0]-cx,p[1]-cy,zb+z,sw?dep:len,sw?len:dep,h,'#8f8a7d',{kind:'stair',collide:true})};
+      if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
+      else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
+        for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
+  });
+  // roof over the top floor
+  const top=plan.floors[nf-1],zt=nf*storey,roof=plan.roof||'flat';
+  if(top.rooms.length){let rx0=1e9,ry0=1e9,rx1=-1e9,ry1=-1e9;for(const r of top.rooms){const q=customRect(r);rx0=Math.min(rx0,q.x0*CG);ry0=Math.min(ry0,q.y0*CG);rx1=Math.max(rx1,q.x1*CG);ry1=Math.max(ry1,q.y1*CG)}
+    const L=rx1-rx0,D=ry1-ry0,ox=(rx0+rx1)/2-cx,oy=(ry0+ry1)/2-cy,rc=S.roofs[0],oh=S.overhang||.4;
+    if(roof==='gable'||roof==='hip'){const along=L>=D,span=along?D:L,rise=Math.min(5,span*.4);put(roof==='hip'?(Math.abs(L-D)<1.5?'pyr':'hip'):'gable',ox,oy,zt,(along?L:D)+oh*2,span+oh*2,rise,rc,{collide:true,yaw:along?0:Math.PI/2})}
+    else if(roof==='mono')put('mono',ox,oy,zt,L+oh*2,D+oh*2,Math.min(1.6,D*.18),rc,{collide:true,yaw:Math.PI});
+    else if(roof==='flat'){for(const r of top.rooms){const q=customRect(r);put('box',(q.x0+q.x1)*CG/2-cx,(q.y0+q.y1)*CG/2-cy,zt,(q.x1-q.x0)*CG+.2,(q.y1-q.y0)*CG+.2,.25,rc,{collide:true,kind:'roof'})}
+      const pa=S.parapet||.5;for(const w of top.walls)if(wallIsExt(top,w)){const hor=w[1]===w[3];put('box',(w[0]+w[2])*CG/2-cx,(w[1]+w[3])*CG/2-cy,zt+.25,hor?(w[2]-w[0])*CG+.3:.24,hor?.24:(w[3]-w[1])*CG+.3,pa,S.trim)}}}
+  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:S.walls[0]}}}
 /* ----- poly counts and rubble piles ----- */
 const _fc=new Map();
 function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}
@@ -1293,10 +1370,11 @@ let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
-  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'?'none':'';$('gP').style.display=P.kind==='props'?'':'none';
+  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'?'none':'';$('gC').style.display=P.kind==='custom'?'':'none';$('gP').style.display=P.kind==='props'?'':'none';
   items=[];
   if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  else if(P.kind==='custom'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||'Custom').replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=P.seed*1000+i*7919+13,nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
@@ -1458,7 +1536,7 @@ big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.btn===0&&!s.
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
 big.onwheel=e=>{e.preventDefault();view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
-addEventListener('keydown',e=>{if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
+addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
   const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
   if(c&&k==='c'){copySel();e.preventDefault()}else if(c&&k==='v'){pasteAt(null);e.preventDefault()}else if(c&&k==='d'){dupSel();e.preventDefault()}
@@ -1478,7 +1556,7 @@ function phStart(){
   $('phBox').style.display='block';$('dmgBox').style.display='none';$('selBox').style.display='none';
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
-  const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
+  const st=it.storey||(it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3);
   const mkSim=c=>PHYS.create(JSON.parse(PHY.orig),{storey:st,cell:c,maxBodies:Math.round(+$('phMax').value*1.35),sf:+$('phWeak').value,frac:+$('phFrac').value,studs:$('phStuds').checked,brick:$('phBrick').checked,rebar:$('phRebar').checked});
   let cell=+$('phCell').value;PHY.sim=mkSim(cell);
   // big buildings: use bigger parts so the whole thing stays quick
@@ -1563,6 +1641,112 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
   for(const k of['kind','propset','condition','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+/* ----- custom building plan editor ----- */
+const CUS={plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
+const cusNew=()=>({style:'european',storey:3,roof:'flat',name:'Custom_01',floors:[{walls:[],rooms:[],ops:[],stairs:[]}]});
+function cusAddWall(fl,w){ // add a wall, skipping the parts that already have one
+  const hor=w[1]===w[3];let a=hor?Math.min(w[0],w[2]):Math.min(w[1],w[3]),b=hor?Math.max(w[0],w[2]):Math.max(w[1],w[3]);const line=hor?w[1]:w[0];if(b-a<1)return;
+  let parts=[[a,b]];for(const e of fl.walls){const eh=e[1]===e[3];if(eh!==hor||(eh?e[1]:e[0])!==line)continue;const ea=eh?e[0]:e[1],eb=eh?e[2]:e[3],nx=[];
+    for(const p of parts){if(eb<=p[0]||ea>=p[1]){nx.push(p);continue}if(ea>p[0])nx.push([p[0],ea]);if(eb<p[1])nx.push([eb,p[1]])}parts=nx}
+  for(const p of parts)if(p[1]-p[0]>=1)fl.walls.push(hor?[p[0],line,p[1],line]:[line,p[0],line,p[1]])}
+function cusAddRoom(fl,x0,y0,x1,y1){const q=customRect([x0,y0,x1,y1]);fl.rooms.push([q.x0,q.y0,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x1,q.y0]);cusAddWall(fl,[q.x0,q.y1,q.x1,q.y1]);cusAddWall(fl,[q.x0,q.y0,q.x0,q.y1]);cusAddWall(fl,[q.x1,q.y0,q.x1,q.y1])}
+function cusExample(kind){const p=cusNew();
+  if(kind==='house'){p.style='european';p.roof='gable';p.name='Custom_House';
+    for(let f=0;f<2;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
+      cusAddRoom(fl,0,0,24,18);cusAddWall(fl,[14,0,14,18]);cusAddWall(fl,[14,9,24,9]);
+      fl.ops.push({t:'win',x:4,y:0},{t:'win',x:9,y:0},{t:'win',x:19,y:0},{t:'win',x:0,y:5},{t:'win',x:0,y:13},{t:'win',x:24,y:4},{t:'win',x:24,y:14},{t:'win',x:4,y:18},{t:'win',x:19,y:18},{t:'door',x:14,y:13},{t:'door',x:19,y:9});
+      if(!f)fl.ops.push({t:'door',x:10,y:18});else fl.ops.push({t:'win',x:10,y:18})}
+    p.floors[0].stairs.push({kind:'U',x:10,y:17,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===9&&o.y===0))}
+  else if(kind==='flat'){p.style='soviet';p.roof='flat';p.name='Custom_Flats';
+    for(let f=0;f<3;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
+      cusAddRoom(fl,0,0,60,24);cusAddRoom(fl,24,10,36,24);cusAddWall(fl,[24,0,24,10]);cusAddWall(fl,[36,0,36,10]);cusAddWall(fl,[12,0,12,24]);cusAddWall(fl,[48,0,48,24]);cusAddWall(fl,[24,5,36,5]);
+      for(const x of[4,8,16,20,40,44,52,56]){fl.ops.push({t:'win',x,y:0},{t:'win',x,y:24})}fl.ops.push({t:'win',x:30,y:24},{t:'door',x:24,y:16},{t:'door',x:36,y:16},{t:'door',x:12,y:12},{t:'door',x:48,y:12},{t:'door',x:30,y:10});if(!f)fl.ops.push({t:'door',x:30,y:24})}
+    p.floors[0].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[1].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===30&&o.y===24))}
+  return p}
+function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem('studioCustomPlan')||'null')}catch(e){}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample('house')}return CUS.plan}
+const cusSave=()=>{try{localStorage.setItem('studioCustomPlan',JSON.stringify(CUS.plan))}catch(e){}};
+const cusPush=()=>{CUS.hist.push(JSON.stringify(CUS.plan));if(CUS.hist.length>80)CUS.hist.shift()};
+const cusFl=()=>cusPlan().floors[CUS.f];
+const cusSnap=()=>+$('pSnap').value;
+function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(c.width!==W*dpr||c.height!==H*dpr){c.width=W*dpr;c.height=H*dpr}
+  const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0f1317';g.fillRect(0,0,W,H);const Z=CUS.zoom*CG,X=gx=>CUS.ox+gx*Z,Y=gy=>CUS.oy+gy*Z,pl=cusPlan(),fl=cusFl(),st=pl.storey;
+  // grid: a line every cell, stronger every metre and every five
+  const gx0=Math.floor(-CUS.ox/Z)-1,gx1=Math.ceil((W-CUS.ox)/Z)+1,gy0=Math.floor(-CUS.oy/Z)-1,gy1=Math.ceil((H-CUS.oy)/Z)+1;
+  for(let i=gx0;i<=gx1;i++){const maj=i%10===0,m1=i%2===0;if(!maj&&!m1&&Z<9)continue;g.strokeStyle=maj?'#33414d':m1?'#1f2830':'#171e24';g.lineWidth=maj?1.2:1;g.beginPath();g.moveTo(X(i),0);g.lineTo(X(i),H);g.stroke()}
+  for(let i=gy0;i<=gy1;i++){const maj=i%10===0,m1=i%2===0;if(!maj&&!m1&&Z<9)continue;g.strokeStyle=maj?'#33414d':m1?'#1f2830':'#171e24';g.lineWidth=maj?1.2:1;g.beginPath();g.moveTo(0,Y(i));g.lineTo(W,Y(i));g.stroke()}
+  g.fillStyle='#5d7387';g.font='10px sans-serif';for(let i=Math.ceil(gx0/10)*10;i<=gx1;i+=10)g.fillText(i*CG+' m',X(i)+3,12);for(let i=Math.ceil(gy0/10)*10;i<=gy1;i+=10)g.fillText(i*CG+' m',3,Y(i)-3);
+  // the floor below, faint, to line things up
+  if(CUS.f>0){g.strokeStyle='#3b4652';g.lineWidth=Math.max(1,.2*CUS.zoom*.5);for(const w of pl.floors[CUS.f-1].walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}}
+  for(const r of fl.rooms){const q=customRect(r);g.fillStyle='rgba(60,95,130,.28)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+  // stairwells coming up from the floor below
+  if(CUS.f>0)for(const h of customHoles(pl.floors[CUS.f-1],st)){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(X(h.x0/CG),Y(h.y0/CG),(h.x1-h.x0)*CUS.zoom,(h.y1-h.y0)*CUS.zoom)}
+  // walls
+  for(const w of fl.walls){const ext=wallIsExt(fl,w);g.strokeStyle=ext?'#efe9d6':'#b7b19f';g.lineWidth=Math.max(2,(ext?.3:.15)*CUS.zoom);g.lineCap='square';g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
+  // openings
+  for(const o of fl.ops){const w=OPW[o.t]||1,hor=fl.walls.find(e=>(e[1]===e[3]&&e[1]===o.y&&o.x>=e[0]&&o.x<=e[2]))?true:false,cx=X(o.x),cy=Y(o.y),L=w/CG*Z/2;
+    g.save();g.translate(cx,cy);if(!hor)g.rotate(Math.PI/2);
+    if(o.t==='win'||o.t==='big'){g.strokeStyle='#0f1317';g.lineWidth=.34*CUS.zoom;g.beginPath();g.moveTo(-L,0);g.lineTo(L,0);g.stroke();g.strokeStyle='#52c7ff';g.lineWidth=2;g.beginPath();g.moveTo(-L,-3);g.lineTo(L,-3);g.moveTo(-L,3);g.lineTo(L,3);g.stroke()}
+    else{g.strokeStyle='#0f1317';g.lineWidth=.34*CUS.zoom;g.beginPath();g.moveTo(-L,0);g.lineTo(L,0);g.stroke();g.strokeStyle='#ffb04a';g.lineWidth=2;g.beginPath();g.moveTo(-L,0);g.lineTo(-L,-2*L);g.stroke();g.beginPath();g.arc(-L,0,2*L,-Math.PI/2,0);g.stroke()}
+    g.restore()}
+  // stairs
+  const drawStair=(s,ghost)=>{const gm=stairGeom(s.kind,st),T=stairXf(s),pts=[[gm.foot[0],gm.foot[1]],[gm.foot[2],gm.foot[1]],[gm.foot[2],gm.foot[3]],[gm.foot[0],gm.foot[3]]].map(p=>T(p[0],p[1]));
+    g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]/CG),Y(p[1]/CG)):g.moveTo(X(p[0]/CG),Y(p[1]/CG)));g.closePath();g.fillStyle=ghost?'rgba(255,200,90,.18)':'rgba(255,200,90,.3)';g.fill();g.strokeStyle=ghost?'#ffd27a':'#e8a53a';g.lineWidth=2;g.stroke();
+    const n=gm.kind==='S'?gm.sn:gm.n1;g.lineWidth=1;g.strokeStyle='rgba(255,220,150,.7)';
+    for(let k=0;k<n;k++){const b=gm.kind==='S'?k*gm.tread:1.3+k*gm.tread,A=gm.kind==='S'?[-.6,.6]:[-1.3,-.1],p0=T(A[0],b),p1=T(A[1],b);g.beginPath();g.moveTo(X(p0[0]/CG),Y(p0[1]/CG));g.lineTo(X(p1[0]/CG),Y(p1[1]/CG));g.stroke()}
+    const a0=T(0,.3),a1=T(0,gm.kind==='S'?gm.len-.3:gm.len-.3);g.fillStyle='#ffe2a8';g.font='bold 11px sans-serif';const lp=T(0,gm.kind==='S'?gm.len/2:gm.len/2);g.fillText('UP',X(lp[0]/CG)-8,Y(lp[1]/CG)+4);
+    const e=T(gm.kind==='S'?0:0,0.0);g.fillStyle='#7fe08f';g.beginPath();g.arc(X(e[0]/CG),Y(e[1]/CG),3,0,6.3);g.fill()};
+  for(const s of fl.stairs)drawStair(s,false);
+  // what the cursor is about to do
+  const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
+    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
+      g.strokeStyle='#26a0ff';g.lineWidth=2;g.setLineDash([6,4]);if(CUS.tool==='room')g.strokeRect(X(d[0]),Y(d[1]),(ex-d[0])*Z,(ey-d[1])*Z);else{g.beginPath();g.moveTo(X(d[0]),Y(d[1]));g.lineTo(X(ex),Y(ey));g.stroke()}g.setLineDash([]);
+      const w=Math.abs(ex-d[0])*CG,h2=Math.abs(ey-d[1])*CG;$('pInfo').textContent=CUS.tool==='room'?`${w.toFixed(1)} × ${h2.toFixed(1)} m · ${(w*h2).toFixed(1)} m²`:`${Math.max(w,h2).toFixed(1)} m`}
+    else{g.fillStyle='#26a0ff';g.beginPath();g.arc(sx,sy,4,0,6.3);g.fill();$('pInfo').textContent=`x ${(hv[0]*CG).toFixed(1)} m · y ${(hv[1]*CG).toFixed(1)} m · floor ${CUS.f+1} of ${pl.floors.length}`}
+    if(CUS.tool==='stairU'||CUS.tool==='stairS')drawStair({kind:CUS.tool==='stairU'?'U':'S',x:hv[0],y:hv[1],dir:CUS.dir},true)}}
+function cusFloors(){const box=$('pFloors');box.textContent='';cusPlan().floors.forEach((f,i)=>{const b=document.createElement('button');b.textContent=i+1;if(i===CUS.f)b.className='on';b.onclick=()=>{CUS.f=i;cusFloors();cusDraw()};box.append(b)})}
+function cusSyncBar(){const p=cusPlan();$('pStyle').value=p.style;$('pStorey').value=p.storey;$('pRoof').value=p.roof;$('pName').value=p.name||'';document.querySelectorAll('#ptb [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===CUS.tool));cusFloors()}
+function cusOpen(){cusPlan();CUS.open=true;CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);$('plan').style.display='flex';CUS.hist=[];
+  if(!$('pStyle').options.length)for(const k of Object.keys(STYLES)){const o=document.createElement('option');o.value=k;o.textContent=STYLES[k].label;$('pStyle').append(o)}
+  // frame the existing plan
+  const c=$('pc'),W=c.clientWidth||innerWidth,H=c.clientHeight||innerHeight-60;let mx=0,my=0;for(const f of CUS.plan.floors)for(const r of f.rooms){const q=customRect(r);mx=Math.max(mx,q.x1);my=Math.max(my,q.y1)}
+  CUS.zoom=Math.max(14,Math.min(60,Math.min(W/((mx||30)*CG+6),H/((my||24)*CG+6))));CUS.ox=(W-(mx*CG)*CUS.zoom)/2;CUS.oy=(H-(my*CG)*CUS.zoom)/2;cusSyncBar();requestAnimationFrame(cusDraw)}
+function cusClose(rebuild){CUS.open=false;$('plan').style.display='none';cusSave();if(rebuild){$('kind').value='custom';build()}}
+const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*CG;return[Math.round(((e.clientX-r.left-CUS.ox)/Z)/s)*s,Math.round(((e.clientY-r.top-CUS.oy)/Z)/s)*s]};
+const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
+function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
+const pc=$('pc');
+pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
+  if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
+  if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='door'||t==='dbl'||t==='win'||t==='big'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
+    cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
+  if(t==='stairU'||t==='stairS'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
+  if(t==='erase'){const raw=cusRaw(e);cusPush();
+    const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
+    const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
+    const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
+    const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
+pc.addEventListener('pointermove',e=>{if(CUS.pan){CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
+pc.addEventListener('pointerup',e=>{if(CUS.pan){CUS.pan=null;return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
+  if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
+  else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
+pc.addEventListener('contextmenu',e=>e.preventDefault());
+pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
+document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
+$('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
+$('pSnap').onchange=cusDraw;
+$('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
+$('pDup').onclick=()=>{cusPush();const p=cusPlan(),f=p.floors[CUS.f],c=JSON.parse(JSON.stringify(f));c.stairs=[];if(CUS.f+1>=p.floors.length)p.floors.push(c);else p.floors[CUS.f+1]=c;CUS.f++;cusSave();cusSyncBar();cusDraw()};
+$('pDelF').onclick=()=>{const p=cusPlan();if(p.floors.length<2)return;cusPush();p.floors.splice(CUS.f,1);CUS.f=Math.min(CUS.f,p.floors.length-1);cusSave();cusSyncBar();cusDraw()};
+$('pClear').onclick=()=>{cusPush();const fl=cusFl();fl.walls=[];fl.rooms=[];fl.ops=[];fl.stairs=[];cusSave();cusDraw()};
+$('pUndo').onclick=()=>{const s=CUS.hist.pop();if(s){CUS.plan=JSON.parse(s);CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);cusSave();cusSyncBar();cusDraw()}};
+$('pStyle').onchange=()=>{cusPlan().style=$('pStyle').value;cusSave()};$('pStorey').onchange=()=>{cusPlan().storey=Math.max(2.4,Math.min(5,+$('pStorey').value||3));cusSave();cusDraw()};$('pRoof').onchange=()=>{cusPlan().roof=$('pRoof').value;cusSave()};$('pName').onchange=()=>{cusPlan().name=$('pName').value||'Custom';cusSave()};
+$('pDone').onclick=()=>cusClose(true);$('pClose').onclick=()=>cusClose(false);
+$('cEdit').onclick=cusOpen;
+$('cEx').onchange=()=>{const v=$('cEx').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cEx').value='';build()};
+addEventListener('resize',()=>{if(CUS.open)cusDraw()});
+addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape')cusClose(false);else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
+
 build();
 </script>
 </body>
