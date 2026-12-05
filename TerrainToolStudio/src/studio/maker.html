@@ -233,6 +233,7 @@ function fillSizes(){const S=resolve($('style').value,{style:$('style').value,do
 const dmg={},dkey=(P,sd)=>P.style+'|'+P.downtown+'|'+sd;
 let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:1};
 function build(){
+  if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();localStorage.setItem('studioMaker',JSON.stringify(P));
   $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'?'none':'';$('gP').style.display=P.kind==='props'?'':'none';
   items=[];
