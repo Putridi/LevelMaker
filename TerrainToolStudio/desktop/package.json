@@ -1,0 +1,76 @@
+{
+  "name": "terrain-tool-studio",
+  "productName": "Terrain Tool Studio",
+  "version": "1.0.0",
+  "description": "Terrain and block-out tools for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps",
+  "author": "Terrain Tool Studio",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.terraintoolstudio.app",
+    "productName": "Terrain Tool Studio",
+    "files": [
+      "main.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "artifactName": "Terrain-Tool-Studio-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.graphics-design",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Graphics",
+      "maintainer": "Terrain Tool Studio",
+      "syncDesktopName": true
+    },
+    "publish": null
+  },
+  "desktopName": "terrain-tool-studio.desktop",
+  "repository": "github:Putridi/LevelMaker"
+}
