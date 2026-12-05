@@ -19,8 +19,14 @@ run('src/build_ue.py')        # Squad / Unreal edition
 run('src/studio/build_studio.py')  # the Windows program
 
 if '--zip' in sys.argv:
-    for name in ('ER2-Terrain-Tool', 'OHD-Terrain-Tool', 'Unreal-Terrain-Tool', 'Terrain-Tool-Studio'):
+    for name in ('ER2-Terrain-Tool', 'OHD-Terrain-Tool', 'Unreal-Terrain-Tool', 'Terrain-Tool-Studio', 'Terrain-Tool-Studio-Portable'):
         with zipfile.ZipFile(f'share/{name}.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-            for f in os.listdir(f'share/{name}'):
-                z.write(f'share/{name}/{f}', f'{name}/{f}')
+            for root, _, names in os.walk(f'share/{name}'):
+                for f in sorted(names):
+                    full = os.path.join(root, f)
+                    info = zipfile.ZipInfo.from_file(full, os.path.relpath(full, 'share'))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    if f.endswith(('.command', '.sh')):
+                        info.external_attr = 0o755 << 16     # so Mac and Linux can run the launchers
+                    z.writestr(info, open(full, 'rb').read())
         print('share/' + name + '.zip')

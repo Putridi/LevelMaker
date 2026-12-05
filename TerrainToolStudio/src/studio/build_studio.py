@@ -181,7 +181,8 @@ HANDY
 - Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
   FBX files in its Meshes folder imported first.
 
-NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). The program shows
+NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). On Mac or Linux, or without the exe, use
+Terrain-Tool-Studio-Portable.zip instead: unzip it and run the Start Studio launcher for your system. The program shows
 the editor in its own window using Edge, so it runs at the same speed as Edge does.
 
 WINDOWS WARNING: the program is not code-signed, so Windows may show "Windows protected
@@ -195,4 +196,65 @@ Autosaves are kept in %LOCALAPPDATA%\\TerrainToolStudio. Deleting that folder re
 Exports go to your Downloads folder unless you are asked where to save.
 Nothing here has been tested in the games or engines themselves yet.
 ''')
-print('built', os.path.getsize(target + '/Terrain Tool Studio.exe'), 'bytes')
+
+
+# ---- the portable edition: the same pages as plain files, with a launcher each for Windows, Mac and Linux ----
+port = 'share/Terrain-Tool-Studio-Portable'
+shutil.rmtree(port, ignore_errors=True)
+os.makedirs(port + '/app')
+for f in files:
+    shutil.copy(os.path.join(OUT, f), port + '/app/' + f)
+def put(name, text, nl='\n'):
+    with open(port + '/' + name, 'w', encoding='utf-8', newline='') as fh:
+        fh.write(text.replace('\n', nl))
+put('Start Studio (Windows).bat', r"""@echo off
+rem Opens Terrain Tool Studio in its own window using Edge or Chrome, or in your normal browser if neither is found.
+setlocal
+set "PAGE=%~dp0app\index.html"
+set "URL=file:///%PAGE:\=/%"
+set "URL=%URL: =%20%"
+for %%B in ("%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe") do (
+  if exist %%B (start "" %%B "--app=%URL%" & exit /b)
+)
+start "" "%PAGE%"
+""", '\r\n')
+put('Start Studio (Mac).command', r"""#!/bin/bash
+# Opens Terrain Tool Studio in its own window using Chrome, Edge, Brave or Chromium, or in your normal browser otherwise.
+cd "$(dirname "$0")" || exit 1
+PAGE="$PWD/app/index.html"; URL="file://${PAGE// /%20}"
+for APP in "Google Chrome" "Microsoft Edge" "Brave Browser" "Chromium"; do
+  if [ -d "/Applications/$APP.app" ] || [ -d "$HOME/Applications/$APP.app" ]; then open -na "$APP" --args "--app=$URL"; exit 0; fi
+done
+open "$PAGE"
+""")
+put('Start Studio (Linux).sh', r"""#!/bin/bash
+# Opens Terrain Tool Studio in its own window using Chrome, Edge, Brave or Chromium, or in your normal browser otherwise.
+cd "$(dirname "$0")" || exit 1
+PAGE="$PWD/app/index.html"; URL="file://${PAGE// /%20}"
+for B in google-chrome google-chrome-stable microsoft-edge microsoft-edge-stable brave-browser chromium chromium-browser; do
+  if command -v "$B" >/dev/null 2>&1; then nohup "$B" "--app=$URL" >/dev/null 2>&1 & exit 0; fi
+done
+xdg-open "$PAGE" 2>/dev/null || sensible-browser "$PAGE" 2>/dev/null || echo "Open $PAGE in a browser."
+""")
+put('READ ME.txt', r"""TERRAIN TOOL STUDIO - PORTABLE (Windows, Mac and Linux)
+
+The same program as the Windows .exe, as plain web pages. Nothing is installed and nothing leaves your computer.
+
+START IT
+- Windows: double-click "Start Studio (Windows).bat".
+- Mac: double-click "Start Studio (Mac).command". The first time, right-click it and choose Open, then Open again,
+  because macOS does not trust downloaded scripts by default. If it will not run: open Terminal, type
+  chmod +x, a space, drag the file onto the Terminal window, press Return.
+- Linux: run "Start Studio (Linux).sh" (right-click > Run, or ./ in a terminal; chmod +x it first if needed).
+- Or just open app/index.html in any recent browser. The launchers only add a clean window without browser toolbars.
+
+BROWSERS: Chrome, Edge, Brave and Chromium give the best result (and show a "save as" window for exports). Firefox and
+Safari work too; they save exports to your Downloads folder.
+
+Your autosave is kept by the browser for this folder's address, so moving the folder to another place starts a fresh
+autosave. Use File > Save to keep a map file you can open anywhere.
+
+Inside the program: Help > Quick start walks through the order to work in. Exports go to your Downloads folder
+unless you are asked where to save. Nothing here has been tested in the games or engines themselves yet.
+""")
+print('built', os.path.getsize(target + '/Terrain Tool Studio.exe'), 'bytes and the portable edition')
