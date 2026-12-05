@@ -56,7 +56,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="saveProj">Save project</button><button id="openProj">Open project</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"><button id="all" class="main">Export all as FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
-<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
 <span class="g"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select></span>
@@ -706,6 +706,8 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
     for(let k=0;k<n;k++){const b=gm.kind!=='U'?k*gm.tread:1.3+k*gm.tread,A=gm.kind!=='U'?[-.6,.6]:[-1.3,-.1],p0=T(A[0],b),p1=T(A[1],b);g.beginPath();g.moveTo(X(p0[0]/CG),Y(p0[1]/CG));g.lineTo(X(p1[0]/CG),Y(p1[1]/CG));g.stroke()}
     const a0=T(0,.3),a1=T(0,gm.kind!=='U'?gm.len-.3:gm.len-.3);g.fillStyle='#ffe2a8';g.font='bold 11px sans-serif';const lp=T(0,gm.kind!=='U'?gm.len/2:gm.len/2);g.fillText('UP',X(lp[0]/CG)-8,Y(lp[1]/CG)+4);
     const e=T(gm.kind!=='U'?0:0,0.0);g.fillStyle='#7fe08f';g.beginPath();g.arc(X(e[0]/CG),Y(e[1]/CG),3,0,6.3);g.fill()};
+  const drawTube=(pts,r,pend)=>{const path=tubePath(pend&&CUS.hover?pts.concat([CUS.hover]):pts);if(path.length<2)return;g.lineCap='round';g.lineJoin='round';g.strokeStyle=pend?'rgba(38,160,255,.25)':'rgba(120,150,170,.35)';g.lineWidth=r*2/CG*Z;g.beginPath();path.forEach((q,i)=>i?g.lineTo(X(q[0]/CG),Y(q[1]/CG)):g.moveTo(X(q[0]/CG),Y(q[1]/CG)));g.stroke();g.strokeStyle=pend?'#26a0ff':'#9fb6c6';g.lineWidth=Math.max(2,.15*CUS.zoom);for(const sd of[-1,1]){g.beginPath();let first=1;for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l*r*sd,ny=(b[0]-a[0])/l*r*sd,px=X((path[i][0]+nx)/CG),py=Y((path[i][1]+ny)/CG);first?g.moveTo(px,py):g.lineTo(px,py);first=0}g.stroke()}};
+  for(const tb of fl.tubes||[])drawTube(tb.pts,tb.r,false);if(CUS.tubeP)drawTube(CUS.tubeP,+$('pTubeR').value,true);
   for(const s of fl.stairs)drawStair(s,false);
   for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,w=(sw?F.d[1]:F.d[0])/CG*Z,h=(sw?F.d[0]:F.d[1])/CG*Z;g.fillStyle=F.c;g.globalAlpha=.9;g.fillRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);g.globalAlpha=1;g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(X(it.x)-w/2,Y(it.y)-h/2,w,h);if(Z>14){g.fillStyle='#fff';g.font='9px sans-serif';g.fillText(F.n[0],X(it.x)-3,Y(it.y)+3)}}
   // what the cursor is about to do
@@ -727,15 +729,21 @@ const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*C
 const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
 function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
 $('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+function cusTubeDone(){const tp=CUS.tubeP;CUS.tubeP=null;if(tp&&tp.length>1){cusPush();const fl=cusFl();(fl.tubes=fl.tubes||[]).push({pts:tp,r:+$('pTubeR').value});cusSave()}cusDraw()}
 const pc=$('pc');
 pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy};return}
   if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
   if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
   if(t==='door'||t==='dbl'||t==='win'||t==='big'||t==='leaf'||t==='arch'||t==='bars'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
     cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
+  if(t==='hatch'){if(CUS.f<1){$('pInfo').textContent='Hatches cut the floor above: switch to a higher deck first';return}cusPush();cusPlan().floors[CUS.f-1].stairs.push({kind:'H',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
+  if(t==='tube'){const tp=CUS.tubeP;if(!tp){CUS.tubeP=[p];cusDraw();return}const l=tp[tp.length-1];if(l[0]===p[0]&&l[1]===p[1]){cusTubeDone();return}tp.push(p);cusDraw();return}
   if(t==='fur'){cusPush();(fl.items=fl.items||[]).push({k:$('pFur').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='stairU'||t==='stairS'||t==='ladder'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':t==='ladder'?'L':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='erase'){const raw=cusRaw(e);cusPush();
+    const ti=(fl.tubes||[]).findIndex(tb=>tubePath(tb.pts).some(q=>Math.hypot(q[0]-raw[0]*CG,q[1]-raw[1]*CG)<tb.r));
+    if(CUS.f>0){const lf=cusPlan().floors[CUS.f-1],hi=lf.stairs.findIndex(s2=>{if(s2.kind!=='H')return false;const g2=stairGeom('H',cusPlan().storey),T2=stairXf(s2),c=[T2(g2.hole[0],g2.hole[1]),T2(g2.hole[2],g2.hole[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(hi>=0){lf.stairs.splice(hi,1);cusSave();cusDraw();return}}
+    if(ti>=0){fl.tubes.splice(ti,1);cusSave();cusDraw();return}
     const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){fl.items.splice(ii,1);cusSave();cusDraw();return}
     const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
@@ -747,7 +755,7 @@ pc.addEventListener('pointerup',e=>{if(CUS.pan){CUS.pan=null;return}const d=CUS.
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
 pc.addEventListener('contextmenu',e=>e.preventDefault());
 pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
-document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
+document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{if(CUS.tubeP&&b.dataset.t!=='tube')cusTubeDone();CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
 $('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
@@ -762,7 +770,7 @@ $('cEdit').onclick=cusOpen;
 $('cExI').onchange=()=>{const v=$('cExI').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cExI').value='';$('cTheme').value=CUS.plan.theme||'ship';build()};
 $('cEx').onchange=()=>{const v=$('cEx').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cEx').value='';build()};
 addEventListener('resize',()=>{if(CUS.open)cusDraw()});
-addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape')cusClose(false);else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
+addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
 
 build();
 </script>
