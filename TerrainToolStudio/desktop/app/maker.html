@@ -23,6 +23,15 @@ input[type=range]{width:100%}
 label.tick{grid-template-columns:20px 1fr}
 section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #ring{position:absolute;display:none;border:2px solid #ff7a3c;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:rgba(255,122,60,.12)}
+#vtb{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:3;pointer-events:none}
+#vtb .g{display:flex;align-items:center;gap:2px;background:rgba(24,28,33,.92);border:1px solid #333b44;border-radius:6px;padding:3px;pointer-events:auto;font-size:12px;color:#aab}
+#vtb button,#vtb select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:4px 8px;font-size:12px}
+#vtb button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#vtb input[type=range]{width:90px}
+#ctx{position:fixed;display:none;z-index:20;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
+#ctx button{display:flex;justify-content:space-between;width:100%;gap:16px;background:none;border:0;color:#dde;padding:5px 10px;font-size:12px;text-align:left;border-radius:4px}
+#ctx button:hover:not(:disabled){background:#2a6df4}#ctx button:disabled{color:#667}#ctx i{color:#889;font-style:normal}#ctx hr{border:0;border-top:1px solid #333b44;margin:3px 0}
+#insp{display:none}
 #stage{position:relative;flex:1;min-height:0;background:radial-gradient(#242a30,#13161a)}
 #big{width:100%;height:100%;display:block;cursor:grab}
 #info{position:absolute;left:12px;bottom:10px;color:#9aa;pointer-events:none;text-shadow:0 1px 2px #000}
@@ -61,11 +70,19 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Condition</span><select id="condition"><option value="intact">Intact</option><option value="damaged">Damaged (breaches, rubble)</option><option value="ruin">Ruin (broken walls, no roof)</option></select></label>
 </div>
 <div id="dmgBox"><h3>Destruction</h3>
-<label class="chk"><input type="checkbox" id="paintOn"> <span>Paint damage on the preview</span></label>
-<label><span>Brush size (m)</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"></label>
-<label class="chk"><input type="checkbox" id="erase"> <span>Erase (or hold Alt)</span></label>
-<div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div>
-<p class="note">Turn paint on, then drag over the building to blast it: walls break up, floors and roofs lose their supports and fall, columns and rebar are left standing and rubble piles up. Right-drag to turn the view. Works on any Condition setting.</p></div>
+<p class="note">Pick the <b>Paint</b> tool in the bar above the preview, then drag over the building. The brush shows on the walls and roof as you go, and the orange trail marks what you have painted. Walls break into ragged panels, unsupported floors and roofs fall, columns and rebar stay standing and rubble piles up.</p>
+<div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
+<div id="selBox"><h3>Selection</h3>
+<p class="note" id="selInfo"></p>
+<div id="insp">
+<label class="pair"><span>X, Y (m)</span><input type="number" id="ix" step=".1"><input type="number" id="iy" step=".1"></label>
+<label><span>Height off floor</span><input type="number" id="iz" step=".1"></label>
+<label class="pair"><span>Length, depth</span><input type="number" id="il" step=".1" min=".05"><input type="number" id="id" step=".1" min=".05"></label>
+<label><span>Height</span><input type="number" id="ih" step=".1" min=".05"></label>
+<label><span>Turn (degrees)</span><input type="number" id="ia" step="1"></label>
+<label><span>Colour</span><input type="color" id="ic"></label>
+</div>
+<p class="note">Right-click the preview for copy, paste, duplicate, delete, mirror and turn. Manual edits last until you change a setting or press Randomise, so export first.</p></div>
 <h3>Variants</h3>
 <label><span>How many</span><input type="range" id="count" min="1" max="24" value="8"></label>
 <label><span>Seed</span><input type="number" id="seed" value="1"></label>
@@ -74,7 +91,15 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <p class="note">The pack is one FBX per building (centimetres, floor at the origin, door side towards +Y in the editor), flat colours as materials, and simple collision boxes for the main walls and roofs. Details such as windows have no collision. Import the whole folder into Unreal or Unity; replace any one building by swapping its mesh.</p>
 </aside>
 <section>
-<div id="stage"><canvas id="big"></canvas><div id="info"></div><div id="ring"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
+<div id="stage"><canvas id="big"></canvas><div id="info"></div><div id="vtb">
+<div class="g"><button data-tool="select" title="Select (Q)">Select</button><button data-tool="move" title="Move (W)">Move</button><button data-tool="rotate" title="Rotate (E)">Rotate</button><button data-tool="paint" title="Paint damage (B)">Paint</button></div>
+<div class="g"><button id="spc" title="Gizmo axes: World or Local">World</button></div>
+<div class="g"><button id="gsnap" title="Grid snap (G)">Grid</button><select id="gsize" title="Grid snap size (cm)"><option value="5">5 cm</option><option value="10">10 cm</option><option value="25">25 cm</option><option value="50">50 cm</option><option value="100">1 m</option><option value="200">2 m</option><option value="500">5 m</option></select></div>
+<div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
+<div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
+<div class="g"><button id="trailBtn" title="Show the painted trail">Trail</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
+</div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
 <div id="gallery"></div>
 </section>
 </main>
@@ -666,48 +691,76 @@ function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(P.length<3)ret
   return lo.slice(0,-1).concat(up.slice(0,-1))}
 function project(pieces){
   const polys=[],shadow=[];
-  for(const p of pieces){const s=solidM(p.shape),w=pieceVerts(p);
+  for(let pi=0;pi<pieces.length;pi++){const p=pieces[pi],s=solidM(p.shape),w=pieceVerts(p);
     const pc=[p.x,p.y,p.z+p.height/2];
     for(const f of s.f){const P=f.map(k=>w[k]),a=P[0],b=P[1],d=P[2];
       let nn=[(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])];
       const l=Math.hypot(...nn)||1;nn=nn.map(k=>k/l);const cen=P.reduce((q,v)=>[q[0]+v[0]/P.length,q[1]+v[1]/P.length,q[2]+v[2]/P.length],[0,0,0]);
       if(nn[0]*(cen[0]-pc[0])+nn[1]*(cen[1]-pc[1])+nn[2]*(cen[2]-pc[2])<0)nn=nn.map(k=>-k);
       const lit=Math.max(0,nn[0]*SUN[0]+nn[1]*SUN[1]+nn[2]*SUN[2]);
-      polys.push({pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,nn[2])})}
+      polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,nn[2])})}
     if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);shadow.push(hull(g))}}
   return{polys,shadow};
 }
 const shadeHex=(hex,k)=>{const c=rgb(hex);return[clamp(c[0]*k,0,255)|0,clamp(c[1]*k,0,255)|0,clamp(c[2]*k,0,255)|0]};
-function draw(canvas,item,view){
-  const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
-  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
-  if(!item.proj)item.proj=project(item.pieces);
-  const isBig=canvas.id==='big';
-  const {polys,shadow}=item.proj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
+function raster(item,view,W,H,dpr){
+  const {polys,shadow}=item.proj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),sel=item.sel;
   const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
   let lo=[1e9,1e9],hi=[-1e9,-1e9];
   const T=polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
   const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom,ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
-  const img=new ImageData(w,h),buf=new Uint32Array(img.data.buffer),zb=new Float32Array(w*h).fill(1e9);
-  const tri=(A,B,C,col,bias)=>{
+  const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
+  const tri=(A,B,C,col,bias,id)=>{
     const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const px=x+.5,py=y+.5,l1=((by-cy2)*(px-cx)+(cx-bx)*(py-cy2))/den,l2=((cy2-ay)*(px-cx)+(ax-cx)*(py-cy2))/den,l3=1-l1-l2;
-      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col}}};
+      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}};
   const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
-  const fan=(q,col,bias)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias)};
-  // ground and the shadow on it
-  if(isBig)item.pk={ox,oy,sc,w,h,cy,sy,cp,sp,zb};
-  const R=size*.9,gc=[(lo[0]+hi[0])/2,0],bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
+  const fan=(q,col,bias,id)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias,id)};
+  const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
   const gq=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>tr([gx+a*gr,gy+b*gr,-.02]));
-  fan(gq,pack([46,52,58]),50);
-  for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>tr([p[0],p[1],0])),pack([30,34,39]),0)}
+  fan(gq,pack([46,52,58]),50,-1);
+  for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>tr([p[0],p[1],0])),pack([30,34,39]),0,-1)}
   T.forEach((q,i)=>{
     const a=q[0],b=q[1],c=q[2];if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<=0)return;   // facing away
-    fan(q,pack(shadeHex(polys[i].colour,polys[i].shade)),0)});
-  const off=document.createElement('canvas');off.width=w;off.height=h;off.getContext('2d').putImageData(img,0,0);
+    const pl=polys[i];let col=shadeHex(pl.colour,pl.shade);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
+    fan(q,pack(col),0,pl.pi)});
+  return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
+}
+// a brush splat that follows the surfaces: every pixel whose 3D position is inside the sphere gets tinted
+function splat(buf,C,d,col,al){
+  const xr=d.x*C.cy+d.y*C.sy,yw=-d.x*C.sy+d.y*C.cy,px=C.ox+xr*C.sc,py=C.oy-(d.z*C.cp+yw*C.sp)*C.sc,rp=d.r*C.sc*1.1,r2=d.r*d.r;
+  const x0=Math.max(0,Math.floor(px-rp)),x1=Math.min(C.w-1,Math.ceil(px+rp)),y0=Math.max(0,Math.floor(py-rp)),y1=Math.min(C.h-1,Math.ceil(py+rp));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=y*C.w+x,z0=C.zb[k];if(z0>1e8)continue;
+    const X=(x+.5-C.ox)/C.sc,Y=(y+.5-C.oy)/C.sc,yr=-Y*C.sp+z0*C.cp,z=-Y*C.cp-z0*C.sp,wx=X*C.cy-yr*C.sy,wy=X*C.sy+yr*C.cy;
+    const q=((wx-d.x)**2+(wy-d.y)**2+(z-d.z)**2)/r2;if(q>1)continue;const a=q>.82?Math.min(1,al*1.5):al,c=buf[k],r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+    buf[k]=(255<<24)|((b+(col[2]-b)*a)<<16)|((g+(col[1]-g)*a)<<8)|(r+(col[0]-r)*a)}}
+const scr=(C,p)=>{const xr=p[0]*C.cy+p[1]*C.sy,yw=-p[0]*C.sy+p[1]*C.cy;return[(C.ox+xr*C.sc)*C.k,(C.oy-(p[2]*C.cp+yw*C.sp)*C.sc)*C.k]};
+function gizmoGeom(item,C){
+  const ix=[...item.sel];if(!ix.length)return null;let c=[0,0,0];for(const i of ix){const p=item.pieces[i];c[0]+=p.x;c[1]+=p.y;c[2]+=p.z+p.height/2}c=c.map(v=>v/ix.length);
+  const yaw0=gLocal&&ix.length?item.pieces[ix[0]].yaw:0,co=Math.cos(yaw0),si=Math.sin(yaw0),ax=[[co,si,0],[-si,co,0],[0,0,1]];
+  const Lm=90*(window.devicePixelRatio>1?2:1)/(C.sc*C.k),P0=scr(C,c);
+  return{c,P0,Lm,yaw0,axes:ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
+    ring:Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]))}}
+function draw(canvas,item,view){
+  const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
+  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  if(!item.proj)item.proj=project(item.pieces);
+  const isBig=canvas.id==='big',key=[W,H,view.yaw,view.pitch,view.zoom,item.ver||0].join();
+  let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
+  if(!C){C=raster(item,view,W,H,dpr);if(isBig){C.key=key;item.cache=C}}
+  let buf=C.buf;
+  if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
+    if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
+    if(item.hover&&tool==='paint')splat(buf,C,item.hover,item.hover.erase?[255,70,70]:[90,200,255],.45)}
+  const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(off,0,0,W,H);
+  item.gz=null;
+  if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')){const gz=gizmoGeom(item,C);item.gz=gz;g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
+    if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
+    else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}
+    g.fillStyle='#fff';g.beginPath();g.arc(gz.P0[0],gz.P0[1],4*dpr,0,6.2832);g.fill()}
 }
 
 /* ----- state, controls, gallery ----- */
@@ -725,53 +778,173 @@ function build(){
   items=[];
   if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
-  else for(let i=0;i<P.count;i++){const sd=P.seed*1000+i*7919+13,nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  else for(let i=0;i<P.count;i++){const sd=P.seed*1000+i*7919+13,nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
   street=null;if(streetOn)makeStreet();
-  selected=Math.min(selected,items.length-1);gallery();show();
+  selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
 }
 function gallery(){
   const box=$('gallery');box.textContent='';
-  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;show()};box.append(c);it.thumb=c});
+  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name;c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
-  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces`;
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
-// turning the big preview
-let drag=null;const big=$('big');
-let painting=false;
-big.onpointerdown=e=>{if(paintOn()&&e.button===0){painting=true;big.setPointerCapture(e.pointerId);paintAt(e);return}drag={x:e.clientX,y:e.clientY};big.setPointerCapture(e.pointerId);big.style.cursor='grabbing'};
-big.onpointermove=e=>{ringAt(e);if(painting){paintAt(e);return}if(!drag)return;view.yaw+=(e.clientX-drag.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-drag.y)*.006,.05,1.45);drag={x:e.clientX,y:e.clientY};show()};
-big.onpointerup=()=>{painting=false;drag=null;big.style.cursor=paintOn()?'crosshair':'grab'};
+const big=$('big');
+/* ----- viewport toolbar: tools, snapping, axes ----- */
+const TB=(()=>{try{return JSON.parse(localStorage.getItem('studioMakerTb'))||{}}catch(e){return{}}})();
+let tool='select',gLocal=!!TB.local,gOn=TB.gOn!==false,aOn=TB.aOn!==false,showTrail=TB.trail!==false,clip=null,clipC=null;
+const trail={};
+$('gsize').value=TB.gs||'50';$('asize').value=TB.as||'15';
+const gStep=()=>(+$('gsize').value)/100, aStep=()=>(+$('asize').value)*Math.PI/180;
+const snapV=(v,s)=>gOn?Math.round(v/s)*s:v;
+function saveTb(){localStorage.setItem('studioMakerTb',JSON.stringify({local:gLocal,gOn,aOn,trail:showTrail,gs:$('gsize').value,as:$('asize').value}))}
+function tbSync(){document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));
+  $('spc').textContent=gLocal?'Local':'World';$('gsnap').classList.toggle('on',gOn);$('asnap').classList.toggle('on',aOn);$('trailBtn').classList.toggle('on',showTrail);
+  $('brushG').style.display=tool==='paint'?'flex':'none';big.style.cursor=tool==='paint'?'crosshair':'grab';
+  $('hint').textContent={select:'Click a piece to select (Shift adds) · drag to turn · right-click for the menu',move:'Drag an arrow to move along an axis, or drag a piece across the ground · G toggles snap',rotate:'Drag the ring to turn the selection · hold nothing, it snaps to the angle set above',paint:'Drag to paint damage onto the building · Alt erases · right-drag turns the view'}[tool]}
+function setTool(t){if(t==='paint'&&!(cur()&&cur().key)){return}tool=t;const it=items[selected];if(it)it.hover=null;tbSync();show()}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$('spc').onclick=()=>{gLocal=!gLocal;saveTb();tbSync();show()};
+$('gsnap').onclick=()=>{gOn=!gOn;saveTb();tbSync()};$('asnap').onclick=()=>{aOn=!aOn;saveTb();tbSync()};
+$('trailBtn').onclick=()=>{showTrail=!showTrail;saveTb();tbSync();show()};
+$('gsize').onchange=$('asize').onchange=saveTb;
+$('frame').onclick=()=>{view={yaw:-.75,pitch:.5,zoom:1};show()};
+$('undo').onclick=()=>undoEdit();$('redo').onclick=()=>redoEdit();
+
+/* ----- editing pieces: selection, copy, paste, mirror, turn ----- */
+const cur=()=>{const it=streetOn?null:items[selected];return it&&it.pieces&&it.info.style!=='street'?it:null};
+const selIdx=it=>[...(it.sel||[])].sort((a,b)=>a-b);
+const snapJSON=it=>JSON.stringify(it.pieces);
+function selTouch(it){it.ver=(it.ver||0)+1;syncInsp();show()}
+function touch(it){it.ver=(it.ver||0)+1;it.proj=null;it.bx=null;it.cache=null;it.custom=true;it.info.pieces=it.pieces.length;if(it.thumb)draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1});syncInsp();show()}
+function pushUndo(it){(it.undo||(it.undo=[])).push(snapJSON(it));if(it.undo.length>80)it.undo.shift();it.redo=[]}
+function mutate(fn){const it=cur();if(!it)return;pushUndo(it);fn(it,selIdx(it));touch(it)}
+function undoEdit(){const it=cur();if(!it||!it.undo||!it.undo.length)return;(it.redo||(it.redo=[])).push(snapJSON(it));it.pieces=JSON.parse(it.undo.pop());it.sel=new Set();touch(it)}
+function redoEdit(){const it=cur();if(!it||!it.redo||!it.redo.length)return;(it.undo||(it.undo=[])).push(snapJSON(it));it.pieces=JSON.parse(it.redo.pop());it.sel=new Set();touch(it)}
+function centreOf(it,ix){const a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const i of ix){const p=it.pieces[i],c=[p.x,p.y,p.z+p.height/2];for(let k=0;k<3;k++){a[k]=Math.min(a[k],c[k]);b[k]=Math.max(b[k],c[k])}}return a.map((v,k)=>(v+b[k])/2)}
+function copySel(){const it=cur();if(!it)return;const ix=selIdx(it);if(!ix.length)return;clip=ix.map(i=>({...it.pieces[i]}));clipC=centreOf(it,ix)}
+function pasteAt(at){const it=cur();if(!it||!clip)return;mutate(it=>{const g=Math.max(gStep(),.5),dx=at?snapV(at.x,gStep())-clipC[0]:g,dy=at?snapV(at.y,gStep())-clipC[1]:g;it.sel=new Set();
+  for(const p of clip){it.pieces.push({...p,x:p.x+dx,y:p.y+dy});it.sel.add(it.pieces.length-1)}})}
+function dupSel(){const it=cur();if(!it||!it.sel.size)return;copySel();pasteAt(null)}
+function delSel(){mutate((it,ix)=>{const s=new Set(ix);it.pieces=it.pieces.filter((_,i)=>!s.has(i));it.sel=new Set()})}
+function mirror(axis,copy){mutate((it,ix)=>{if(!ix.length)return;let c;
+  if(copy){const a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){const q=[p.x,p.y,p.z];for(let k=0;k<3;k++){a[k]=Math.min(a[k],q[k]);b[k]=Math.max(b[k],q[k])}}c=a.map((v,k)=>(v+b[k])/2)}else c=centreOf(it,ix);
+  const out=[];for(const i of ix){const p=copy?{...it.pieces[i]}:it.pieces[i];
+    if(axis==='x'){p.x=2*c[0]-p.x;p.yaw=Math.PI-p.yaw}else if(axis==='y'){p.y=2*c[1]-p.y;p.yaw=-p.yaw}else{p.z=2*c[2]-p.z-p.height}
+    if(copy){it.pieces.push(p);out.push(it.pieces.length-1)}}
+  if(copy)it.sel=new Set(out)})}
+function turnSel(deg){mutate((it,ix)=>{if(!ix.length)return;const c=centreOf(it,ix),a=deg*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
+  for(const i of ix){const p=it.pieces[i];if(!gLocal){const dx=p.x-c[0],dy=p.y-c[1];p.x=c[0]+dx*co-dy*si;p.y=c[1]+dx*si+dy*co}p.yaw+=a}})}
+function dropSel(){mutate((it,ix)=>{if(!ix.length)return;const m=Math.min(...ix.map(i=>it.pieces[i].z));for(const i of ix)it.pieces[i].z-=m})}
+function nudge(dx,dy,dz){mutate((it,ix)=>{for(const i of ix){const p=it.pieces[i];p.x+=dx;p.y+=dy;p.z+=dz}})}
+function selectAll(){const it=cur();if(!it)return;it.sel=new Set(it.pieces.map((_,i)=>i));selTouch(it)}
+function selectNone(){const it=cur();if(!it)return;it.sel=new Set();selTouch(it)}
+function selectSame(){const it=cur();if(!it||!it.sel.size)return;const f=it.pieces[[...it.sel][0]];it.sel=new Set();it.pieces.forEach((p,i)=>{if(p.shape===f.shape&&p.colour===f.colour&&(p.kind||'')===(f.kind||''))it.sel.add(i)});selTouch(it)}
+// inspector in the sidebar: exact numbers for one selected piece
+const FLD=[['ix','x'],['iy','y'],['iz','z'],['il','len'],['id','depth'],['ih','height']];
+function syncInsp(){const it=cur(),n=it&&it.sel?it.sel.size:0;$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
+  $('insp').style.display=n===1?'':'none';if(n===1){const p=it.pieces[[...it.sel][0]];for(const[f,k]of FLD)$(f).value=+p[k].toFixed(3);$('ia').value=Math.round((p.yaw*180/Math.PI)%360*100)/100;$('ic').value=p.colour}}
+for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]][k]=+$(f).value});
+$('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
+$('ic').onchange=()=>mutate((it,ix)=>{for(const i of ix)it.pieces[i].colour=$('ic').value});
+
+/* ----- right-click menu ----- */
+const ctx=$('ctx');let ctxAt=null;
+function hideMenu(){ctx.style.display='none'}
+function openMenu(e){const it=cur();if(!it)return;const n=it.sel.size,S=(l,k,fn,on=true)=>({l,k,fn,on});
+  const rows=[S('Copy','Ctrl+C',copySel,n),S('Paste','Ctrl+V',()=>pasteAt(ctxAt),!!clip),S('Duplicate','Ctrl+D',dupSel,n),S('Delete','Del',delSel,n),null,
+    S('Mirror left-right','',()=>mirror('x'),n),S('Mirror front-back','',()=>mirror('y'),n),S('Mirror upside-down','',()=>mirror('z'),n),
+    S('Mirror copy across the building (left-right)','',()=>mirror('x',true),n),S('Mirror copy across the building (front-back)','',()=>mirror('y',true),n),null,
+    S('Turn 90° clockwise','',()=>turnSel(-90),n),S('Turn 90° anticlockwise','',()=>turnSel(90),n),S('Turn 180°','',()=>turnSel(180),n),S('Turn 45°','',()=>turnSel(45),n),S('Turn -45°','',()=>turnSel(-45),n),null,
+    S('Drop to the floor','',dropSel,n),S('Select all','Ctrl+A',selectAll),S('Select all like this','',selectSame,n),S('Deselect','Esc',selectNone,n),null,
+    S('Undo','Ctrl+Z',undoEdit,it.undo&&it.undo.length),S('Redo','Ctrl+Y',redoEdit,it.redo&&it.redo.length)];
+  ctx.innerHTML='';for(const r of rows){if(!r){ctx.append(document.createElement('hr'));continue}const b=document.createElement('button');b.disabled=!r.on;b.innerHTML=`<span>${r.l}</span><i>${r.k}</i>`;b.onclick=()=>{hideMenu();r.fn()};ctx.append(b)}
+  ctx.style.display='block';const w=ctx.offsetWidth,h=ctx.offsetHeight;ctx.style.left=Math.min(e.clientX,innerWidth-w-6)+'px';ctx.style.top=Math.min(e.clientY,innerHeight-h-6)+'px'}
+addEventListener('pointerdown',e=>{if(!ctx.contains(e.target))hideMenu()},true);
+
+/* ----- picking and the 3D brush ----- */
+function pxAt(e,C){const rc=big.getBoundingClientRect();return[(e.clientX-rc.left)/rc.width*C.w,(e.clientY-rc.top)/rc.height*C.h]}
+function pickId(e,it){const C=it.pk;if(!C)return -1;const[ix,iy]=pxAt(e,C),x=Math.floor(ix),y=Math.floor(iy);return x<0||y<0||x>=C.w||y>=C.h?-1:C.ib[y*C.w+x]}
+function hitAt(e){const it=items[selected],C=it&&it.pk;if(!C)return null;const[fx,fy]=pxAt(e,C),ix=Math.floor(fx),iy=Math.floor(fy);
+  if(ix<0||iy<0||ix>=C.w||iy>=C.h)return null;const d=C.zb[iy*C.w+ix];if(d>1e8)return null;
+  const X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,yr=-Y*C.sp+d*C.cp,z=-Y*C.cp-d*C.sp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,z,C}}
+function planeAt(e,C,z){const[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,d=(-Y*C.cp-z)/C.sp,yr=-Y*C.sp+d*C.cp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,X,Y}}
+let regenT=0;
+const paintOn=()=>tool==='paint'&&items[selected]&&items[selected].key;
+function regen(){regenT=0;const it=items[selected];if(!it||!it.key)return;const bl=dmg[it.key]||[],b=makeBuilding(bl.length?{...it.P,blasts:bl}:it.P,it.seed);
+  items[selected]={...b,seed:it.seed,P:it.P,key:it.key,name:it.name,thumb:it.thumb,sel:new Set(),custom:false,undo:[],redo:[]};draw(it.thumb,items[selected],{yaw:-.75,pitch:.5,zoom:1});syncInsp();show()}
+function paintAt(e){const h=hitAt(e);if(!h||h.z<.05)return false;const it=items[selected],R=+$('brush').value,l=dmg[it.key]||(dmg[it.key]=[]),tl=trail[it.key]||(trail[it.key]=[]);
+  if($('erase').checked||e.altKey){const n=l.length;dmg[it.key]=l.filter(b=>Math.hypot(b.x-h.x,b.y-h.y,b.z-h.z)>R);trail[it.key]=tl.filter(b=>Math.hypot(b.x-h.x,b.y-h.y,b.z-h.z)>R*.8);if(dmg[it.key].length===n)return false}
+  else{const k=.3*R,C=h.C,last=l[l.length-1],b={x:h.x-C.cp*C.sy*k,y:h.y+C.cp*C.cy*k,z:h.z-C.sp*k,r:R};
+    if(last&&Math.hypot(last.x-b.x,last.y-b.y,last.z-b.z)<R*.45)return false;l.push(b);tl.push({x:h.x,y:h.y,z:h.z,r:R*.9})}
+  clearTimeout(regenT);regenT=setTimeout(regen,70);show();return true}
+function hover(e){const it=items[selected];if(!it)return;if(tool!=='paint'||!it.key){if(it.hover){it.hover=null;show()}return}
+  const h=hitAt(e);it.hover=h&&h.z>=.05?{x:h.x,y:h.y,z:h.z,r:+$('brush').value,erase:$('erase').checked||e.altKey}:null;show()}
+$('dmgClear').onclick=()=>{const it=items[selected];if(it&&it.key){delete dmg[it.key];delete trail[it.key];regen()}};
+$('dmgAll').onclick=()=>{for(const k in dmg)delete dmg[k];for(const k in trail)delete trail[k];build()};
+big.oncontextmenu=e=>e.preventDefault();
+big.addEventListener('pointerleave',()=>{const it=items[selected];if(it&&it.hover){it.hover=null;show()}});
+
+/* ----- mouse on the preview ----- */
+function axisVec(g,i){return g.axes[i].a}
+let st=null;
+function nearSeg(px,py,a,b){const vx=b[0]-a[0],vy=b[1]-a[1],t=clamp(((px-a[0])*vx+(py-a[1])*vy)/(vx*vx+vy*vy||1)),dx=a[0]+vx*t-px,dy=a[1]+vy*t-py;return Math.hypot(dx,dy)}
+function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=big.getBoundingClientRect(),px=(e.clientX-rc.left)/rc.width*C.W,py=(e.clientY-rc.top)/rc.height*C.H,tol=11*Math.min(2,devicePixelRatio||1);
+  if(tool==='move'){let best=null,bd=tol;for(const a of gz.axes){const d=nearSeg(px,py,gz.P0,a.p1);if(d<bd){bd=d;best=a.i}}return best===null?null:{kind:'axis',i:best}}
+  if(tool==='rotate'){for(let j=0;j<gz.ring.length-1;j++)if(nearSeg(px,py,gz.ring[j],gz.ring[j+1])<tol)return{kind:'rot'}}return null}
+big.onpointerdown=e=>{
+  big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
+  st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
+  if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
+  const ed=cur();
+  if(e.button===2&&ed){const id=pickId(e,ed);ctxAt=hitAt(e);if(id>=0&&!ed.sel.has(id)){ed.sel=new Set([id]);selTouch(ed)}st.id=id}
+  if(e.button===0&&ed&&tool!=='paint'){
+    const g=hitGizmo(e,ed);
+    if(g){const ix=selIdx(ed),gz=ed.gz,C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.gz=gz;st.C=C;st.pushed=false;
+      if(g.kind==='axis'){const a=gz.axes[g.i].a,[X,Y]=[(pxAt(e,C)[0]-C.ox)/C.sc,(pxAt(e,C)[1]-C.oy)/C.sc];st.mode='axis';st.a=a;st.X0=X;st.Y0=Y;st.sx=a[0]*C.cy+a[1]*C.sy;st.sy2=-(a[2]*C.cp+(-a[0]*C.sy+a[1]*C.cy)*C.sp)}
+      else{st.mode='rot';const p=planeAt(e,C,gz.c[2]);st.a0=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])}return}
+    const id=pickId(e,ed);st.id=id;
+    if(id>=0){if(e.shiftKey||e.ctrlKey||e.metaKey){if(ed.sel.has(id))ed.sel.delete(id);else ed.sel.add(id)}else if(!ed.sel.has(id))ed.sel=new Set([id]);selTouch(ed);
+      if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.mode='plane';st.C=C;st.z0=c[2];const p=planeAt(e,C,c[2]);st.p0=p;st.pushed=false}}}
+};
+big.onpointermove=e=>{
+  if(!st){hover(e);return}
+  if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>3)st.moved=true;
+  const ed=cur(),it=items[selected];
+  if(st.mode==='paint'){paintAt(e);hover(e);return}
+  if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
+  if(!st.moved||!ed)return;
+  if(!st.pushed){pushUndo(ed);st.pushed=true}
+  const set=(fn)=>{for(const o of st.orig)fn(ed.pieces[o.i],o);ed.ver=(ed.ver||0)+1;ed.proj=null;ed.bx=null;ed.cache=null;ed.custom=true;show()};
+  if(st.mode==='axis'){const C=st.C,[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,den=st.sx*st.sx+st.sy2*st.sy2;if(den<.02)return;
+    const t=snapV(((X-st.X0)*st.sx+(Y-st.Y0)*st.sy2)/den,gStep());set((p,o)=>{p.x=o.x+st.a[0]*t;p.y=o.y+st.a[1]*t;p.z=o.z+st.a[2]*t})}
+  else if(st.mode==='plane'){const p=planeAt(e,st.C,st.z0),dx=snapV(p.x-st.p0.x,gStep()),dy=snapV(p.y-st.p0.y,gStep());set((q,o)=>{q.x=o.x+dx;q.y=o.y+dy})}
+  else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
+    const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
+};
+big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(s.mode==='paint')return;
+  if(s.btn===2&&!s.moved){openMenu(e);return}
+  if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
+  if(s.pushed){const ed=cur();if(ed)touch(ed)}};
 big.onwheel=e=>{e.preventDefault();view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
+  const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
+  if(c&&k==='c'){copySel();e.preventDefault()}else if(c&&k==='v'){pasteAt(null);e.preventDefault()}else if(c&&k==='d'){dupSel();e.preventDefault()}
+  else if(c&&k==='z'){e.shiftKey?redoEdit():undoEdit();e.preventDefault()}else if(c&&k==='y'){redoEdit();e.preventDefault()}else if(c&&k==='a'){selectAll();e.preventDefault()}
+  else if(k==='delete'||k==='backspace'){delSel();e.preventDefault()}else if(k==='escape'){hideMenu();selectNone()}
+  else if(!c&&k==='q')setTool('select');else if(!c&&k==='w')setTool('move');else if(!c&&k==='e')setTool('rotate');else if(!c&&k==='b')setTool('paint');
+  else if(!c&&k==='g'){gOn=!gOn;saveTb();tbSync()}
+  else if(k.startsWith('arrow')||k==='pageup'||k==='pagedown'){const s=gStep(),v={arrowleft:[-s,0,0],arrowright:[s,0,0],arrowup:[0,s,0],arrowdown:[0,-s,0],pageup:[0,0,s],pagedown:[0,0,-s]}[k];if(v){nudge(...v);e.preventDefault()}}
+});
+tbSync();syncInsp();
 
-/* ----- paint the destruction ----- */
-let regenT=0;
-const paintOn=()=>$('paintOn').checked&&!streetOn&&items[selected]&&items[selected].key;
-function regen(){regenT=0;const it=items[selected];if(!it||!it.key)return;const bl=dmg[it.key]||[],b=makeBuilding(bl.length?{...it.P,blasts:bl}:it.P,it.seed);
-  items[selected]={...b,seed:it.seed,P:it.P,key:it.key,name:it.name,thumb:it.thumb};draw(it.thumb,items[selected],{yaw:-.75,pitch:.5,zoom:1});show()}
-function hitAt(e){const it=items[selected],pk=it&&it.pk;if(!pk)return null;const rc=big.getBoundingClientRect(),ix=Math.floor((e.clientX-rc.left)/rc.width*pk.w),iy=Math.floor((e.clientY-rc.top)/rc.height*pk.h);
-  if(ix<0||iy<0||ix>=pk.w||iy>=pk.h)return null;const d=pk.zb[iy*pk.w+ix];if(d>1e8)return null;
-  const X=(ix+.5-pk.ox)/pk.sc,Y=(iy+.5-pk.oy)/pk.sc,yr=-Y*pk.sp+d*pk.cp,z=-Y*pk.cp-d*pk.sp;
-  return{x:X*pk.cy-yr*pk.sy,y:X*pk.sy+yr*pk.cy,z,pk}}
-function paintAt(e){const h=hitAt(e);if(!h||h.z<.05)return false;const it=items[selected],R=+$('brush').value,l=dmg[it.key]||(dmg[it.key]=[]);
-  if($('erase').checked||e.altKey){const n=l.length;dmg[it.key]=l.filter(b=>Math.hypot(b.x-h.x,b.y-h.y,b.z-h.z)>R);if(dmg[it.key].length===n)return false}
-  else{const p=h.pk,k=.3*R,last=l[l.length-1];const b={x:h.x-p.cp*p.sy*k,y:h.y+p.cp*p.cy*k,z:h.z-p.sp*k,r:R};
-    if(last&&Math.hypot(last.x-b.x,last.y-b.y,last.z-b.z)<R*.45)return false;l.push(b)}
-  clearTimeout(regenT);regenT=setTimeout(regen,60);return true}
-function ringAt(e){const r=$('ring');if(!paintOn()){r.style.display='none';return}const it=items[selected],pk=it.pk,rc=big.getBoundingClientRect(),st=$('stage').getBoundingClientRect();if(!pk)return;
-  const d=2*(+$('brush').value)*pk.sc*rc.width/pk.w;r.style.cssText=`display:block;width:${d}px;height:${d}px;left:${e.clientX-st.left}px;top:${e.clientY-st.top}px`}
-$('paintOn').onchange=()=>{big.style.cursor=paintOn()?'crosshair':'grab';$('ring').style.display='none'};
-$('dmgClear').onclick=()=>{const it=items[selected];if(it&&it.key){delete dmg[it.key];regen()}};
-$('dmgAll').onclick=()=>{for(const k in dmg)delete dmg[k];build()};
-big.oncontextmenu=e=>{if($('paintOn').checked)e.preventDefault()};
-big.addEventListener('pointerleave',()=>{$('ring').style.display='none'});
 
 /* ----- export ----- */
 function csvRow(it){const f=it.info;return[it.name,f.style,f.shape,f.floors,f.width,f.depth,f.height,f.volumes,f.pieces].join(',')}
