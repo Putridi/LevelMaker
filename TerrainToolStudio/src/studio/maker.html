@@ -91,7 +91,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Outside stairs</span><select id="stairs"><option value="auto">Style's own</option><option value="none">None</option><option value="side">Up to first floor</option><option value="roof">Up to the roof</option></select></label>
 <label><span>Detail level</span><select id="detail"><option value="1">1 · simple</option><option value="2" selected>2 · frames and sills</option><option value="3">3 · shutters and mullions</option></select></label>
 <label><span>Inside</span><select id="interior"><option value="0">Solid block-out</option><option value="1">Hollow, with floors, rooms and stairs</option></select></label>
-<label><span>Condition</span><select id="condition"><option value="intact">Intact</option><option value="damaged">Damaged (breaches, rubble)</option><option value="ruin">Ruin (broken walls, no roof)</option></select></label>
+<label><span>Condition <b id="clevT">Intact</b></span><input id="clevel" type="range" min="0" max="100" step="5" value="0"><select id="condition" style="display:none"><option value="intact">Intact</option><option value="damaged">Damaged</option><option value="ruin">Ruin</option></select></label>
 </div>
 <div id="dmgBox"><h3>Destruction</h3>
 <p class="note">Pick the <b>Paint</b> tool in the bar above the preview, then drag over the building. The brush shows on the walls and roof as you go, and the orange trail marks what you have painted. Walls break into ragged panels, unsupported floors and roofs fall, columns and rebar stay standing and rubble piles up.</p>
@@ -255,9 +255,11 @@ function draw(canvas,item,view){
 
 /* ----- state, controls, gallery ----- */
 const $=id=>document.getElementById(id);
-const ids=['kind','propset','interior','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+const ids=['kind','propset','interior','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+function clevSync(){const v=+$('clevel').value;$('condition').value=v===0?'intact':v<=55?'damaged':'ruin';$('clevT').textContent=v===0?'Intact':v<=25?'Lightly damaged · '+v+'%':v<=55?'Damaged · '+v+'%':v<=80?'Heavily damaged · '+v+'%':'Ruin · '+v+'%'}
+clevSync();
 // choosing a style fills in sensible sizes for it
 function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
 const dmg={},dkey=(P,sd)=>P.style+'|'+P.downtown+'|'+sd;
@@ -285,7 +287,8 @@ function show(){
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
   const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
-for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();build()});
+for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();if(id==='clevel')clevSync();build()});
+$('clevel').addEventListener('input',clevSync);
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
 const big=$('big');
 /* ----- viewport toolbar: tools, snapping, axes ----- */
@@ -466,7 +469,7 @@ function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const pad=it.info&&it.info.shape==='kit'?.8:4;it.wb=[x0-pad,y0-pad,0,x1+pad,y1+pad,z1+(pad>1?3:.3)];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
 function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   const dt=Math.min(.05,Math.max(0,(ts-(PHY.last||ts))/1000))*(+$('phTime').value);PHY.last=ts;
-  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
+  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();const hs=sim.nAwake>650?1/48:sim.nAwake>300?1/58:1/70;while(PHY.acc>=hs&&n<5&&performance.now()-t0<34){sim.step(hs);PHY.acc-=hs;n++}PHY.behind=PHY.acc>hs;if(PHY.acc>1/20)PHY.acc=0}
   // when the physics cannot keep up, draw every other frame so it gets the time instead
   const fxNow=sim.fx.length>0;if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||fxNow||PHY.fxWas){PHY.fxWas=fxNow;const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
   if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t. · ${triStr(it)}`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
@@ -542,7 +545,7 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
-  for(const k of['kind','propset','condition','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+  if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','propset','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
 /* ----- custom building plan editor ----- */
 const CUS={plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
 const cusNew=()=>({style:'european',storey:3,roof:'flat',name:'Custom_01',floors:[{walls:[],rooms:[],ops:[],stairs:[]}]});

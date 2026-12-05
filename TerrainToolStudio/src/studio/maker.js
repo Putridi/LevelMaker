@@ -313,14 +313,14 @@ function makeBuilding(P,seed){
   }
   // destruction. Blasts (painted by hand, or placed automatically for Damaged and Ruin) knock out wall panels, column tops, floor slabs and
   // roof sections. Whatever loses its support falls or hangs, cut edges are ragged, columns keep their rebar, and rubble piles up below.
-  const autoD=P.condition==='damaged'||P.condition==='ruin',blasts=(P.blasts||[]).map(b=>({...b}));
-  if(autoD){const ruin=P.condition==='ruin',n=ruin?5+Math.floor(r()*3):2+Math.floor(r()*2),sc=Math.max(.8,Math.min(1.6,maxTop/9));
+  const LV=P.level!==undefined?P.level:P.condition==='ruin'?90:P.condition==='damaged'?40:0,autoD=LV>0&&P.condition!=='intact',blasts=(P.blasts||[]).map(b=>({...b}));
+  if(autoD){const ruin=LV>=45,n=1+Math.round(LV/100*6)+(r()<.5?1:0),sc=Math.max(.8,Math.min(1.6,maxTop/9));
     for(let k=0;k<n;k++){const v=pick(r,vols),sd=k===0?0:k===1?(r()<.5?2:3):Math.floor(r()*4),h=sd<2,u=r()-.5,H=v.top-v.z0;
-      blasts.push({x:h?v.x+u*v.w*.8:v.x+(sd===2?1:-1)*v.w/2,y:h?v.y+(sd===0?1:-1)*v.d/2:v.y+u*v.d*.8,z:v.z0+(.15+r()*.7)*H,r:(ruin?3.4+r()*3.2:2.4+r()*1.8)*sc})}
+      blasts.push({x:h?v.x+u*v.w*.8:v.x+(sd===2?1:-1)*v.w/2,y:h?v.y+(sd===0?1:-1)*v.d/2:v.y+u*v.d*.8,z:v.z0+(.15+r()*.7)*H,r:(2+LV*.03+r()*(1.6+LV*.015))*sc})}
     if(ruin){const v=pick(r,vols.filter(q=>q.top>=maxTop-.01));blasts.push({x:v.x+(r()-.5)*v.w*.6,y:v.y+(r()-.5)*v.d*.6,z:v.top,r:(4+r()*3)*sc})}}
   if(blasts.length){
     const nzf=(x,y,z)=>{const q=Math.sin(x*12.9898+y*78.233+z*37.719+seed*.013)*43758.5453;return q-Math.floor(q)};
-    const strip=P.condition==='ruin';
+    const strip=LV>=60;
     const field=(x,y,z,j=.4)=>{let f=0;for(const b of blasts)f=Math.max(f,1-Math.hypot(x-b.x,y-b.y,(z-b.z)*1.15)/b.r);f=f>0?f+(nzf(x,y,z)-.5)*j:f;
       if(strip){const hh=z/Math.max(maxTop,1),g=Math.max(0,Math.min(1,(hh-.4)/.4));if(g>0)f=Math.max(f,g*(.25+.9*nzf(Math.floor(x/2.2)+.5,Math.floor(y/2.2)+.5,Math.floor(z/2.6)+.5)))}return f};
     const ext=p=>{const c=Math.abs(Math.cos(p.yaw)),n=Math.abs(Math.sin(p.yaw));return[(c*p.len+n*p.depth)/2,(n*p.len+c*p.depth)/2]};
@@ -370,19 +370,37 @@ function makeBuilding(P,seed){
     const carried=p=>{const[ex,ey]=ext(p);return sup.some(s=>s.top>=p.z+.05&&Math.max(0,Math.abs(s.x-p.x)-s.ex-ex)<.15&&Math.max(0,Math.abs(s.y-p.y)-s.ey-ey)<.15)};
     for(const p of others){
       const f=field(p.x,p.y,p.z+p.height/2,.2);
-      if(p.kind==='glass'){if(f>.05||P.condition==='ruin'&&r()<.6)continue;out.push(p);continue}
+      if(p.kind==='glass'){if(f>.05||LV>=60&&r()<.6)continue;out.push(p);continue}
       if(p.kind==='rubble'||p.kind==='stair'){if(f<.35)out.push(p);continue}
       if(f>.12)continue;
       if(p.z>=maxTop-.3&&p.z>2.5){const[ex,ey]=ext(p);if(!roofKept.some(t=>{const[tx,ty]=ext(t);return Math.abs(t.x-p.x)<tx+ex&&Math.abs(t.y-p.y)<ty+ey}))continue}
       else if(p.z>.3&&!carried(p))continue;
       out.push(p)}
     pieces.length=0;pieces.push(...out);
+    // anything left holding on to nothing falls: walls over a broken wall, slabs and roofs with no support, and the details fixed to them
+    {const STR=new Set(['wall','col','slab','roof']),S=out.filter(p=>STR.has(p.kind)&&p.shape),info=new Map();
+      for(const p of S){const[ex,ey]=ext(p);info.set(p,{ex,ey,z0:p.z,z1:p.z+p.height,d:p.z<.12?0:99})}
+      const grid=new Map(),key=(x,y)=>Math.floor(x/2)+','+Math.floor(y/2);
+      for(const p of S){const q=info.get(p);for(let x=Math.floor((p.x-q.ex)/2);x<=Math.floor((p.x+q.ex)/2);x++)for(let y=Math.floor((p.y-q.ey)/2);y<=Math.floor((p.y+q.ey)/2);y++){const k=x+','+y;let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(p)}}
+      const cand=p=>{const q=info.get(p),seen=new Set(),res=[];for(let x=Math.floor((p.x-q.ex-.2)/2);x<=Math.floor((p.x+q.ex+.2)/2);x++)for(let y=Math.floor((p.y-q.ey-.2)/2);y<=Math.floor((p.y+q.ey+.2)/2);y++){const l=grid.get(x+','+y);if(l)for(const o of l)if(o!==p&&!seen.has(o)){seen.add(o);res.push(o)}}return res};
+      const nbrs=new Map();for(const p of S)nbrs.set(p,cand(p));
+      const todo=S.filter(p=>info.get(p).d===0);
+      while(todo.length){const a=todo.shift(),A=info.get(a);for(const b of nbrs.get(a)){const B=info.get(b);
+        const gx=Math.max(0,Math.abs(a.x-b.x)-A.ex-B.ex),gy=Math.max(0,Math.abs(a.y-b.y)-A.ey-B.ey);if(gx>.15||gy>.15)continue;
+        let d=99;if(B.z0>=A.z1-.5&&B.z0<=A.z1+.3)d=A.d;else if(Math.min(A.z1,B.z1)-Math.max(A.z0,B.z0)>.1)d=A.d+1;
+        if(d<B.d&&d<=(b.kind==='roof'||b.kind==='slab'?0:3)){B.d=d;todo.push(b)}}}
+      const gone=new Set(S.filter(p=>info.get(p).d>(p.kind==='roof'||p.kind==='slab'?0:3)));
+      if(gone.size){let k=0;for(const p of gone){if(p.z>.3&&k++<60)debris(p.x,p.y,Math.max(.3,Math.min(p.len,p.depth,p.height,1.2)),pick(r,concrete),.6)}
+        const keep=out.filter(p=>!gone.has(p)),ok=keep.filter(p=>STR.has(p.kind)&&p.shape);
+        const held=p=>{const[ex,ey]=ext(p);return ok.some(s=>{const q=info.get(s);return q&&Math.max(0,Math.abs(s.x-p.x)-q.ex-ex)<.3&&Math.max(0,Math.abs(s.y-p.y)-q.ey-ey)<.3&&Math.min(q.z1,p.z+p.height)-Math.max(q.z0,p.z)>-.3})};
+        out.length=0;for(const p of keep){if(!STR.has(p.kind)&&p.z>.4&&p.kind!=='rubble'&&p.kind!=='rebar'&&p.kind!=='stair'&&!held(p))continue;out.push(p)}}}
+    pieces.length=0;pieces.push(...out);
     // piles under every hole, a slab leaned against the wall, and a scatter of small debris all round
     const mnx=minX-cx,mxx=maxX-cx,mny=minY-cy,mxy=maxY-cy;
     for(const b of blasts){const dx=b.x,dy=b.y,l=Math.hypot(dx,dy)||1,ox=dx/l,oy=dy/l;
       if(b.z>1.2)for(let k=0,m=6+Math.floor(b.r*2);k<m;k++)debris(b.x+ox*b.r*.5+(r()-.5)*b.r,b.y+oy*b.r*.5+(r()-.5)*b.r,.35+r()*.9,pick(r,concrete));
       if(b.z<maxTop*.85)for(let k=0;k<1+Math.floor(r()*2);k++)emit({shape:'box',x:b.x+ox*(1.3+k*.6)+(r()-.5),y:b.y+oy*(1.3+k*.6)+(r()-.5),z:0,len:1.6+r()*1.2,depth:.22,height:1.4+r()*.8,yaw:Math.atan2(-ox,oy),roll:.85+r()*.3,pitch:0,colour:pick(r,concrete),kind:'rubble',collide:false})}
-    for(let k=0,n=autoD&&P.condition==='ruin'?130:70;k<n;k++){const bl=blasts[Math.floor(r()*blasts.length)],near2=r()<.6,x=near2?bl.x+(r()-.5)*bl.r*3.2:between(r,mnx-3,mxx+3),y=near2?bl.y+(r()-.5)*bl.r*3.2:between(r,mny-3,mxy+3);
+    for(let k=0,n=autoD?40+Math.round(LV*.9):70;k<n;k++){const bl=blasts[Math.floor(r()*blasts.length)],near2=r()<.6,x=near2?bl.x+(r()-.5)*bl.r*3.2:between(r,mnx-3,mxx+3),y=near2?bl.y+(r()-.5)*bl.r*3.2:between(r,mny-3,mxy+3);
       emit({shape:'box',x,y,z:0,len:.06+r()*.24,depth:.06+r()*.2,height:.03+r()*.1,yaw:r()*3.14,pitch:(r()-.5)*.8,roll:(r()-.5)*.8,colour:pick(r,concrete),kind:'rubble'})}
   }
   settleLoose(pieces);
