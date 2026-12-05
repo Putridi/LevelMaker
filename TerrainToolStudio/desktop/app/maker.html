@@ -777,7 +777,7 @@ function create(pieces,opts){
     else{const[x,y,z]=[2*b.h[0],2*b.h[1],2*b.h[2]];b.ib=[12/(b.m*(y*y+z*z)),12/(b.m*(x*x+z*z)),12/(b.m*(x*x+y*y))]}
     b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);b.hpMax=b.brk*2.6;if(b.dmg===undefined)b.dmg=0;
     b.cap=b.m*(CAPF[b.kind]||CAPF.def)*(b.kind==='rubble'||b.kind==='rebar'?0:1);setW(b)}
-  function setW(b){const R=b.R,d=b.ib;b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
+  function setW(b){const R=b.R,d=b.ib;b.rad=b.shape==='ball'?b.r:Math.hypot(b.h[0],b.h[1],b.h[2]);b.axs=[[R[0],R[3],R[6]],[R[1],R[4],R[7]],[R[2],R[5],R[8]]];b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
   function aabb(b){if(b.shape==='ball'){const r=b.r;return[b.pos[0]-r,b.pos[1]-r,b.pos[2]-r,b.pos[0]+r,b.pos[1]+r,b.pos[2]+r]}
     const R=b.R,h=b.h,e=[0,1,2].map(i=>Math.abs(R[i*3])*h[0]+Math.abs(R[i*3+1])*h[1]+Math.abs(R[i*3+2])*h[2]);return[b.pos[0]-e[0],b.pos[1]-e[1],b.pos[2]-e[2],b.pos[0]+e[0],b.pos[1]+e[1],b.pos[2]+e[2]]}
   pcs.forEach((p,i)=>{if(roles[i]==='struct'||roles[i]==='loose')mk(i)});
@@ -892,15 +892,25 @@ function create(pieces,opts){
   for(const b of bodies)if(b.static)putS(b);
   const imv=b=>b.static||b.asleep?0:b.im;
   function sync(b){const R=b.R;for(const k of b.kids){const p=pcs[k.pi],Rc=mm(R,k.Rr),o=add(b.pos,mv(R,k.cr));p.rot=Rc;p.x=o[0];p.y=o[1];p.z=o[2];p.yaw=0;p.pitch=0;p.roll=0;sim.moved.add(k.pi)}}
-  function boxBox(A,B){const a=[0,1,2].map(i=>[A.R[i],A.R[3+i],A.R[6+i]]),b=[0,1,2].map(i=>[B.R[i],B.R[3+i],B.R[6+i]]),t=sub(B.pos,A.pos);
-    let best=1e9,bn=null,bp=0,bt=0,bi=0;
-    const test=(L,ty,idx,bias)=>{const l=len(L);if(l<1e-5)return true;const n=[L[0]/l,L[1]/l,L[2]/l];let ra=0,rb=0;for(let i=0;i<3;i++){ra+=A.h[i]*Math.abs(dot(a[i],n));rb+=B.h[i]*Math.abs(dot(b[i],n))}
-      const d=dot(t,n),pen=ra+rb-Math.abs(d);if(pen<0)return false;const pe=pen*bias+(bias>1?.01:0);if(pe<best){best=pe;bp=pen;bt=ty;bi=idx;bn=d<0?[-n[0],-n[1],-n[2]]:n}return true};
-    for(let i=0;i<3;i++)if(!test(a[i],1,i,1))return null;for(let j=0;j<3;j++)if(!test(b[j],2,j,1))return null;
-    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(!test(cross(a[i],b[j]),3,0,1.06))return null;
+  function boxBox(A,B){const a=A.axs,b=B.axs,ha=A.h,hb=B.h,t0=B.pos[0]-A.pos[0],t1=B.pos[1]-A.pos[1],t2=B.pos[2]-A.pos[2];
+    const a0=a[0],a1=a[1],a2=a[2],b0=b[0],b1=b[1],b2=b[2];
+    const C=[a0[0]*b0[0]+a0[1]*b0[1]+a0[2]*b0[2],a0[0]*b1[0]+a0[1]*b1[1]+a0[2]*b1[2],a0[0]*b2[0]+a0[1]*b2[1]+a0[2]*b2[2],
+             a1[0]*b0[0]+a1[1]*b0[1]+a1[2]*b0[2],a1[0]*b1[0]+a1[1]*b1[1]+a1[2]*b1[2],a1[0]*b2[0]+a1[1]*b2[1]+a1[2]*b2[2],
+             a2[0]*b0[0]+a2[1]*b0[1]+a2[2]*b0[2],a2[0]*b1[0]+a2[1]*b1[1]+a2[2]*b1[2],a2[0]*b2[0]+a2[1]*b2[1]+a2[2]*b2[2]];
+    const E=1e-6,AC=C.map(x=>Math.abs(x)+E),tA=[t0*a0[0]+t1*a0[1]+t2*a0[2],t0*a1[0]+t1*a1[1]+t2*a1[2],t0*a2[0]+t1*a2[1]+t2*a2[2]];
+    let best=1e9,bp=0,bt=0,bi=0,bj=0;
+    for(let i=0;i<3;i++){const pen=ha[i]+hb[0]*AC[i*3]+hb[1]*AC[i*3+1]+hb[2]*AC[i*3+2]-Math.abs(tA[i]);if(pen<0)return null;if(pen<best){best=pen;bp=pen;bt=1;bi=i}}
+    for(let j=0;j<3;j++){const pen=ha[0]*AC[j]+ha[1]*AC[3+j]+ha[2]*AC[6+j]+hb[j]-Math.abs(tA[0]*C[j]+tA[1]*C[3+j]+tA[2]*C[6+j]);if(pen<0)return null;if(pen<best){best=pen;bp=pen;bt=2;bi=j}}
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){const i1=(i+1)%3,i2=(i+2)%3,j1=(j+1)%3,j2=(j+2)%3,l=Math.sqrt(Math.max(0,1-C[i*3+j]*C[i*3+j]));if(l<1e-3)continue;
+      const ra=ha[i1]*AC[i2*3+j]+ha[i2]*AC[i1*3+j],rb=hb[j1]*AC[i*3+j2]+hb[j2]*AC[i*3+j1],d=Math.abs(tA[i2]*C[i1*3+j]-tA[i1]*C[i2*3+j]),pen=(ra+rb-d)/l;
+      if(pen<0)return null;const pe=pen*1.06+.01;if(pe<best){best=pe;bp=pen;bt=3;bi=i;bj=j}}
+    let bn;const tv=[t0,t1,t2];
+    if(bt===1){bn=a[bi];if(tA[bi]<0)bn=[-bn[0],-bn[1],-bn[2]]}
+    else if(bt===2){bn=b[bi];if(dot(tv,bn)<0)bn=[-bn[0],-bn[1],-bn[2]]}
+    else{const c=cross(a[bi],b[bj]),l=len(c)||1;bn=[c[0]/l,c[1]/l,c[2]/l];if(dot(tv,bn)<0)bn=[-bn[0],-bn[1],-bn[2]]}
     const out=[],verts=(X,ax)=>{const r=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1])r.push(add(X.pos,add(mul(ax[0],sx*X.h[0]),add(mul(ax[1],sy*X.h[1]),mul(ax[2],sz*X.h[2])))));return r};
     if(bt===1){for(const v of verts(B,b)){const rel=sub(v,A.pos),dist=dot(rel,bn),dep=A.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,a[k]))>A.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
-    else if(bt===2){const m=dot(b[bi],t)>0?mul(b[bi],-1):b[bi];for(const v of verts(A,a)){const rel=sub(v,B.pos),dist=dot(rel,m),dep=B.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,b[k]))>B.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
+    else if(bt===2){const m=dot(b[bi],tv)>0?mul(b[bi],-1):b[bi];for(const v of verts(A,a)){const rel=sub(v,B.pos),dist=dot(rel,m),dep=B.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,b[k]))>B.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
     if(!out.length){const sa=add(A.pos,[0,1,2].reduce((s,i)=>add(s,mul(a[i],A.h[i]*Math.sign(dot(a[i],bn)||1))),[0,0,0])),sb=add(B.pos,[0,1,2].reduce((s,i)=>add(s,mul(b[i],-B.h[i]*Math.sign(dot(b[i],bn)||1))),[0,0,0]));out.push({p:mul(add(sa,sb),.5),n:bn,d:bp})}
     out.sort((x,y)=>y.d-x.d);return out.slice(0,4)}
   function ballBox(S,X){const l=mtv(X.R,sub(S.pos,X.pos)),c=[Math.max(-X.h[0],Math.min(X.h[0],l[0])),Math.max(-X.h[1],Math.min(X.h[1],l[1])),Math.max(-X.h[2],Math.min(X.h[2],l[2]))],df=sub(l,c),d=len(df);
@@ -917,40 +927,56 @@ function create(pieces,opts){
     if(b.static){}
     else if(imp>b.brk*5&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10?3:1,null)};
   sim.step=function(dt){
-    sim.t+=dt;
+    sim.t+=dt;const T0=performance.now();
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
     hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
-    contacts=[];const done=new Set();
-    for(const A of dyn){if(A.asleep&&!A.touched)continue;const ks=[];cells(A.bb,k=>ks.push(k));const cand=new Set();
-      for(const k of ks){const l=hash.get(k);if(l)for(const B of l)if(B!==A)cand.add(B);const s=shash.get(k);if(s)for(const B of s)if(B.static)cand.add(B)}
-      for(const B of cand){if(B.gone)continue;const pk=A.id<B.id?A.id*100000+B.id:B.id*100000+A.id;if(done.has(pk))continue;done.add(pk);
-        if(A.bb[0]>B.bb[3]||B.bb[0]>A.bb[3]||A.bb[1]>B.bb[4]||B.bb[1]>A.bb[4]||A.bb[2]>B.bb[5]||B.bb[2]>A.bb[5])continue;
-        if(A.asleep&&B.asleep)continue;
-        {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.shape==='ball'?A.r:Math.hypot(A.h[0],A.h[1],A.h[2]),rb=B.shape==='ball'?B.r:Math.hypot(B.h[0],B.h[1],B.h[2]);if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
-        const cs=narrow(A,B);if(!cs)continue;
-        if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>0)B.dmg+=est*.9;if(!B.tool&&est>0)shade(B);if(!B.tool&&B.dmg>=B.hpMax){free(B);if(B.m>120&&est>B.brk*6&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
-        const fast=x=>!x.static&&!x.asleep&&(len(x.v)>.5||len(x.w)>1);
-        if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
-        for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}
+    const T1=performance.now();contacts=[];let stamp=sim.stamp||0;
+    for(const A of dyn){if(A.asleep&&!A.touched)continue;stamp++;const bb=A.bb;
+      for(let cx=Math.floor(bb[0]/CS);cx<=Math.floor(bb[3]/CS);cx++)for(let cy=Math.floor(bb[1]/CS);cy<=Math.floor(bb[4]/CS);cy++)for(let cz=Math.floor(bb[2]/CS);cz<=Math.floor(bb[5]/CS);cz++){const k=key(cx,cy,cz);
+        for(let pass=0;pass<2;pass++){const l=pass?shash.get(k):hash.get(k);if(!l)continue;
+          for(let q=0;q<l.length;q++){const B=l[q];if(B===A||B.stp===stamp||B.gone)continue;if(pass&&!B.static)continue;B.stp=stamp;
+            if(!B.static&&!B.asleep&&B.id<A.id)continue;
+            const bb2=B.bb;if(bb[0]>bb2[3]||bb2[0]>bb[3]||bb[1]>bb2[4]||bb2[1]>bb[4]||bb[2]>bb2[5]||bb2[2]>bb[5])continue;
+            if(A.asleep&&B.asleep)continue;
+            {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
+            const cs=narrow(A,B);if(!cs)continue;
+            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>0)B.dmg+=est*.9;if(!B.tool&&est>0)shade(B);if(!B.tool&&B.dmg>=B.hpMax){free(B);if(B.m>120&&est>B.brk*6&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+            const fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);
+            if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
+            for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}}}
+    sim.stamp=stamp;
     for(const A of dyn){if(A.asleep)continue;if(A.bb[2]<.2||A.shape==='ball')for(const c of groundContacts(A))contacts.push({A:GROUND,B:A,p:c.p,n:c.n,d:c.d})}
     // solve
-    const h=dt;for(const c of contacts){const{A,B}=c;c.ra=sub(c.p,A.pos);c.rb=sub(c.p,B.pos);c.ia=imv(A);c.ib2=imv(B);
-      const n=c.n,rn=(b,r,i)=>{if(!i)return 0;const q=cross(r,n),w=mv(b.iw,q);return dot(n,cross(w,r))};
-      c.kn=c.ia+c.ib2+(c.ia?rn(A,c.ra,1):0)+(c.ib2?rn(B,c.rb,1):0)||1;
-      const t1=Math.abs(n[0])<.9?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(t1);c.t1=mul(t1,1/l1);c.t2=cross(n,c.t1);
-      const kt=(t)=>{const f=(b,r,i)=>{if(!i)return 0;const q=cross(r,t),w=mv(b.iw,q);return dot(t,cross(w,r))};return c.ia+c.ib2+(c.ia?f(A,c.ra,1):0)+(c.ib2?f(B,c.rb,1):0)||1};
-      c.kt1=kt(c.t1);c.kt2=kt(c.t2);c.ln=0;c.lt1=0;c.lt2=0;
-      const vr=sub(add(B.v,cross(B.w,c.rb)),add(A.v,cross(A.w,c.ra))),vn=dot(vr,n);c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
-    const vel=(b,r)=>add(b.v,cross(b.w,r)),apply=(b,i,P,r)=>{if(!i)return;b.v=add(b.v,mul(P,i));b.w=add(b.w,mv(b.iw,cross(r,P)))};
-    for(let it=0;it<6;it++)for(const c of contacts){const{A,B,n}=c;
-      const vr=sub(vel(B,c.rb),vel(A,c.ra)),vn=dot(vr,n);let l=(-vn+c.bias)/c.kn;const nl=Math.max(0,c.ln+l);l=nl-c.ln;c.ln=nl;
-      if(l){const P=mul(n,l);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}
-      for(const [t,kt,key] of[[c.t1,c.kt1,'lt1'],[c.t2,c.kt2,'lt2']]){const vr2=sub(vel(B,c.rb),vel(A,c.ra)),vt=dot(vr2,t);let lt=-vt/kt;const mx=c.mu*c.ln,nt=Math.max(-mx,Math.min(mx,c[key]+lt));lt=nt-c[key];c[key]=nt;if(lt){const P=mul(t,lt);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}}}
+    const T2=performance.now();
+    const h=dt,fillDir=(c,k,dx,dy,dz,rax,ray,raz,rbx,rby,rbz)=>{const J=c.J,o=k*17,A=c.A,B=c.B,ia=c.ia,ib=c.ib2;J[o]=dx;J[o+1]=dy;J[o+2]=dz;
+      const a0=ray*dz-raz*dy,a1=raz*dx-rax*dz,a2=rax*dy-ray*dx,b0=rby*dz-rbz*dy,b1=rbz*dx-rbx*dz,b2=rbx*dy-rby*dx;J[o+3]=a0;J[o+4]=a1;J[o+5]=a2;J[o+6]=b0;J[o+7]=b1;J[o+8]=b2;
+      let kk=ia+ib;
+      if(ia){const M=A.iw,w0=M[0]*a0+M[1]*a1+M[2]*a2,w1=M[3]*a0+M[4]*a1+M[5]*a2,w2=M[6]*a0+M[7]*a1+M[8]*a2;J[o+9]=w0;J[o+10]=w1;J[o+11]=w2;kk+=a0*w0+a1*w1+a2*w2}
+      if(ib){const M=B.iw,w0=M[0]*b0+M[1]*b1+M[2]*b2,w1=M[3]*b0+M[4]*b1+M[5]*b2,w2=M[6]*b0+M[7]*b1+M[8]*b2;J[o+12]=w0;J[o+13]=w1;J[o+14]=w2;kk+=b0*w0+b1*w1+b2*w2}
+      J[o+15]=kk||1;J[o+16]=0};
+    for(const c of contacts){const A=c.A,B=c.B,p=c.p,n=c.n;c.ia=imv(A);c.ib2=imv(B);c.J=new Float64Array(51);
+      const rax=p[0]-A.pos[0],ray=p[1]-A.pos[1],raz=p[2]-A.pos[2],rbx=p[0]-B.pos[0],rby=p[1]-B.pos[1],rbz=p[2]-B.pos[2];
+      let t1x,t1y,t1z;if(Math.abs(n[0])<.9){t1x=0;t1y=n[2];t1z=-n[1]}else{t1x=-n[2];t1y=0;t1z=n[0]}const l1=Math.hypot(t1x,t1y,t1z)||1;t1x/=l1;t1y/=l1;t1z/=l1;
+      const t2x=n[1]*t1z-n[2]*t1y,t2y=n[2]*t1x-n[0]*t1z,t2z=n[0]*t1y-n[1]*t1x;
+      fillDir(c,0,n[0],n[1],n[2],rax,ray,raz,rbx,rby,rbz);fillDir(c,1,t1x,t1y,t1z,rax,ray,raz,rbx,rby,rbz);fillDir(c,2,t2x,t2y,t2z,rax,ray,raz,rbx,rby,rbz);
+      const J=c.J,vn=(B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]+B.w[0]*J[6]+B.w[1]*J[7]+B.w[2]*J[8]-A.w[0]*J[3]-A.w[1]*J[4]-A.w[2]*J[5];
+      c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
+    for(let it=0;it<6;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
+      for(let k=0;k<3;k++){const o=k*17,dx=J[o],dy=J[o+1],dz=J[o+2];
+        const vr=(bv[0]-av[0])*dx+(bv[1]-av[1])*dy+(bv[2]-av[2])*dz+bw[0]*J[o+6]+bw[1]*J[o+7]+bw[2]*J[o+8]-aw[0]*J[o+3]-aw[1]*J[o+4]-aw[2]*J[o+5];
+        let l;if(k===0){l=(-vr+c.bias)/J[15];const nl=Math.max(0,J[16]+l);l=nl-J[16];J[16]=nl}
+        else{const mx=c.mu*J[16];l=-vr/J[o+15];const nt=Math.max(-mx,Math.min(mx,J[o+16]+l));l=nt-J[o+16];J[o+16]=nt}
+        if(!l)continue;
+        if(ia){const q=ia*l;av[0]-=q*dx;av[1]-=q*dy;av[2]-=q*dz;aw[0]-=J[o+9]*l;aw[1]-=J[o+10]*l;aw[2]-=J[o+11]*l}
+        if(ib){const q=ib*l;bv[0]+=q*dx;bv[1]+=q*dy;bv[2]+=q*dz;bw[0]+=J[o+12]*l;bw[1]+=J[o+13]*l;bw[2]+=J[o+14]*l}}}
+    for(const c of contacts)c.ln=c.J[16];
+    const T3=performance.now();
     // impacts break things (static parts tear loose, loose chunks shatter)
     const impact=new Map();for(const c of contacts){for(const b of[c.A,c.B])if(b!==GROUND)impact.set(b,(impact.get(b)||0)+c.ln)}
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     for(const [b,imp] of impact){if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
+    const T4=performance.now();
     // move
     for(const b of dyn){if(b.asleep||b.static||b.gone)continue;
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
@@ -958,6 +984,7 @@ function create(pieces,opts){
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
       const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<.4&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>.35&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
+    const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
     sim.pendulums=sim.pendulums.filter(p=>p.life>0);
     for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
@@ -1011,8 +1038,9 @@ function raster(item,pj,view,W,H,dpr){
   const tri=(A,B,C,col,bias,id)=>{
     const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const px=x+.5,py=y+.5,l1=((by-cy2)*(px-cx)+(cx-bx)*(py-cy2))/den,l2=((cy2-ay)*(px-cx)+(ax-cx)*(py-cy2))/den,l3=1-l1-l2;
-      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}};
+    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=A[2]-C[2],zb2=B[2]-C[2],dzx=d1x*za+d2x*zb2,zc=C[2]+bias;
+    for(let y=y0;y<=y1;y++){const py=y+.5,px=x0+.5;let l1=d1x*(px-cx)+d1y*(py-cy2),l2=d2x*(px-cx)+d2y*(py-cy2),z=zc+l1*za+l2*zb2,k=y*w+x0;
+      for(let x=x0;x<=x1;x++,k++,l1+=d1x,l2+=d2x,z+=dzx){if(l1<-1e-4||l2<-1e-4||1-l1-l2<-1e-4)continue;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}}};
   const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
   const fan=(q,col,bias,id)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias,id)};
   const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
@@ -1054,7 +1082,7 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   const key=[W,H,view.yaw,view.pitch,view.zoom,item.ver||0,fg?fg.x+'/'+fg.y:''].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){C=raster(item,pj,view,W,H,dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){const q=isBig&&PHY.on?.7:1;C=raster(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
