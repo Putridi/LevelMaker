@@ -424,8 +424,9 @@ function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   it.wb=[x0-4,y0-4,0,x1+4,y1+4,z1+3];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
 function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   const dt=Math.min(.05,Math.max(0,(ts-(PHY.last||ts))/1000))*(+$('phTime').value);PHY.last=ts;
-  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/120&&n<4&&performance.now()-t0<30){sim.step(1/120);PHY.acc-=1/120;n++}if(PHY.acc>1/30)PHY.acc=0}
-  if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
+  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
+  // when the physics cannot keep up, draw every other frame so it gets the time instead
+  if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
   if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t.`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');

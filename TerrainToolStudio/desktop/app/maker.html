@@ -777,7 +777,7 @@ function create(pieces,opts){
     if(b.fixedMass)b.m=b.fixedMass;
     if(b.shape==='ball')b.ib=[1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r)];
     else{const[x,y,z]=[2*b.h[0],2*b.h[1],2*b.h[2]];b.ib=[12/(b.m*(y*y+z*z)),12/(b.m*(x*x+z*z)),12/(b.m*(x*x+y*y))]}
-    b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);b.hpMax=b.brk*2.6;if(b.dmg===undefined)b.dmg=0;
+    b.small=b.m<150&&b.kind!=='tool';b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);b.hpMax=b.brk*2.6;if(b.dmg===undefined)b.dmg=0;
     b.cap=b.m*(CAPF[b.kind]||CAPF.def)*(b.kind==='rubble'||b.kind==='rebar'?0:1);setW(b)}
   function setW(b){const R=b.R,d=b.ib;b.rad=b.shape==='ball'?b.r:Math.hypot(b.h[0],b.h[1],b.h[2]);b.axs=[[R[0],R[3],R[6]],[R[1],R[4],R[7]],[R[2],R[5],R[8]]];b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
   function aabb(b){if(b.shape==='ball'){const r=b.r;return[b.pos[0]-r,b.pos[1]-r,b.pos[2]-r,b.pos[0]+r,b.pos[1]+r,b.pos[2]+r]}
@@ -892,11 +892,13 @@ function create(pieces,opts){
     return faces.map(f=>{let nn=[0,0,0],fc=[0,0,0];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fc=add(fc,a)}
       fc=mul(fc,1/f.length);return dot(nn,sub(fc,c))<0?f.slice().reverse():f})};
   const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
-  function frag(b,sev,pt){if(b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
+  const fq=[];
+  function frag(b,sev,pt){if(b.tool||b.shape==='ball'||o.frac<.02||b.fq)return;b.fq=true;fq.push([b,sev,pt])}
+  function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
     const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person')return;
     const sol=pp.mesh||solidM(pp.shape),Hp=pp.height,faces0=sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*pp.len,v[1]*Hp,v[2]*pp.depth]}));
     const V0=volOf(orient(faces0));if(V0<.12)return;
-    const fr=o.frac,want=Math.round((2+fr*5)*(.7+.3*sev)+fr*fr*sev*5),N=Math.max(2,Math.min(want,26,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
+    const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
     let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const f of faces0)for(const p of f)for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],p[i]);mx[i]=Math.max(mx[i],p[i])}
     // where the hit was, in the solid's own frame (x, up, depth)
     const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
@@ -971,6 +973,7 @@ function create(pieces,opts){
     else if(imp>b.brk*5*fm()&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10*fm()?3:1,null)};
   sim.step=function(dt){
     sim.t+=dt;const T0=performance.now();
+    for(let n=0;n<4&&fq.length;n++){const e=fq.shift();fragNow(e[0],e[1],e[2])}
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
     hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
@@ -982,6 +985,7 @@ function create(pieces,opts){
             if(!B.static&&!B.asleep&&B.id<A.id)continue;
             const bb2=B.bb;if(bb[0]>bb2[3]||bb2[0]>bb[3]||bb[1]>bb2[4]||bb2[1]>bb[4]||bb[2]>bb2[5]||bb2[2]>bb[5])continue;
             if(A.asleep&&B.asleep)continue;
+            if(A.small&&B.small)continue;
             {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
             const cs=narrow(A,B);if(!cs)continue;
             if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>0)B.dmg+=est*.9;if(!B.tool&&est>0)shade(B);if(!B.tool&&B.dmg>=B.hpMax){free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
@@ -1005,7 +1009,7 @@ function create(pieces,opts){
       fillDir(c,0,n[0],n[1],n[2],rax,ray,raz,rbx,rby,rbz);fillDir(c,1,t1x,t1y,t1z,rax,ray,raz,rbx,rby,rbz);fillDir(c,2,t2x,t2y,t2z,rax,ray,raz,rbx,rby,rbz);
       const J=c.J,vn=(B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]+B.w[0]*J[6]+B.w[1]*J[7]+B.w[2]*J[8]-A.w[0]*J[3]-A.w[1]*J[4]-A.w[2]*J[5];
       c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
-    for(let it=0;it<6;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
+    const NIT=contacts.length>900?3:contacts.length>450?4:6;for(let it=0;it<NIT;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
       for(let k=0;k<3;k++){const o=k*17,dx=J[o],dy=J[o+1],dz=J[o+2];
         const vr=(bv[0]-av[0])*dx+(bv[1]-av[1])*dy+(bv[2]-av[2])*dz+bw[0]*J[o+6]+bw[1]*J[o+7]+bw[2]*J[o+8]-aw[0]*J[o+3]-aw[1]*J[o+4]-aw[2]*J[o+5];
         let l;if(k===0){l=(-vr+c.bias)/J[15];const nl=Math.max(0,J[16]+l);l=nl-J[16];J[16]=nl}
@@ -1025,7 +1029,7 @@ function create(pieces,opts){
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
       const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
-      const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<.4&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>.35&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<(b.small?.7:.4)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.12:.35)&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
@@ -1343,8 +1347,9 @@ function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   it.wb=[x0-4,y0-4,0,x1+4,y1+4,z1+3];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
 function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   const dt=Math.min(.05,Math.max(0,(ts-(PHY.last||ts))/1000))*(+$('phTime').value);PHY.last=ts;
-  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/120&&n<4&&performance.now()-t0<30){sim.step(1/120);PHY.acc-=1/120;n++}if(PHY.acc>1/30)PHY.acc=0}
-  if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
+  if(PHY.running){PHY.acc+=dt;let n=0;const t0=performance.now();while(PHY.acc>=1/70&&n<5&&performance.now()-t0<34){sim.step(1/70);PHY.acc-=1/70;n++}PHY.behind=PHY.acc>1/70;if(PHY.acc>1/20)PHY.acc=0}
+  // when the physics cannot keep up, draw every other frame so it gets the time instead
+  if(PHY.behind&&!PHY.skipped){PHY.skipped=true}else{PHY.skipped=false;if(sim.moved.size||sim.fx.length){const mv=sim.moved;it.proj=project(it.pieces,it.pcache,mv);it.pcache=it.proj.cache;mv.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}}
   if(ts-PHY.statT>400){PHY.statT=ts;const s=sim.stats(),sr=sim.stress();$('phStats').textContent=`${s.bodies} bodies · ${s.awake} moving · ${s.mass} t.`+(sr.length?' Storey safety (strength ÷ load): '+sr.filter(c=>c.n>6).map(c=>c.tiers.filter(t=>t.load>0).map(t=>t.ratio.toFixed(1)).join(' · ')).join(' | '):'')}
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
