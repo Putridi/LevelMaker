@@ -330,11 +330,11 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
   const fq=[];
   function frag(b,sev,pt){if(b.sub||b.tool||b.shape==='ball'||o.frac<.02||b.fq)return;b.fq=true;fq.push([b,sev,pt])}
-  function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
+  function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1)||b.shape==='ball'||o.frac<.02)return;
     const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person'||pp.hide)return;
     const sol=pp.mesh||solidM(pp.shape),Hp=pp.height,faces0=sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*pp.len,v[1]*Hp,v[2]*pp.depth]}));
     const V0=volOf(orient(faces0));if(V0<.12)return;
-    const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
+    const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),Math.max(3,o.maxBodies-bodies.length)));if(N<2)return;
     let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const f of faces0)for(const p of f)for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],p[i]);mx[i]=Math.max(mx[i],p[i])}
     // where the hit was, in the solid's own frame (x, up, depth)
     const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
@@ -421,7 +421,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
     if(b.static){}
-    else if(imp>b.brk*5*fm()&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10*fm()?3:1,null)};
+    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.45:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
   sim.step=function(dt){
     sim.t+=dt;const T0=performance.now();
     for(let n=0;n<4&&fq.length;n++){const e=fq.shift();fragNow(e[0],e[1],e[2])}

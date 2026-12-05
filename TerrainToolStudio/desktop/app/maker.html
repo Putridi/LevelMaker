@@ -48,12 +48,42 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #ptb button.main{background:#1f9d55;border-color:#1f9d55;color:#fff}
 #pc{flex:1;width:100%;min-height:0;cursor:crosshair;touch-action:none}
 #pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
+
+header h1 .sub{color:#777;font-weight:400}
+.hg{display:flex;gap:6px;padding-right:10px;border-right:1px solid #2c2c2c}
+details.menu{position:relative}
+details.menu summary{list-style:none;cursor:pointer;background:#2b2b2b;border:1px solid #3d3d3d;border-radius:4px;padding:6px 12px;user-select:none}
+details.menu summary::-webkit-details-marker{display:none}
+details.menu summary::after{content:" ▾";color:#889}
+details.menu[open] summary,details.menu summary:hover{border-color:#26a0ff}
+details.menu>div{position:absolute;right:0;top:34px;z-index:30;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:190px;box-shadow:0 8px 24px #000a;display:flex;flex-direction:column}
+details.menu>div button{background:none;border:0;text-align:left;padding:6px 10px}
+details.menu>div button:hover{background:#2a6df4;color:#fff}
+#help{width:30px;padding:6px 0;border-radius:50%}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #26a0ff;outline-offset:1px}
+main.noside{grid-template-columns:0 1fr}main.noside aside{display:none}
+aside h3.acc{cursor:pointer;user-select:none;display:flex;justify-content:space-between;align-items:center}
+aside h3.acc::after{content:"▾";color:#667;font-size:12px;transition:transform .15s}
+aside h3.acc.shut::after{transform:rotate(-90deg)}
+aside .accb.shut{display:none}
+aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-scrollbar-thumb,#gallery::-webkit-scrollbar-thumb{background:#333;border-radius:5px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#22303d;border:1px solid #2a6df4;color:#e6eef6;padding:9px 16px;border-radius:6px;z-index:90;opacity:0;pointer-events:none;transition:opacity .2s;max-width:70vw}
+#toast.on{opacity:1}
+#keys{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
+#keys.on{display:flex}
+#keys>div{background:#1c2127;border:1px solid #3a444f;border-radius:8px;padding:18px 24px;max-width:620px;max-height:80vh;overflow:auto}
+#keys h2{margin:0 0 10px;font-size:15px;color:#fff}#keys h4{margin:14px 0 4px;color:#8fb4d8;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+#keys table{border-collapse:collapse;width:100%}#keys td{padding:3px 0;border-bottom:1px solid #2a323a}#keys td:first-child{white-space:nowrap;padding-right:22px;color:#fff;font-family:ui-monospace,monospace}
 </style>
 </head>
 <body>
-<header><h1>Building Maker <span style="color:#777;font-weight:400">· procedural block-out buildings</span></h1>
+<header><h1>Building Maker <span class="sub">· block-out buildings, interiors and destruction</span></h1>
 <a href="index.html">Studio start</a>
-<button id="rand">Randomise</button><button id="streetBtn">Street preview</button><button id="streetExp">Export street</button><button id="one">Export selected (.fbx)</button><button id="saveProj">Save project</button><button id="openProj">Open project</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"><button id="all" class="main">Export all as FBX pack</button></header>
+<span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
+<details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
+<details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
+<button id="help" title="Keyboard shortcuts (?)">?</button>
+<button id="all" class="main">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
@@ -65,6 +95,12 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 </div>
 <canvas id="pc"></canvas><div id="pInfo"></div>
 </div>
+<div id="toast"></div>
+<div id="keys"><div><h2>Keyboard and mouse</h2>
+<h4>Preview</h4><table><tr><td>Drag</td><td>Turn the view</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Click / Shift-click</td><td>Select a piece / add to selection</td></tr><tr><td>Right-click</td><td>Copy, paste, duplicate, delete, mirror, turn</td></tr><tr><td>Ctrl+C / V / D</td><td>Copy / paste / duplicate</td></tr><tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo edit</td></tr><tr><td>Ctrl+A, Esc, Delete</td><td>Select all, select none, delete</td></tr></table>
+<h4>Physics</h4><table><tr><td>Space</td><td>Run or pause</td></tr><tr><td>Click</td><td>Use the chosen tool where you click</td></tr></table>
+<h4>Plan editor</h4><table><tr><td>Click / drag</td><td>Place or draw with the chosen tool</td></tr><tr><td>R</td><td>Turn stairs, ladders, hatches and furniture</td></tr><tr><td>Enter / double-click</td><td>Finish a curved tunnel</td></tr><tr><td>Middle or right drag</td><td>Pan</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Ctrl+Z</td><td>Undo</td></tr><tr><td>Esc</td><td>Cancel a tunnel, or close the editor</td></tr></table>
+<p class="note">Press ? or Esc to close.</p></div></div>
 <main>
 <aside>
 <h3>Make</h3>
@@ -1291,11 +1327,11 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
   const fq=[];
   function frag(b,sev,pt){if(b.sub||b.tool||b.shape==='ball'||o.frac<.02||b.fq)return;b.fq=true;fq.push([b,sev,pt])}
-  function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
+  function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1)||b.shape==='ball'||o.frac<.02)return;
     const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person'||pp.hide)return;
     const sol=pp.mesh||solidM(pp.shape),Hp=pp.height,faces0=sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*pp.len,v[1]*Hp,v[2]*pp.depth]}));
     const V0=volOf(orient(faces0));if(V0<.12)return;
-    const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
+    const fr=o.frac,want=Math.round((2+fr*3)*(.7+.2*sev)+fr*fr*sev*2),N=Math.max(2,Math.min(want,14,Math.floor(V0/.05),Math.max(3,o.maxBodies-bodies.length)));if(N<2)return;
     let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const f of faces0)for(const p of f)for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],p[i]);mx[i]=Math.max(mx[i],p[i])}
     // where the hit was, in the solid's own frame (x, up, depth)
     const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
@@ -1382,7 +1418,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
     if(b.static){}
-    else if(imp>b.brk*5*fm()&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10*fm()?3:1,null)};
+    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.45:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
   sim.step=function(dt){
     sim.t+=dt;const T0=performance.now();
     for(let n=0;n<4&&fq.length;n++){const e=fq.shift();fragNow(e[0],e[1],e[2])}
@@ -2092,6 +2128,25 @@ addEventListener('resize',()=>{if(CUS.open)cusDraw()});
 addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
 
 build();
+
+/* ----- tidy-up: collapsible panels, menus, help, toast ----- */
+(function(){
+  const asd=document.querySelector('aside'),st=(()=>{try{return JSON.parse(localStorage.getItem('studioMakerAcc'))||{}}catch(e){return{}}})();
+  const save=()=>{try{localStorage.setItem('studioMakerAcc',JSON.stringify(st))}catch(e){}};
+  const hs=[...asd.querySelectorAll('h3')];
+  hs.forEach((h,i)=>{const key=h.textContent.trim(),body=document.createElement('div');body.className='accb';let n=h.nextSibling;
+    while(n&&!(n.nodeType===1&&(n.tagName==='H3'||n.querySelector&&n.querySelector('h3')&&n!==h))){const nx=n.nextSibling;body.append(n);n=nx}
+    if(st[key]===undefined&&/^(exporting|variants)$/i.test(key))st[key]=true;h.after(body);h.classList.add('acc');if(st[key]){h.classList.add('shut');body.classList.add('shut')}
+    h.onclick=()=>{const v=h.classList.toggle('shut');body.classList.toggle('shut',v);st[key]=v;save()}});
+  document.querySelectorAll('details.menu').forEach(d=>{d.addEventListener('toggle',()=>{if(d.open)document.querySelectorAll('details.menu').forEach(o=>{if(o!==d)o.open=false})});d.querySelector('div').addEventListener('click',()=>{d.open=false})});
+  addEventListener('pointerdown',e=>document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(e.target))d.open=false}),true);
+  const keys=document.getElementById('keys'),tg=()=>keys.classList.toggle('on');
+  document.getElementById('help').onclick=tg;keys.onclick=e=>{if(e.target===keys)tg()};
+  addEventListener('keydown',e=>{if(e.key==='?'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')){tg();e.preventDefault()}else if(e.key==='Escape'&&keys.classList.contains('on')){tg();e.stopPropagation()}},true);
+  document.getElementById('sideBtn').onclick=()=>{document.querySelector('main').classList.toggle('noside');setTimeout(()=>{if(typeof show==='function')show()},30)};
+  const tt=document.getElementById('toast');let tm=0;window.toast=m=>{tt.textContent=m;tt.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>tt.classList.remove('on'),3200)};
+  window.alert=m=>window.toast(String(m));
+})();
 </script>
 </body>
 </html>
