@@ -27,7 +27,7 @@ const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                              
 const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 function create(pieces,opts){
-  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,...opts};
+  const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,...opts};
   let pcs=JSON.parse(JSON.stringify(pieces));
   const sim={pcs,bodies:[],t:0,moved:new Set(),fx:[],log:[],pend:[],pendulums:[],o,tint:false};
   const bodies=sim.bodies;let nid=0;
@@ -36,10 +36,10 @@ function create(pieces,opts){
   // 1. cut the big boxes into cells that can break off on their own
   const np=[],roles=[];
   for(const p of pcs){const r=role(p);
-    if(r==='struct'&&p.shape==='box'){const R=pieceR(p),nx=p.len>o.cell*1.35?Math.round(p.len/o.cell):1,ny=p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,nz=p.height>o.cell*1.35?Math.round(p.height/o.cell):1;
+    if(r==='struct'&&p.shape==='box'&&!p.mesh){const R=pieceR(p),nx=p.len>o.cell*1.35?Math.round(p.len/o.cell):1,ny=p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,nz=p.height>o.cell*1.35?Math.round(p.height/o.cell):1;
       for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
         np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
-    else if(r==='struct'&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
+    else if(r==='struct'&&!p.mesh&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
       for(let i=0;i<n;i++){const w=mv(R,[-p.len/2+(i+.5)*p.len/n,0,0]);np.push({...p,len:p.len/n,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
     else{np.push(p);roles.push(r)}}
   pcs=sim.pcs=np;
@@ -55,9 +55,9 @@ function create(pieces,opts){
     if(b.fixedMass)b.m=b.fixedMass;
     if(b.shape==='ball')b.ib=[1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r),1/(.4*b.m*b.r*b.r)];
     else{const[x,y,z]=[2*b.h[0],2*b.h[1],2*b.h[2]];b.ib=[12/(b.m*(y*y+z*z)),12/(b.m*(x*x+z*z)),12/(b.m*(x*x+y*y))]}
-    b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);
+    b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);b.hpMax=b.brk*2.6;if(b.dmg===undefined)b.dmg=0;
     b.cap=b.m*(CAPF[b.kind]||CAPF.def)*(b.kind==='rubble'||b.kind==='rebar'?0:1);setW(b)}
-  function setW(b){const R=b.R,d=b.ib;b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
+  function setW(b){const R=b.R,d=b.ib;b.rad=b.shape==='ball'?b.r:Math.hypot(b.h[0],b.h[1],b.h[2]);b.axs=[[R[0],R[3],R[6]],[R[1],R[4],R[7]],[R[2],R[5],R[8]]];b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
   function aabb(b){if(b.shape==='ball'){const r=b.r;return[b.pos[0]-r,b.pos[1]-r,b.pos[2]-r,b.pos[0]+r,b.pos[1]+r,b.pos[2]+r]}
     const R=b.R,h=b.h,e=[0,1,2].map(i=>Math.abs(R[i*3])*h[0]+Math.abs(R[i*3+1])*h[1]+Math.abs(R[i*3+2])*h[2]);return[b.pos[0]-e[0],b.pos[1]-e[1],b.pos[2]-e[2],b.pos[0]+e[0],b.pos[1]+e[1],b.pos[2]+e[2]]}
   pcs.forEach((p,i)=>{if(roles[i]==='struct'||roles[i]==='loose')mk(i)});
@@ -74,7 +74,7 @@ function create(pieces,opts){
     else{const b=mk(i,{kind:'def'});b.decor=true;b.bb=aabb(b);cells(b.bb,k=>{let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(b)})}});
   for(const b of bodies)refit(b);
   // loose rubble starts free; the building starts welded in place
-  for(const b of bodies)if(b.kind==='rubble'||b.kind==='rebar'){b.static=false}
+  for(const b of bodies)if(b.kind==='rubble'||b.kind==='rebar'){b.static=false;b.asleep=true}   // loose rubble lies where it is until something disturbs it
   for(const b of bodies)b.bb=aabb(b);
   // 4. welds between touching parts
   const struct=bodies.filter(b=>b.static),sg=new Map();
@@ -95,10 +95,16 @@ function create(pieces,opts){
   const updateCarry=()=>{const hor=struct.filter(b=>b.static&&(b.kind==='slab'||b.kind==='roof')),sup=new Map(),qq=[];
     for(const b of hor)if(b.bb[2]<.3||b.nb.some(n=>n.static&&(n.kind==='wall'||n.kind==='col')&&n.bb[5]<=b.bb[2]+.45&&n.bb[2]<b.bb[2]-.4)){sup.set(b,0);qq.push(b)}
     while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
-    for(const b of struct){if(!b.static)continue;if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
+    for(const b of hor)if(b.gf&&!sup.has(b)){sup.set(b,0);qq.push(b)}
+    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
+    for(const b of struct){if(!b.static)continue;if(b.gf){b.carry=true;continue}if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
       else b.carry=b.bb[2]<.3||b.nb.some(n=>n.static&&n.bb[5]>=b.bb[2]-.35&&n.bb[5]<=b.bb[2]+.35&&n.bb[2]<b.bb[2]-.3)}
     return{hor,sup}};
   updateCarry();
+  {// anything that is already unsupported when the physics starts (a building you cut in half, say) stays up until it is damaged
+    const rt=struct.filter(b=>b.bb[2]<.2),seen0=new Set(rt),q0=[...rt];while(q0.length){const x=q0.pop();for(const n of x.nb)if(!seen0.has(n)){seen0.add(n);q0.push(n)}}
+    for(const b of struct)if(!seen0.has(b))b.gf=true;
+    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false)b.gf=true;updateCarry()}
   sim.capScale=1;
   {let min=Infinity;for(const mem of comps()){for(const t of stressOf(mem))if(t.load>0&&t.ratio<min)min=t.ratio}
    sim.baseMin=min;sim.capScale=min<Infinity&&min>0?o.sf/min:1}
@@ -108,11 +114,13 @@ function create(pieces,opts){
   const tintBody=(b,r)=>{const col=r>3?'#4caf50':r>2?'#9ccc3b':r>1.4?'#ffc107':r>1?'#ff7a1a':'#e53935';for(const k of b.kids)pcs[k.pi].colour=col;for(const k of b.kids)sim.moved.add(k.pi)};
   sim.setTint=on=>{sim.tint=on;if(!on){pcs.forEach((p,i)=>{if(rawColour[i]!==undefined)p.colour=rawColour[i];sim.moved.add(i)})}else sim.stress()};
   // 6. losing parts: weld removal, falling when cut off, and storey failure
+  const hexMix=(a,t)=>{const c=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16));return'#'+c.map(v=>Math.round(v*(1-t)+28*t).toString(16).padStart(2,'0')).join('')};
+  const shade=b=>{if(sim.tint||b.tool)return;const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.shd=f;for(const k of b.kids){const raw=rawColour[k.pi];if(raw&&raw[0]==='#'&&raw.length===7){pcs[k.pi].colour=hexMix(raw,f);sim.moved.add(k.pi)}}};
   const free=(b,v)=>{if(!b.static)return;b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
     // cut off from the ground?
-    const roots=struct.filter(b=>b.static&&b.bb[2]<.2);for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
+    const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gf));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
     while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
     const fall=struct.filter(b=>b.static&&!b.seen);
     // storeys that can no longer carry what is above
@@ -135,44 +143,95 @@ function create(pieces,opts){
     b.static=false;b.v=vel?vel.slice():[0,0,0];if(spin)b.w=spin.slice();b.bb=aabb(b);sim.dirty=false;sim.moved.add(pi);for(const k of b.kids)sim.moved.add(k.pi);return b};
   sim.addBall=(anchor,L,radius,start)=>{const p={shape:'ball',x:start[0],y:start[1],z:start[2]-radius,len:radius*2,depth:radius*2,height:radius*2,yaw:0,pitch:0,roll:0,colour:'#2f3338',kind:'tool',collide:false},pi=addPiece(p),b=mk(pi,{kind:'tool',tool:true,dens:7800});b.keep=false;b.static=false;
     sim.pendulums.push({b,anchor,L,life:7});sim.moved.add(pi);return b};
+  const fm=()=>.4+1.2*(1-o.frac);sim.setFrac=v=>{o.frac=v};
   // 8. tools on the building
   sim.explode=(pt,power,R)=>{sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
     for(const b of bodies.slice()){if(b.tool&&!b.keep)continue;const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)continue;const f=Math.max(0,1-Math.max(d,0)/R);
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
-      if(b.static){if(load>tough){free(b);const J=Math.min(5,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2)frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
+      if(b.static){b.dmg+=load*2.9;shade(b);if(b.dmg>=b.hpMax){free(b);const J=Math.min(5,power*f*f*1800/Math.max(300,b.m));b.v=mul(dir,J);b.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3];if(b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}}
       else{const J=Math.min(7,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}}
     sim.dirty=true;return n};
   sim.knock=pi=>{const b=byPiece[pi];if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
   sim.remove=pi=>{const b=byPiece[pi];if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
-  // fracture: cut a part in two (or four) so it breaks into chunks
-  function frag(b,n,pt){if(b.tool||bodies.length>=o.maxBodies||b.shape==='ball')return;
-    const mshape=pcs[b.mp].shape;if(mshape!=='box'&&mshape!=='gable'&&mshape!=='mono')return;
-    const ax=(mshape==='box'?[0,1,2]:[0]).sort((i,j)=>b.h[j]-b.h[i]);let parts=[b];
-    for(let s=0;s<Math.min(2,n>2?2:1);s++){const next=[];for(const p of parts){const a=ax[s];if(p.h[a]*2<.9){next.push(p);continue}const c=split(p,a,.4+Math.random()*.2);next.push(p,...c)}parts=next}}
-  function split(b,a,t){const H=b.h.slice(),full=H[a]*2,l1=full*t,l2=full-l1,R=b.R,axw=[R[a],R[3+a],R[6+a]],c1=-H[a]+l1/2,c2=-H[a]+l1+l2/2,cut=-H[a]+l1,oldPos=b.pos.slice(),oldKids=b.kids,I=[1,0,0,0,1,0,0,0,1];
-    const nb={...b,id:nid++,h:H.slice(),kids:[],nb:[],v:b.v.slice(),w:b.w.slice(),q:b.q.slice(),R:b.R.slice(),static:false,asleep:false,sleep:0,imp:0};
-    b.h=H.slice();b.h[a]=l1/2;nb.h[a]=l2/2;b.pos=add(oldPos,mul(axw,c1));nb.pos=add(oldPos,mul(axw,c2));
-    const mp=pcs[b.mp],np2={...mp};pcs.push(np2);rawColour.push(np2.colour);const npi=pcs.length-1,dk=['len','depth','height'][a];mp[dk]=l1;np2[dk]=l2;
-    const k1=[],k2=[];for(const k of oldKids){if(k.pi===b.mp)continue;const kk={pi:k.pi,Rr:k.Rr,cr:k.cr.slice()};if(k.cr[a]<cut){kk.cr[a]-=c1;k1.push(kk)}else{kk.cr[a]-=c2;k2.push(kk);byPiece[k.pi]=nb}}
-    b.kids=[{pi:b.mp,Rr:I,cr:[0,0,-b.h[2]]},...k1];nb.kids=[{pi:npi,Rr:I,cr:[0,0,-nb.h[2]]},...k2];nb.mp=npi;byPiece[npi]=nb;
-    b.v=add(b.v,mul(axw,-.25));nb.v=add(nb.v,mul(axw,.25));refit(b);refit(nb);b.bb=aabb(b);nb.bb=aabb(nb);bodies.push(nb);sync(b);sync(nb);return[nb]}
+  // fracture: shatter a part into irregular convex chunks (Voronoi cells, clustered round the hit)
+  const clipPoly=(faces,n,d)=>{const out=[],cut=[],E=1e-7;
+    for(const f of faces){const res=[];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length],da=dot(n,a)-d,db=dot(n,b)-d;
+      if(da<=E)res.push(a);if(Math.abs(da)<=E)cut.push(a);
+      else if((da<-E&&db>E)||(da>E&&db<-E)){const t=da/(da-db),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];res.push(p);cut.push(p)}}
+      if(res.length>=3)out.push(res)}
+    const u=[];for(const p of cut)if(!u.some(q=>Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])+Math.abs(q[2]-p[2])<1e-6))u.push(p);
+    if(u.length>=3&&out.length){const c=u.reduce((s,p)=>[s[0]+p[0]/u.length,s[1]+p[1]/u.length,s[2]+p[2]/u.length],[0,0,0]);
+      const e1=Math.abs(n[0])<.8?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(e1),ex=mul(e1,1/l1),ey=cross(n,ex);
+      u.sort((p,q)=>Math.atan2(dot(sub(p,c),ey),dot(sub(p,c),ex))-Math.atan2(dot(sub(q,c),ey),dot(sub(q,c),ex)));out.push(u)}
+    return out};
+  const orient=faces=>{let c=[0,0,0],n=0;for(const f of faces)for(const p of f){c=add(c,p);n++}c=mul(c,1/n);
+    return faces.map(f=>{let nn=[0,0,0],fc=[0,0,0];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fc=add(fc,a)}
+      fc=mul(fc,1/f.length);return dot(nn,sub(fc,c))<0?f.slice().reverse():f})};
+  const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
+  function frag(b,sev,pt){if(b.tool||bodies.length>=o.maxBodies||b.shape==='ball'||o.frac<.02)return;
+    const pp=pcs[b.mp];if(pp.shape==='ball'||pp.kind==='person')return;
+    const sol=pp.mesh||solidM(pp.shape),Hp=pp.height,faces0=sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*pp.len,v[1]*Hp,v[2]*pp.depth]}));
+    const V0=volOf(orient(faces0));if(V0<.12)return;
+    const fr=o.frac,want=Math.round((2+fr*5)*(.7+.3*sev)+fr*fr*sev*5),N=Math.max(2,Math.min(want,26,Math.floor(V0/.05),o.maxBodies-bodies.length));if(N<2)return;
+    let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(const f of faces0)for(const p of f)for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],p[i]);mx[i]=Math.max(mx[i],p[i])}
+    // where the hit was, in the solid's own frame (x, up, depth)
+    const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
+    const hc=[0,1,2].map(i=>Math.max(mn[i],Math.min(mx[i],hit[i])));
+    const seeds=[hc.slice()];for(let i=1;i<N;i++){const t=Math.pow(Math.random(),1.5-fr*.5),r=[0,1,2].map(a=>mn[a]+Math.random()*(mx[a]-mn[a]));seeds.push([0,1,2].map(a=>hc[a]+(r[a]-hc[a])*t))}
+    const cells=[];
+    for(let i=0;i<N;i++){let f=faces0;const si=seeds[i];
+      for(let j=0;j<N&&f.length;j++){if(j===i)continue;const sj=seeds[j],nn=sub(sj,si),l=len(nn);if(l<1e-4){f=[];break}f=clipPoly(f,mul(nn,1/l),(dot(sj,sj)-dot(si,si))/2/l)}
+      if(f.length<4)continue;f=orient(f);const vol=volOf(f);if(vol<.004)continue;cells.push({f,vol})}
+    if(cells.length<2)return;
+    const I=[1,0,0,0,1,0,0,0,1],oldKids=b.kids,oldPos=b.pos.slice(),oldH=b.h.slice(),V=sim.moved;
+    const made=[];
+    cells.forEach((c,ci)=>{let a=[1e9,1e9,1e9],z=[-1e9,-1e9,-1e9];for(const f of c.f)for(const p of f)for(let i=0;i<3;i++){a[i]=Math.min(a[i],p[i]);z[i]=Math.max(z[i],p[i])}
+      const L=Math.max(.03,z[0]-a[0]),Hh=Math.max(.03,z[1]-a[1]),D=Math.max(.03,z[2]-a[2]),cx=(a[0]+z[0])/2,cz=(a[2]+z[2])/2;
+      const mp2={...pp,len:L,height:Hh,depth:D,shape:'box',mesh:null,collide:c.vol<.02?false:pp.collide};
+      const map=new Map(),vv=[],ff=[];
+      for(const f of c.f){const ids=[];for(const p of f){const key=Math.round(p[0]*1e4)+','+Math.round(p[1]*1e4)+','+Math.round(p[2]*1e4);let id=map.get(key);if(id===undefined){id=vv.length;map.set(key,id);vv.push([(p[0]-cx)/L,(p[1]-a[1])/Hh,(p[2]-cz)/D])}if(ids[ids.length-1]!==id)ids.push(id)}
+        if(ids.length>1&&ids[0]===ids[ids.length-1])ids.pop();if(new Set(ids).size>=3)ff.push(ids)}
+      mp2.mesh={v:vv,f:ff};
+      const loc=[cx,cz,a[1]+Hh/2-Hp/2];                      // body-local centre of this chunk (parent's body frame)
+      let tb,npi;
+      if(ci===0){tb=b;npi=b.mp;Object.assign(pp,mp2)}
+      else{pcs.push(mp2);rawColour.push(mp2.colour);npi=pcs.length-1;
+        tb={...b,id:nid++,kids:[],nb:[],v:b.v.slice(),w:b.w.slice(),q:b.q.slice(),R:b.R.slice(),static:false,asleep:false,sleep:0,imp:0,dmg:0,shd:0,mp:npi};bodies.push(tb)}
+      const sh=.9;tb.h=[L/2*sh,D/2*sh,Hh/2*sh];tb.fixedMass=Math.max(5,b.dens*c.vol);tb.pos=add(oldPos,mv(b.R,loc));tb.cl=loc;tb.kids=[{pi:npi,Rr:I,cr:[0,0,-Hh/2]}];tb.mp=npi;byPiece[npi]=tb;made.push(tb)});
+    // details (window frames, balconies...) go with the nearest chunk
+    for(const k of oldKids){if(k.pi===b.mp)continue;let best=made[0],bd=1e9;for(const m of made){const d=len(sub(k.cr,m.cl));if(d<bd){bd=d;best=m}}
+      best.kids.push({pi:k.pi,Rr:k.Rr,cr:sub(k.cr,best.cl)});byPiece[k.pi]=best}
+    const sp=.5+fr*1.4;
+    for(const m of made){const out=sub(m.pos,pt||oldPos),l=len(out)||1;m.v=add(m.v,mul([out[0]/l,out[1]/l,out[2]/l+.2],sp*(.3+Math.random()*.7)));m.w=add(m.w,[(Math.random()-.5)*sp,(Math.random()-.5)*sp,(Math.random()-.5)*sp]);m.static=false;m.asleep=false;m.sleep=0;
+      refit(m);m.bb=aabb(m);sync(m)}
+    sim.dirty=true;return made}
   // 9. the physics step
   const hash=new Map(),shash=new Map();let contacts=[];
   const putS=b=>{b.bb=aabb(b);cells(b.bb,k=>{let l=shash.get(k);if(!l)shash.set(k,l=[]);l.push(b)})};
   for(const b of bodies)if(b.static)putS(b);
   const imv=b=>b.static||b.asleep?0:b.im;
   function sync(b){const R=b.R;for(const k of b.kids){const p=pcs[k.pi],Rc=mm(R,k.Rr),o=add(b.pos,mv(R,k.cr));p.rot=Rc;p.x=o[0];p.y=o[1];p.z=o[2];p.yaw=0;p.pitch=0;p.roll=0;sim.moved.add(k.pi)}}
-  function boxBox(A,B){const a=[0,1,2].map(i=>[A.R[i],A.R[3+i],A.R[6+i]]),b=[0,1,2].map(i=>[B.R[i],B.R[3+i],B.R[6+i]]),t=sub(B.pos,A.pos);
-    let best=1e9,bn=null,bp=0,bt=0,bi=0;
-    const test=(L,ty,idx,bias)=>{const l=len(L);if(l<1e-5)return true;const n=[L[0]/l,L[1]/l,L[2]/l];let ra=0,rb=0;for(let i=0;i<3;i++){ra+=A.h[i]*Math.abs(dot(a[i],n));rb+=B.h[i]*Math.abs(dot(b[i],n))}
-      const d=dot(t,n),pen=ra+rb-Math.abs(d);if(pen<0)return false;const pe=pen*bias+(bias>1?.01:0);if(pe<best){best=pe;bp=pen;bt=ty;bi=idx;bn=d<0?[-n[0],-n[1],-n[2]]:n}return true};
-    for(let i=0;i<3;i++)if(!test(a[i],1,i,1))return null;for(let j=0;j<3;j++)if(!test(b[j],2,j,1))return null;
-    for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(!test(cross(a[i],b[j]),3,0,1.06))return null;
+  function boxBox(A,B){const a=A.axs,b=B.axs,ha=A.h,hb=B.h,t0=B.pos[0]-A.pos[0],t1=B.pos[1]-A.pos[1],t2=B.pos[2]-A.pos[2];
+    const a0=a[0],a1=a[1],a2=a[2],b0=b[0],b1=b[1],b2=b[2];
+    const C=[a0[0]*b0[0]+a0[1]*b0[1]+a0[2]*b0[2],a0[0]*b1[0]+a0[1]*b1[1]+a0[2]*b1[2],a0[0]*b2[0]+a0[1]*b2[1]+a0[2]*b2[2],
+             a1[0]*b0[0]+a1[1]*b0[1]+a1[2]*b0[2],a1[0]*b1[0]+a1[1]*b1[1]+a1[2]*b1[2],a1[0]*b2[0]+a1[1]*b2[1]+a1[2]*b2[2],
+             a2[0]*b0[0]+a2[1]*b0[1]+a2[2]*b0[2],a2[0]*b1[0]+a2[1]*b1[1]+a2[2]*b1[2],a2[0]*b2[0]+a2[1]*b2[1]+a2[2]*b2[2]];
+    const E=1e-6,AC=C.map(x=>Math.abs(x)+E),tA=[t0*a0[0]+t1*a0[1]+t2*a0[2],t0*a1[0]+t1*a1[1]+t2*a1[2],t0*a2[0]+t1*a2[1]+t2*a2[2]];
+    let best=1e9,bp=0,bt=0,bi=0,bj=0;
+    for(let i=0;i<3;i++){const pen=ha[i]+hb[0]*AC[i*3]+hb[1]*AC[i*3+1]+hb[2]*AC[i*3+2]-Math.abs(tA[i]);if(pen<0)return null;if(pen<best){best=pen;bp=pen;bt=1;bi=i}}
+    for(let j=0;j<3;j++){const pen=ha[0]*AC[j]+ha[1]*AC[3+j]+ha[2]*AC[6+j]+hb[j]-Math.abs(tA[0]*C[j]+tA[1]*C[3+j]+tA[2]*C[6+j]);if(pen<0)return null;if(pen<best){best=pen;bp=pen;bt=2;bi=j}}
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){const i1=(i+1)%3,i2=(i+2)%3,j1=(j+1)%3,j2=(j+2)%3,l=Math.sqrt(Math.max(0,1-C[i*3+j]*C[i*3+j]));if(l<1e-3)continue;
+      const ra=ha[i1]*AC[i2*3+j]+ha[i2]*AC[i1*3+j],rb=hb[j1]*AC[i*3+j2]+hb[j2]*AC[i*3+j1],d=Math.abs(tA[i2]*C[i1*3+j]-tA[i1]*C[i2*3+j]),pen=(ra+rb-d)/l;
+      if(pen<0)return null;const pe=pen*1.06+.01;if(pe<best){best=pe;bp=pen;bt=3;bi=i;bj=j}}
+    let bn;const tv=[t0,t1,t2];
+    if(bt===1){bn=a[bi];if(tA[bi]<0)bn=[-bn[0],-bn[1],-bn[2]]}
+    else if(bt===2){bn=b[bi];if(dot(tv,bn)<0)bn=[-bn[0],-bn[1],-bn[2]]}
+    else{const c=cross(a[bi],b[bj]),l=len(c)||1;bn=[c[0]/l,c[1]/l,c[2]/l];if(dot(tv,bn)<0)bn=[-bn[0],-bn[1],-bn[2]]}
     const out=[],verts=(X,ax)=>{const r=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1])r.push(add(X.pos,add(mul(ax[0],sx*X.h[0]),add(mul(ax[1],sy*X.h[1]),mul(ax[2],sz*X.h[2])))));return r};
     if(bt===1){for(const v of verts(B,b)){const rel=sub(v,A.pos),dist=dot(rel,bn),dep=A.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,a[k]))>A.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
-    else if(bt===2){const m=dot(b[bi],t)>0?mul(b[bi],-1):b[bi];for(const v of verts(A,a)){const rel=sub(v,B.pos),dist=dot(rel,m),dep=B.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,b[k]))>B.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
+    else if(bt===2){const m=dot(b[bi],tv)>0?mul(b[bi],-1):b[bi];for(const v of verts(A,a)){const rel=sub(v,B.pos),dist=dot(rel,m),dep=B.h[bi]-dist;if(dep<-.02)continue;let ok=true;for(let k=0;k<3;k++)if(k!==bi&&Math.abs(dot(rel,b[k]))>B.h[k]+.03)ok=false;if(ok)out.push({p:v,n:bn,d:Math.max(0,dep)})}}
     if(!out.length){const sa=add(A.pos,[0,1,2].reduce((s,i)=>add(s,mul(a[i],A.h[i]*Math.sign(dot(a[i],bn)||1))),[0,0,0])),sb=add(B.pos,[0,1,2].reduce((s,i)=>add(s,mul(b[i],-B.h[i]*Math.sign(dot(b[i],bn)||1))),[0,0,0]));out.push({p:mul(add(sa,sb),.5),n:bn,d:bp})}
     out.sort((x,y)=>y.d-x.d);return out.slice(0,4)}
   function ballBox(S,X){const l=mtv(X.R,sub(S.pos,X.pos)),c=[Math.max(-X.h[0],Math.min(X.h[0],l[0])),Math.max(-X.h[1],Math.min(X.h[1],l[1])),Math.max(-X.h[2],Math.min(X.h[2],l[2]))],df=sub(l,c),d=len(df);
@@ -186,43 +245,59 @@ function create(pieces,opts){
   function groundContacts(b){const out=[];if(b.shape==='ball'){if(b.pos[2]<b.r)out.push({p:[b.pos[0],b.pos[1],0],n:[0,0,1],d:b.r-b.pos[2]});return out}
     for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const v=add(b.pos,mv(b.R,[sx*b.h[0],sy*b.h[1],sz*b.h[2]]));if(v[2]<.005)out.push({p:[v[0],v[1],0],n:[0,0,1],d:-v[2]})}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
-    if(b.static){if(imp>b.brk*2.6){free(b);if(b.m>120&&imp>b.brk*5)frag(b,2,null)}}
-    else if(imp>b.brk*5&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10?3:1,null)};
+    if(b.static){}
+    else if(imp>b.brk*5*fm()&&b.m>120&&bodies.length<o.maxBodies)frag(b,imp>b.brk*10*fm()?3:1,null)};
   sim.step=function(dt){
-    sim.t+=dt;
+    sim.t+=dt;const T0=performance.now();
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
     hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
-    contacts=[];const done=new Set();
-    for(const A of dyn){if(A.asleep&&!A.touched)continue;const ks=[];cells(A.bb,k=>ks.push(k));const cand=new Set();
-      for(const k of ks){const l=hash.get(k);if(l)for(const B of l)if(B!==A)cand.add(B);const s=shash.get(k);if(s)for(const B of s)if(B.static)cand.add(B)}
-      for(const B of cand){if(B.gone)continue;const pk=A.id<B.id?A.id*100000+B.id:B.id*100000+A.id;if(done.has(pk))continue;done.add(pk);
-        if(A.bb[0]>B.bb[3]||B.bb[0]>A.bb[3]||A.bb[1]>B.bb[4]||B.bb[1]>A.bb[4]||A.bb[2]>B.bb[5]||B.bb[2]>A.bb[5])continue;
-        if(A.asleep&&B.asleep)continue;
-        {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.shape==='ball'?A.r:Math.hypot(A.h[0],A.h[1],A.h[2]),rb=B.shape==='ball'?B.r:Math.hypot(B.h[0],B.h[1],B.h[2]);if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
-        const cs=narrow(A,B);if(!cs)continue;
-        if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>B.brk*2.6){free(B);if(B.m>120&&est>B.brk*6&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
-        const fast=x=>!x.static&&!x.asleep&&(len(x.v)>.5||len(x.w)>1);
-        if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
-        for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}
+    const T1=performance.now();contacts=[];let stamp=sim.stamp||0;
+    for(const A of dyn){if(A.asleep&&!A.touched)continue;stamp++;const bb=A.bb;
+      for(let cx=Math.floor(bb[0]/CS);cx<=Math.floor(bb[3]/CS);cx++)for(let cy=Math.floor(bb[1]/CS);cy<=Math.floor(bb[4]/CS);cy++)for(let cz=Math.floor(bb[2]/CS);cz<=Math.floor(bb[5]/CS);cz++){const k=key(cx,cy,cz);
+        for(let pass=0;pass<2;pass++){const l=pass?shash.get(k):hash.get(k);if(!l)continue;
+          for(let q=0;q<l.length;q++){const B=l[q];if(B===A||B.stp===stamp||B.gone)continue;if(pass&&!B.static)continue;B.stp=stamp;
+            if(!B.static&&!B.asleep&&B.id<A.id)continue;
+            const bb2=B.bb;if(bb[0]>bb2[3]||bb2[0]>bb[3]||bb[1]>bb2[4]||bb2[1]>bb[4]||bb[2]>bb2[5]||bb2[2]>bb[5])continue;
+            if(A.asleep&&B.asleep)continue;
+            {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
+            const cs=narrow(A,B);if(!cs)continue;
+            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n),est=Math.max(0,cl)*A.m;if(!B.tool&&est>0)B.dmg+=est*.9;if(!B.tool&&est>0)shade(B);if(!B.tool&&B.dmg>=B.hpMax){free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+            const fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);
+            if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
+            for(const c of cs)contacts.push({A,B,p:c.p,n:c.n,d:c.d})}}}}
+    sim.stamp=stamp;
     for(const A of dyn){if(A.asleep)continue;if(A.bb[2]<.2||A.shape==='ball')for(const c of groundContacts(A))contacts.push({A:GROUND,B:A,p:c.p,n:c.n,d:c.d})}
     // solve
-    const h=dt;for(const c of contacts){const{A,B}=c;c.ra=sub(c.p,A.pos);c.rb=sub(c.p,B.pos);c.ia=imv(A);c.ib2=imv(B);
-      const n=c.n,rn=(b,r,i)=>{if(!i)return 0;const q=cross(r,n),w=mv(b.iw,q);return dot(n,cross(w,r))};
-      c.kn=c.ia+c.ib2+(c.ia?rn(A,c.ra,1):0)+(c.ib2?rn(B,c.rb,1):0)||1;
-      const t1=Math.abs(n[0])<.9?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(t1);c.t1=mul(t1,1/l1);c.t2=cross(n,c.t1);
-      const kt=(t)=>{const f=(b,r,i)=>{if(!i)return 0;const q=cross(r,t),w=mv(b.iw,q);return dot(t,cross(w,r))};return c.ia+c.ib2+(c.ia?f(A,c.ra,1):0)+(c.ib2?f(B,c.rb,1):0)||1};
-      c.kt1=kt(c.t1);c.kt2=kt(c.t2);c.ln=0;c.lt1=0;c.lt2=0;
-      const vr=sub(add(B.v,cross(B.w,c.rb)),add(A.v,cross(A.w,c.ra))),vn=dot(vr,n);c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
-    const vel=(b,r)=>add(b.v,cross(b.w,r)),apply=(b,i,P,r)=>{if(!i)return;b.v=add(b.v,mul(P,i));b.w=add(b.w,mv(b.iw,cross(r,P)))};
-    for(let it=0;it<6;it++)for(const c of contacts){const{A,B,n}=c;
-      const vr=sub(vel(B,c.rb),vel(A,c.ra)),vn=dot(vr,n);let l=(-vn+c.bias)/c.kn;const nl=Math.max(0,c.ln+l);l=nl-c.ln;c.ln=nl;
-      if(l){const P=mul(n,l);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}
-      for(const [t,kt,key] of[[c.t1,c.kt1,'lt1'],[c.t2,c.kt2,'lt2']]){const vr2=sub(vel(B,c.rb),vel(A,c.ra)),vt=dot(vr2,t);let lt=-vt/kt;const mx=c.mu*c.ln,nt=Math.max(-mx,Math.min(mx,c[key]+lt));lt=nt-c[key];c[key]=nt;if(lt){const P=mul(t,lt);apply(A,c.ia,mul(P,-1),c.ra);apply(B,c.ib2,P,c.rb)}}}
+    const T2=performance.now();
+    const h=dt,fillDir=(c,k,dx,dy,dz,rax,ray,raz,rbx,rby,rbz)=>{const J=c.J,o=k*17,A=c.A,B=c.B,ia=c.ia,ib=c.ib2;J[o]=dx;J[o+1]=dy;J[o+2]=dz;
+      const a0=ray*dz-raz*dy,a1=raz*dx-rax*dz,a2=rax*dy-ray*dx,b0=rby*dz-rbz*dy,b1=rbz*dx-rbx*dz,b2=rbx*dy-rby*dx;J[o+3]=a0;J[o+4]=a1;J[o+5]=a2;J[o+6]=b0;J[o+7]=b1;J[o+8]=b2;
+      let kk=ia+ib;
+      if(ia){const M=A.iw,w0=M[0]*a0+M[1]*a1+M[2]*a2,w1=M[3]*a0+M[4]*a1+M[5]*a2,w2=M[6]*a0+M[7]*a1+M[8]*a2;J[o+9]=w0;J[o+10]=w1;J[o+11]=w2;kk+=a0*w0+a1*w1+a2*w2}
+      if(ib){const M=B.iw,w0=M[0]*b0+M[1]*b1+M[2]*b2,w1=M[3]*b0+M[4]*b1+M[5]*b2,w2=M[6]*b0+M[7]*b1+M[8]*b2;J[o+12]=w0;J[o+13]=w1;J[o+14]=w2;kk+=b0*w0+b1*w1+b2*w2}
+      J[o+15]=kk||1;J[o+16]=0};
+    for(const c of contacts){const A=c.A,B=c.B,p=c.p,n=c.n;c.ia=imv(A);c.ib2=imv(B);c.J=new Float64Array(51);
+      const rax=p[0]-A.pos[0],ray=p[1]-A.pos[1],raz=p[2]-A.pos[2],rbx=p[0]-B.pos[0],rby=p[1]-B.pos[1],rbz=p[2]-B.pos[2];
+      let t1x,t1y,t1z;if(Math.abs(n[0])<.9){t1x=0;t1y=n[2];t1z=-n[1]}else{t1x=-n[2];t1y=0;t1z=n[0]}const l1=Math.hypot(t1x,t1y,t1z)||1;t1x/=l1;t1y/=l1;t1z/=l1;
+      const t2x=n[1]*t1z-n[2]*t1y,t2y=n[2]*t1x-n[0]*t1z,t2z=n[0]*t1y-n[1]*t1x;
+      fillDir(c,0,n[0],n[1],n[2],rax,ray,raz,rbx,rby,rbz);fillDir(c,1,t1x,t1y,t1z,rax,ray,raz,rbx,rby,rbz);fillDir(c,2,t2x,t2y,t2z,rax,ray,raz,rbx,rby,rbz);
+      const J=c.J,vn=(B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]+B.w[0]*J[6]+B.w[1]*J[7]+B.w[2]*J[8]-A.w[0]*J[3]-A.w[1]*J[4]-A.w[2]*J[5];
+      c.bias=Math.min(2.5,.2*Math.max(0,c.d-.008)/h)+(vn<-2.5?-.08*vn:0);c.mu=.65}
+    for(let it=0;it<6;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
+      for(let k=0;k<3;k++){const o=k*17,dx=J[o],dy=J[o+1],dz=J[o+2];
+        const vr=(bv[0]-av[0])*dx+(bv[1]-av[1])*dy+(bv[2]-av[2])*dz+bw[0]*J[o+6]+bw[1]*J[o+7]+bw[2]*J[o+8]-aw[0]*J[o+3]-aw[1]*J[o+4]-aw[2]*J[o+5];
+        let l;if(k===0){l=(-vr+c.bias)/J[15];const nl=Math.max(0,J[16]+l);l=nl-J[16];J[16]=nl}
+        else{const mx=c.mu*J[16];l=-vr/J[o+15];const nt=Math.max(-mx,Math.min(mx,J[o+16]+l));l=nt-J[o+16];J[o+16]=nt}
+        if(!l)continue;
+        if(ia){const q=ia*l;av[0]-=q*dx;av[1]-=q*dy;av[2]-=q*dz;aw[0]-=J[o+9]*l;aw[1]-=J[o+10]*l;aw[2]-=J[o+11]*l}
+        if(ib){const q=ib*l;bv[0]+=q*dx;bv[1]+=q*dy;bv[2]+=q*dz;bw[0]+=J[o+12]*l;bw[1]+=J[o+13]*l;bw[2]+=J[o+14]*l}}}
+    for(const c of contacts)c.ln=c.J[16];
+    const T3=performance.now();
     // impacts break things (static parts tear loose, loose chunks shatter)
     const impact=new Map();for(const c of contacts){for(const b of[c.A,c.B])if(b!==GROUND)impact.set(b,(impact.get(b)||0)+c.ln)}
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     for(const [b,imp] of impact){if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
+    const T4=performance.now();
     // move
     for(const b of dyn){if(b.asleep||b.static||b.gone)continue;
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
@@ -230,6 +305,7 @@ function create(pieces,opts){
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
       const sp=len(b.v)+len(b.w)*Math.max(b.h[0],b.h[1],b.h[2])*.5;if(sp<.4&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>.35&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
+    const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
     sim.pendulums=sim.pendulums.filter(p=>p.life>0);
     for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
@@ -243,7 +319,7 @@ function create(pieces,opts){
   sim.pieceBody=pi=>byPiece[pi];
   sim.freeze=keep=>{const drop=new Set();for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
     const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];out.push(q)});return out};
-  sim.settleStart=()=>{sim.dirty=true;settleStress()};
+  sim.settleStart=()=>{};
   return sim}
 return{create}
 })();

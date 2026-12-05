@@ -9,6 +9,7 @@ const between=(r,a,b)=>a+(b-a)*r();
 const weighted=(r,table)=>{const e=Object.entries(table),t=e.reduce((n,x)=>n+x[1],0);let k=r()*t;for(const[name,w]of e)if((k-=w)<=0)return name;return e[0][0]};
 
 // extra solids on top of the map editor's: hipped roof, pyramid, mono-pitch roof
+const pieceSolid=p=>p.mesh||solidM(p.shape);
 function solidM(shape){
   const A=[-.5,0,-.5],B=[.5,0,-.5],C=[.5,0,.5],D=[-.5,0,.5];
   if(shape==='hip')return{v:[A,B,C,D,[-.22,1,0],[.22,1,0]],f:[[3,2,5,4],[1,0,4,5],[2,1,5],[0,3,4],[0,1,2,3]]};
@@ -384,14 +385,14 @@ function settleLoose(pieces){
 /* ----- pieces to FBX parts (centimetres, door side +y) ----- */
 // the corners of a piece in metres: size it, lean it (pitch tips it along its length, roll along its depth), turn it, then place it
 function pieceVerts(p){
-  if(p.rot){const s0=solidM(p.shape),R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw||0);
+  if(p.rot){const s0=pieceSolid(p),R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw||0);
     return s0.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,wx=R[0]*lx+R[1]*ly+R[2]*lz,wy=R[3]*lx+R[4]*ly+R[5]*lz,wz=R[6]*lx+R[7]*ly+R[8]*lz;return[p.x+wx*c-wy*n,p.y+wx*n+wy*c,p.z+wz]})}
-  const s=solidM(p.shape),c=Math.cos(p.yaw),n=Math.sin(p.yaw),cp=Math.cos(p.pitch||0),sp=Math.sin(p.pitch||0),cr=Math.cos(p.roll||0),sr=Math.sin(p.roll||0);
+  const s=pieceSolid(p),c=Math.cos(p.yaw),n=Math.sin(p.yaw),cp=Math.cos(p.pitch||0),sp=Math.sin(p.pitch||0),cr=Math.cos(p.roll||0),sr=Math.sin(p.roll||0);
   return s.v.map(([x,y,z])=>{const lx=x*p.len,lz=y*p.height,ly=z*p.depth,x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;
     return[p.x+x1*c-y2*n,p.y+x1*n+y2*c,p.z+z2]});
 }
 function toParts(pieces){
-  return pieces.map(p=>({faces:solidM(p.shape).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
+  return pieces.map(p=>({faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
 }
 
 

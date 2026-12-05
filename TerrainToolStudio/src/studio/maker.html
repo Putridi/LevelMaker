@@ -82,12 +82,13 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
 <label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
 <label><span>Part size (m)</span><select id="phCell"><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
 <label class="chk"><input type="checkbox" id="phKeep" checked> <span>Keep dropped objects when frozen</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
-<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main">Freeze and keep</button></div>
-<div class="row"><button id="phReset">Reset</button><button id="phExit">Cancel</button></div>
+<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
+<div class="row"><button id="phReset">Reset</button><button id="phExit" title="Put the building back how it was before physics">Cancel (put it back)</button></div>
 <p class="note" id="phStats"></p></div>
 <div id="selBox"><h3>Selection</h3>
 <p class="note" id="selInfo"></p>
@@ -114,7 +115,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 <div class="g"><button id="gsnap" title="Grid snap (G)">Grid</button><select id="gsize" title="Grid snap size (cm)"><option value="5">5 cm</option><option value="10">10 cm</option><option value="25">25 cm</option><option value="50">50 cm</option><option value="100">1 m</option><option value="200">2 m</option><option value="500">5 m</option></select></div>
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
-<div class="g"><button id="phBtn" title="Physics: bring the building down">Physics</button></div>
+<div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
@@ -133,7 +134,7 @@ function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(P.length<3)ret
   for(const p of P.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
   return lo.slice(0,-1).concat(up.slice(0,-1))}
 function projectOne(p,pi){
-  const polys=[],s=solidM(p.shape),w=pieceVerts(p),pc=[p.x,p.y,p.z+p.height/2];let sh=null;
+  const polys=[],s=pieceSolid(p),w=pieceVerts(p),pc=[p.x,p.y,p.z+p.height/2];let sh=null;
   for(const f of s.f){const P=f.map(k=>w[k]),a=P[0],b=P[1],d=P[2];
     let nn=[(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])];
     const l=Math.hypot(...nn)||1;nn=nn.map(k=>k/l);const cen=P.reduce((q,v)=>[q[0]+v[0]/P.length,q[1]+v[1]/P.length,q[2]+v[2]/P.length],[0,0,0]);
@@ -161,8 +162,9 @@ function raster(item,pj,view,W,H,dpr){
   const tri=(A,B,C,col,bias,id)=>{
     const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const px=x+.5,py=y+.5,l1=((by-cy2)*(px-cx)+(cx-bx)*(py-cy2))/den,l2=((cy2-ay)*(px-cx)+(ax-cx)*(py-cy2))/den,l3=1-l1-l2;
-      if(l1<-1e-4||l2<-1e-4||l3<-1e-4)continue;const z=l1*A[2]+l2*B[2]+l3*C[2]+bias,k=y*w+x;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}};
+    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=A[2]-C[2],zb2=B[2]-C[2],dzx=d1x*za+d2x*zb2,zc=C[2]+bias;
+    for(let y=y0;y<=y1;y++){const py=y+.5,px=x0+.5;let l1=d1x*(px-cx)+d1y*(py-cy2),l2=d2x*(px-cx)+d2y*(py-cy2),z=zc+l1*za+l2*zb2,k=y*w+x0;
+      for(let x=x0;x<=x1;x++,k++,l1+=d1x,l2+=d2x,z+=dzx){if(l1<-1e-4||l2<-1e-4||1-l1-l2<-1e-4)continue;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}}};
   const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
   const fan=(q,col,bias,id)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias,id)};
   const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
@@ -204,7 +206,7 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   const key=[W,H,view.yaw,view.pitch,view.zoom,item.ver||0,fg?fg.x+'/'+fg.y:''].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){C=raster(item,pj,view,W,H,dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){const q=isBig&&PHY.on?.7:1;C=raster(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
@@ -416,7 +418,7 @@ function phStart(){
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
 function phBuild(){const it=PHY.item;it.pieces=JSON.parse(PHY.orig);
   const st=it.P&&STYLES[it.P.style]?STYLES[it.P.style].storey:3;
-  PHY.sim=PHYS.create(it.pieces,{storey:st,cell:+$('phCell').value,sf:+$('phWeak').value});it.pieces=PHY.sim.pcs;
+  PHY.sim=PHYS.create(it.pieces,{storey:st,cell:+$('phCell').value,sf:+$('phWeak').value,frac:+$('phFrac').value});it.pieces=PHY.sim.pcs;
   it.wb=null;it.proj=project(it.pieces);it.pcache=it.proj.cache;it.bx=null;it.sel=new Set();
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z1=0;for(const p of it.pieces){x0=Math.min(x0,p.x-p.len/2);x1=Math.max(x1,p.x+p.len/2);y0=Math.min(y0,p.y-p.depth/2);y1=Math.max(y1,p.y+p.depth/2);z1=Math.max(z1,p.z+p.height)}
   it.wb=[x0-4,y0-4,0,x1+4,y1+4,z1+3];PHY.sim.settleStart();if($('phTint').checked)PHY.sim.setTint(true);PHY.sim.moved.clear();it.ver=(it.ver||0)+1;it.cache=null;show()}
@@ -428,13 +430,14 @@ function phLoop(ts){if(!PHY.on)return;const sim=PHY.sim,it=PHY.item;
   requestAnimationFrame(phLoop)}
 function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display='none';$('selBox').style.display='';$('dmgBox').style.display=it&&it.key?'':'none';$('phBtn').classList.remove('on');
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
-$('phBtn').onclick=()=>{PHY.on?phStop(true):phStart()};
+$('phBtn').onclick=()=>{if(PHY.on){$('phFreeze').click()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
 $('phFreeze').onclick=()=>{if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked);phStop(false)};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 $('phTint').onchange=()=>{if(PHY.sim)PHY.sim.setTint($('phTint').checked)};
 $('phCell').onchange=()=>{if(PHY.on)phBuild()};
+$('phFrac').oninput=()=>{if(PHY.sim)PHY.sim.setFrac(+$('phFrac').value)};
 $('phWeak').oninput=()=>{if(PHY.sim)PHY.sim.setSF(+$('phWeak').value)};
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
   const pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4];
