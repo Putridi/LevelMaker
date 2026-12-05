@@ -36,5 +36,5 @@ jobs:
           cd TerrainToolStudio/share
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Terrain Tool Studio ${TAG#studio-v}" \
-            --notes "Download **Terrain Tool Studio.exe**, or the zip (exe plus READ ME), and double-click it. Needs Windows 10 or 11 with Microsoft Edge. Not code-signed, so Windows may show \"Windows protected your PC\". Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity. The single-game HTML editions are attached too." \
-            "Terrain-Tool-Studio/Terrain Tool Studio.exe" Terrain-Tool-Studio.zip ER2-Terrain-Tool.zip OHD-Terrain-Tool.zip Unreal-Terrain-Tool.zip
+            --notes "Windows: download **Terrain Tool Studio.exe** and double-click it (needs Windows 10 or 11 with Microsoft Edge). Mac and Linux (and Windows without the exe): download **Terrain-Tool-Studio-Portable.zip**, unzip, and run the Start Studio launcher for your system, or open app/index.html in Chrome, Edge, Brave, Firefox or Safari. Not code-signed, so Windows may show \"Windows protected your PC\". Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity. The single-game HTML editions are attached too." \
+            "Terrain-Tool-Studio/Terrain Tool Studio.exe" Terrain-Tool-Studio.zip Terrain-Tool-Studio-Portable.zip ER2-Terrain-Tool.zip OHD-Terrain-Tool.zip Unreal-Terrain-Tool.zip

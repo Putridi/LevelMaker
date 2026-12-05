@@ -19,7 +19,8 @@ HANDY
 - Unreal: "Paste file for Unreal" needs no meshes. The "Unreal kit" paste files need the
   FBX files in its Meshes folder imported first.
 
-NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). The program shows
+NEEDS: Windows 10 or 11 with Microsoft Edge (included with Windows). On Mac or Linux, or without the exe, use
+Terrain-Tool-Studio-Portable.zip instead: unzip it and run the Start Studio launcher for your system. The program shows
 the editor in its own window using Edge, so it runs at the same speed as Edge does.
 
 WINDOWS WARNING: the program is not code-signed, so Windows may show "Windows protected
