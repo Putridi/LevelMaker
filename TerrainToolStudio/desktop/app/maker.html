@@ -1883,7 +1883,11 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       if(ci===0){tb=b;npi=b.mp;Object.assign(pp,mp2)}
       else{pcs.push(mp2);rawColour.push(mp2.colour);npi=pcs.length-1;
         tb={...b,id:nid++,kids:[],nb:[],v:b.v.slice(),w:b.w.slice(),q:b.q.slice(),R:b.R.slice(),static:false,asleep:false,sleep:0,imp:0,dmg:0,shd:0,mp:npi};bodies.push(tb)}
-      const sh=.9;tb.h=[L/2*sh,D/2*sh,Hh/2*sh];tb.fixedMass=Math.max(5,b.dens*c.vol);tb.pos=add(oldPos,mv(b.R,loc));tb.cl=loc;tb.kids=[{pi:npi,Rr:I,cr:[0,0,-Hh/2]}];tb.mp=npi;byPiece[npi]=tb;made.push(tb)});
+      const sh=.9;tb.h=[L/2*sh,D/2*sh,Hh/2*sh];
+      {const cy=a[1]+Hh/2,hv=new Map(),hs=.96;for(const f of c.f)for(const p of f){const k=Math.round(p[0]*1e3)+','+Math.round(p[1]*1e3)+','+Math.round(p[2]*1e3);if(!hv.has(k))hv.set(k,[(p[0]-cx)*hs,(p[2]-cz)*hs,(p[1]-cy)*hs])}
+        const ns=[];for(const f of c.f){if(f.length<3)continue;const u=sub(f[1],f[0]),w=sub(f[2],f[0]),n=cross(u,w),l=len(n);if(l<1e-9)continue;const q=[n[0]/l,n[2]/l,n[1]/l];if(!ns.some(m=>Math.abs(dot(m,q))>.985))ns.push(q)}
+        tb.hull=hv.size>=4&&hv.size<=48?{v:[...hv.values()],n:ns.slice(0,14)}:null;}
+      tb.fixedMass=Math.max(5,b.dens*c.vol);tb.pos=add(oldPos,mv(b.R,loc));tb.cl=loc;tb.kids=[{pi:npi,Rr:I,cr:[0,0,-Hh/2]}];tb.mp=npi;byPiece[npi]=tb;made.push(tb)});
     // details (window frames, balconies...) go with the nearest chunk
     for(const k of oldKids){if(k.pi===b.mp)continue;let best=made[0],bd=1e9;for(const m of made){const d=len(sub(k.cr,m.cl));if(d<bd){bd=d;best=m}}
       best.kids.push({pi:k.pi,Rr:k.Rr,cr:sub(k.cr,best.cl)});byPiece[k.pi]=best}
@@ -1936,12 +1940,25 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     else for(let j=0;j<B.sv.length;j++){const b=B.sv[j];for(const i of nearSubs(A,b.bb))tst(A.sv[i],i,b,j)}
     if(!out.length)return null;if(out.length>14){out.sort((x,y)=>y.d-x.d);out.length=14}return out}
     return narrow1(A,B)}
+  // convex-hull SAT (face normals of both + box axes); contacts are the deepest vertices of each shape
+  function hullVerts(X){if(!X.hull){const o=[];for(let m=0;m<8;m++)o.push(add(X.pos,mv(X.R,[(m&1?1:-1)*X.h[0],(m&2?1:-1)*X.h[1],(m&4?1:-1)*X.h[2]])));return o}return X.hull.v.map(v=>add(X.pos,mv(X.R,v)))}
+  function hullAxes(X){const o=[];if(!X.hull){for(let i=0;i<3;i++)o.push([X.R[i],X.R[3+i],X.R[6+i]])}else for(const n of X.hull.n)o.push(mv(X.R,n));return o}
+  function hullTest(A,B){const va=hullVerts(A),vb=hullVerts(B),t=sub(B.pos,A.pos);let best=1e9,bn=null;
+    for(const ax of hullAxes(A).concat(hullAxes(B))){let n=ax;if(dot(n,t)<0)n=[-n[0],-n[1],-n[2]];let ma=-1e9,mb=1e9;for(const v of va){const d=dot(n,v);if(d>ma)ma=d}for(const v of vb){const d=dot(n,v);if(d<mb)mb=d}
+      const pen=ma-mb;if(pen<0)return null;if(pen<best){best=pen;bn=n}}
+    const mb=Math.min(...vb.map(v=>dot(bn,v))),ma=Math.max(...va.map(v=>dot(bn,v))),out=[],tol=.03;
+    for(const v of va){const d=dot(bn,v)-mb;if(d>-tol&&len(sub(v,B.pos))<=B.rad+.1)out.push({p:v,n:bn,d:Math.max(0,d)})}
+    for(const v of vb){const d=ma-dot(bn,v);if(d>-tol&&len(sub(v,A.pos))<=A.rad+.1)out.push({p:v,n:bn,d:Math.max(0,d)})}
+    if(!out.length)out.push({p:mul(add(A.pos,B.pos),.5),n:bn,d:best});
+    out.sort((x,y)=>y.d-x.d);if(out.length>4)out.length=4;return out}
   function narrow1(A,B){if(A.shape==='ball'&&B.shape==='ball'){const d=sub(B.pos,A.pos),l=len(d);if(l>=A.r+B.r)return null;const n=l>1e-6?mul(d,1/l):[0,0,1];return[{p:add(A.pos,mul(n,A.r)),n,d:A.r+B.r-l}]}
+    if((A.hull||B.hull)&&A.shape==='box'&&B.shape==='box')return hullTest(A,B);
     if(A.shape==='box'&&B.shape==='box')return boxBox(A,B);
     if(A.shape==='ball'){const c=ballBox(A,B);return c&&c.map(k=>({...k,n:mul(k.n,-1)}))}
     return ballBox(B,A)}
   function groundContacts(b){const out=[];if(b.sv){b.sv.forEach((q,i)=>{if(q.pos[2]-q.rad>.01)return;{const R=q.R,P=q.pos,h=q.h;for(let m=0;m<8;m++){const sx=m&1?1:-1,sy=m&2?1:-1,sz=m&4?1:-1,a=sx*h[0],b2=sy*h[1],c=sz*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz,sa:i})}}});if(out.length>16){out.sort((x,y)=>y.d-x.d);out.length=16}return out}
     if(b.shape==='ball'){if(b.pos[2]<b.r)out.push({p:[b.pos[0],b.pos[1],0],n:[0,0,1],d:b.r-b.pos[2]});return out}
+    if(b.hull){for(const v of b.hull.v){const w=add(b.pos,mv(b.R,v));if(w[2]<.005)out.push({p:[w[0],w[1],0],n:[0,0,1],d:-w[2]})}return out}
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
     if(b.static){}

@@ -99,10 +99,11 @@ const suites = {
         const L = live(), nan = L.filter(x => !Number.isFinite(x.pos[0] + x.pos[1] + x.pos[2])).length;
         let floaters = 0;
         for (const x of L) { if (x.tool || !x.bb || x.bb[2] < .45 || x.static) continue; const lo = x.bb[2] - .3; let sup = false; for (const c of L) { if (c === x || c.tool || !c.bb) continue; const q = c.bb; if (q[2] > x.bb[2] + .1 || q[5] < lo || q[0] > x.bb[3] || q[3] < x.bb[0] || q[1] > x.bb[4] || q[4] < x.bb[1]) continue; sup = true; break; } if (!sup) floaters++; }
-        return { idleStable, staticStart, staticLeft: L.filter(x => x.static).length, nan, floaters, total: L.length, maxZ: Math.max(...L.map(x => x.pos[2])) };
+        const hulls = L.filter(x => x.hull).length; return { hulls, idleStable, staticStart, staticLeft: L.filter(x => x.static).length, nan, floaters, total: L.length, maxZ: Math.max(...L.map(x => x.pos[2])) };
       });
       ok(`${st}: an undamaged building stays still`, r.idleStable);
       ok(`${st}: collapse comes down (${r.staticStart} -> ${r.staticLeft} static)`, r.staticLeft < r.staticStart * 0.95, r);
+      ok(`${st}: fracture chunks use convex hulls (${r.hulls})`, r.hulls > 0, r);
       ok(`${st}: no NaN positions`, r.nan === 0);
       ok(`${st}: almost no resting floaters`, r.floaters <= 8, r);
       ok(`${st}: nothing flies away`, r.maxZ < 60, r);
