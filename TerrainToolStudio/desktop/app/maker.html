@@ -1508,11 +1508,17 @@ function create(pieces,opts){
   const vol=p=>p.shape==='ball'?Math.PI/6*p.len*p.depth*p.height:p.len*p.depth*p.height*(p.shape==='box'||p.shape==='cyl'?1:.5);
   const role=p=>{const k=p.kind;if(k==='wall'||k==='slab'||k==='roof'||k==='col')return'struct';if(k==='rubble'||k==='rebar')return'loose';if(p.collide&&p.shape==='box'&&vol(p)>.6&&p.kind!=='person')return'struct';return'detail'};
   // 1. cut the big boxes into cells that can break off on their own
+  const DETAIL_CUT=['trim','rail','beam',''];
   const np=[],roles=[];
   for(const p of pcs){const r=role(p);
     if(r==='struct'&&p.shape==='box'&&!p.mesh){const R=pieceR(p),nx=p.len>o.cell*1.35?Math.round(p.len/o.cell):1,ny=p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,nz=p.height>o.cell*1.35?Math.round(p.height/o.cell):1;
       for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
         np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
+    else if(r==='detail'&&p.shape==='box'&&!p.mesh&&DETAIL_CUT.includes(p.kind)&&Math.max(p.len,p.depth,p.height)>o.cell*1.35){
+      // ledges, cornices, balcony rails and beams are cut into short lengths too, so they break up instead of staying one long bar
+      const R=pieceR(p),cap=(a,b)=>Math.min(a,b),nx=cap(p.len>o.cell*1.35?Math.round(p.len/o.cell):1,12),ny=cap(p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,12),nz=cap(p.height>o.cell*1.35?Math.round(p.height/o.cell):1,12);
+      for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
+        np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('detail')}}
     else if(r==='struct'&&!p.mesh&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
       for(let i=0;i<n;i++){const w=mv(R,[-p.len/2+(i+.5)*p.len/n,0,0]);np.push({...p,len:p.len/n,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
     else{np.push(p);roles.push(r)}}

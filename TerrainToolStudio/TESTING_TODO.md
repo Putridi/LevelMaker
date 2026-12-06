@@ -28,6 +28,10 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Look for cracks or flickering where walls meet slabs (faces that would split into several pieces are kept whole, so a hidden strip may remain).
 - [ ] The toast after export shows the triangle saving (about 25 to 40 percent on the test templates; houses about 15 percent).
 
+## 2c. Destruction
+- [ ] In the Building Maker, collapse a house with balconies, parapets and roof ledges: they now break into short lengths (about 2 m) instead of staying one long bar.
+- [ ] Check the cut pieces have no visible seams before the collapse, and that the sim still runs at a good frame rate.
+
 ## 3. Python plugin only (no compiling)
 - [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
 - [ ] Import FBX: files land under `<content folder>/Meshes` and materials under `/Foliage`.
