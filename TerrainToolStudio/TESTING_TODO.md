@@ -88,3 +88,4 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
 - [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.
 - [ ] Terrain Tool 3D view: wheel zooms toward the cursor, hold right mouse and use WASD to glide (Q/E zoom), F frames the whole map.
+- [ ] GPU viewport (Building Maker): orbit, fly and walk are drawn with WebGL2 (Direct3D 11 through ANGLE on Windows). Compare walk smoothness against before. Picking pieces by click, selection tint, light glow and the move/rotate gizmo must still work. Paint tool and physics use the old software renderer. To force software: run `localStorage.setItem('studioGL','0')` in the dev console.

@@ -7,6 +7,9 @@ const stateFile = path.join(app.getPath('userData'), 'window.json');
 const loadState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { return {}; } };
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// use the graphics card (Direct3D 11 on Windows) even on drivers Chromium is cautious about
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
 
 // ----- Unreal plugin: copy the bundled plugin folder into an engine, SDK or project of the user's choice -----
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');

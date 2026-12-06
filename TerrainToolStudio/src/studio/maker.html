@@ -437,20 +437,22 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const useGL=isBig&&glWanted(item,view),fl2=isBig&&view.fly,key=[useGL?'g':'s',W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
   if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
     const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));if(view.walk)q*=WQ.q;
-    C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
+    if(useGL){try{C=glFrame(item,pj,view,W,H,fg)}catch(e){console.warn('GPU view failed, using the software renderer',e);GLR.disabled=true;C=null}}
+    if(!C)C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
-  if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
+  if(isBig&&C.gl)item.pk=C;
+  if(isBig&&!C.gl){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
     if(!PHY.on&&item.P&&item.P.interior&&$('cLight').checked&&$('cLightRow').style.display!=='none'){if(!item.lights)item.lights=item.pieces.filter(q=>q.kind==='light');for(const q of item.lights)for(const rr of[2.8,1.9,1])splat(buf,C,{x:q.x,y:q.y,z:q.z,r:rr},[255,226,150],.07)}
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.dust){const k=f.t/f.life;if(f.smoke)splat(buf,C,{x:f.x,y:f.y,z:f.z+f.rise*f.t,r:f.r*(1+k*2.2)},f.c,f.a*(k<.15?k/.15:1-(k-.15)/.85));else if(f.fire)splat(buf,C,{x:f.x,y:f.y,z:f.z+.3*Math.sin(f.t*9),r:f.r*(1-k*.5)*(.8+.3*Math.sin(f.t*23))},f.c,f.a*(1-k));else splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.5+k)},f.c,.3*(1-k))}
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.fx)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.35+f.t*1.6)},[255,210,80],.75*(1-f.t/.5));
     if(item.hover&&(tool==='paint'||PHY.on))splat(buf,C,item.hover,item.hover.erase?[255,70,70]:[90,200,255],.45)}
-  const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);
-  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(off,0,0,W,H);
+  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
+  if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
   if(isBig&&!view.fly&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')){const gz=gizmoGeom(item,C);item.gz=gz;g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
