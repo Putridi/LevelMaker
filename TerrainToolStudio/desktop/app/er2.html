@@ -4370,7 +4370,7 @@ function solid(shape){
 }
 // Text FBX in centimetres, Z up. parts are {points:[[x,y,z]] in Unreal axes, faces, colour}.
 // One render mesh plus a UCX_ box per piece, which Unreal reads as the mesh's collision.
-function fbx(name,parts){
+function fbx(name,parts,extras){
   const objects=[],links=[];let id=1000;
   const mesh=(label,list,colours)=>{
     const points=[],index=[],normals=[],uvs=[],mats=[];
@@ -4402,6 +4402,7 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
   for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
     objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
   parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
+  (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {

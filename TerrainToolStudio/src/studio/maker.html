@@ -131,13 +131,14 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <button id="all" class="main">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
-<span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
+<span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
 <span class="g lo"><b>Layout</b><button id="lRot" title="Turn the selected piece (R)">Rotate</button><button id="lDup" title="Duplicate the selected piece (Ctrl+D)">Duplicate</button><button id="lDel" title="Remove the selected piece (Delete)">Delete</button><button id="lDeckDn" title="Show the deck below">◀</button><button id="lDeck" title="Deck being edited. New pieces are placed on it.">Deck 1</button><button id="lDeckUp" title="Show the deck above (adds one when you place a piece there)">▶</button><button id="lLift" title="Move the selected piece one deck up">Raise piece</button><button id="lLower" title="Move the selected piece one deck down">Lower piece</button><button id="lSnap" class="on" title="Snap doorways to each other as you drag">Snap doorways</button></span>
 <span class="g po"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><select id="pWallT" title="Wall thickness for the Thickness tool"><option value="0">Default thickness</option><option value="0.1">Thin 10 cm</option><option value="0.2">20 cm</option><option value="0.3">30 cm</option><option value="0.5">Thick 50 cm</option><option value="0.8">Bunker 80 cm</option></select><button data-t="thick" title="Click a wall to set its thickness">Wall thickness</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g po"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
 <span class="g po"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
 <span class="g po"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
+<span class="g"><b>Resize</b><button id="rzLen+" title="Make the piece longer. Everything attached beyond it moves along.">Longer</button><button id="rzLen-" title="Make the piece shorter">Shorter</button><button id="rzWid+" title="Make the piece wider">Wider</button><button id="rzWid-" title="Make the piece narrower">Narrower</button><select id="rzStep" title="How much each press changes the size"><option value="2">1 m</option><option value="4">2 m</option><option value="10">5 m</option><option value="1">0.5 m</option></select></span>
 <span class="g po"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select><select id="pCeilT" title="Ceiling style (needs Ceiling ticked)"><option value="flat">Flat ceiling</option><option value="lowered">Lowered corridors</option><option value="beams">Beams</option><option value="pipes">Overhead pipes</option><option value="vault">Stepped vault</option></select><button id="pDress" title="Add theme props, hazard stripes and grime to every room">Dress rooms</button></span>
 <span class="g po"><b>Levels</b><select id="pPlatH" title="Platform height"><option value="1">1 m</option><option value="1.5" selected>1.5 m</option><option value="2.5">2.5 m</option><option value="4">4 m</option></select><button data-t="plat" title="Drag a raised platform, catwalk or gantry">Platform / gantry</button></span>
@@ -1298,6 +1299,99 @@ function laySetDeck(n){CUS.lf=Math.max(0,Math.min(n,12));$('lDeck').textContent=
 $('lDeckUp').onclick=()=>laySetDeck((CUS.lf||0)+1);$('lDeckDn').onclick=()=>laySetDeck((CUS.lf||0)-1);
 function layShift(d){const i=CUS.li&&layGet(CUS.li);if(!i)return;cusPush();i.f=Math.max(0,(i.f||0)+d);if(!i.f)delete i.f;laySnap(i);CUS.snapHint=null;cusSave();laySetDeck(i.f||0);CUS.li=i.id;cusDraw()}
 $('lLift').onclick=()=>layShift(1);$('lLower').onclick=()=>layShift(-1);
+
+/* ----- modular export: each piece as its own FBX with SOCKET_ doorways, and the layout as placements ----- */
+const UE_LAY=`# Unreal: imports the Modular FBX files and rebuilds the layout in the open level. Tools > Execute Python Script.
+import os, csv, unreal
+ROOT = os.path.dirname(os.path.abspath(__file__)); DEST = "/Game/BlockOut/Modular"
+tasks = []
+for f in os.listdir(os.path.join(ROOT, "Modular")):
+    if f.lower().endswith(".fbx"):
+        t = unreal.AssetImportTask(); t.filename = os.path.join(ROOT, "Modular", f); t.destination_path = DEST
+        t.automated = True; t.save = True; t.replace_existing = True
+        o = unreal.FbxImportUI(); o.import_mesh = True; o.import_materials = True; o.import_textures = False
+        o.static_mesh_import_data.combine_meshes = False; o.static_mesh_import_data.auto_generate_collision = False
+        t.options = o; tasks.append(t)
+unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+for cf in [x for x in os.listdir(ROOT) if x.startswith("layout_") and x.endswith(".csv")]:
+    for r in csv.DictReader(open(os.path.join(ROOT, cf))):
+        mesh = unreal.EditorAssetLibrary.load_asset(DEST + "/" + r["piece"] + "." + r["piece"])
+        if mesh:
+            a = unreal.EditorLevelLibrary.spawn_actor_from_object(mesh, unreal.Vector(float(r["x_cm"]), float(r["y_cm"]), float(r["z_cm"])), unreal.Rotator(0, 0, float(r["yaw_deg"])))
+            a.set_actor_label(r["instance"])
+`.replace(/\n/g,'\r\n');
+const UNITY_LAY=`// Unity (not tested here): put in an Editor folder. Menu Terrain Tool > Place layout, then pick layout_*.csv.
+// Pieces are looked up by name as models under Assets (import the Modular folder first). Positions are metres.
+using UnityEngine; using UnityEditor; using System.IO; using System.Linq;
+public static class PlaceLayout {
+  [MenuItem("Terrain Tool/Place layout")] static void Go() {
+    var file = EditorUtility.OpenFilePanel("layout csv", Application.dataPath, "csv"); if (string.IsNullOrEmpty(file)) return;
+    var root = new GameObject(Path.GetFileNameWithoutExtension(file));
+    foreach (var line in File.ReadAllLines(file).Skip(1)) {
+      var c = line.Split(','); if (c.Length < 6) continue;
+      var guid = AssetDatabase.FindAssets(c[1] + " t:Model").FirstOrDefault(); if (guid == null) continue;
+      var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+      var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab); go.name = c[0]; go.transform.parent = root.transform;
+      float x = float.Parse(c[2]) / 100f, y = float.Parse(c[3]) / 100f, z = float.Parse(c[4]) / 100f;
+      go.transform.position = new Vector3(x, z, y); go.transform.rotation = Quaternion.Euler(0, -float.Parse(c[5]), 0);
+    }
+  }
+}
+`.replace(/\n/g,'\r\n');
+async function modularExport(){
+  const lay=CUS.slot==='layout'&&CUS.plan.layout?CUS.plan:null,list=[];
+  const add=(key,name,plan)=>{if(plan&&!list.find(e=>e.key===key))list.push({key,name:String(name||key).replace(/[^A-Za-z0-9_-]+/g,'_'),plan})};
+  if(lay){for(const i of lay.layout.inst){const p=PLIB[i.pid];if(p)add(i.pid,p.name,p.plan)}}else{const p=CUS.plan;add(p.pieceId||'cur',p.name||'Piece',p)}
+  if(!list.length){toast('Nothing to export yet. Save a piece or place pieces in a layout.');return}
+  const files=[],socks={},f2=v=>(+v).toFixed(2),pre=lay?'':'';
+  for(const e of list){const b=makeCustom(e.plan),I=b.info,sc=pieceSockets(e.plan),ex=[];let n=0;
+    socks[e.name]=sc.map(s=>{const o={name:`SOCKET_${s.t}_${++n}`,floor:s.f+1,type:s.t,x_cm:+((s.x*CG-I.x0)*100).toFixed(1),y_cm:+((s.y*CG-I.y0)*100).toFixed(1),z_cm:+(s.f*I.storey*100).toFixed(1),facing:[s.nx,s.ny],width_cm:+(s.w*100).toFixed(1)};
+      ex.push({name:o.name,part:toParts([{shape:'box',x:s.x*CG-I.x0,y:s.y*CG-I.y0,z:s.f*I.storey+.05,len:.1,depth:.1,height:.1,yaw:0,colour:'#ff00ff'}])[0]});return o});
+    const ps=b.pieces.filter(q=>q.kind!=='marker').map(q=>({...q,x:q.x+I.ox-I.x0,y:q.y+I.oy-I.y0}));
+    files.push([`Modular/${e.name}.fbx`,fbx(e.name,toParts(ps),ex)])}
+  files.push(['Modular/sockets.json',JSON.stringify(socks,null,1)]);
+  if(lay){const nm=String(lay.name||'Layout').replace(/[^A-Za-z0-9_-]+/g,'_'),rows=[],st=lay.storey||3;
+    for(const i of lay.layout.inst){const e=list.find(q=>q.key===i.pid);if(!e)continue;const b=makeCustom(e.plan).info,k=i.rot||0,u=rotXY(b.x0/CG,b.y0/CG,k);
+      rows.push([`${e.name}_${rows.length+1}`,e.name,f2((u[0]+i.x)*CG*100),f2((u[1]+i.y)*CG*100),f2((i.f||0)*(b.storey||st)*100),(k*90)].join(','))}
+    files.push([`layout_${nm}.csv`,'instance,piece,x_cm,y_cm,z_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'],['unreal_place_layout.py',UE_LAY],['unity_PlaceLayout.cs',UNITY_LAY])}
+  files.push(['HOW TO IMPORT.txt',`MODULAR PACK\r\nEach piece is its own FBX in Modular/, origin at the piece's minimum corner, floor at Z 0, units centimetres.\r\nDoorways are tiny meshes named SOCKET_<type>_<n>. Unreal turns these into sockets on import. sockets.json lists them with position and facing so you can snap pieces in code.\r\nlayout_*.csv holds where every piece sits (position of its origin and yaw). In Unreal run unreal_place_layout.py (File > Execute Python Script); it imports the pieces and rebuilds the layout.\r\nUnity: import the Modular folder, copy unity_PlaceLayout.cs into an Editor folder and use Terrain Tool > Place layout (written without access to Unity, so check the axes on a small layout first).\r\n`]);
+  download(await zip(files),(lay?String(lay.name||'Layout').replace(/[^A-Za-z0-9_-]+/g,'_'):list[0].name)+'_modular.zip');toast(`Exported ${list.length} piece${list.length===1?'':'s'}${lay?' and the layout':''}`)}
+$('pModExp').onclick=modularExport;
+
+/* ----- resize: stretch a piece and everything attached to it moves to suit ----- */
+const strMap=(v,cut,d)=>v>cut?v+d:v;
+function stretchPlan(plan,axis,cut,d){const X=axis==='x',S=v=>strMap(v,cut,d);
+  for(const fl of plan.floors){
+    for(const r of fl.rooms){if(X){r[0]=S(r[0]);r[2]=S(r[2])}else{r[1]=S(r[1]);r[3]=S(r[3])}}
+    for(const w of fl.walls){if(X){w[0]=S(w[0]);w[2]=S(w[2])}else{w[1]=S(w[1]);w[3]=S(w[3])}}
+    for(const k of['ops','stairs','items','marks'])for(const o of fl[k]||[])o[axis]=S(o[axis]);
+    for(const t of fl.tubes||[])for(const q of t.pts)q[X?0:1]=S(q[X?0:1]);
+    for(const p of fl.plats||[]){if(X){p.x0=S(p.x0);p.x1=S(p.x1)}else{p.y0=S(p.y0);p.y1=S(p.y1)}}}}
+function stretchLimit(plan,axis,cut){const i=axis==='x'?0:1;let m=1e9;for(const fl of plan.floors){const chk=v=>{if(v>cut)m=Math.min(m,v-cut)};
+  for(const r of fl.rooms){chk(r[i]);chk(r[i+2])}for(const w of fl.walls){chk(w[i]);chk(w[i+2])}for(const o of fl.ops)chk(o[axis])}return m}
+function layLinks(){const ins=layInst(),sk=ins.map(i=>{const p=PLIB[i.pid];return p?pieceSockets(p.plan,i.rot||0,i.x,i.y).map(s=>({...s,fz:s.f+(i.f||0)})):[]}),E=[];
+  ins.forEach((a,ai)=>sk[ai].forEach((s,si)=>ins.forEach((b,bi)=>{if(bi===ai)return;sk[bi].forEach(t=>{if(t.fz===s.fz&&t.x===s.x&&t.y===s.y&&t.nx===-s.nx&&t.ny===-s.ny)E.push([ai,si,bi])})})));return{ins,sk,E}}
+function resizeSel(axis,sign){const step=+$('rzStep').value*sign;
+  let plan,pid=null,S=null;
+  if(CUS.slot==='layout'){S=CUS.li&&layGet(CUS.li);if(!S){toast('Click a piece in the layout first, then resize it');return}pid=S.pid;const e=PLIB[pid];if(!e)return;plan=e.plan}else plan=CUS.plan;
+  const b=pieceBounds(plan,0),i=axis==='x'?0:1,cut=Math.round((b[i]+b[i+2])/2),room=stretchLimit(plan,axis,cut);
+  if(step<0&&room+step<2){toast('That is as small as this piece can go');return}
+  const moves=new Map();
+  if(S){const L=layLinks(),idx=L.ins.indexOf(S),sk0=L.sk[idx],pl=pieceSockets(plan,0,0,0);
+    // sockets of this piece in its own frame, to tell the far side from the near side
+    const far=new Set(),near=new Set();L.E.filter(e=>e[0]===idx).forEach(e=>{(pl[e[1]]&&pl[e[1]][axis]>cut?far:near).add(e[2])});
+    const reach=start=>{const seen=new Set(),q=[...start];while(q.length){const n=q.pop();if(seen.has(n)||n===idx)continue;seen.add(n);L.E.forEach(e=>{if(e[0]===n&&e[2]!==idx)q.push(e[2]);if(e[2]===n&&e[0]!==idx)q.push(e[0])})}return seen};
+    const M=reach(far),N=reach(near);
+    // every instance of this piece grows, so each one pushes its own far side along
+    for(const T of L.ins.filter(x=>x.pid===pid)){const ti=L.ins.indexOf(T),f2=new Set(),n2=new Set();L.E.filter(e=>e[0]===ti).forEach(e=>{(pl[e[1]]&&pl[e[1]][axis]>cut?f2:n2).add(e[2])});
+      const rc=st=>{const seen=new Set(),q=[...st];while(q.length){const n=q.pop();if(seen.has(n)||n===ti)continue;seen.add(n);L.E.forEach(e=>{if(e[0]===n&&e[2]!==ti)q.push(e[2]);if(e[2]===n&&e[0]!==ti)q.push(e[0])})}return seen};
+      const A=rc(f2),B=rc(n2),dv=rotXY(axis==='x'?step:0,axis==='y'?step:0,T.rot||0);
+      for(const n of A)if(!B.has(n)){const m=moves.get(n)||[0,0];moves.set(n,[m[0]+dv[0],m[1]+dv[1]])}}}
+  cusPush();stretchPlan(plan,axis,cut,step);
+  if(S){const e=PLIB[pid];e.ver=(e.ver||0)+1;plStore();for(const[n,v]of moves){const t=layInst()[n];if(t){t.x+=v[0];t.y+=v[1]}}cusSave();plBrowser()}else cusSave();
+  plName();cusDraw();if(CUS.dock){$('kind').value=CUS.mode;build()}
+  toast(`${axis==='x'?'Length':'Width'} ${step>0?'+':''}${step*CG} m${moves.size?` · moved ${moves.size} attached piece${moves.size===1?'':'s'}`:''}`)}
+$('rzLen+').onclick=()=>resizeSel('x',1);$('rzLen-').onclick=()=>resizeSel('x',-1);$('rzWid+').onclick=()=>resizeSel('y',1);$('rzWid-').onclick=()=>resizeSel('y',-1);
 $('lRot').onclick=layRotate;$('lSnap').onclick=()=>$('lSnap').classList.toggle('on');
 $('lDel').onclick=()=>{if(!CUS.li)return;cusPush();CUS.plan.layout.inst=layInst().filter(i=>i.id!==CUS.li);CUS.li=null;cusSave();plName();cusDraw()};
 $('lDup').onclick=()=>{const i=CUS.li&&layGet(CUS.li);if(!i)return;cusPush();const n={...i,id:'i'+Date.now().toString(36)+Math.floor(Math.random()*1e3),x:i.x+2,y:i.y+2};layInst().push(n);laySnap(n);CUS.li=n.id;cusSave();cusDraw()};
