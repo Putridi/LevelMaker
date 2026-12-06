@@ -11,6 +11,38 @@ FBX_FOLDER = '/Game/TerrainTool'
 FOLIAGE_FOLDER = '/Game/TerrainToolFoliage'
 
 
+# ---- UE4 and UE5 (Squad SDK included): UE5 moved level and asset calls into editor subsystems; UE4 only has the older libraries ----
+def _sub(name):
+    cls = getattr(unreal, name, None)
+    if cls is None:
+        return None
+    try:
+        return unreal.get_editor_subsystem(cls)
+    except Exception:
+        return None
+
+
+def level_actors():
+    sub = _sub('EditorActorSubsystem')
+    return sub.get_all_level_actors() if sub else unreal.EditorLevelLibrary.get_all_level_actors()
+
+
+def spawn_actor(cls, location, rotation=None):
+    rotation = rotation or unreal.Rotator(roll=0, pitch=0, yaw=0)
+    sub = _sub('EditorActorSubsystem')
+    return sub.spawn_actor_from_class(cls, location, rotation) if sub else unreal.EditorLevelLibrary.spawn_actor_from_class(cls, location, rotation)
+
+
+def destroy_actor(actor):
+    sub = _sub('EditorActorSubsystem')
+    return sub.destroy_actor(actor) if sub else unreal.EditorLevelLibrary.destroy_actor(actor)
+
+
+def editor_world():
+    sub = _sub('UnrealEditorSubsystem')
+    return sub.get_editor_world() if sub else unreal.EditorLevelLibrary.get_editor_world()
+
+
 def pick_folder(title):
     try:
         import tkinter
@@ -71,7 +103,7 @@ def paint(folder=None):
     mel = unreal.MaterialEditingLibrary
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     land = None
-    for a in unreal.EditorLevelLibrary.get_all_level_actors():
+    for a in level_actors():
         if isinstance(a, unreal.LandscapeProxy):
             land = a
             break
@@ -173,10 +205,10 @@ def _foliage_type(label, mesh):
 def _instanced_actor(label, mesh, rows):
     """one actor per plant type that holds every plant as an instance of one mesh: change its Static Mesh to swap them all"""
     name = 'TT_Foliage_' + label
-    for old in unreal.EditorLevelLibrary.get_all_level_actors():
+    for old in level_actors():
         if old.get_actor_label() == name:
-            unreal.EditorLevelLibrary.destroy_actor(old)
-    actor = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+            destroy_actor(old)
+    actor = spawn_actor(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
     actor.set_actor_label(name)
     actor.set_folder_path('TerrainToolFoliage')
     comp = unreal.new_object(unreal.HierarchicalInstancedStaticMeshComponent, outer=actor, name='Plants_' + label)
@@ -220,7 +252,7 @@ def place_foliage(folder=None):
                 tasks.append(t)
     if tasks:
         _import(tasks)
-    world = unreal.EditorLevelLibrary.get_editor_world()
+    world = editor_world()
     placed = 0
     fallback = []
     for kind in data['types']:
@@ -267,7 +299,7 @@ def place_foliage(folder=None):
                 if count >= 8000:
                     unreal.log_warning('Stopped at 8000 actors to keep the editor responsive.')
                     break
-                actor = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(r[0], r[1], r[2]), unreal.Rotator(roll=0, pitch=0, yaw=r[3]))
+                actor = spawn_actor(unreal.StaticMeshActor, unreal.Vector(r[0], r[1], r[2]), unreal.Rotator(roll=0, pitch=0, yaw=r[3]))
                 actor.static_mesh_component.set_static_mesh(mesh)
                 actor.set_actor_scale3d(unreal.Vector(r[4], r[4], r[4]))
                 actor.set_folder_path('TerrainToolFoliage/' + label)

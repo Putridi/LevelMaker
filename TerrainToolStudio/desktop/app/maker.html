@@ -123,7 +123,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 </head>
 <body>
 <header><h1>Building Maker <span class="sub">· block-out buildings, interiors and destruction</span></h1>
-<a href="index.html">Studio start</a>
+<a href="index.html" style="background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;font-weight:600">◂ Main menu</a>
 <span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
@@ -3015,7 +3015,7 @@ const plKind=e=>e.kind||'piece',plFolder=e=>e.folder||'',plNorm=p=>(p||'').split
 const plInside=(f,base)=>base===''||f===base||f.startsWith(base+'/');
 function plEnsureFolder(p){p=plNorm(p);let acc='';for(const s of p.split('/').filter(Boolean)){acc=acc?acc+'/'+s:s;if(!PLF.includes(acc))PLF.push(acc)}plfStore();return p}
 function plKinds(){return{piece:'Piece',layout:'Layout',building:'Building',terrain:'Terrain'}}
-const TER_PAGE={er2:'er2.html',ohd:'ohd.html',unreal:'unreal.html'},TER_NAME={er2:'Easy Red 2',ohd:'Harsh Doorstop',unreal:'Squad / Unreal'};
+const TER_PAGE={er2:'er2.html',ohd:'ohd.html',squad:'squad.html',unreal:'unreal.html'},TER_NAME={er2:'Easy Red 2',ohd:'Harsh Doorstop',squad:'Squad SDK',unreal:'Unreal Engine 4 / 5'};
 async function plBlobDel(id){try{const r=indexedDB.open('studioAssets',1);r.onupgradeneeded=()=>r.result.createObjectStore('blobs');r.onsuccess=()=>{const d=r.result;d.transaction('blobs','readwrite').objectStore('blobs').delete(id)}}catch(e){}}
 /* ----- content browser: a dock along the bottom, folder tree, tags, filters and colours, like Unreal's ----- */
 const CBP=(()=>{try{return JSON.parse(localStorage.getItem('studioCB'))||{}}catch(e){return{}}})();

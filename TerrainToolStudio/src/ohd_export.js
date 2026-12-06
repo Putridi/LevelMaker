@@ -185,7 +185,8 @@ mel = unreal.MaterialEditingLibrary
 lib = unreal.EditorAssetLibrary
 
 land = None
-for a in unreal.EditorLevelLibrary.get_all_level_actors():
+actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if hasattr(unreal, 'EditorActorSubsystem') else unreal.EditorLevelLibrary.get_all_level_actors()
+for a in actors:
     if isinstance(a, unreal.LandscapeProxy):
         land = a
         break

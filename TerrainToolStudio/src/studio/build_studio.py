@@ -129,7 +129,8 @@ LAYOUT = '''<h2 id="studio">The editor layout</h2>
 '''
 EDITIONS = [('er2', 'Easy Red 2', 'ER2-Terrain-Tool', 'ER2 Terrain Tool.html'),
             ('ohd', 'Operation: Harsh Doorstop', 'OHD-Terrain-Tool', 'OHD Terrain Tool.html'),
-            ('unreal', 'Squad / Unreal Engine', 'Unreal-Terrain-Tool', 'Unreal Terrain Tool.html')]
+            ('squad', 'Squad SDK', 'Squad-Terrain-Tool', 'Squad Terrain Tool.html'),
+            ('unreal', 'Unreal Engine 4 / 5', 'Unreal-Terrain-Tool', 'Unreal Terrain Tool.html')]
 files = ['index.html']
 write(OUT + '/index.html', read(HERE + '/index.html').replace('<!--ICON-->', ICON))
 for key, label, folder, name in EDITIONS:

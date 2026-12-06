@@ -88,20 +88,19 @@ function menu() {
   const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
+    { label: '◂ Main menu', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
     { label: 'Studio', submenu: [
-      { label: 'Start page', accelerator: 'CmdOrCtrl+Shift+H', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
+      { label: 'Main menu (choose a tool)', accelerator: 'CmdOrCtrl+Shift+H', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
       { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
     { role: 'windowMenu' }
   ]));
-  // the editor has its own menu bar, so the system one is tucked away on Windows and Linux (Alt shows it)
 }
 
 app.whenReady().then(() => {
   menu(); create();
-  if (process.platform !== 'darwin') win.setAutoHideMenuBar(true);
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) create(); });
 });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

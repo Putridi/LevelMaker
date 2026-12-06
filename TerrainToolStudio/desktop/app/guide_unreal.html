@@ -26,8 +26,8 @@ nav ol{columns:2}
 <body>
 <main>
 <h1>Unreal Terrain Tool</h1>
-<p class="sub">User guide. An unofficial tool for making landscapes for the Squad SDK and other Unreal Engine 4 and 5 projects.</p>
-<div class="note">The exported files were checked for format in a browser, but <strong>have not been imported into Unreal Engine or the Squad SDK</strong>. Test with a small landscape first.</div>
+<p class="sub">User guide. An unofficial tool for making landscapes for Unreal Engine 4 and 5 projects.</p>
+<div class="note">The exported files were checked for format in a browser, but <strong>have not been imported into Unreal Engine</strong>. Test with a small landscape first.</div>
 <nav><ol>
 <li><a href="#start">Getting started</a></li><li><a href="#screen">The screen and controls</a></li><li><a href="#map">Map setup</a></li><li><a href="#auto">Auto landscape</a></li><li><a href="#tools">Terrain tools</a></li><li><a href="#paint">Texture painting</a></li><li><a href="#plants">Foliage</a></li><li><a href="#build">Roads, buildings and walls</a></li><li><a href="#save">Saving projects</a></li><li><a href="#export">Exporting for Unreal</a></li><li><a href="#ue">Importing into Unreal</a></li><li><a href="#help">Troubleshooting</a></li>
 </ol></nav>
@@ -89,7 +89,7 @@ nav ol{columns:2}
 <p>Drag the black bars between panels to resize them. Press <kbd>F</kbd> to look at the selected thing.</p>
 <h2 id="start">1. Getting started</h2>
 <ol><li>Unzip the download.</li><li>Double-click <strong>Unreal Terrain Tool.html</strong>. It opens in your browser (Chrome or Edge recommended).</li><li>Pick a map size and landscape type, click <strong>Generate</strong>, shape it, then click <strong>Save landscape pack</strong>.</li></ol>
-<p>You import the pack in the Unreal editor, or in the Squad SDK editor.</p>
+<p>You import the pack in the Unreal editor.</p>
 
 <h2 id="screen">2. The screen and controls</h2>
 <p>Settings are on the left. The <strong>top view</strong> and <strong>3D view</strong> sit beside them; the buttons above switch between Split, Top view and 3D view. A yellow ring shows your brush, and the readout at the top shows position, height and radius.</p>
@@ -358,7 +358,7 @@ nav ol{columns:2}
 <li><code>roads_buildings.csv</code> lists positions in metres from the top-left corner of the map. No Unreal landscape splines are created.</li></ul>
 
 <h3>Importing buildings into Unreal Engine 4</h3>
-<p>The tool cannot write <code>.uasset</code> files, which only Unreal can create. <strong>Unreal kit (UE4 / UE5 / Squad)</strong> makes a zip of FBX meshes that Unreal turns into assets: one per building, and the walls grouped into 100 m squares, each with box collision.</p>
+<p>The tool cannot write <code>.uasset</code> files, which only Unreal can create. <strong>Unreal kit (UE4 / UE5)</strong> makes a zip of FBX meshes that Unreal turns into assets: one per building, and the walls grouped into 100 m squares, each with box collision.</p>
 <ol>
 <li>Unzip the kit. In the Content Browser create the folder named in <strong>Unreal content folder</strong> (default <code>/Game/TerrainToolBlockout</code>). If your mod's content lives elsewhere, change that box before exporting.</li>
 <li>Import every file in <code>Meshes</code> into that folder, keep the default settings, click <strong>Import All</strong>, then Save All.</li>
