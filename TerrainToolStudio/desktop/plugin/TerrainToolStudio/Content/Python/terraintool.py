@@ -1,0 +1,308 @@
+# Terrain Tool Studio helpers for the Unreal editor.
+#   terraintool.paint()       paint the open level's landscape from an export's albedo.png
+#   terraintool.import_fbx()  import every .fbx in an export folder into /Game/TerrainTool
+# Both ask for the export folder. You can also pass it: terraintool.paint(r'C:\Users\you\Desktop\My terrain_UE4_2017')
+import json
+import os
+import unreal
+
+PAINT_FOLDER = '/Game/TerrainToolPaint'
+FBX_FOLDER = '/Game/TerrainTool'
+FOLIAGE_FOLDER = '/Game/TerrainToolFoliage'
+
+
+# ---- UE4 and UE5 (Squad SDK included): UE5 moved level and asset calls into editor subsystems; UE4 only has the older libraries ----
+def _sub(name):
+    cls = getattr(unreal, name, None)
+    if cls is None:
+        return None
+    try:
+        return unreal.get_editor_subsystem(cls)
+    except Exception:
+        return None
+
+
+def level_actors():
+    sub = _sub('EditorActorSubsystem')
+    return sub.get_all_level_actors() if sub else unreal.EditorLevelLibrary.get_all_level_actors()
+
+
+def spawn_actor(cls, location, rotation=None):
+    rotation = rotation or unreal.Rotator(roll=0, pitch=0, yaw=0)
+    sub = _sub('EditorActorSubsystem')
+    return sub.spawn_actor_from_class(cls, location, rotation) if sub else unreal.EditorLevelLibrary.spawn_actor_from_class(cls, location, rotation)
+
+
+def destroy_actor(actor):
+    sub = _sub('EditorActorSubsystem')
+    return sub.destroy_actor(actor) if sub else unreal.EditorLevelLibrary.destroy_actor(actor)
+
+
+def editor_world():
+    sub = _sub('UnrealEditorSubsystem')
+    return sub.get_editor_world() if sub else unreal.EditorLevelLibrary.get_editor_world()
+
+
+def pick_folder(title):
+    try:
+        import tkinter
+        from tkinter import filedialog
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        path = filedialog.askdirectory(title=title)
+        root.destroy()
+        return path or None
+    except Exception:
+        pass
+    try:  # Windows folder dialog without tkinter
+        import ctypes
+        from ctypes import wintypes
+
+        class BROWSEINFO(ctypes.Structure):
+            _fields_ = [('hwndOwner', wintypes.HWND), ('pidlRoot', ctypes.c_void_p), ('pszDisplayName', wintypes.LPWSTR),
+                        ('lpszTitle', wintypes.LPCWSTR), ('ulFlags', wintypes.UINT), ('lpfn', ctypes.c_void_p),
+                        ('lParam', wintypes.LPARAM), ('iImage', ctypes.c_int)]
+        shell = ctypes.windll.shell32
+        shell.SHBrowseForFolderW.restype = ctypes.c_void_p
+        info = BROWSEINFO()
+        info.pszDisplayName = ctypes.create_unicode_buffer(260)
+        info.lpszTitle = title
+        info.ulFlags = 0x41
+        pidl = shell.SHBrowseForFolderW(ctypes.byref(info))
+        if not pidl:
+            return None
+        buf = ctypes.create_unicode_buffer(260)
+        shell.SHGetPathFromIDListW(ctypes.c_void_p(pidl), buf)
+        return buf.value or None
+    except Exception:
+        return None
+
+
+def _folder(folder, title):
+    folder = folder or pick_folder(title)
+    if not folder:
+        unreal.log_warning('No folder chosen. Pass it yourself, for example terraintool.paint(r"C:\\path\\to\\export")')
+    return folder
+
+
+def _import(task_list):
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    tools.import_asset_tasks(task_list)
+
+
+def paint(folder=None):
+    folder = _folder(folder, 'Choose the export folder that holds albedo.png')
+    if not folder:
+        return
+    albedo = os.path.join(folder, 'albedo.png')
+    if not os.path.isfile(albedo):
+        unreal.log_error('albedo.png is not in ' + folder)
+        return
+    lib = unreal.EditorAssetLibrary
+    mel = unreal.MaterialEditingLibrary
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    land = None
+    for a in level_actors():
+        if isinstance(a, unreal.LandscapeProxy):
+            land = a
+            break
+    if land is None:
+        unreal.log_error('No landscape in the open level. Import the landscape first.')
+        return
+    origin, ext = land.get_actor_bounds(False)
+    minx, miny, size = origin.x - ext.x, origin.y - ext.y, ext.x * 2.0
+    unreal.log('Landscape corner %.0f, %.0f  size %.0f cm' % (minx, miny, size))
+    task = unreal.AssetImportTask()
+    task.filename = albedo
+    task.destination_path = PAINT_FOLDER
+    task.destination_name = 'T_TT_Albedo'
+    task.automated = True
+    task.replace_existing = True
+    task.save = True
+    _import([task])
+    tex = lib.load_asset(PAINT_FOLDER + '/T_TT_Albedo')
+    if tex is None:
+        unreal.log_error('Could not import albedo.png')
+        return
+    tex.set_editor_property('never_stream', True)
+    lib.save_loaded_asset(tex)
+    name = 'M_TT_LandscapePaint'
+    if lib.does_asset_exist(PAINT_FOLDER + '/' + name):
+        lib.delete_asset(PAINT_FOLDER + '/' + name)
+    mat = tools.create_asset(name, PAINT_FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+
+    def node(cls, x, y):
+        return mel.create_material_expression(mat, cls, x, y)
+    wp = node(unreal.MaterialExpressionWorldPosition, -1100, 0)
+    mask = node(unreal.MaterialExpressionComponentMask, -900, 0)
+    for k, v in (('r', True), ('g', True), ('b', False), ('a', False)):
+        mask.set_editor_property(k, v)
+    shift = node(unreal.MaterialExpressionConstant2Vector, -900, 160)
+    shift.set_editor_property('r', -minx)
+    shift.set_editor_property('g', -miny)
+    add = node(unreal.MaterialExpressionAdd, -700, 0)
+    scale = node(unreal.MaterialExpressionMultiply, -500, 0)
+    scale.set_editor_property('const_b', 1.0 / size)
+    sample = node(unreal.MaterialExpressionTextureSample, -250, 0)
+    sample.set_editor_property('texture', tex)
+    rough = node(unreal.MaterialExpressionConstant, -250, 300)
+    rough.set_editor_property('r', 0.95)
+    mel.connect_material_expressions(wp, '', mask, '')
+    mel.connect_material_expressions(mask, '', add, 'A')
+    mel.connect_material_expressions(shift, '', add, 'B')
+    mel.connect_material_expressions(add, '', scale, 'A')
+    mel.connect_material_expressions(scale, '', sample, 'UVs')
+    mel.connect_material_property(sample, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    lib.save_loaded_asset(mat)
+    land.set_editor_property('landscape_material', mat)
+    unreal.log('Done. The landscape now uses ' + PAINT_FOLDER + '/' + name + '. Save the level.')
+
+
+def import_fbx(folder=None):
+    folder = _folder(folder, 'Choose the export folder that holds the .fbx files')
+    if not folder:
+        return
+    tasks = []
+    for root, _dirs, files in os.walk(folder):
+        if os.sep + 'LODs' in root + os.sep:
+            continue
+        for f in files:
+            if f.lower().endswith('.fbx'):
+                t = unreal.AssetImportTask()
+                t.filename = os.path.join(root, f)
+                # the foliage paste file looks for its colour materials in this folder
+                t.destination_path = '/Game/TerrainToolFoliage' if 'foliage_materials' in f.lower() else FBX_FOLDER
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tasks.append(t)
+    if not tasks:
+        unreal.log_warning('No .fbx files found in ' + folder)
+        return
+    _import(tasks)
+    unreal.log('Imported %d FBX files into %s' % (len(tasks), FBX_FOLDER))
+
+
+def _foliage_type(label, mesh):
+    """a Foliage-mode entry for a plant type. Change its Mesh later and every placed instance follows."""
+    folder = FOLIAGE_FOLDER + '/Types'
+    path = folder + '/FT_' + label
+    lib = unreal.EditorAssetLibrary
+    if lib.does_asset_exist(path):
+        kind = lib.load_asset(path)
+    else:
+        factory = unreal.FoliageType_InstancedStaticMeshFactory() if hasattr(unreal, 'FoliageType_InstancedStaticMeshFactory') else None
+        kind = unreal.AssetToolsHelpers.get_asset_tools().create_asset('FT_' + label, folder, unreal.FoliageType_InstancedStaticMesh, factory)
+    if kind is not None:
+        kind.set_editor_property('mesh', mesh)
+        lib.save_asset(path)
+    return kind
+
+
+def _instanced_actor(label, mesh, rows):
+    """one actor per plant type that holds every plant as an instance of one mesh: change its Static Mesh to swap them all"""
+    name = 'TT_Foliage_' + label
+    for old in level_actors():
+        if old.get_actor_label() == name:
+            destroy_actor(old)
+    actor = spawn_actor(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+    actor.set_actor_label(name)
+    actor.set_folder_path('TerrainToolFoliage')
+    comp = unreal.new_object(unreal.HierarchicalInstancedStaticMeshComponent, outer=actor, name='Plants_' + label)
+    comp.set_static_mesh(mesh)
+    actor.add_instance_component(comp)
+    try:
+        comp.attach_to_component(actor.root_component, 'None', unreal.AttachmentRule.KEEP_RELATIVE, unreal.AttachmentRule.KEEP_RELATIVE,
+                                 unreal.AttachmentRule.KEEP_RELATIVE, False)
+    except Exception:
+        comp.attach_to_component(parent=actor.root_component)
+    comp.register_component()
+    for r in rows:
+        comp.add_instance(unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
+                                           scale=unreal.Vector(r[4], r[4], r[4])))
+    return actor
+
+
+def place_foliage(folder=None):
+    """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
+    folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
+    if not folder:
+        return
+    src = os.path.join(folder, 'foliage_instances.json')
+    if not os.path.isfile(src):
+        unreal.log_error('foliage_instances.json is not in ' + folder + '. Export again from the new version of the tool.')
+        return
+    with open(src) as handle:
+        data = json.load(handle)
+    lib = unreal.EditorAssetLibrary
+    tasks = []
+    meshes_dir = os.path.join(folder, 'foliage_meshes')
+    if os.path.isdir(meshes_dir):
+        for f in os.listdir(meshes_dir):
+            if f.lower().endswith('.fbx'):
+                t = unreal.AssetImportTask()
+                t.filename = os.path.join(meshes_dir, f)
+                t.destination_path = FOLIAGE_FOLDER + '/Meshes'
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tasks.append(t)
+    if tasks:
+        _import(tasks)
+    world = editor_world()
+    placed = 0
+    fallback = []
+    for kind in data['types']:
+        mesh = lib.load_asset(kind['ref']) if kind.get('ref') and lib.does_asset_exist(kind['ref']) else None
+        if mesh is None:
+            mesh = lib.load_asset(FOLIAGE_FOLDER + '/Meshes/' + kind['name'])
+        if mesh is None:
+            unreal.log_warning('No mesh for ' + kind['label'] + ', skipped')
+            continue
+        label = ''.join(c for c in kind['label'] if c.isalnum() or c == '_') or kind['name']
+        ft = _foliage_type(label, mesh)
+        transforms = [unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
+                                       scale=unreal.Vector(r[4], r[4], r[4])) for r in kind['rows']]
+        done = False
+        if ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
+            try:
+                try:
+                    unreal.InstancedFoliageActor.remove_all_instances(world, ft)
+                except Exception:
+                    pass
+                unreal.InstancedFoliageActor.add_instances(world, ft, transforms)
+                done = True
+            except Exception as error:
+                unreal.log_warning('Foliage placement failed for %s: %s' % (label, error))
+        if done:
+            placed += len(transforms)
+        else:
+            fallback.append((label, mesh, kind['rows']))
+    if fallback:
+        # this engine version cannot add foliage-tool instances from Python (that arrived in 4.26):
+        # keep each plant type as one actor with every plant instanced on it, and swap the mesh on that actor
+        left = []
+        for label, mesh, rows in fallback:
+            try:
+                _instanced_actor(label, mesh, rows)
+                placed += len(rows)
+                unreal.log('%s: %d plants on actor TT_Foliage_%s. Select it and change the Static Mesh to swap them all.' % (label, len(rows), label))
+            except Exception as error:
+                unreal.log_warning('Instanced actor failed for %s: %s' % (label, error))
+                left.append((label, mesh, rows))
+        count = 0
+        for label, mesh, rows in left:
+            for r in rows:
+                if count >= 8000:
+                    unreal.log_warning('Stopped at 8000 actors to keep the editor responsive.')
+                    break
+                actor = spawn_actor(unreal.StaticMeshActor, unreal.Vector(r[0], r[1], r[2]), unreal.Rotator(roll=0, pitch=0, yaw=r[3]))
+                actor.static_mesh_component.set_static_mesh(mesh)
+                actor.set_actor_scale3d(unreal.Vector(r[4], r[4], r[4]))
+                actor.set_folder_path('TerrainToolFoliage/' + label)
+                count += 1
+        placed += count
+    unreal.log('Placed %d plants.' % placed)

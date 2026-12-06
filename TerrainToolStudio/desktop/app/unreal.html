@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Unreal Terrain Tool (UE4 / UE5 / Squad)</title>
+<title>Unreal Terrain Tool (UE4 / UE5)</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:13px system-ui,sans-serif;background:#16181b;color:#dde1e5;display:flex;height:100vh;overflow:hidden}
@@ -189,12 +189,15 @@ label b:empty{display:none}
 #ue #tag3d{position:absolute;left:96px;top:8px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33}
 #ue #tag3d.on{border-color:var(--hi2);color:#fff}
 .plist{display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto;padding:10px 14px}.plist button{text-align:left}.plist p{color:#8a8a8a;margin:6px 0}
+
+#menubar .homebtn{background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;margin-right:8px;font:600 12px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
+#menubar .homebtn:hover{background:#1673cf}
 </style>
 </head>
 <body>
 <aside>
-<h1>Unreal Terrain Tool (UE4 / UE5 / Squad)</h1>
-<p>Unofficial tool for Squad and other Unreal Engine projects. Not affiliated with Epic Games or Offworld.</p>
+<h1>Unreal Terrain Tool (UE4 / UE5)</h1>
+<p>Unofficial tool for Unreal Engine 4 and 5 projects. Not affiliated with Epic Games.</p>
 <details open><summary>Project</summary>
 <label><span>Name</span><input type="text" id="pname" value="My terrain"></label>
 <div class="row"><button id="newProj">New</button><button id="loadBtn">Open…</button><button class="main" id="saveProj">Save</button><button id="saveAs">Save as</button></div>
@@ -273,7 +276,7 @@ label b:empty{display:none}
 <div class="row"><button class="main" id="ovSave">Save overview map (PNG)</button></div>
 <h3>Into a game engine</h3>
 <label><span>Unreal content folder</span><input type="text" id="ueFolder" value="/Game/TerrainToolBlockout"></label>
-<div class="row"><button class="main" id="fkit">Unreal kit (UE4 / UE5 / Squad)</button><button class="main" id="funity">Unity package</button></div>
+<div class="row"><button class="main" id="fkit">Unreal kit (UE4 / UE5)</button><button class="main" id="funity">Unity package</button></div>
 </details>
 
 <details open><summary>Auto texture painting</summary>
@@ -1254,7 +1257,7 @@ function ueSettings(){
 }
 function settingsText(){
   const s=ueSettings(),layers=usedMaterials().map(i=>layerName(i));
-  return`UNREAL ENGINE LANDSCAPE IMPORT SETTINGS (UE4, UE5, SQUAD SDK)
+  return`UNREAL ENGINE LANDSCAPE IMPORT SETTINGS (UE4, UE5)
 Terrain: ${$('pname').value} (${mapM()} x ${mapM()} m, heights 0 to ${maxH()} m)
 
 Landscape mode > Manage > New > Import from File
@@ -1269,6 +1272,9 @@ Landscape mode > Manage > New > Import from File
 Layer weight maps (folder "layers", 8-bit grey, same size as the heightmap):
 ${layers.map(n=>`  ${n.padEnd(20)} layers/${n}.png`).join('\n')}
 Your landscape material needs a weight-blended layer for each one you want.
+
+AFTER IMPORT: click the Landscape actor and open Details > Transform. Location must read exactly X ${s.loc[0]}  Y ${s.loc[1]}  Z ${s.loc[2]}.
+Unreal can move the actor by half the map size when it imports; if it differs, type these values in. The blockout paste and plants rely on them.
 `;
 }
 function showSettings(){
@@ -1327,6 +1333,11 @@ function meshPath(text){
   return path.includes('.')?path:path+'.'+path.slice(path.lastIndexOf('/')+1);
 }
 // text that the Unreal editor turns into static mesh actors when pasted into a level
+function plantMatFbx(){const cols=new Set();
+  for(const p of plantRows()){if(meshPath(p.t.erid)||p.t.shape==='tuft')continue;cols.add(/^#[0-9a-fA-F]{6}$/.test(p.t.color||'')?p.t.color.toLowerCase():'#3f6f2a')}
+  if(!cols.size)return null;cols.add('#5a4128');
+  const parts=[...cols].map((c,i)=>({points:[[0,0,0],[10,0,0],[10,10,0],[0,10,0],[0,0,10],[10,0,10],[10,10,10],[0,10,10]].map(q=>[q[0]+i*20,q[1],q[2]]),faces:[[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],colour:c,collide:false}));
+  return fbx('TerrainToolFoliage_Materials',parts)}
 function plantT3D(){
   const rows=plantRows().map(p=>({...p,mesh:meshPath(p.t.erid)})).filter(p=>p.mesh);
   const actors=rows.map((p,i)=>`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolPlant_${i}
@@ -1343,7 +1354,31 @@ function plantT3D(){
          ActorLabel="ToolPlant_${i}"
          FolderPath="TerrainToolFoliage"
       End Actor`);
-  return{count:rows.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
+  // plant types with no mesh path become simple block-outs from the engine's own shapes: trunk and crown for trees, a ball for bushes
+  const MATDIR='/Game/TerrainToolFoliage',TRUNK='#5a4128',ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz,col)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
+         Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
+         End Object
+         Begin Object Name="StaticMeshComponent0"
+            StaticMesh=StaticMesh'"${ENG(mesh)}"'${col?`\n            OverrideMaterials(0)=Material'"${MATDIR}/M_TT_${col.slice(1)}.M_TT_${col.slice(1)}"'`:''}
+            RelativeLocation=(X=${x.toFixed(1)},Y=${y.toFixed(1)},Z=${z.toFixed(1)})
+            RelativeRotation=(Yaw=${yaw})
+            RelativeScale3D=(X=${sx.toFixed(3)},Y=${sy.toFixed(3)},Z=${sz.toFixed(3)})
+         End Object
+         StaticMeshComponent=StaticMeshComponent0
+         RootComponent=StaticMeshComponent0
+         ActorLabel="${label}"
+         FolderPath="${folder}"
+      End Actor`);
+  for(const p of plantRows()){
+    if(meshPath(p.t.erid)||p.t.shape==='tuft')continue;
+    const H=p.t.height*p.s,W=p.t.width*p.s,nm=p.t.name.replace(/[^A-Za-z0-9]+/g,'_'),fo='TerrainToolFoliage/'+nm,z0=p.z,leaf=/^#[0-9a-fA-F]{6}$/.test(p.t.color||'')?p.t.color.toLowerCase():'#3f6f2a';
+    if(p.t.shape==='bush'){blk(nm,fo,'Sphere',p.x,p.y,z0+H*50,p.yaw,W,W,H,leaf);continue}
+    const pine=p.t.shape==='pine'||p.t.shape==='cypress'||p.t.shape==='poplar',th=H*(pine?.2:.4),tw=Math.max(.15,Math.min(.6,W*.07));
+    blk(nm+'_trunk',fo,'Cylinder',p.x,p.y,z0+th*50,p.yaw,tw,tw,th,TRUNK);
+    if(pine)blk(nm+'_crown',fo,'Cone',p.x,p.y,z0+(th+(H-th)/2)*100,p.yaw,W,W,H-th,leaf);
+    else{const ch=H-th*.85;blk(nm+'_crown',fo,'Sphere',p.x,p.y,z0+(th*.85+ch/2)*100,p.yaw,W,W,ch,leaf)}
+  }
+  return{count:actors.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
 }
 
 /* block-out buildings and walls as scaled engine cubes; a pitched roof is two tilted slabs */
@@ -1386,11 +1421,97 @@ $('fue').onclick=()=>{
   textDownload(out.text,fileName()+'_blockout_paste.t3d.txt');
 };
 
+function uePaintPy(){const m=mapM();return`# Terrain tool: paints the landscape from albedo.png, no weight-map layers needed.
+# Needs Edit > Plugins > "Python Editor Script Plugin" (restart the editor). Run with File (UE4) or Tools (UE5) > Execute Python Script.
+# Keep this file next to albedo.png. It imports the picture, builds a material that stretches it over the landscape, and puts it on the landscape.
+import os
+import unreal
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FOLDER = '/Game/TerrainToolPaint'
+SIZE_CM = ${m*100}
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+mel = unreal.MaterialEditingLibrary
+lib = unreal.EditorAssetLibrary
+
+land = None
+actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if hasattr(unreal, 'EditorActorSubsystem') else unreal.EditorLevelLibrary.get_all_level_actors()
+for a in actors:
+    if isinstance(a, unreal.LandscapeProxy):
+        land = a
+        break
+if land is None:
+    raise RuntimeError('No landscape in the open level. Import the landscape first, then run this again.')
+origin, ext = land.get_actor_bounds(False)
+minx = origin.x - ext.x
+miny = origin.y - ext.y
+size = ext.x * 2.0
+if abs(size - SIZE_CM) > SIZE_CM * 0.05:
+    unreal.log_warning('Landscape is %.0f cm wide but the export expects %.0f cm. Using the landscape.' % (size, SIZE_CM))
+unreal.log('Landscape corner %.0f, %.0f  size %.0f cm' % (minx, miny, size))
+
+task = unreal.AssetImportTask()
+task.filename = os.path.join(HERE, 'albedo.png')
+task.destination_path = FOLDER
+task.destination_name = 'T_TT_Albedo'
+task.automated = True
+task.replace_existing = True
+task.save = True
+tools.import_asset_tasks([task])
+tex = lib.load_asset(FOLDER + '/T_TT_Albedo')
+if tex is None:
+    raise RuntimeError('Could not import albedo.png from ' + HERE)
+tex.set_editor_property('never_stream', True)
+lib.save_loaded_asset(tex)
+
+name = 'M_TT_LandscapePaint'
+if lib.does_asset_exist(FOLDER + '/' + name):
+    lib.delete_asset(FOLDER + '/' + name)
+mat = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+
+def node(cls, x, y):
+    return mel.create_material_expression(mat, cls, x, y)
+
+wp = node(unreal.MaterialExpressionWorldPosition, -1100, 0)
+mask = node(unreal.MaterialExpressionComponentMask, -900, 0)
+mask.set_editor_property('r', True)
+mask.set_editor_property('g', True)
+mask.set_editor_property('b', False)
+mask.set_editor_property('a', False)
+shift = node(unreal.MaterialExpressionConstant2Vector, -900, 160)
+shift.set_editor_property('r', -minx)
+shift.set_editor_property('g', -miny)
+add = node(unreal.MaterialExpressionAdd, -700, 0)
+scale = node(unreal.MaterialExpressionMultiply, -500, 0)
+scale.set_editor_property('const_b', 1.0 / size)
+sample = node(unreal.MaterialExpressionTextureSample, -250, 0)
+sample.set_editor_property('texture', tex)
+rough = node(unreal.MaterialExpressionConstant, -250, 300)
+rough.set_editor_property('r', 0.95)
+
+mel.connect_material_expressions(wp, '', mask, '')
+mel.connect_material_expressions(mask, '', add, 'A')
+mel.connect_material_expressions(shift, '', add, 'B')
+mel.connect_material_expressions(add, '', scale, 'A')
+mel.connect_material_expressions(scale, '', sample, 'UVs')
+mel.connect_material_property(sample, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+mel.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
+mel.recompile_material(mat)
+lib.save_loaded_asset(mat)
+
+land.set_editor_property('landscape_material', mat)
+unreal.log('Done. The landscape now uses ' + FOLDER + '/' + name + '. Save the level.')
+`}
+function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='function')return out;
+  const meshes=treeMeshes(),by=new Map();
+  for(const a of treeActors()){if(!by.has(a.name))by.set(a.name,{name:a.name,label:a.group.replace(/^Trees\//,''),ref:a.ref||null,rows:[]});by.get(a.name).rows.push([+a.x.toFixed(1),+a.y.toFixed(1),+a.z.toFixed(1),+a.yaw,+(+a.scale).toFixed(3)])}
+  for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
+  out.push(['foliage_instances.json',JSON.stringify({types:[...by.values()]})]);return out}
 async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
   for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
-  files.push(['albedo.png',await albedoBlob()]);
-  if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text])}
+  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());
+  if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
   files.push(...markerFiles(''));
   return zip(files);
@@ -1409,9 +1530,9 @@ $('csv').onclick=()=>{if(!noPlants())textDownload(plantCSV(),fileName()+'_foliag
 $('t3d').onclick=()=>{
   if(noPlants())return;
   const out=plantT3D(),missing=inUse().filter(t=>!meshPath(t.erid)).map(t=>t.name);
-  if(!out.count)return alert('Enter a "Unreal mesh path" in at least one plant type first.');
-  if((missing.length||out.count>5000)&&!confirm((missing.length?`Left out because they have no mesh path: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
-  textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');
+  if(!out.count)return alert('There are no plants to export.');
+  if((out.count>5000)&&!confirm((missing.length?`No mesh path, so drawn as simple block-outs: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
+  textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');const mf=plantMatFbx();if(mf)setTimeout(()=>textDownload(mf,fileName()+'_foliage_materials.fbx'),500);
 };
 for(const id of['res','mapSize','maxH','pname'])$(id).addEventListener('input',showSettings);
 
@@ -4685,7 +4806,7 @@ async function unrealKit(){
   if(meshes.length)files.push(['place_in_level.t3d.txt',staticMeshActors(meshes,folder)]);
   if(plants.length)files.push(['place_trees.t3d.txt',staticMeshActors(plants,folder)]);
   files.push(...unrealScriptFiles(meshes,folder,'Swappable level'),...markerFiles('Swappable level/'));
-  files.push(['HOW TO IMPORT.txt',`BLOCK-OUT KIT FOR UNREAL ENGINE 4 AND 5, SQUAD SDK INCLUDED
+  files.push(['HOW TO IMPORT.txt',`BBLOCK-OUT KIT FOR UNREAL ENGINE 4 AND 5
 For one shared mesh per kind of thing, easy to swap, use the folder "Swappable level".
 It has paste files that need no plugins, and a script.
 The steps below are the simpler copy-and-paste method (${meshes.length+trees.length} meshes, ${plants.length} plants)
@@ -4833,7 +4954,7 @@ async function start(){
 }
 start();
 </script>
-<script>window.STUDIO={key:'unreal',label:'Squad / Unreal Engine',guide:'guide_unreal.html'}</script>
+<script>window.STUDIO={key:'unreal',label:'Unreal Engine 4 / 5',guide:'guide_unreal.html'}</script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
 (()=>{
@@ -5000,8 +5121,8 @@ const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr
 sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
 const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
-menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),
-  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Switch game (project browser)',browser]]),
+menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
+  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Main menu (choose another tool)',browser]]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
   menu('Export',exportItems),

@@ -69,7 +69,13 @@
       "maintainer": "Terrain Tool Studio",
       "syncDesktopName": true
     },
-    "publish": null
+    "publish": null,
+    "extraResources": [
+      {
+        "from": "plugin",
+        "to": "plugin"
+      }
+    ]
   },
   "desktopName": "terrain-tool-studio.desktop",
   "repository": "github:Putridi/LevelMaker"

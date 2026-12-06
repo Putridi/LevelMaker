@@ -17,5 +17,6 @@ run('src/patch_compare.py')   # remember the terrain and show where it changed
 run('src/patch_biomes.py')    # biome presets that recolour the whole map
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
-run('src/build_ue.py')        # Squad / Unreal edition
+run('src/build_ue.py')        # Unreal edition
+run('src/build_squad.py')     # Squad SDK edition, split off from the Unreal one
 run('src/studio/build_studio.py')  # the Studio pages, copied into desktop/app
