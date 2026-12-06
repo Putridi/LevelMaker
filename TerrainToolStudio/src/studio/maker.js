@@ -489,7 +489,7 @@ function pieceVerts(p){
 }
 /* ----- custom buildings: a plan drawn on a snap grid (cells of 0.5 m) becomes walls, floors, doors, windows, stairs and a roof ----- */
 const CG=.5;
-const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4,leaf:1.0,arch:2.4,bars:1.0};
+const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4,leaf:1.0,arch:2.4,bars:1.0,glass:3.0};
 function customRect(r){return{x0:Math.min(r[0],r[2]),y0:Math.min(r[1],r[3]),x1:Math.max(r[0],r[2]),y1:Math.max(r[1],r[3])}}
 // the rooms on a floor cover a side of a wall: exterior walls have a room on one side only
 function wallIsExt(fl,w){const hor=w[1]===w[3],mx=(w[0]+w[2])/2,my=(w[1]+w[3])/2,e=.5,ins=(x,y)=>fl.rooms.some(r=>{const q=customRect(r);return x>q.x0+.01&&x<q.x1-.01&&y>q.y0+.01&&y<q.y1-.01});
@@ -514,7 +514,7 @@ const THEMES={
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
   dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
 };
-const FUR={crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
+const FUR={hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
 function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
   // centripetal Catmull-Rom, the same curve the terrain tool uses for roads and rivers
@@ -523,6 +523,11 @@ function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)retur
     for(let s=1;s<=m;s++){const t=lerp(t1,t2,s/m),mix=(p,q,u,v)=>{const f=(t-u)/(v-u);return[lerp(p[0],q[0],f),lerp(p[1],q[1],f)]};
       const A=mix(a,b,0,t1),B=mix(b,c,t1,t2),C=mix(c,d,t2,t3);out.push(mix(mix(A,B,0,t2),mix(B,C,t1,t3),t1,t2))}}
   return out}
+// merge near-straight stretches of a tunnel path into long segments (far fewer panels)
+function tubeSimplify(path){if(path.length<3)return path;const out=[path[0]];let a=path[0],j=1;
+  while(j<path.length){let k=j,ang=Math.atan2(path[j][1]-a[1],path[j][0]-a[0]);
+    while(k+1<path.length){const nx=path[k+1],d=Math.hypot(nx[0]-a[0],nx[1]-a[1]);if(d>3.6)break;let ok=true;for(let m=j;m<=k;m++){const p=path[m],t=Math.abs((nx[0]-a[0])*(a[1]-p[1])-(a[0]-p[0])*(nx[1]-a[1]))/(d||1);if(t>.12){ok=false;break}}if(!ok)break;k++}
+    out.push(path[k]);a=path[k];j=k+1}return out}
 // rooms with a type get matching furniture
 function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
   const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
@@ -554,11 +559,11 @@ function makeCustom(plan){
     // walls with their doorways and windows cut out
     for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=ext?t0:t1,col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
-      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN})};
+      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true};
       const head=Math.min(2.3,storey-.4);let c=a0;
       for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
-        if(q.o.t==='win'||q.o.t==='big'){const sill=q.o.t==='big'?.5:.9;seg(lo,hi,0,sill);seg(lo,hi,head,storey);
-          put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,head-sill,S.glass||'#2b343c',{kind:'glass'});
+        if(q.o.t==='win'||q.o.t==='big'||q.o.t==='glass'){const gl=q.o.t==='glass',sill=gl?.05:q.o.t==='big'?.5:.9,hd=gl?storey-.25:head;seg(lo,hi,0,sill);seg(lo,hi,hd,storey);
+          put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,hd-sill,S.glass||'#2b343c',{kind:'glass'});
           if(ext&&!IN)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim)}
         else{const dh=q.o.t==='arch'?Math.min(2.5,storey-.3):Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);
           if(q.o.t==='leaf'){put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo-.2:.06,hor?.06:hi-lo-.2,dh-.05,IN?'#7a6a55':'#3a2c20',{kind:'door'})}
@@ -575,13 +580,19 @@ function makeCustom(plan){
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
     // furniture placed by hand in the plan editor
     for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':'furniture',collide:it.k==='pillar'})}
+    // raised platforms, catwalks and gantries
+    for(const pl of fl.plats||[]){const px0=Math.min(pl.x0,pl.x1)*CG,px1=Math.max(pl.x0,pl.x1)*CG,py0=Math.min(pl.y0,pl.y1)*CG,py1=Math.max(pl.y0,pl.y1)*CG,h=Math.max(.4,Math.min(storey-.6,pl.h||1.5)),fz=zb+(f===0?.15:0),PW=px1-px0,PD=py1-py0,mxp=(px0+px1)/2-cx,myp=(py0+py1)/2-cy,gc=IN?IN.trim:'#5d6168';
+      put('box',mxp,myp,fz+h-.12,PW,PD,.12,gc,{kind:'slab',collide:true});
+      for(const ax of[px0+.12,px1-.12])for(const ay of[py0+.12,py1-.12])put('box',ax-cx,ay-cy,fz,.16,.16,h-.12,'#4a4d52',{kind:'col',collide:true});
+      for(let k=1;k<Math.floor(Math.max(PW,PD)/4);k++){const a=k*4;put('box',PW>=PD?px0+a-cx:mxp,PW>=PD?myp:py0+a-cy,fz,.14,.14,h-.12,'#4a4d52',{kind:'col',collide:true})}
+      const rh=1.0,rt=.05;put('box',mxp,py0+rt/2-cy,fz+h,PW,rt,rh,'#7a7d82',{kind:'rail'});put('box',mxp,py1-rt/2-cy,fz+h,PW,rt,rh,'#7a7d82',{kind:'rail'});put('box',px0+rt/2-cx,myp,fz+h,rt,PD,rh,'#7a7d82',{kind:'rail'});put('box',px1-rt/2-cx,myp,fz+h,rt,PD,rh,'#7a7d82',{kind:'rail'})}
     // round tunnels
-    for(const tb of fl.tubes||[]){const path=tubePath(tb.pts),r=tb.r,fz=zb+(f===0?.15:0),ax=fz+r*.55,N=20,col=IN?IN.wall:'#8a8a82';
+    for(const tb of fl.tubes||[]){const path=tubeSimplify(tubePath(tb.pts)),r=tb.r,fz=zb+(f===0?.15:0),ax=fz+r*.55,N=14,col=IN?IN.wall:'#8a8a82';
       for(let i=0;i<path.length-1;i++){const a=path[i],b=path[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<.05)continue;const th=Math.atan2(dy,dx),mxp=(a[0]+b[0])/2-cx,myp=(a[1]+b[1])/2-cy,len=L*1.08;
         put('box',mxp,myp,fz-.2,len,r*1.7,.2,IN?IN.floor:'#6b665c',{yaw:th,kind:'slab',collide:true});
         for(let k=0;k<N;k++){const ph=(k+.5)/N*Math.PI*2,sn=Math.sin(ph),cs=Math.cos(ph);if(sn<-.57)continue;const ch=2*Math.PI*(r+.12)/N*1.06,rr=r+.125,cc=[0,-sn,cs],pc=[0,rr*cs,rr*sn],c0=[pc[0]-cc[0]*ch/2,pc[1]-cc[1]*ch/2,pc[2]-cc[2]*ch/2],ct=Math.cos(th),st2=Math.sin(th);
           pieces.push({shape:'box',x:mxp+(c0[0]*ct-c0[1]*st2),y:myp+(c0[0]*st2+c0[1]*ct),z:ax+c0[2],len,depth:.25,height:ch,yaw:th,pitch:0,roll:0,rot:[1,0,0,0,cs,-sn,0,sn,cs],colour:col,collide:true,kind:'wall',mat:IN?'solid':undefined})}
-        if(IN&&i%4===1)put('box',mxp,myp,ax+r-.12,.6,.25,.06,IN.light,{kind:'light',yaw:th})}}
+        if(IN&&i%2===1)put('box',mxp,myp,ax+r-.12,.6,.25,.06,IN.light,{kind:'light',yaw:th})}}
     // furnishings and lights from the theme
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
@@ -602,6 +613,12 @@ function makeCustom(plan){
   });
   // a ceiling over the top floor of an interior level
   if(IN&&nf&&plan.ceiling){for(const r of plan.floors[nf-1].rooms){const q=customRect(r);put('box',(q.x0+q.x1)*CG/2-cx,(q.y0+q.y1)*CG/2-cy,nf*storey-.2,(q.x1-q.x0)*CG,(q.y1-q.y0)*CG,.2,IN.ceil,{kind:'slab',collide:true})}}
+  // ceiling variety: lowered corridors, beams, pipes and stepped vaults
+  if(IN&&nf&&plan.ceiling&&plan.ceilT&&plan.ceilT!=='flat'){const zt2=nf*storey,ct=plan.ceilT;for(const r of plan.floors[nf-1].rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,W=(q.x1-q.x0)*CG,D=(q.y1-q.y0)*CG,mx=X0+W/2-cx,my=Y0+D/2-cy,long=W>=D;
+    if(ct==='lowered'&&Math.min(W,D)<3.2)put('box',mx,my,zt2-.7,W,D,.5,IN.ceil,{kind:'slab',collide:true});
+    else if(ct==='beams'){const n=Math.floor((long?W:D)/2.5);for(let k=0;k<n;k++){const a=(k+.5)*(long?W:D)/n;put('box',long?X0+a-cx:mx,long?my:Y0+a-cy,zt2-.45,long?.25:W,long?D:.25,.25,IN.trim,{kind:'beam'})}}
+    else if(ct==='pipes'){for(const o of[-.3,0,.3]){put('box',long?mx:mx+o*Math.min(W,2)-0,long?my+o*Math.min(D,2):my,zt2-.55-Math.abs(o)*.3,long?W-.3:.14,long?.14:D-.3,.14,IN.pipe,{kind:'pipe'})}}
+    else if(ct==='vault'&&Math.min(W,D)>=3){for(let s2=0;s2<3;s2++){const k=1-s2*.28;put('box',mx,my,zt2+s2*.35,long?W:W*k,long?D*k:D,.35,IN.ceil,{kind:'slab',collide:true})}}}}
   // roof over the top floor
   const top=plan.floors[nf-1],zt=nf*storey,roof=IN?'none':plan.roof||'flat';
   if(top.rooms.length){let rx0=1e9,ry0=1e9,rx1=-1e9,ry1=-1e9;for(const r of top.rooms){const q=customRect(r);rx0=Math.min(rx0,q.x0*CG);ry0=Math.min(ry0,q.y0*CG);rx1=Math.max(rx1,q.x1*CG);ry1=Math.max(ry1,q.y1*CG)}
@@ -619,8 +636,10 @@ function makeCustom(plan){
       markers.push({name:c[1]+'_'+(markers.length+1),kind:m.k,floor:f+1,x:+x.toFixed(2),y:+y.toFixed(2),z:+zf.toFixed(2),yaw:(m.dir||0)*90})}
     fl.rooms.forEach((r,i)=>{const q=customRect(r);rooms.push({id:'Room_F'+(f+1)+'_'+(i+1),type:r[4]||'',floor:f+1,x0:+(q.x0*CG-cx).toFixed(2),y0:+(q.y0*CG-cy).toFixed(2),x1:+(q.x1*CG-cx).toFixed(2),y1:+(q.y1*CG-cy).toFixed(2),z0:+(f*storey).toFixed(2),z1:+((f+1)*storey).toFixed(2)})});
     for(const o of fl.ops)doors.push({type:o.t,floor:f+1,x:+(o.x*CG-cx).toFixed(2),y:+(o.y*CG-cy).toFixed(2),width:OPW[o.t]||1})});
+  const destr=pieces.filter(q=>q.destr).map(q=>({x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2),len:+q.len.toFixed(2),depth:+q.depth.toFixed(2),height:+q.height.toFixed(2),yaw:+(q.yaw||0).toFixed(3)})),stairsL=[];
+  plan.floors.forEach((fl,f)=>{for(const s of fl.stairs||[])stairsL.push({kind:s.kind,floor:f+1,x:+(s.x*CG-cx).toFixed(2),y:+(s.y*CG-cy).toFixed(2)})});
   const lights=pieces.filter(q=>q.kind==='light').map(q=>({x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2),colour:q.colour}));
-  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:IN?IN.wall:S.walls[0],interior:!!IN,markers,rooms,doors,lights,storey,ox:cx,oy:cy}}}
+  return{pieces,storey,info:{style:plan.style,shape:'custom',floors:nf,width:+(x1-x0).toFixed(1),depth:+(y1-y0).toFixed(1),height:+(zt+(roof==='gable'||roof==='hip'?3:.5)).toFixed(1),volumes:1,pieces:pieces.length,colour:IN?IN.wall:S.walls[0],interior:!!IN,markers,rooms,doors,lights,destr,stairsL,storey,ox:cx,oy:cy}}}
 /* ----- poly counts and rubble piles ----- */
 const _fc=new Map();
 function triCount(pieces){let polys=0,tris=0;for(const p of pieces){if(p.hide)continue;const s=p.mesh;let c=s&&s._fc||(!s&&_fc.get(p.shape));if(!c){const so=pieceSolid(p);c={polys:so.f.length,tris:so.f.reduce((n,f)=>n+Math.max(1,f.length-2),0)};if(s)Object.defineProperty(s,'_fc',{value:c,enumerable:false,configurable:true});else _fc.set(p.shape,c)}polys+=c.polys;tris+=c.tris}return{polys,tris}}
