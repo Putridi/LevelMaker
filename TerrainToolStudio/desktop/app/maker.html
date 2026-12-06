@@ -819,7 +819,7 @@ function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a
 function customHoles(fl,storey){const out=[];for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),c=[T(g.hole[0],g.hole[1]),T(g.hole[2],g.hole[3])];out.push({x0:Math.min(c[0][0],c[1][0]),y0:Math.min(c[0][1],c[1][1]),x1:Math.max(c[0][0],c[1][0]),y1:Math.max(c[0][1],c[1][1])})}return out}
 /* ----- interior level themes ----- */
 const THEMES={
-  ship:{label:'Spaceship',wall:'#a9b2bd',floor:'#4b525b',ceil:'#c3cad2',trim:'#e8892b',light:'#cfe8ff',pipe:'#6b7580',storey:3},
+  ship:{label:'Spaceship',wall:'#dfe3e6',floor:'#8c9299',ceil:'#eceff1',trim:'#c9cfd4',light:'#fff6e4',pipe:'#8a929a',accent:'#ffe2b0',dark:'#3a3f45',storey:3},
   office:{label:'Office / building',wall:'#d8d4c8',floor:'#7a7468',ceil:'#e6e3da',trim:'#5b564c',light:'#fff6d6',pipe:'#9a968a',storey:3},
   sewer:{label:'Sewer / tunnels',wall:'#6f7568',floor:'#4a5046',ceil:'#5d6358',trim:'#3a3f36',light:'#b7d98a',pipe:'#7a5a3b',storey:3.2,water:'#2f4a3d'},
   bunker:{label:'Bunker / military',wall:'#8d8b82',floor:'#5f5d56',ceil:'#7b796f',trim:'#4a483f',light:'#f2d38a',pipe:'#5e6b57',storey:2.8},
@@ -875,7 +875,10 @@ function makeCustom(plan){
     // walls with their doorways and windows cut out
     for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(ext?t0:t1),col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
-      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true};
+      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true;
+        // spaceship look: skirting, padded ribs and a chamfered cap on every full-height wall run
+        if(IN&&plan.theme==='ship'&&z0===0&&z1===storey&&b-a>.7){const m=(a+b)/2,L2=b-a-.04,tr=(zz,hh,pr,c2)=>put('box',hor?m-cx:line-cx,hor?line-cy:m-cy,zb+zz,hor?L2:th+pr*2,hor?th+pr*2:L2,hh,c2||IN.trim,{kind:'trim'});
+          tr(0,.22,.07,IN.dark);tr(.5,.34,.05);tr(.95,.34,.05);tr(1.4,.34,.05);tr(storey-.45,.2,.1);tr(storey-.25,.25,.18)}};
       const head=Math.min(2.3,storey-.4);let c=a0;
       for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
         if(q.o.t==='win'||q.o.t==='big'||q.o.t==='glass'){const gl=q.o.t==='glass',sill=gl?.05:q.o.t==='big'?.5:.9,hd=gl?storey-.25:head;seg(lo,hi,0,sill);seg(lo,hi,hd,storey);
@@ -920,6 +923,15 @@ function makeCustom(plan){
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
       for(let i=0;i<lx;i++)for(let k=0;k<ly;k++)put('box',X0+(i+.5)*W/lx-cx,Y0+(k+.5)*D/ly-cy,zc-.05,Math.min(1.2,W/lx*.4),Math.min(.5,D/ly*.3),.06,IN.light,{kind:'light'});
       if(r[4])roomType(r[4],X0,Y0,X1,Y1,W,D,zb+(f===0?.15:0),cx,cy,put,storey);
+       if(plan.theme==='ship'&&Math.min(W,D)>=1.6){const L3=Math.max(W,D),lg=W>=D,off=Math.min(Math.min(W,D)/2-.45,1.1),z3=zb+storey-.27,zf=zb+(f===0?.15:0);
+         for(const sd of(Math.min(W,D)>=3.4?[-1,1]:[0]))put('box',lg?mx:mx+sd*off,lg?my+sd*off:my,z3,lg?L3-.9:.14,lg?.14:L3-.9,.05,IN.accent,{kind:'light'});
+         // structural ribs: a chamfered arch frame every few metres
+         const nr=Math.floor((L3-.6)/3.2);for(let k=0;k<nr;k++){const a3=(k+1)*L3/(nr+1),px=lg?X0+a3-cx:mx,py=lg?my:Y0+a3-cy,hw=Math.min(W,D)/2-.08;
+           for(const sd of[-1,1])put('box',lg?px:px+sd*hw,lg?py+sd*hw:py,zf,lg?.34:.3,lg?.3:.34,storey-.5,IN.trim,{kind:'col',collide:true});
+           put('box',px,py,zb+storey-.5,lg?.34:Math.min(W,D)-.1,lg?Math.min(W,D)-.1:.34,.3,IN.trim,{kind:'trim'});
+           for(const sd of[-1,1])put('box',lg?px:px+sd*(hw-.2),lg?py+sd*(hw-.2):py,zb+storey-.8,lg?.34:.3,lg?.3:.34,.3,IN.trim,{kind:'trim'})}
+         // floor grating strip down the middle of corridors
+         if(Math.min(W,D)<=3.4)put('box',mx,my,zf,lg?L3-.6:.9,lg?.9:L3-.6,.03,IN.dark,{kind:'trim'})}
        const long=W>=D,inset=.25,pz=zb+storey-.45;
       if(plan.theme==='ship'||plan.theme==='sewer'||plan.theme==='bunker'){const L=long?W-.6:D-.6;if(L>2)put('box',long?mx:X0+inset+.1-cx,long?Y0+inset+.1-cy:my,pz,long?L:.14,long?.14:L,.14,IN.pipe,{kind:'pipe'});if(L>2&&plan.theme==='sewer')put('box',long?mx:X1-inset-.1-cx,long?Y1-inset-.1-cy:my,pz-.2,long?L:.2,long?.2:L,.2,IN.pipe,{kind:'pipe'})}
       if(plan.theme==='sewer'&&Math.min(W,D)>=1.8){const L=long?W:D;put('box',mx,my,zb+(f===0?.15:0),long?L-.1:Math.min(1.4,D*.5),long?Math.min(1.4,D*.5):L-.1,.04,IN.water,{kind:'water'})}
