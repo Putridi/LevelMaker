@@ -1798,13 +1798,21 @@ function projectOne(p,pi){
     const l=Math.sqrt(n0*n0+n1*n1+n2*n2)||1;n0/=l;n1/=l;n2/=l;
     if(n0*(cx-pcx)+n1*(cy-pcy)+n2*(cz-pcz)<0){n0=-n0;n1=-n1;n2=-n2}
     const lit=Math.max(0,n0*SUN[0]+n1*SUN[1]+n2*SUN[2]);
-    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,n2)})}
+    let r=0;for(let k=1;k<n;k++){const e=Math.abs(P[k][0]-a[0])+Math.abs(P[k][1]-a[1])+Math.abs(P[k][2]-a[2]);if(e>r)r=e}
+    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,n2),r})}
   if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);sh=hull(g)}
   return{polys,sh}}
+/* a full rebuild reuses the projection of any piece that is unchanged since last time, so editing one piece only re-projects that piece */
+const PMEMO=new Map();
+function memoOne(p,pi,use){if(!use||p.mesh||p.deb||p.rot)return projectOne(p,pi);
+  const k=p.shape+'|'+p.x+'|'+p.y+'|'+p.z+'|'+p.len+'|'+p.depth+'|'+p.height+'|'+(p.yaw||0)+'|'+(p.pitch||0)+'|'+(p.roll||0)+'|'+p.colour+'|'+(p.collide?1:0);
+  let e=PMEMO.get(k);if(!e){if(PMEMO.size>150000)PMEMO.clear();e=projectOne(p,pi);PMEMO.set(k,e);return e}
+  if(e.polys.length&&e.polys[0].pi===pi)return e;
+  return{polys:e.polys.map(q=>({...q,pi})),sh:e.sh}}
 function project(pieces,cache,dirty){
   const polys=[],shadow=[],cc=cache||[];
   for(let pi=0;pi<pieces.length;pi++){const p=pieces[pi];let e=cc[pi];
-    if(!e||!cache||(dirty&&dirty.has(pi))){e=cc[pi]=p.hide?{polys:[],sh:null}:projectOne(p,pi)}
+    if(!e||!cache||(dirty&&dirty.has(pi))){e=cc[pi]=p.hide?{polys:[],sh:null}:memoOne(p,pi,!cache)}
     for(const q of e.polys)polys.push(q);if(e.sh)shadow.push(e.sh)}
   return{polys,shadow,cache:cc};
 }
@@ -1814,28 +1822,37 @@ function raster(item,pj,view,W,H,dpr){
   const {polys,shadow}=pj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),sel=item.sel;
   const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
   let lo=[1e9,1e9],hi=[-1e9,-1e9];
-  const T=polys.map(pl=>{const pp=pl.pts,a0=tr(pp[0]),b0=tr(pp[1]),c0=tr(pp[2]);if((b0[0]-a0[0])*(c0[1]-a0[1])-(b0[1]-a0[1])*(c0[0]-a0[0])<=0)return null;const q=[a0,b0,c0];for(let k=3;k<pp.length;k++)q.push(tr(pp[k]));for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
+  // detail cut: in a big scene, faces far smaller than a pixel are not worth drawing
+  let minR=0;if(polys.length>6000){if(item._b3p!==item.proj){let a=1e9,b=-1e9,c=1e9,d=-1e9,e=1e9,f=-1e9;for(const pl of polys)for(const p of pl.pts){if(p[0]<a)a=p[0];if(p[0]>b)b=p[0];if(p[1]<c)c=p[1];if(p[1]>d)d=p[1];if(p[2]<e)e=p[2];if(p[2]>f)f=p[2]}item._b3=Math.max(b-a,d-c,f-e)||1;item._b3p=item.proj}
+    const ss=dpr>1||W>500?1:2;minR=.55/(Math.min(W*ss,H*ss)*.8/item._b3*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1))}
+  // transformed vertices live in one flat array (3 numbers each) so drawing makes no per-vertex garbage
+  let need=64;for(const pl of polys)need+=pl.pts.length*3;for(const sh of shadow)need+=sh.length*3+3;
+  if(!raster.V||raster.V.length<need+4000)raster.V=new Float64Array(Math.ceil((need+4000)*1.3));
+  const V=raster.V,off=new Int32Array(polys.length),cntA=new Uint8Array(polys.length);let nv=0,lx=1e9,ly=1e9,hx=-1e9,hy=-1e9;
+  for(let i=0;i<polys.length;i++){const pl=polys[i],pp=pl.pts;off[i]=-1;if(minR&&pl.r<minR&&!(sel&&sel.has(pl.pi)))continue;const n=pp.length,base=nv;
+    for(let k=0;k<n;k++){const p=pp[k],x=p[0],y=p[1],z=p[2],xr=x*cy+y*sy,yr=-x*sy+y*cy,X=xr,Y=-(z*cp+yr*sp);V[nv]=X;V[nv+1]=Y;V[nv+2]=yr*cp-z*sp;nv+=3;
+      if(k===2&&(V[base+3]-V[base])*(V[base+7]-V[base+1])-(V[base+4]-V[base+1])*(V[base+6]-V[base])<=0){nv=base;break}}
+    if(nv===base)continue;off[i]=base/3;cntA[i]=n;
+    for(let k=base;k<nv;k+=3){const X=V[k],Y=V[k+1];if(X<lx)lx=X;if(Y<ly)ly=Y;if(X>hx)hx=X;if(Y>hy)hy=Y}}
+  lo=[lx,ly];hi=[hx,hy];
   if(item.wb){lo=[1e9,1e9];hi=[-1e9,-1e9];const w=item.wb;for(const x of[w[0],w[3]])for(const y of[w[1],w[4]])for(const z of[w[2],w[5]]){const q=tr([x,y,z]);lo=[Math.min(lo[0],q[0]),Math.min(lo[1],q[1])];hi=[Math.max(hi[0],q[0]),Math.max(hi[1],q[1])]}}
   const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
   const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
-  const tri=(A,B,C,col,bias,id)=>{
-    const ax=ox+A[0]*sc,ay=oy+A[1]*sc,bx=ox+B[0]*sc,by=oy+B[1]*sc,cx=ox+C[0]*sc,cy2=oy+C[1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
+  const tri=(ia,ib2,ic,col,bias,id)=>{const a3=ia*3,b3=ib2*3,c3=ic*3,Az=V[a3+2],Bz=V[b3+2],Cz=V[c3+2];
+    const ax=ox+V[a3]*sc,ay=oy+V[a3+1]*sc,bx=ox+V[b3]*sc,by=oy+V[b3+1]*sc,cx=ox+V[c3]*sc,cy2=oy+V[c3+1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
-    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=A[2]-C[2],zb2=B[2]-C[2],dzx=d1x*za+d2x*zb2,zc=C[2]+bias;
+    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=Az-Cz,zb2=Bz-Cz,dzx=d1x*za+d2x*zb2,zc=Cz+bias;
     for(let y=y0;y<=y1;y++){const py=y+.5,px=x0+.5;let l1=d1x*(px-cx)+d1y*(py-cy2),l2=d2x*(px-cx)+d2y*(py-cy2),z=zc+l1*za+l2*zb2,k=y*w+x0;
       for(let x=x0;x<=x1;x++,k++,l1+=d1x,l2+=d2x,z+=dzx){if(l1<-1e-4||l2<-1e-4||1-l1-l2<-1e-4)continue;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}}};
   const pack=(c)=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];
-  const fan=(q,col,bias,id)=>{for(let i=1;i<q.length-1;i++)tri(q[0],q[i],q[i+1],col,bias,id)};
+  const fan=(s,n,col,bias,id)=>{for(let i=1;i<n-1;i++)tri(s,s+i,s+i+1,col,bias,id)};
+  const put3=a=>{const s=nv/3;for(const p of a){const q=tr(p);V[nv]=q[0];V[nv+1]=q[1];V[nv+2]=q[2];nv+=3}return s};
   const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
-  const gq=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>tr([gx+a*gr,gy+b*gr,-.02]));
-  fan(gq,pack([46,52,58]),50,-1);
-  for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>tr([p[0],p[1],0])),pack([30,34,39]),0,-1)}
-  T.forEach((q,i)=>{
-    if(!q)return;   // facing away, skipped when projecting
-    
-    const pl=polys[i];let col=shadeHex(pl.colour,pl.shade);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
-    fan(q,pack(col),0,pl.pi)});
+  fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([46,52,58]),50,-1);
+  for(const sh of shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([30,34,39]),0,-1)}
+  for(let i=0;i<polys.length;i++){if(off[i]<0)continue;const pl=polys[i];let col=shadeHex(pl.colour,pl.shade);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
+    fan(off[i],cntA[i],pack(col),0,pl.pi)}
   return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
 }
 /* ----- free camera: a perspective view you can fly through, like the Unreal viewport ----- */
@@ -1859,7 +1876,7 @@ function rasterFly(item,pj,view,W,H,dpr){
   fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([46,52,58]),.004,-1);
   for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([30,34,39]),.0005,-1)}
   const lamp=[F.x,F.y,F.z];
-  for(let i=0;i<polys.length;i++){const pl=polys[i],q=pl.pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;const P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue;
+  for(let i=0;i<polys.length;i++){const pl=polys[i];if(polys.length>6000&&pl.r){const z0=cam(pl.pts[0])[2];if(z0>NEAR&&pl.r*Fl/z0<.5&&!(sel&&sel.has(pl.pi)))continue}const q=pl.pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;const P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue;
     let col=shadeHex(pl.colour,pl.shade);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);const pc=pack(col);for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi)}
   return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
 }
