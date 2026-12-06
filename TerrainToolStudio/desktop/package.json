@@ -74,6 +74,10 @@
       {
         "from": "plugin",
         "to": "plugin"
+      },
+      {
+        "from": "plugin_native",
+        "to": "plugin_native"
       }
     ]
   },

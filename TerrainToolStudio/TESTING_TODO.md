@@ -1,0 +1,90 @@
+# Test list for the PC (nothing below has been run in Unreal yet)
+
+Branch: `terrain-tool-studio-gr120u`. Tick items off as you go and write what you see next to anything that fails.
+For any failure copy the red lines from the build window or the Output Log (filter on `LogPython`).
+
+## 0. Get the latest build
+- [ ] Install the newest installer from the `studio-latest` pre-release (or `python build.py` in `TerrainToolStudio`).
+- [ ] Studio > Install Unreal plugin... and pick `F:\OHDcoreModKit\HDEngine`. Restart Unreal.
+- [ ] Open Studio > Unreal / SDK setup guide and check it matches what you see (note anything wrong).
+
+## 1. Studio app (no Unreal needed)
+- [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
+- [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).
+- [ ] Main menu button / `?` help button appear in every tool; the setup guide opens.
+- [ ] Squad SDK and Unreal Engine 4/5 are separate cards on the main menu; Squad export names say `_Squad_`.
+- [ ] New presets (37 templates, new room types, 7 themes) look right.
+
+## 2. Export
+- [ ] Set "Unreal content folder (inside your mod)" to `/Game/<Mod>/Maps/Environment`, then Export > Save landscape pack.
+- [ ] The zip has: heightmap, import_settings.txt, albedo.png, layers/ (`*.png`, `*.r8`, layers.json with colors + independent), foliage_instances.json, foliage_meshes/, content_folder.txt, and (OHD/Squad editions only) sdk.txt.
+- [ ] layers/Roads.png, Buildings.png and FoliageRemover.png line up with the map (roads, building footprints, margin).
+- [ ] Make a map with a road + building + field with trees, then check those layers exist.
+
+## 2b. Building geometry cleanup (Remove hidden faces checkbox in the Building Maker)
+- [ ] Export a building pack with the box ticked, import one into Blender: overlapping and buried faces are gone, walls are single sheets, nothing is missing or inside-out.
+- [ ] Compare with the box unticked (should look identical from outside and inside; the ground-floor underside is removed on purpose).
+- [ ] In Unreal the collision (UCX hulls) is unchanged and the building still has the same materials and colours.
+- [ ] Look for cracks or flickering where walls meet slabs (faces that would split into several pieces are kept whole, so a hidden strip may remain).
+- [ ] The toast after export shows the triangle saving (about 25 to 40 percent on the test templates; houses about 15 percent).
+
+## 2c. Destruction
+- [ ] In the Building Maker, collapse a house with balconies, parapets and roof ledges: they now break into short lengths (about 2 m) instead of staying one long bar.
+- [ ] Check the cut pieces have no visible seams before the collapse, and that the sim still runs at a good frame rate.
+
+## 3. Python plugin only (no compiling)
+- [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
+- [ ] Import FBX: files land under `<content folder>/Meshes` and materials under `/Foliage`.
+- [ ] Paint the landscape from albedo (blockout look): material created in `<content folder>/Paint`, applied to the landscape.
+- [ ] Place foliage (no native plugin): TT_Foliage_<type> instanced actors; the 4.25 note shows in the log.
+- [ ] Field trees (tree lines, orchards, vines): do they appear? (still unconfirmed) Check Outliner for TT_Foliage_* and plant counts in the log.
+- [ ] Paste the block-out text into the viewport: blocks sit on the landscape (set landscape Location X/Y to -(map metres x 50), Z per import_settings.txt).
+- [ ] The folder-outside-mod warning shows for OHD/Squad exports with the default folder, and NOT for Unreal/ER2 exports.
+
+## 4. Native plugin build (Visual Studio, UE 4.25)
+- [ ] Visual Studio has the "Game development with C++" workload; `HDEngine\Engine\Build\BatchFiles\RunUAT.bat` exists.
+- [ ] Studio > Open native Unreal plugin folder, copy it somewhere writable, run `BUILD_NATIVE.bat "F:\OHDcoreModKit\HDEngine"`.
+- [ ] Alternative if the bat fails: put the plugin in a project's `Plugins` folder, right-click the `.uproject` > Generate Visual Studio project files, open the `.sln`, build `Development Editor` / `Win64` (see the setup guide, section 2).
+- [ ] Build succeeds. If not, send me the red lines (likely a small API fix per file: TerrainToolNative.cpp, TerrainToolPanel.cpp, TerrainToolStudioNative.cpp).
+- [ ] Plugin copied to `HDEngine\Engine\Plugins\TerrainToolStudioNative`; Unreal restarts without a "missing modules" prompt.
+- [ ] The Terrain Tool logo button appears in the toolbar (if not, the Window menu fallback / `unreal.TerrainToolNative.open_window()`).
+
+## 5. Terrain Tool window (native plugin)
+- [ ] Landscape layers tab: Browse albedo.png; layer rows show colour swatches; landscape dropdown lists the landscape(s); material picker works.
+- [ ] Pick `MI_Landscape_Carentan`: the nine layers are found (Material Blend, Grass, WheatField, Buildings, Roads, Hedges, Mud, Foliage_Remover, Wetness).
+- [ ] Guessed pairings are sensible (Wheat to WheatField, Asphalt/Gravel to Roads, Hedge to Hedges, Mud/Dirt/Sand to Mud, Grass to Grass, FoliageRemover to Foliage_Remover, unmatched to Material Blend). Wetness stays empty.
+- [ ] "Show albedo on landscape (blockout look)" works.
+- [ ] "Paint with the material layers" (exact layer maps): the landscape paints; layer infos are reused or created under the content folder; Save All keeps it.
+- [ ] Same with "Paint from the albedo's colours" ticked: result close to the exact maps; hand-edit the albedo and check the edit shows.
+- [ ] Buildings / Roads / Foliage_Remover layers paint from footprints; foliage stays off roads and buildings.
+- [ ] Layers that were not matched are cleared, not left with old paint.
+- [ ] A different landscape material (another map's) works and shows its own layers.
+- [ ] Foliage tab: Browse foliage_instances.json; plant types and counts listed; empty slot = block-out mesh; a custom static mesh works.
+- [ ] Accept: the Foliage tool (Foliage mode palette) contains the meshes and the plants appear as real instances, including field trees.
+- [ ] Custom meshes from `Content/<Mod>/Maps/Environment/Foliage` swap correctly (scale looks right?).
+- [ ] ? Help tab text and (?) hover tips are readable.
+
+## 6. Known risks to watch
+- [ ] 4.25 only: real Foliage-tool instances need the native plugin (otherwise actor fallback, with the log note).
+- [ ] UE 4.26+ landscapes with Edit Layers may paint onto the wrong layer (not handled).
+- [ ] Toolbar button location differs by Unreal version (4.25 / 4.26-5.1 / 5.2+): not verified.
+- [ ] Never run in UE5 or the Squad SDK yet: build the native plugin once per engine version.
+- [ ] FBX import compatibility: rewritten writer verified with assimp only; the engine-shape fallback covers failures.
+
+## 7. Not done / ideas for later
+- [ ] Preview weight maps / plant counts before painting, plus an Undo button.
+- [ ] Mesh sets (several meshes per plant type, random pick), wind and cull defaults on foliage types.
+- [ ] Place buildings from the plugin (Building Maker export) in one click.
+- [ ] Re-sync after changing the map without disturbing hand-placed actors.
+- [ ] Edit Layers support for 4.26+.
+- [ ] Shared-wall merging, graph-to-level generator, incremental 3D rebuild, WebGL renderer, Unity script test, Windows/Mac installer verification, installer-page folder picker.
+
+## 8. Building Maker viewport, export menu and UI (check on the PC)
+- [ ] Orbit view: wheel zooms to the cursor, middle-drag pans, F frames the building, right-drag or WASD switches to the free camera.
+- [ ] Walk mode on a big building or street at high resolution: smooth enough? (buffers are now reused and off-screen faces skipped.) Note the building and screen size if it is still slow.
+- [ ] Walk mode feel: movement eases in and out, and resolution adapts to frame time (drops while a frame takes over 12 ms, recovers when fast). Check it feels smooth rather than floaty.
+- [ ] Walk game feel: head bob while walking (smaller crouched or prone), view dip on landing, wider field of view while sprinting, smooth stair stepping.
+- [ ] Walk extras: Q and R lean around corners (stops at walls), M mutes footsteps, jump works just after leaving a ledge and just before landing, the preset menu next to Walk changes eye height and speed.
+- [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
+- [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.
+- [ ] Terrain Tool 3D view: wheel zooms toward the cursor, hold right mouse and use WASD to glide (Q/E zoom), F frames the whole map.

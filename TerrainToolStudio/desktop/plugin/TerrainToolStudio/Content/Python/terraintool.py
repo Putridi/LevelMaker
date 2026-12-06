@@ -109,6 +109,22 @@ def _folder(folder, title):
     return folder
 
 
+def use_folder(folder):
+    """Every asset goes inside the mod's own content folder (only that is packaged by the SDK). The export says which one in content_folder.txt."""
+    global PAINT_FOLDER, FBX_FOLDER, FOLIAGE_FOLDER
+    note = os.path.join(folder, 'content_folder.txt')
+    root = ''
+    if os.path.isfile(note):
+        with open(note) as handle:
+            root = handle.read().strip().rstrip('/')
+    if root.startswith('/Game/') and root != '/Game/TerrainToolBlockout':
+        PAINT_FOLDER, FBX_FOLDER, FOLIAGE_FOLDER = root + '/Paint', root + '/Meshes', root + '/Foliage'
+    elif os.path.isfile(os.path.join(folder, 'sdk.txt')):
+        # only SDK mods need this: an SDK packages nothing outside the mod's own folder
+        unreal.log_warning('The export is not set to a mod folder (Unreal content folder in the tool). Assets go to ' + FBX_FOLDER + ' which the SDK will NOT package. Set it to /Game/<YourMod>/Maps/Environment and export again.')
+    unreal.log('Assets will be imported under ' + (root or '/Game/TerrainTool*'))
+
+
 def _import(task_list):
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     tools.import_asset_tasks(task_list)
@@ -118,6 +134,7 @@ def paint(folder=None):
     folder = _folder(folder, 'Choose the export folder that holds albedo.png')
     if not folder:
         return
+    use_folder(folder)
     albedo = os.path.join(folder, 'albedo.png')
     if not os.path.isfile(albedo):
         unreal.log_error('albedo.png is not in ' + folder)
@@ -188,6 +205,7 @@ def import_fbx(folder=None):
     folder = _folder(folder, 'Choose the export folder that holds the .fbx files')
     if not folder:
         return
+    use_folder(folder)
     tasks = []
     for root, _dirs, files in os.walk(folder):
         if os.sep + 'LODs' in root + os.sep:
@@ -197,7 +215,7 @@ def import_fbx(folder=None):
                 t = unreal.AssetImportTask()
                 t.filename = os.path.join(root, f)
                 # the foliage paste file looks for its colour materials in this folder
-                t.destination_path = '/Game/TerrainToolFoliage' if 'foliage_materials' in f.lower() else FBX_FOLDER
+                t.destination_path = FOLIAGE_FOLDER if 'foliage_materials' in f.lower() else FBX_FOLDER
                 t.automated = True
                 t.replace_existing = True
                 t.save = True
@@ -207,6 +225,167 @@ def import_fbx(folder=None):
         return
     _import(tasks)
     unreal.log('Imported %d FBX files into %s' % (len(tasks), FBX_FOLDER))
+
+
+# which words in a Terrain Tool layer name point at which words in an engine material's layer name (first match wins)
+LAYER_WORDS = [
+    (('asphalt', 'road', 'path', 'gravel', 'track', 'tarmac'), ('road', 'asphalt', 'path', 'gravel')),
+    (('wheat', 'stubble', 'crop', 'maize', 'plough', 'field', 'vine'), ('wheat', 'field', 'crop', 'farm', 'plough')),
+    (('hedge',), ('hedge', 'bush')),
+    (('building', 'concrete', 'pavement', 'floor'), ('building', 'concrete', 'pavement')),
+    (('mud', 'dirt', 'earth', 'sand', 'soil'), ('mud', 'dirt', 'earth', 'soil', 'sand')),
+    (('water', 'wet'), ('wet', 'water')),
+    (('grass', 'pasture', 'orchard', 'forest', 'meadow', 'lawn'), ('grass', 'meadow', 'lawn', 'forest')),
+    (('rock', 'cliff', 'stone'), ('rock', 'cliff', 'stone')),
+    (('snow',), ('snow',)),
+]
+SKIP_LAYERS = ('remover', 'blend')  # never painted by guesswork: Foliage_Remover stops foliage, Material Blend is the base
+
+
+def _guess_layer(tool_name, engine_layers):
+    low = tool_name.lower()
+    if 'remover' in low:
+        return next((n for n in engine_layers if 'remover' in n.lower()), None)
+    if low in ('buildings', 'roads'):
+        exact = next((n for n in engine_layers if n.lower() == low), None)
+        if exact:
+            return exact
+    for mine, theirs in LAYER_WORDS:
+        if any(w in low for w in mine):
+            for name in engine_layers:
+                nl = name.lower()
+                if any(w in nl for w in theirs) and not any(w in nl for w in SKIP_LAYERS):
+                    return name
+    return None
+
+
+def _selected_material():
+    try:
+        for asset in unreal.EditorUtilityLibrary.get_selected_assets():
+            if isinstance(asset, unreal.MaterialInterface):
+                return asset
+    except Exception:
+        pass
+    return None
+
+
+def paint_layers(folder=None, material=None, landscape=None, mapping=None, source='weights'):
+    """Paints the landscape's own material layers from the export's weight maps.
+    Select the landscape material (or material instance) you want in the Content Browser first, or pass its path as material=.
+    source='weights' paints from the exact layer maps; source='albedo' reads the colours of albedo.png and links each colour to a layer
+    (use it when the albedo was touched up by hand). Needs the native plugin (TerrainToolStudioNative)."""
+    if not hasattr(unreal, 'TerrainToolNative'):
+        unreal.log_error('Painting material layers needs the native plugin. In Terrain Tool Studio open Studio > Open native Unreal plugin folder, build it with BUILD_NATIVE.bat and restart Unreal.')
+        return
+    folder = _folder(folder, 'Choose the export folder that holds the layers folder')
+    if not folder:
+        return
+    use_folder(folder)
+    meta = os.path.join(folder, 'layers', 'layers.json')
+    if not os.path.isfile(meta):
+        unreal.log_error('layers/layers.json is not in ' + folder + '. Use "Landscape pack" in the tool to export again.')
+        return
+    with open(meta) as handle:
+        info = json.load(handle)
+    size = int(info['size'])
+    land = None
+    for a in level_actors():
+        if isinstance(a, unreal.LandscapeProxy) and (landscape is None or a.get_path_name() == landscape):
+            land = a
+            break
+    if land is None:
+        unreal.log_error('No landscape in the open level. Import the landscape first.')
+        return
+    mat = None
+    if isinstance(material, str):
+        mat = unreal.EditorAssetLibrary.load_asset(material)
+    elif material is not None:
+        mat = material
+    if mat is None:
+        mat = _selected_material()
+    if mat is not None:
+        land.set_editor_property('landscape_material', mat)
+        unreal.log('Landscape material set to ' + mat.get_path_name())
+    else:
+        unreal.log('Using the landscape\'s current material. (Select a material in the Content Browser first to switch it.)')
+    engine_layers = [str(n) for n in unreal.TerrainToolNative.get_material_layer_names(land)]
+    if not engine_layers:
+        unreal.log_error('The landscape material has no landscape layers. Select a landscape material that uses Layer Blend / Layer Sample nodes.')
+        return
+    unreal.log('Material layers: ' + ', '.join(engine_layers))
+    base = next((n for n in engine_layers if 'blend' in n.lower()), engine_layers[0])
+    override = {}
+    map_file = os.path.join(folder, 'layer_map.json')
+    if os.path.isfile(map_file):
+        with open(map_file) as handle:
+            override = json.load(handle)
+    used = {}
+    pairs = {}
+    indep = set(info.get('independent', []))
+    for tool_name in list(info['layers']) + list(info.get('independent', [])):
+        if mapping is not None:
+            target = mapping.get(tool_name)
+            if not target:
+                unreal.log('  %s -> (not painted)' % tool_name)
+                continue
+        else:
+            target = override.get(tool_name) or _guess_layer(tool_name, engine_layers)
+            if target is None and tool_name in info.get('independent', []):
+                unreal.log('  %s -> (no matching layer, not painted)' % tool_name)
+                continue
+            target = target or base
+        used.setdefault(target, []).append(tool_name)
+        pairs[tool_name] = target
+        unreal.log('  %s -> %s' % (tool_name, target))
+    unreal.log('(To change a pairing, make layer_map.json in the export folder, e.g. {"Wheat": "WheatField"}, and run again.)')
+    layer_dir = FBX_FOLDER.rsplit('/', 1)[0] + '/Layers'
+    lib = unreal.EditorAssetLibrary
+    infos = {}
+    try:
+        # list the assets by name rather than by class: the class-based registry calls changed in UE 5.1 and again after
+        for path in unreal.EditorAssetLibrary.list_assets('/Game', recursive=True, include_folder=False):
+            name = path.rsplit('/', 1)[-1].split('.')[0]
+            if name.lower().endswith('_layerinfo'):
+                infos[name] = path
+    except Exception as error:
+        unreal.log_warning('Could not search for existing layer infos (%s); new ones will be made.' % error)
+    matname = (mat.get_name() if mat is not None else '').split('_')[-1]
+    with unreal.ScopedSlowTask(len(engine_layers), 'Painting landscape layers') as task:
+        task.make_dialog(True)
+        for name in engine_layers:
+            task.enter_progress_frame(1, name)
+            existing = None
+            fits = [(k, d) for k, d in infos.items() if k.lower().endswith('_%s_layerinfo' % name.lower())]
+            fits.sort(key=lambda kd: 0 if matname and matname.lower() in kd[0].lower() else 1)  # prefer the same material's own layer info
+            if fits:
+                existing = lib.load_asset(fits[0][1])
+            unreal.TerrainToolNative.ensure_layer_info(land, name, existing, layer_dir)
+            tools = used.get(name, [])
+            if source == 'albedo' and not (tools and all(t in indep for t in tools)):
+                continue  # the colour pass below paints this layer; only the footprint-based FoliageRemover comes from its own map
+            total = None
+            for tool_name in tools:
+                with open(os.path.join(folder, 'layers', tool_name + '.r8'), 'rb') as handle:
+                    raw = handle.read()
+                total = raw if total is None else bytes(min(255, a + b) for a, b in zip(total, raw))
+            if total is None:
+                total = bytes(size * size)
+            step = 128
+            for y in range(0, size, step):
+                rows = min(step, size - y)
+                unreal.TerrainToolNative.paint_landscape_layer(land, name, 0, y, size, rows, list(total[y * size:(y + rows) * size]))
+    if source == 'albedo':
+        albedo = os.path.join(folder, 'albedo.png')
+        colours, targets = [], []
+        for tool_name, hexcol in zip(info['layers'], info.get('colors', [])):
+            if hexcol and tool_name in pairs and tool_name not in indep:
+                h = hexcol.lstrip('#')
+                colours.append(unreal.Color(r=int(h[0:2], 16), g=int(h[2:4], 16), b=int(h[4:6], 16), a=255))
+                targets.append(pairs[tool_name])
+        every = [n for n in engine_layers if not (used.get(n) and all(t in indep for t in used[n]))]
+        ok = unreal.TerrainToolNative.paint_from_albedo(land, albedo, colours, targets, every, 18.0)
+        unreal.log('Painted from the albedo colours.' if ok else 'Painting from the albedo failed (is the albedo.png there, and is it a PNG?).')
+    unreal.log('Done painting %d layers. Save the level (File > Save All) to keep the paint and any layer infos.' % len(engine_layers))
 
 
 def _foliage_type(label, mesh):
@@ -250,11 +429,33 @@ def _instanced_actor(label, mesh, rows):
     return actor
 
 
-def place_foliage(folder=None):
+def engine_version():
+    """(major, minor) of the running editor, for example (4, 25)"""
+    try:
+        text = unreal.SystemLibrary.get_engine_version()
+        parts = text.split('-')[0].split('.')
+        return int(parts[0]), int(parts[1])
+    except Exception:
+        return (0, 0)
+
+
+def _old_engine_note(version):
+    unreal.log_warning('------------------------------------------------------------------------------')
+    unreal.log_warning('NOTE - Unreal %d.%d: plants cannot be added to the Foliage tool from this version.' % version)
+    unreal.log_warning('Putting plants in the Foliage tool as real foliage instances only works in Unreal 4.26 and later (4.26, 4.27, 5.x, the Squad SDK).')
+    unreal.log_warning('This is a limit of the engine, not of the export. Here the plants are placed as one instanced actor per plant type instead:')
+    unreal.log_warning('  - the actors are named TT_Foliage_<type> in the Outliner folder TerrainToolFoliage')
+    unreal.log_warning('  - select one and change the Static Mesh on its Plants_<type> component to swap every plant of that type')
+    unreal.log_warning('  - the foliage types (FT_<type>, in ' + FOLIAGE_FOLDER + '/Types) are still made, so you can paint more with them in Foliage mode')
+    unreal.log_warning('------------------------------------------------------------------------------')
+
+
+def place_foliage(folder=None, meshes=None):
     """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
     folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
     if not folder:
         return
+    use_folder(folder)
     src = os.path.join(folder, 'foliage_instances.json')
     if not os.path.isfile(src):
         unreal.log_error('foliage_instances.json is not in ' + folder + '. Export again from the new version of the tool.')
@@ -277,10 +478,20 @@ def place_foliage(folder=None):
     if tasks:
         _import(tasks)
     world = editor_world()
+    version = engine_version()
+    if version != (0, 0) and version < (4, 26) and not hasattr(unreal, 'TerrainToolNative'):
+        _old_engine_note(version)
     placed = 0
     fallback = []
     for kind in data['types']:
-        mesh = lib.load_asset(kind['ref']) if kind.get('ref') and lib.does_asset_exist(kind['ref']) else None
+        mesh = None
+        chosen = (meshes or {}).get(kind['label'])
+        if chosen:
+            mesh = lib.load_asset(chosen)
+            if mesh is None:
+                unreal.log_warning('Could not load the chosen mesh %s for %s, using the block-out instead.' % (chosen, kind['label']))
+        if mesh is None and kind.get('ref') and lib.does_asset_exist(kind['ref']):
+            mesh = lib.load_asset(kind['ref'])
         if mesh is None:
             mesh = lib.load_asset(FOLIAGE_FOLDER + '/Meshes/' + kind['name'])
         scale_to_size = False
@@ -303,7 +514,14 @@ def place_foliage(folder=None):
         transforms = [unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
                                        scale=unreal.Vector(r[4], r[5], r[6])) for r in plain]
         done = False
-        if ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
+        if ft is not None and hasattr(unreal, 'TerrainToolNative'):
+            try:
+                unreal.TerrainToolNative.clear_foliage(world, ft)
+                added = unreal.TerrainToolNative.add_foliage_instances(world, ft, transforms)
+                done = added > 0
+            except Exception as error:
+                unreal.log_warning('Native foliage placement failed for %s: %s' % (label, error))
+        if not done and ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
             try:
                 try:
                     unreal.InstancedFoliageActor.remove_all_instances(world, ft)
@@ -342,3 +560,17 @@ def place_foliage(folder=None):
                 count += 1
         placed += count
     unreal.log('Placed %d plants.' % placed)
+
+
+def paint_from_file(path):
+    """Used by the Terrain Tool window: the choices it wrote to a small json file."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    paint_layers(choice['folder'], choice.get('material'), choice.get('landscape'), choice.get('map', {}), choice.get('source', 'weights'))
+
+
+def place_foliage_from_file(path):
+    """Used by the Terrain Tool window: the folder and the mesh chosen for each plant type."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    place_foliage(choice['folder'], choice.get('meshes') or {})

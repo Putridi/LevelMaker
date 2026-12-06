@@ -127,8 +127,9 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
-<button id="help" title="Keyboard shortcuts (?)">?</button>
-<button id="all" class="main">Export FBX pack</button></header>
+<details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
+<button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
+<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -254,9 +255,9 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
-<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><select id="walkPre" title="Walk preset: eye height and speeds, to judge scale for your game"><option value="0">Walk: default</option><option value="1">Tactical (slower, 1.7 m)</option><option value="2">Arcade (fast)</option><option value="3">Child (1.3 m)</option></select><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
-</div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
+</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
 <div id="gallery"></div>
 </section>
 </main>
@@ -343,7 +344,7 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const colours=[...new Set(parts.map(p=>p.colour))],model=mesh(name,parts,colours);
+  const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);
   for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
     objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
   parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
@@ -1287,8 +1288,88 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
 }
+
+/* ----- optimise for export: take out every face that is hidden inside another solid piece -----
+   Pieces overlap a lot (wall corners, walls through slabs, furniture on floors). Each face is clipped against the other convex solids and the part
+   inside them is dropped; faces lying in the same plane keep only one copy, and faces pressed against each other are both removed.
+   Collision hulls are not touched: they come back as hull-only parts that fbx() writes as UCX meshes but does not render. */
+const NO_OCCLUDE=['glass','decal','light','marker','bars','door','ladder','water','beam','pipe'];
+function cullHidden(parts){
+  const E=.03,n=parts.length;
+  const plane=(pts,f)=>{let nx=0,ny=0,nz=0;for(let a=0;a<f.length;a++){const u=pts[f[a]],v=pts[f[(a+1)%f.length]];nx+=(u[1]-v[1])*(u[2]+v[2]);ny+=(u[2]-v[2])*(u[0]+v[0]);nz+=(u[0]-v[0])*(u[1]+v[1])}
+    const l=Math.hypot(nx,ny,nz);return l<1e-9?null:[nx/l,ny/l,nz/l]};
+  const info=parts.map(p=>{
+    const pts=p.points,mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9],c=[0,0,0];
+    for(const q of pts)for(let k=0;k<3;k++){if(q[k]<mn[k])mn[k]=q[k];if(q[k]>mx[k])mx[k]=q[k];c[k]+=q[k]/pts.length}
+    const planes=[];let convex=true;
+    for(const f of p.faces){const N=plane(pts,f);if(!N){planes.push(null);continue}
+      let d=N[0]*pts[f[0]][0]+N[1]*pts[f[0]][1]+N[2]*pts[f[0]][2];
+      if(N[0]*c[0]+N[1]*c[1]+N[2]*c[2]-d>0){N[0]=-N[0];N[1]=-N[1];N[2]=-N[2];d=-d}
+      for(const q of pts)if(N[0]*q[0]+N[1]*q[1]+N[2]*q[2]-d>E){convex=false;break}
+      planes.push({N,d})}
+    return{mn,mx,planes,occ:convex&&!NO_OCCLUDE.includes(p.kind)&&p.faces.length>3}});
+  const near=parts.map(()=>[]);
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(i===j||!info[j].occ)continue;const a=info[i],b=info[j];
+    if(a.mn[0]<=b.mx[0]+E&&a.mx[0]>=b.mn[0]-E&&a.mn[1]<=b.mx[1]+E&&a.mx[1]>=b.mn[1]-E&&a.mn[2]<=b.mx[2]+E&&a.mx[2]>=b.mn[2]-E)near[i].push(j)}
+  const split=(poly,N,d)=>{const s=poly.map(q=>N[0]*q[0]+N[1]*q[1]+N[2]*q[2]-d),front=[],back=[];
+    for(let k=0;k<poly.length;k++){const a=poly[k],b=poly[(k+1)%poly.length],sa=s[k],sb=s[(k+1)%poly.length];
+      if(sa>=-E)front.push(a);if(sa<=E)back.push(a);
+      if((sa>E&&sb<-E)||(sa<-E&&sb>E)){const t=sa/(sa-sb),m=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];front.push(m);back.push(m)}}
+    return[front,back]};
+  const area=poly=>{let x=0,y=0,z=0;for(let k=0;k<poly.length;k++){const u=poly[k],v=poly[(k+1)%poly.length];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1])}return Math.hypot(x,y,z)/2};
+  const outside=(poly,own,i,j)=>{   // the parts of poly that are not inside solid j
+    const out=[];let inside=poly;
+    for(const pl of info[j].planes){if(!pl||!inside)continue;
+      const s=inside.map(q=>pl.N[0]*q[0]+pl.N[1]*q[1]+pl.N[2]*q[2]-pl.d);
+      const lo=Math.min(...s),hi=Math.max(...s);
+      if(lo>=-E){   // all in front of or on this plane
+        if(hi<=E){const same=own[0]*pl.N[0]+own[1]*pl.N[1]+own[2]*pl.N[2]>0;if(same&&i<j){out.push(inside);inside=null}else continue}   // on the plane: same way keeps the lower index, facing each other drops both
+        else{out.push(inside);inside=null}
+      }else if(hi<=E)continue;
+      else{const[fr,bk]=split(inside,pl.N,pl.d);if(fr.length>2)out.push(fr);inside=bk.length>2?bk:null}
+    }
+    return out.length>1?[poly]:out};   // a face that would break into several pieces is kept whole: fewer triangles matter more than a hidden strip
+  let floorZ=1e9;for(const p of parts)for(const v of p.points)if(v[2]<floorZ)floorZ=v[2];
+  const render=[],hulls=[];let before=0,after=0;
+  const tri=f=>Math.max(1,f.length-2);
+  parts.forEach((p,i)=>{
+    if(p.collide!==false)hulls.push({...p,hullOnly:true});
+    const pts=[],faces=[];
+    p.faces.forEach((f,fi)=>{before+=tri(f);const pn=info[i].planes[fi],own=pn&&pn.N;
+      if(own&&own[2]<-.99&&f.every(k=>p.points[k][2]<=floorZ+.5))return;   // the underside of the ground floor is never seen
+      let polys=[f.map(k=>p.points[k])];
+      if(own)for(const j of near[i]){if(!polys.length)break;const next=[];for(const q of polys)for(const r of outside(q,own,i,j))next.push(r);polys=next}
+      for(const q of polys){if(q.length<3||area(q)<.05)continue;const base=pts.length;for(const v of q)pts.push(v);faces.push(q.map((_,k)=>base+k));after+=tri(q)}});
+    if(faces.length)render.push({points:pts,faces,colour:p.colour,collide:false})});
+  const merged=mergeFlat(render);let afterM=0;for(const p of merged)for(const f of p.faces)afterM+=Math.max(1,f.length-2);
+  const all=merged.concat(hulls);all.stats={before,after:afterM};
+  return all}
+// joins neighbouring flat quads of one colour that lie in the same plane into bigger quads (walls made of many boxes become single sheets)
+function mergeFlat(parts){
+  const q=v=>Math.round(v*10),pk=p=>q(p[0])+','+q(p[1])+','+q(p[2]),key=(a,b)=>pk(a)+'|'+pk(b);
+  const norm=f=>{let x=0,y=0,z=0;for(let k=0;k<f.length;k++){const u=f[k],v=f[(k+1)%f.length];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1])}const l=Math.hypot(x,y,z)||1;return[x/l,y/l,z/l]};
+  const clean=m=>{let out=m.slice(),again=true;while(again&&out.length>3){again=false;for(let i=0;i<out.length;i++){const a=out[(i+out.length-1)%out.length],b=out[i],c=out[(i+1)%out.length],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-b[0],c[1]-b[1],c[2]-b[2]],cr=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    if(Math.hypot(...cr)<=1e-3*(Math.hypot(...u)*Math.hypot(...v)||1)){out.splice(i,1);again=true;break}}}return out};
+  const groups=new Map(),others=[];
+  for(const p of parts)for(const f of p.faces){const poly=f.map(k=>p.points[k]);
+    if(poly.length!==4){others.push({colour:p.colour,poly});continue}
+    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
+    if(!groups.has(key))groups.set(key,{colour:p.colour,list:[]});groups.get(key).list.push(poly)}
+  const byColour=new Map(),push=(colour,poly)=>{if(!byColour.has(colour))byColour.set(colour,{points:[],faces:[],colour,collide:false,ix:new Map()});const t=byColour.get(colour);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
+  for(const g of groups.values()){let list=g.list,go=list.length>1;
+    while(go){go=false;const edge=new Map();list.forEach((f,i)=>{for(let k=0;k<4;k++)edge.set(key2(f[k],f[(k+1)%4]),[i,k])});
+      outer:for(let a=0;a<list.length;a++){const A=list[a];for(let k=0;k<4;k++){const hit=edge.get(key2(A[(k+1)%4],A[k]));if(!hit||hit[0]===a)continue;const B=list[hit[0]],j=hit[1];
+        const aa=[A[k],A[(k+1)%4],A[(k+2)%4],A[(k+3)%4]],bb=[B[j],B[(j+1)%4],B[(j+2)%4],B[(j+3)%4]],m=clean([aa[1],aa[2],aa[3],aa[0],bb[2],bb[3]]);
+        if(m.length!==4)continue;list[a]=m;list.splice(hit[0],1);go=true;break outer}}}
+    for(const poly of list)push(g.colour,poly)}
+  function key2(a,b){return key(a,b)}
+  for(const o of others)push(o.colour,o.poly);
+  return[...byColour.values()].map(({ix,...rest})=>rest)}
+
+const OPTSTAT={b:0,a:0};
+function exportParts(pieces,on){const base=toParts(pieces);if(!(on&&base.length>1))return base;const r=cullHidden(base);OPTSTAT.b+=r.stats.before;OPTSTAT.a+=r.stats.after;return r}
 
 
 /* ----- modular kit: the building's own parts, one mesh each, so you can assemble variants in the engine ----- */
@@ -1427,11 +1508,17 @@ function create(pieces,opts){
   const vol=p=>p.shape==='ball'?Math.PI/6*p.len*p.depth*p.height:p.len*p.depth*p.height*(p.shape==='box'||p.shape==='cyl'?1:.5);
   const role=p=>{const k=p.kind;if(k==='wall'||k==='slab'||k==='roof'||k==='col')return'struct';if(k==='rubble'||k==='rebar')return'loose';if(p.collide&&p.shape==='box'&&vol(p)>.6&&p.kind!=='person')return'struct';return'detail'};
   // 1. cut the big boxes into cells that can break off on their own
+  const DETAIL_CUT=['trim','rail','beam',''];
   const np=[],roles=[];
   for(const p of pcs){const r=role(p);
     if(r==='struct'&&p.shape==='box'&&!p.mesh){const R=pieceR(p),nx=p.len>o.cell*1.35?Math.round(p.len/o.cell):1,ny=p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,nz=p.height>o.cell*1.35?Math.round(p.height/o.cell):1;
       for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
         np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
+    else if(r==='detail'&&p.shape==='box'&&!p.mesh&&DETAIL_CUT.includes(p.kind)&&Math.max(p.len,p.depth,p.height)>o.cell*1.35){
+      // ledges, cornices, balcony rails and beams are cut into short lengths too, so they break up instead of staying one long bar
+      const R=pieceR(p),cap=(a,b)=>Math.min(a,b),nx=cap(p.len>o.cell*1.35?Math.round(p.len/o.cell):1,12),ny=cap(p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,12),nz=cap(p.height>o.cell*1.35?Math.round(p.height/o.cell):1,12);
+      for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
+        np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('detail')}}
     else if(r==='struct'&&!p.mesh&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
       for(let i=0;i<n;i++){const w=mv(R,[-p.len/2+(i+.5)*p.len/n,0,0]);np.push({...p,len:p.len/n,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
     else{np.push(p);roles.push(r)}}
@@ -1959,7 +2046,7 @@ function raster(item,pj,view,W,H,dpr){
     if(pl.pi>=0)for(let k=base;k<nv;k+=3){const X=V[k],Y=V[k+1];if(X<lx)lx=X;if(Y<ly)ly=Y;if(X>hx)hx=X;if(Y>hy)hy=Y}}
   lo=[lx,ly];hi=[hx,hy];
   if(item.wb){lo=[1e9,1e9];hi=[-1e9,-1e9];const w=item.wb;for(const x of[w[0],w[3]])for(const y of[w[1],w[4]])for(const z of[w[2],w[5]]){const q=tr([x,y,z]);lo=[Math.min(lo[0],q[0]),Math.min(lo[1],q[1])];hi=[Math.max(hi[0],q[0]),Math.max(hi[1],q[1])]}}
-  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
+  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc+(view.pan?view.pan[0]*w:0),oy=h/2-(lo[1]+hi[1])/2*sc+h*.03+(view.pan?view.pan[1]*h:0);
   const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
   const tri=(ia,ib2,ic,col,bias,id)=>{const a3=ia*3,b3=ib2*3,c3=ic*3,Az=V[a3+2],Bz=V[b3+2],Cz=V[c3+2];
     const ax=ox+V[a3]*sc,ay=oy+V[a3+1]*sc,bx=ox+V[b3]*sc,by=oy+V[b3+1]*sc,cx=ox+V[c3]*sc,cy2=oy+V[c3+1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
@@ -1980,15 +2067,16 @@ function raster(item,pj,view,W,H,dpr){
 }
 /* ----- free camera: a perspective view you can fly through, like the Unreal viewport ----- */
 function rasterFly(item,pj,view,W,H,dpr){
-  const {polys,shadow}=pj,F=view.fly,sel=item.sel,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,fov=1.2,Fl=(h/2)/Math.tan(fov/2);
+  const {polys,shadow}=pj,F=view.fly,sel=item.sel,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,fov=F.fov||1.2,Fl=(h/2)/Math.tan(fov/2);
   const cyw=Math.cos(F.yaw),syw=Math.sin(F.yaw),cpt=Math.cos(F.pitch),spt=Math.sin(F.pitch),f=[cpt*cyw,cpt*syw,spt],r=[syw,-cyw,0],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],NEAR=.06;
   const cam=p=>{const d=[p[0]-F.x,p[1]-F.y,p[2]-F.z];return[d[0]*r[0]+d[1]*r[1],d[0]*u[0]+d[1]*u[1]+d[2]*u[2],d[0]*f[0]+d[1]*f[1]+d[2]*f[2]]};
   const clip=q=>{const o=[];for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length],ia=a[2]>=NEAR,ib2=b[2]>=NEAR;if(ia)o.push(a);if(ia!==ib2){const t=(NEAR-a[2])/(b[2]-a[2]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return o};
   const prj=q=>q.map(p=>[w/2+p[0]/p[2]*Fl,h/2-p[1]/p[2]*Fl,-1/p[2]]);
-  const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
-  const tri=(A,B,C,col,bias,id)=>{const ax=A[0],ay=A[1],bx=B[0],by=B[1],cx=C[0],cy2=C[1],den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
+  const FB=rasterFly.B&&rasterFly.B.n===w*h?rasterFly.B:(rasterFly.B={n:w*h,buf:new Uint32Array(w*h),zb:new Float32Array(w*h),ib:new Int32Array(w*h)}),{buf,zb,ib}=FB;zb.fill(1e9);ib.fill(-1);
+  const tri=(A,B,C,col,bias,id)=>triS(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],col,bias,id);
+  const triS=(ax,ay,az,bx,by,bz,cx,cy2,cz,col,bias,id)=>{const den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
-    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=A[2]-C[2],zb2=B[2]-C[2],dzx=d1x*za+d2x*zb2,zc=C[2]+bias;
+    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=az-cz,zb2=bz-cz,dzx=d1x*za+d2x*zb2,zc=cz+bias;
     for(let y=y0;y<=y1;y++){const py=y+.5,px=x0+.5;let l1=d1x*(px-cx)+d1y*(py-cy2),l2=d2x*(px-cx)+d2y*(py-cy2),z=zc+l1*za+l2*zb2,k=y*w+x0;
       for(let x=x0;x<=x1;x++,k++,l1+=d1x,l2+=d2x,z+=dzx){if(l1<-1e-4||l2<-1e-4||1-l1-l2<-1e-4)continue;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}}};
   const pack=c=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0],fan=(q,col,bias,id)=>{const P=prj(clip(q.map(cam)));for(let i=1;i<P.length-1;i++)tri(P[0],P[i],P[i+1],col,bias,id)};
@@ -1999,8 +2087,19 @@ function rasterFly(item,pj,view,W,H,dpr){
   if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([46,52,58]),.004,-1);
   for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([30,34,39]),.0005,-1)}
   const lamp=[F.x,F.y,F.z];
-  for(let i=0;i<polys.length;i++){const pl=polys[i];if(polys.length>6000&&pl.r){const z0=cam(pl.pts[0])[2];if(z0>NEAR&&pl.r*Fl/z0<.5&&!(sel&&sel.has(pl.pi)))continue}const q=pl.pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;const P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue;
-    let col=shadeHex(pl.colour,pl.shade*(item.litFn?item.litFn(pl):1));if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);const pc=pack(col);for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi)}
+  const SX=new Float64Array(64),SY=new Float64Array(64),SZ=new Float64Array(64),hw=w/2,hh=h/2,big=polys.length>6000,fx=F.x,fy=F.y,fz=F.z;
+  for(let i=0;i<polys.length;i++){const pl=polys[i],pts=pl.pts,n=pts.length,isSel=sel&&sel.has(pl.pi);
+    if(big&&pl.r&&!isSel){const p0=pts[0],z0=(p0[0]-fx)*f[0]+(p0[1]-fy)*f[1]+(p0[2]-fz)*f[2];if(z0>NEAR&&pl.r*Fl/z0<.5)continue}
+    let near=false,minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+    if(n<=60)for(let k=0;k<n;k++){const p=pts[k],dx=p[0]-fx,dy=p[1]-fy,dz=p[2]-fz,z=dx*f[0]+dy*f[1]+dz*f[2];
+      if(z<NEAR){near=true;break}const x=hw+(dx*r[0]+dy*r[1])/z*Fl,y=hh-(dx*u[0]+dy*u[1]+dz*u[2])/z*Fl;SX[k]=x;SY[k]=y;SZ[k]=-1/z;if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y}
+    else near=true;
+    if(!near){if(maxx<0||minx>w||maxy<0||miny>h)continue;let ar=0;for(let k=0;k<n;k++){const k2=k+1===n?0:k+1;ar+=SX[k]*SY[k2]-SX[k2]*SY[k]}if(ar<=0)continue;if(maxx-minx<.4&&maxy-miny<.4&&!isSel)continue}
+    let P=null;if(near){const q=pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue}
+    const lit=item.litFn?item.litFn(pl):1,key=pl.shade*lit+(isSel?1e3:0);let pc;
+    if(pl.fk===key)pc=pl.fp;else{let col=shadeHex(pl.colour,pl.shade*lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
+    if(P)for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi);
+    else for(let k=1;k<n-1;k++)triS(SX[0],SY[0],SZ[0],SX[k],SY[k],SZ[k],SX[k+1],SY[k+1],SZ[k+1],pc,0,pl.pi)}
   return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
 }
 // a brush splat that follows the surfaces: every pixel whose 3D position is inside the sphere gets tinted
@@ -2062,13 +2161,15 @@ function draw(canvas,item,view){
   const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   if(!item.proj)item.proj=project(item.pieces);
-  const isBig=canvas.id==='big';let pj=item.proj,fg=null;const lowNow=isBig&&DRAFT.on&&performance.now()<DRAFT.until&&item.proj.polys.length>3000;
+  const isBig=canvas.id==='big';let pj=item.proj,fg=null;const lowNow=isBig&&DRAFT.on&&performance.now()<DRAFT.until&&(item.proj.polys.length>3000||!!view.fly);
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){const q=lowNow?.5:isBig&&PHY.on?.7:1;C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
+    const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));if(view.walk)q*=WQ.q;
+    C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
@@ -2118,7 +2219,7 @@ function build(){
 }
 function gallery(){
   const box=$('gallery');box.textContent='';
-  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
+  items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{if(PHY.on&&selected!==i)phStop(false);selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
@@ -2151,18 +2252,32 @@ $('figBtn').onclick=()=>{showFig=!showFig;$('figBtn').classList.toggle('on',show
 $('trailBtn').onclick=()=>{showTrail=!showTrail;saveTb();tbSync();show()};
 $('gsize').onchange=$('asize').onchange=saveTb;
 $('frame').onclick=()=>{if(view.fly)return $('flyBtn').onclick();view={yaw:-.75,pitch:.5,zoom:1};show()};
+addEventListener('keydown',e=>{if(e.key!=='f'&&e.key!=='F'||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')||(typeof CUS!=='undefined'&&CUS.open)||view.walk||PHY.on)return;$('frame').click();e.preventDefault()});
 function flyAxes(){const F=view.fly,cy=Math.cos(F.yaw),sy=Math.sin(F.yaw),cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),f=[cp*cy,cp*sy,sp],r=[sy,-cy,0];return{f,r,u:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]]}}
+let flyToldOnce=false;
+// Unreal-style: holding the right mouse button and moving or pressing W A S D leaves the orbit view and flies the camera from where it already is
+function enterFlyFromOrbit(){const it=items[selected];if(!it||view.fly||view.walk||PHY.on)return false;const o=view;$('flyBtn').onclick();if(!view.fly)return false;
+  const cy=Math.cos(o.yaw),sy=Math.sin(o.yaw),cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),d=[-sy*cp,cy*cp,-sp],F=view.fly;
+  let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
+  const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),dist=R*.95/clamp(o.zoom,.3,8);
+  F.yaw=Math.atan2(d[1],d[0]);F.pitch=Math.asin(clamp(d[2],-1,1));F.x=c[0]-d[0]*dist;F.y=c[1]-d[1]*dist;F.z=c[2]-d[2]*dist;show();return true}
 $('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}show();return}
   const it=items[selected];if(!it)return;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),yaw=.9,pitch=-.55,f=[Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch)];
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if(it.P&&it.P.interior&&$('cLightRow').style.display!==''&&false){}
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed.');show()};
+  view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');if(!flyToldOnce){flyToldOnce=true;toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed. Press F to go back to the orbit view.')}show()};
 let flyCeil=false;const flyKeys={};
 /* ----- first-person walk mode: WASD, mouse look, Shift sprint, Ctrl crouch, Z prone, Space jump ----- */
 const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
 const STANCE=[{h:1.8,eye:1.65,sp:3.2,run:5.6},{h:1.2,eye:1.05,sp:1.6,run:2.4},{h:.6,eye:.45,sp:.8,run:1.1}],WR=.3,WSTEP=.45;
+const WPRE=[[1.8,1.65,3.2,5.6],[1.85,1.72,2.7,4.8],[1.8,1.65,4.4,7.5],[1.4,1.25,2.6,4.4]];
+function walkPreset(i){const p=WPRE[i]||WPRE[0],S0=STANCE[0];S0.h=p[0];S0.eye=p[1];S0.sp=p[2];S0.run=p[3];const k=p[1]/1.65;STANCE[1].eye=1.05*k;STANCE[1].sp=p[2]*.5;STANCE[1].run=p[2]*.75;STANCE[2].eye=.45*k;STANCE[2].sp=p[2]*.25;STANCE[2].run=p[2]*.35;STANCE[1].h=1.2*k;STANCE[2].h=.6*k}
+addEventListener('DOMContentLoaded',()=>{const e=$('walkPre');e.value=localStorage.getItem('studioWalkPre')||'0';walkPreset(+e.value);e.onchange=()=>{localStorage.setItem('studioWalkPre',e.value);walkPreset(+e.value)}});
+let wAudio=null,wMute=localStorage.getItem('studioWalkMute')==='1';
+function walkStep(vol,low){if(wMute)return;try{if(!wAudio)wAudio=new(window.AudioContext||window.webkitAudioContext)();const a=wAudio;if(a.state==='suspended')a.resume();const n=a.sampleRate*.09|0,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+  const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=(low?380:620)*(.85+Math.random()*.3);const g=a.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
   for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
     const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
@@ -2197,15 +2312,32 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   if(want>=W.stance)W.stance=want;else if(!walkPush(W.x,W.y,W.z,STANCE[want].h)[2])W.stance=want;
   const S=STANCE[W.stance];W.eye+=(S.eye-W.eye)*Math.min(1,dt*12);
   let fw=(K.KeyW?1:0)-(K.KeyS?1:0),sd=(K.KeyD?1:0)-(K.KeyA?1:0);const ln=Math.hypot(fw,sd);
-  if(ln){const sp=(K.Shift&&fw>0?S.run:S.sp)/ln,cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),vx=(fw*cy+sd*sy)*sp,vy=(fw*sy-sd*cy)*sp,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));
+  const cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),sp0=ln?(K.Shift&&fw>0?S.run:S.sp)/ln:0,tx=(fw*cy+sd*sy)*sp0,ty=(fw*sy-sd*cy)*sp0,ac=Math.min(1,dt*(ln?11:15));
+  W.mx=(W.mx||0)+(tx-(W.mx||0))*ac;W.my=(W.my||0)+(ty-(W.my||0))*ac;if(Math.hypot(W.mx,W.my)<.02&&!ln){W.mx=0;W.my=0}
+  {const vx=W.mx,vy=W.my,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));if(vx||vy)
     for(let i=0;i<n;i++){const r=walkPush(W.x+vx*dt/n,W.y+vy*dt/n,W.z,S.h);W.x=r[0];W.y=r[1]}}
   const gz=walkGround(W.x,W.y,W.z);
-  if(K.Space&&!W.air&&!W.spaceHeld){W.spaceHeld=true;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else if(W.stance===0){W.vz=5.2;W.air=true}}
+  if(K.Space&&!W.spaceHeld){W.spaceHeld=true;W.jb=.14}
+  W.jb=Math.max(0,(W.jb||0)-dt);W.coy=W.air?(W.coy||0)+dt:0;
+  if(W.jb>0&&(!W.air||(W.coy<.12&&W.vz<=0&&!W.jumped))){if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2]){W.prone=false;W.jb=0}}else if(W.stance===0){W.vz=5.2;W.air=true;W.jumped=true;W.jb=0}}
+  if(!W.air)W.jumped=false;
   if(!K.Space)W.spaceHeld=false;
   if(W.air||W.z>gz+.35){W.air=true;W.vz-=16*dt;W.z+=W.vz*dt;const c=W.vz>0?walkCeil(W.x,W.y,W.z-W.vz*dt,S.h):1e9;if(W.z+S.h>c){W.z=c-S.h;W.vz=0}
     const g2=walkGround(W.x,W.y,W.z-W.vz*dt);if(W.z<=g2&&W.vz<=0){W.z=g2;W.vz=0;W.air=false}}
   else{W.z=gz;W.vz=0}
-  F.x=W.x;F.y=W.y;F.z=W.z+W.eye;F.yaw=W.yaw;F.pitch=W.pitch}
+  // game feel: smoothed steps, head bob, landing dip, sprint field-of-view
+  const grounded=!W.air,spd=Math.hypot(W.mx||0,W.my||0);
+  if(W.cz===undefined||Math.abs(W.z-W.cz)>.7)W.cz=W.z;else W.cz+=(W.z-W.cz)*(grounded?Math.min(1,dt*16):1);
+  if(W.wasAir&&grounded){W.dip=Math.min(.2,Math.max(.03,-(W.lvz||0)*.028))}W.wasAir=W.air;W.lvz=W.vz;
+  W.dip=(W.dip||0)*Math.max(0,1-dt*7);
+  W.bt=(W.bt||0)+(grounded?spd*dt*(W.stance?1.3:1.7):0);W.ba=(W.ba||0)+((grounded&&spd>.3?1:0)-(W.ba||0))*Math.min(1,dt*8);
+  const amp=(W.stance===2?.008:W.stance===1?.018:.032)*(K.Shift?1.35:1)*W.ba,bob=Math.abs(Math.sin(W.bt))*amp-amp*.5,sway=Math.cos(W.bt)*amp*.6;
+  W.fv=(W.fv||1.2)+(((K.Shift&&fw>0&&spd>S.sp*.8)?1.32:1.2)-(W.fv||1.2))*Math.min(1,dt*6);
+  const lt=(K.KeyR?1:0)-(K.KeyQ?1:0);W.lean=(W.lean||0)+(lt-(W.lean||0))*Math.min(1,dt*9);let ox=0,oy=0;
+  if(Math.abs(W.lean)>.01){const L=W.lean*.42,tx2=W.x+Math.sin(W.yaw)*L,ty2=W.y-Math.cos(W.yaw)*L,rr=walkPush(tx2,ty2,W.z+.1,S.h);ox=rr[0]-W.x;oy=rr[1]-W.y}
+  if(grounded&&spd>.5&&Math.floor(W.bt/Math.PI)!==Math.floor((W.bt-spd*dt*(W.stance?1.3:1.7))/Math.PI))walkStep(Math.min(.5,.12+spd*.05),W.stance>0);
+  if(W.dip>.05&&W.dip>(W.pdip||0))walkStep(.35,true);W.pdip=W.dip;
+  F.x=W.x+ox+Math.sin(W.yaw)*sway;F.y=W.y+oy-Math.cos(W.yaw)*sway;F.z=W.cz+W.eye+bob-W.dip;F.yaw=W.yaw;F.pitch=W.pitch;F.fov=W.fv}
 function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind==='spawn');if(mk)return{x:mk.x,y:mk.y,z:mk.z||0,yaw:(mk.yaw||0)*Math.PI/180};
   const r=(it.info&&it.info.rooms||[])[0];if(r)return{x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2,z:r.z0||0,yaw:0};return{x:0,y:0,z:0,yaw:0}}
 function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
@@ -2221,7 +2353,7 @@ function walkCleanup(){WALK.on=false;$('walkBtn').classList.remove('on');walkHud
 function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
 function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
-  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · E use door · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
+  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · Q / R lean · M footsteps · E use door · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
 
 /* ----- pictures: a PNG of the view, and a turntable video ----- */
 function stamp(){return new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')}
@@ -2247,16 +2379,18 @@ if(!localStorage.getItem('studioTour'))setTimeout(()=>tourGo(0),1200);
 $('walkBtn').onclick=walkEnter;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
 big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
 addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
-const WALKK=['KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
+const WALKK=['KeyQ','KeyR','KeyM','KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
 addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;e.preventDefault();e.stopImmediatePropagation();
+  if(e.code==='KeyM'){if(!e.repeat){wMute=!wMute;localStorage.setItem('studioWalkMute',wMute?'1':'0');toast(wMute?'Footsteps off':'Footsteps on')}return}
   if(e.code==='KeyE'){if(!e.repeat)walkUse();return}
   if(e.code==='KeyZ'){if(!e.repeat){const W=view.walk;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else W.prone=true}return}
   WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
 addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Control;else if(e.code.startsWith('Shift'))delete WALK.keys.Shift;else delete WALK.keys[e.code]});
 addEventListener('blur',()=>{for(const k in WALK.keys)delete WALK.keys[k]});
-let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
+const WQ={q:1,ms:10};// walk resolution follows how long frames take, so it stays smooth on slower machines
+let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();const t0=performance.now();show();WQ.ms+=(performance.now()-t0-WQ.ms)*.15;if(WQ.ms>12)WQ.q=Math.max(.4,WQ.q*.96);else if(WQ.ms<7)WQ.q=Math.min(1,WQ.q*1.03);walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
 
-addEventListener('keydown',e=>{if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
+addEventListener('keydown',e=>{if(!view.fly&&st&&st.btn===2&&!PHY.on&&!view.walk&&!(typeof CUS!=='undefined'&&CUS.open)&&'wasdqe'.includes(e.key.toLowerCase())&&e.key.length===1)enterFlyFromOrbit();if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});
 let flyT=0;(function flyLoop(ts){const dt=Math.min(.05,(ts-flyT)/1000||0);flyT=ts;if(view.fly&&Object.keys(flyKeys).length&&!(CUS&&CUS.open)){const F=view.fly,c=flyAxes(),sp=F.speed*dt*(e_shift?3:1);let mv=[0,0,0];
   const add=(v,s)=>{mv[0]+=v[0]*s;mv[1]+=v[1]*s;mv[2]+=v[2]*s};if(flyKeys.w)add(c.f,1);if(flyKeys.s)add(c.f,-1);if(flyKeys.d)add(c.r,1);if(flyKeys.a)add(c.r,-1);if(flyKeys.e)add([0,0,1],1);if(flyKeys.q)add([0,0,1],-1);
@@ -2349,6 +2483,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
 big.onpointerdown=e=>{
   if(view.walk)return;
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
+  if(e.button===1)e.preventDefault();
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
@@ -2377,6 +2512,8 @@ big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
     if(st.btn===2){F.yaw-=dx*.004;F.pitch=clamp(F.pitch-dy*.004,-1.5,1.5)}
     else if(st.btn===1){const c=flyAxes();for(let k=0;k<3;k++){F[['x','y','z'][k]]+=(-dx*c.r[k]+dy*c.u[k])*F.speed*.004}}
     else{F.yaw-=dx*.004;const c=flyAxes();F.x-=dy*F.speed*.01*Math.cos(F.yaw);F.y-=dy*F.speed*.01*Math.sin(F.yaw)}show();return}
+  if(st.mode==='orbit'&&!view.fly&&st.btn===2&&st.moved&&!PHY.on&&!view.walk&&enterFlyFromOrbit()){st.x=e.clientX;st.y=e.clientY;return}
+  if(st.mode==='orbit'&&!view.fly&&(st.btn===1||st.btn===0&&e.shiftKey&&st.id<0)){const rc=big.getBoundingClientRect(),p=view.pan||(view.pan=[0,0]);p[0]+=(e.clientX-st.x)/rc.width;p[1]+=(e.clientY-st.y)/rc.height;st.x=e.clientX;st.y=e.clientY;show();return}
   if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
   if(!st.moved||!ed)return;
   if(!st.pushed){pushUndo(ed);st.pushed=true}
@@ -2391,7 +2528,7 @@ big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptra
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
-big.onwheel=e=>{e.preventDefault();if(view.walk)return;draftTouch();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
+big.onwheel=e=>{e.preventDefault();if(view.walk)return;draftTouch();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}{const z0=view.zoom,z1=clamp(z0*(e.deltaY<0?1.12:.89),.25,14),k=z1/z0,rc=big.getBoundingClientRect(),mx=(e.clientX-rc.left)/rc.width-.5,my=(e.clientY-rc.top)/rc.height-.5,p=view.pan||[0,0];view.zoom=z1;view.pan=[mx-(mx-p[0])*k,my-(my-p[1])*k];show()}};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
 addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
@@ -2579,7 +2716,8 @@ for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
             a.point_light_component.set_editor_property("light_color", unreal.Color(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), 255))
 unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
-function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
+const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
+function fbxOf(it){return fbx(it.name,exportParts(it.pieces,optOn()))}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -2588,7 +2726,7 @@ const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
 async function exportAll(){
-  if(!items.length)return;
+  if(!items.length)return;OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',props:'Props',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
   for(const it of items){const I=it.info;if(!I||!I.interior)continue;const n=it.name,f2=v=>(+v).toFixed(2);
     if(I.markers.length)files.push([`Gameplay/${n}_markers.csv`,'name,kind,floor,x_cm,y_cm,z_cm,yaw_deg\r\n'+I.markers.map(m=>[m.name,m.kind,m.floor,f2(m.x*100),f2(m.y*100),f2(m.z*100),f2(m.yaw*180/Math.PI)].join(',')).join('\r\n')+'\r\n']);
@@ -2597,7 +2735,7 @@ async function exportAll(){
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,toParts(ps))])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,exportParts(ps,optOn()))])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -2609,8 +2747,9 @@ async function exportAll(){
     {const PRE={wall:'BlockAll',slab:'BlockAll',col:'BlockAll',stair:'BlockAll',rail:'BlockAll',glass:'BlockAll',pipe:'NoCollision',light:'NoCollision',marker:'NoCollision',decal:'NoCollision',door:'OverlapAllDynamic',bars:'BlockAll',furniture:'BlockAll',ladder:'OverlapAllDynamic',beam:'NoCollision',water:'OverlapAllDynamic'},rows=it.pieces.filter(q=>q.collide||q.kind==='glass'||q.kind==='bars'||q.kind==='door').map(q=>[q.kind||'',PRE[q.kind]||'BlockAll',q.destr?1:0,f2(q.x*100),f2(q.y*100),f2(q.z*100),f2(q.len*100),f2(q.depth*100),f2(q.height*100),f2((q.yaw||0)*180/Math.PI)].join(','));
       files.push([`Gameplay/${n}_collision.csv`,'kind,collision_preset,breakable,x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'])}
     // modular export: one FBX per room (pieces whose centre lies inside it), origin at the room's minimum corner
-    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,toParts(ps))])}}
+    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(ps,optOn()))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
   download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;
@@ -2627,7 +2766,7 @@ $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
-  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,toParts(street.pieces))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
+  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,exportParts(street.pieces,optOn()))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
 $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings

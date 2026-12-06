@@ -192,6 +192,15 @@ label b:empty{display:none}
 
 #menubar .homebtn{background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;margin-right:8px;font:600 12px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
 #menubar .homebtn:hover{background:#1673cf}
+
+.helpbtn{width:26px;height:26px;margin-left:8px;border-radius:50%;border:1px solid #4a4a4a;background:#262626;color:#9fd2ff;font-weight:700;cursor:pointer}.helpbtn:hover{background:#26a0ff;color:#fff;border-color:#26a0ff}
+
+.drop .dhead{padding:8px 10px 3px;color:var(--hi2);font:600 11px 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.drop button{flex-wrap:wrap;gap:0 20px;align-content:flex-start}
+.drop button .d{flex-basis:100%;white-space:normal;color:var(--dim);font-size:11.5px;line-height:1.35;margin-top:1px}
+.drop button:hover .d{color:#e6f1ff}
+.menu.right>.drop,.menu:has(.dhead)>.drop{min-width:360px;max-width:420px}
+.drop .dhead:first-child{padding-top:4px}
 </style>
 </head>
 <body>
@@ -275,7 +284,7 @@ label b:empty{display:none}
 <label><span>Show trees</span><input type="checkbox" id="ovTrees" checked></label>
 <div class="row"><button class="main" id="ovSave">Save overview map (PNG)</button></div>
 <h3>Into a game engine</h3>
-<label><span>Unreal content folder</span><input type="text" id="ueFolder" value="/Game/TerrainToolBlockout"></label>
+<label title="In the OHD / Squad SDK only files inside your mod's own folder are packaged. Use /Game/YourModName/Maps/Environment (swap Environment for Assets or Audio folders as needed). Meshes, materials, painting and foliage all go under it."><span>Unreal content folder (inside your mod)</span><input type="text" id="ueFolder" value="/Game/TerrainToolBlockout"></label>
 <div class="row"><button class="main" id="fkit">Unreal kit (UE4 / UE5)</button><button class="main" id="funity">Unity package</button></div>
 </details>
 
@@ -805,7 +814,15 @@ bindView(map,toGrid,(dx,dy)=>{const b=map.getBoundingClientRect(),k=map.width/b.
   v2.z=clamp(v2.z*f,.5,40);const k=1/old-1/scale2();v2.x=clamp(v2.x+mx*k);v2.y=clamp(v2.y+my*k)});
 bindView(glc,pick,(dx,dy,pan)=>{
   if(pan){const k=1/(glc.clientHeight*v3.zoom*.65),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),mz=-dy*k/Math.max(.35,Math.sin(v3.pitch)),mx=-dx*k;v3.x=clamp(v3.x+c*mx+s*mz);v3.z=clamp(v3.z-s*mx+c*mz)}
-  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},f=>v3.zoom=clamp(v3.zoom*f,.4,40));
+  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
+// Unreal-style keys in the 3D view: hold the right mouse button and use WASD to glide over the map, F frames the whole map
+{let rmb=false;const held={};glc.addEventListener('pointerdown',e=>{if(e.button===2)rmb=true});addEventListener('pointerup',e=>{if(e.button===2){rmb=false;for(const k in held)delete held[k]}});
+ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=1;schedule();return}
+  if(rmb&&'wasdqe'.includes(k)&&k.length===1){held[k]=true;e.preventDefault()}});
+ addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
+ let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
+   v3.x=clamp(v3.x+(-s*fw+c*sd)*sp);v3.z=clamp(v3.z+(-c*fw-s*sd)*sp);if(held.q)v3.zoom=clamp(v3.zoom/(1+dt*1.5),.4,40);if(held.e)v3.zoom=clamp(v3.zoom*(1+dt*1.5),.4,40);schedule()}requestAnimationFrame(tick)})(0)}
 
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('b').textContent=t;
@@ -1304,15 +1321,24 @@ function r16(R){
 function weightMaps(R){
   const used=usedMaterials(),L=used.length,grid=new Float32Array(N*N*L),W=new Float32Array(paint.materials.length);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],W);for(let l=0;l<L;l++)grid[(y*N+x)*L+l]=W[used[l]]}
-  const maps=used.map(()=>new Uint8Array(R*R)),v=new Float64Array(L),n=new Int32Array(L);
+  // Roads and Buildings come from the real road and building footprints, whatever their ground texture is; FoliageRemover is
+  // roads and buildings with a margin and stands alone (it is not one of the blended weights)
+  const maps=used.map(()=>new Uint8Array(R*R)),roads=new Uint8Array(R*R),bld=new Uint8Array(R*R),away=new Uint8Array(R*R),v=new Float64Array(L),n=new Int32Array(L);
+  const cut=(a,sx,sy)=>{const X=Math.min(N-1,Math.round(sx)),Y=Math.min(N-1,Math.round(sy));return a[Y*N+X]},near=(sx,sy)=>{const X=Math.min(N-1,Math.round(sx)),Y=Math.min(N-1,Math.round(sy));for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=X+dx,y=Y+dy;if(x>=0&&y>=0&&x<N&&y<N&&(bldM[y*N+x]||rdM[y*N+x]))return 255}return 0};
   for(let y=0;y<R;y++)for(let x=0;x<R;x++){
     const sx=x*(N-1)/(R-1),sy=y*(N-1)/(R-1),X=Math.min(N-2,sx|0),Y=Math.min(N-2,sy|0),fx=sx-X,fy=sy-Y,i=(Y*N+X)*L;let total=0;
     for(let l=0;l<L;l++){v[l]=lerp(lerp(grid[i+l],grid[i+L+l],fx),lerp(grid[i+N*L+l],grid[i+N*L+L+l],fx),fy);total+=v[l]}
     let sum=0;for(let l=0;l<L;l++){v[l]*=255/total;n[l]=Math.floor(v[l]);sum+=n[l]}
     while(sum<255){let best=0;for(let l=1;l<L;l++)if(v[l]-n[l]>v[best]-n[best])best=l;n[best]++;sum++}
-    for(let l=0;l<L;l++)maps[l][y*R+x]=n[l];
+    const o=y*R+x,b=cut(bldM,sx,sy)?255:0,r=b?0:cut(rdM,sx,sy)?255:0;
+    for(let l=0;l<L;l++)maps[l][o]=b||r?0:n[l];
+    bld[o]=b;roads[o]=r;away[o]=near(sx,sy);
   }
-  return used.map((m,l)=>[layerName(m),maps[l]]);
+  const out=used.map((m,l)=>[layerName(m),maps[l],false,paint.materials[m].color]);
+  if(bldM.some(Boolean))out.push(['Buildings',bld]);
+  if(rdM.some(Boolean))out.push(['Roads',roads]);
+  if(bldM.some(Boolean)||rdM.some(Boolean))out.push(['FoliageRemover',away,true]);
+  return out;
 }
 function albedoBlob(){
   const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),o=g.createImageData(N,N),W=new Float32Array(paint.materials.length);
@@ -1355,7 +1381,7 @@ function plantT3D(){
          FolderPath="TerrainToolFoliage"
       End Actor`);
   // plant types with no mesh path become simple block-outs from the engine's own shapes: trunk and crown for trees, a ball for bushes
-  const MATDIR='/Game/TerrainToolFoliage',TRUNK='#5a4128',ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz,col)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
+  const MATDIR=contentFolder()+'/Foliage',TRUNK='#5a4128',ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz,col)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
          Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
          End Object
          Begin Object Name="StaticMeshComponent0"
@@ -1428,7 +1454,7 @@ import os
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FOLDER = '/Game/TerrainToolPaint'
+FOLDER = '${contentFolder()}/Paint'
 SIZE_CM = ${m*100}
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -1506,11 +1532,11 @@ function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='
   const meshes=treeMeshes(),by=new Map();
   for(const a of treeActors()){if(!by.has(a.name)){const ty=foliage.types.find(t=>treeName(t)===a.name)||{};by.set(a.name,{name:a.name,label:a.group.replace(/^Trees\//,''),ref:a.ref||null,shape:ty.shape||'leaf',w:ty.width||6,h:ty.height||8,rows:[]})};by.get(a.name).rows.push([+a.x.toFixed(1),+a.y.toFixed(1),+a.z.toFixed(1),+a.yaw,+(+a.scale).toFixed(3)])}
   for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
-  out.push(['foliage_instances.json',JSON.stringify({types:[...by.values()]})]);return out}
+  out.push(['foliage_instances.json',JSON.stringify({folder:contentFolder(),types:[...by.values()]})]);return out}
 async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
-  for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
-  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());
+  {const wm=weightMaps(R);for(const[name,pixels]of wm){files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);files.push([`layers/${name}.r8`,new Blob([pixels])])}files.push(['layers/layers.json',JSON.stringify({size:R,layers:wm.filter(w=>!w[2]).map(w=>w[0]),colors:wm.filter(w=>!w[2]).map(w=>w[3]||''),independent:wm.filter(w=>w[2]).map(w=>w[0])})])}
+  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());files.push(['content_folder.txt',contentFolder()]);if(/^(ohd|squad)$/.test((window.STUDIO&&STUDIO.key)||'')||/harsh|doorstop|ohd|squad/i.test(document.title))files.push(['sdk.txt','This export was made in an SDK edition: its assets must be inside the mod folder.']);
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
   files.push(...markerFiles(''));
@@ -1596,7 +1622,7 @@ addEventListener('beforeunload',e=>{if(unsaved){autosave();e.preventDefault();e.
 // H always holds the finished ground. D is the part of it added by roads and building pads,
 // so H - D is the ground as sculpted, and features can be moved or deleted without leaving marks.
 let soft=new Uint8Array(0),built=soft;
-let D=new Float32Array(0),surfW=D,surfM=new Uint8Array(0),occ=surfM,nearD=D,nearH=D,deformed=false,featVersion=0;
+let bldM=new Uint8Array(0),rdM=bldM;let D=new Float32Array(0),surfW=D,surfM=new Uint8Array(0),occ=surfM,nearD=D,nearH=D,deformed=false,featVersion=0;
 const SURFACES={'Field path':'#bba57c','Green crop':'#6f8f45','Wheat':'#cfb262','Stubble':'#b59a68','Ploughed earth':'#8a6647','Orchard grass':'#58733a',Pasture:'#7e9a52',Maize:'#8ea23f','Vineyard soil':'#9c7f55','Red earth':'#a8603f','River water':'#33463f',Asphalt:'#4b4c50',Pavement:'#918f88','Forest floor':'#3f4f2c',Dirt:'#7d6244',Gravel:'#98948a',Mud:'#55452f',Sand:'#c8b282'};
 const PATHS={road:{label:'Road',width:7,shoulder:6,grade:10,smooth:30,surface:'Asphalt',shape:true},
   track:{label:'Dirt track',width:3.5,shoulder:3,grade:18,smooth:14,surface:'Dirt',shape:true},
@@ -2214,7 +2240,7 @@ Object.assign(hints,{fsel:'Click a road, wall or building to select it. Drag a p
   fhouse:'Click to place one block-out building.',ffield:'Click corners round the farmland, or drag to paint its edge. Right-click to finish; it closes itself.',ftrench:'Click points or drag to paint the front line, then right-click. A support line, links and wire are added.',fbridge:'Click one bank, then the other (more points make a curve), then right-click. It can go straight over a road that crosses water.',fvillage:'Click points or drag to paint the main street, then right-click. Or switch Placement to a circle.'});
 
 const hasFeatures=()=>features.paths.length||features.walls.length||features.buildings.length||features.bridges.length||features.fields.length||features.bases.length||features.forests.length||features.markers.length||features.areas.length||features.cities.length;
-function allocateFeatures(){soft=new Uint8Array(N*N);built=new Uint8Array(N*N);D=new Float32Array(N*N);surfW=new Float32Array(N*N);surfM=new Uint8Array(N*N);occ=new Uint8Array(N*N);nearD=new Float32Array(N*N).fill(1e9);nearH=new Float32Array(N*N);gK=new Float32Array(N*N);gVal=new Float32Array(N*N);gDelta=new Float32Array(N*N);gIn=new Uint8Array(N*N);gFix=new Uint8Array(N*N);gList=[];deformed=false}
+function allocateFeatures(){soft=new Uint8Array(N*N);built=new Uint8Array(N*N);D=new Float32Array(N*N);surfW=new Float32Array(N*N);surfM=new Uint8Array(N*N);occ=new Uint8Array(N*N);bldM=new Uint8Array(N*N);rdM=new Uint8Array(N*N);nearD=new Float32Array(N*N).fill(1e9);nearH=new Float32Array(N*N);gK=new Float32Array(N*N);gVal=new Float32Array(N*N);gDelta=new Float32Array(N*N);gIn=new Uint8Array(N*N);gFix=new Uint8Array(N*N);gList=[];deformed=false}
 function strip(){if(!deformed)return;for(let i=0;i<D.length;i++)if(D[i]){H[i]=clamp(H[i]-D[i]);D[i]=0}deformed=false}
 function baseCopy(){const b=H.slice();if(deformed)for(let i=0;i<b.length;i++)if(D[i])b[i]=clamp(b[i]-D[i]);return b}
 const forget=()=>{D.fill(0);deformed=false};   // H has just been replaced with new ground
@@ -2298,7 +2324,7 @@ function shapeRoad(road){
       const t=clamp(((x-ax)*ex+(y-ay)*ey)/L),d=Math.hypot(x-ax-ex*t,y-ay-ey*t)*cell;if(d>=reach)return;
       const w=1-sstep(p.width/2-cell*.5,p.width/2+cell*.5,d);
       if(w>0&&(w>=surfW[i]||soft[i]&&w>.35)){surfW[i]=w;surfM[i]=surface;soft[i]=0}
-      if(d<=p.width/2+.5)occ[i]=1;
+      if(d<=p.width/2+.5){occ[i]=1;if(!isRiver(p))rdM[i]=1}
       if(!p.shape)return;
       if(d<=half){if(d-half<nearD[i]){nearD[i]=d-half;fixAt(i,lerp(prof[s],prof[s+1],t)/mh)}}
       else region(i,lerp(.35,1,(d-half)/blend));
@@ -2336,12 +2362,12 @@ function shapeBuildings(roads){
       if(host)b.z=host.z;if(b.yard!=='none'){platforms.push(b);return{b,ext:Math.max(2,cell*1.5),yard:b.margin+cell*.8}}}
     return{b,ext:clamp(Math.abs(z-land)*2.5+b.blend,Math.max(1,b.blend),40)};
   });
-  for(const{b,ext,yard,level}of floors)if(level)aroundBuilding(b,1,(i,lx,ly)=>{if(Math.abs(lx)<b.w/2+.5&&Math.abs(ly)<b.d/2+.5)occ[i]=1});else aroundBuilding(b,ext+(yard||pad),(i,lx,ly)=>{
+  for(const{b,ext,yard,level}of floors)if(level)aroundBuilding(b,1,(i,lx,ly)=>{if(Math.abs(lx)<b.w/2+.5&&Math.abs(ly)<b.d/2+.5){occ[i]=1;bldM[i]=1}});else aroundBuilding(b,ext+(yard||pad),(i,lx,ly)=>{
     const out=yard||pad,d=Math.hypot(Math.max(0,Math.abs(lx)-b.w/2-out),Math.max(0,Math.abs(ly)-b.d/2-out));
     if(d===0){if((surfW[i]<.5||soft[i])&&!(gFix[i]&&nearD[i]<1e8))fixAt(i,b.z)}
     else if(d<ext)region(i,lerp(.3,1,d/ext));
     if(!yard&&b.yard!=='none'&&Math.abs(lx)<b.w/2+b.margin&&Math.abs(ly)<b.d/2+b.margin)region(i,.1);
-    if(Math.abs(lx)<b.w/2+.5&&Math.abs(ly)<b.d/2+.5)occ[i]=1;
+    if(Math.abs(lx)<b.w/2+.5&&Math.abs(ly)<b.d/2+.5){occ[i]=1;bldM[i]=1}
   });
   // plots are smoothed as a whole, from the pavement to well past the back wall
   for(const row of features.rows){
@@ -2391,7 +2417,7 @@ function refresh(was){
   strip();
   // projects saved before areas made way for one another are refitted once
   for(const f of fieldOrder())if(!f.under&&fieldsOver(f).some(o=>overlaps(f,o)))relayoutField(f);
-  strip();surfW.fill(0);occ.fill(0);soft.fill(0);built.fill(0);
+  strip();surfW.fill(0);occ.fill(0);bldM.fill(0);rdM.fill(0);soft.fill(0);built.fill(0);
   if(features.paths.length||features.buildings.length||features.bridges.length||features.fields.length||features.bases.length||features.forests.length||features.cities.length){
     for(const b of features.bridges)bridgeEnds(b);
     const sculpted=H.slice();shapeFields();shapeCities();shapeBases();shapeForests();
@@ -4633,7 +4659,7 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const colours=[...new Set(parts.map(p=>p.colour))],model=mesh(name,parts,colours);
+  const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);
   for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
     objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
   parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
@@ -5190,8 +5216,11 @@ nav.remove();
 
 /* ----- menus ----- */
 const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
-  const fill=()=>{drop.textContent='';for(const it of items){if(!it){drop.append(make('hr'));continue}const[text,fn,key,id]=it;if(id&&!$(id))continue;
-    const b=make('button',{type:'button'},make('span',{textContent:text}),make('kbd',{textContent:key||''}));b.onclick=()=>{close();fn()};drop.append(b)}};
+  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of items){if(!it){if(shown)drop.append(make('hr'));continue}
+    if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
+    const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
+    if(pending){drop.append(pending);pending=null}shown++;
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:key||''}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};
@@ -5200,8 +5229,26 @@ addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('.men
 const item=(text,id,key)=>[text,press(id),key,id];
 const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
 const maker=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='maker.html'};
-const exportItems=[item('Save landscape pack (.zip)','uePack'),item('16-bit heightmap','ueHeight'),item('Heightmap for ER2 editor','exportGame'),item('16-bit PNG for ER2 (experimental)','png16'),item('Standard heightmap PNG','export'),item('16-bit RAW','raw'),item('Albedo colour map','colorMap'),item('Layer colour map','layerMap'),null,
-  item('Unreal kit (buildings and walls)','fkit'),item('Unity package','funity'),item('Paste file for Unreal','fue'),item('3D model (OBJ)','fobj'),item('Building list (CSV)','fcsv'),null,item('Overview map (PNG)','ovSave'),null,['All export settings…',()=>showMode('export',true)]];
+const exportItem=(text,id,desc)=>[text,press(id),'',id,desc];
+const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
+  exportItem('Landscape pack (everything for Unreal)','uePack','One zip with the heightmap, colour picture, paint layers, plants and import notes. Use this with the Terrain Tool plugin.'),
+  exportItem('Paste file for Unreal (buildings and walls)','fue','Text you paste into the Unreal viewport with Ctrl+V: blocks, walls, buildings and plants appear in place.'),
+  exportItem('Unreal kit (buildings and walls)','fkit','Building and wall meshes plus a script that places them in an Unreal level.'),
+  {head:'Heightmaps (the shape of the land only)'},
+  exportItem('16-bit heightmap (PNG)','ueHeight','Terrain height with full detail, for Unreal\'s Import from File.'),
+  exportItem('16-bit RAW heightmap','raw','The same height data as a raw file, for engines that ask for .r16 or .raw.'),
+  exportItem('Standard heightmap (8-bit PNG)','export','A plain grey picture. Only 256 height steps, so use it for previews.'),
+  exportItem('Heightmap for the ER2 editor','exportGame','The heightmap in the format the Easy Red 2 map editor reads.'),
+  exportItem('16-bit PNG for ER2 (experimental)','png16','A higher-detail version for ER2. May not work with every ER2 version.'),
+  {head:'Pictures'},
+  exportItem('Albedo colour picture','colorMap','The map\'s colours as one picture, so artists can see the layout and style while blocking out.'),
+  exportItem('Layer colour map','layerMap','Which paint layer is where, drawn in flat colours.'),
+  exportItem('Overview map (PNG)','ovSave','A map picture with grid squares and contour lines, for planning or printing.'),
+  {head:'Other engines and lists'},
+  exportItem('Unity package','funity','Blocks, walls and buildings as a Unity package.'),
+  exportItem('3D model (OBJ)','fobj','All buildings and walls as one 3D model for any 3D program.'),
+  exportItem('Building list (CSV)','fcsv','A spreadsheet of every building with its position and size.'),
+  null,['All export settings…',()=>showMode('export',true),'',null,'Folder names, picture sizes and other options for the exports above.']];
 const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
@@ -5213,13 +5260,13 @@ menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('butto
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
   menu('Export',exportItems),
-  menu('Help',[['Quick start',quick],['Controls',controls],['User guide',()=>open(S.guide)]]));
+  menu('Help',[['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
 toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
-  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu);
+  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help: how to set up Unreal or an SDK and use the exports',onclick:()=>open('setup.html')}));
 const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
 $('pname').addEventListener('input',heading);
 

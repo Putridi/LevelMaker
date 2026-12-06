@@ -5,8 +5,10 @@
 import unreal
 
 ITEMS = [
+    ('TTS_Window', 'Open the Terrain Tool window (needs the native plugin)...', 'import unreal; unreal.TerrainToolNative.open_window()'),
     ('TTS_Foliage', 'Place the plants as foliage...', 'import terraintool; terraintool.place_foliage()'),
     ('TTS_Paint', 'Paint the landscape from an export...', 'import terraintool; terraintool.paint()'),
+    ('TTS_Layers', 'Paint the landscape layers (select a material first)...', 'import terraintool; terraintool.paint_layers()'),
     ('TTS_Fbx', 'Import the FBX files from an export...', 'import terraintool; terraintool.import_fbx()'),
 ]
 
