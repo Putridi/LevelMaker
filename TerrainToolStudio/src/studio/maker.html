@@ -437,10 +437,10 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
   if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
-    const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));
+    const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));if(view.walk)q*=WQ.q;
     C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
@@ -578,7 +578,9 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   if(want>=W.stance)W.stance=want;else if(!walkPush(W.x,W.y,W.z,STANCE[want].h)[2])W.stance=want;
   const S=STANCE[W.stance];W.eye+=(S.eye-W.eye)*Math.min(1,dt*12);
   let fw=(K.KeyW?1:0)-(K.KeyS?1:0),sd=(K.KeyD?1:0)-(K.KeyA?1:0);const ln=Math.hypot(fw,sd);
-  if(ln){const sp=(K.Shift&&fw>0?S.run:S.sp)/ln,cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),vx=(fw*cy+sd*sy)*sp,vy=(fw*sy-sd*cy)*sp,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));
+  const cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),sp0=ln?(K.Shift&&fw>0?S.run:S.sp)/ln:0,tx=(fw*cy+sd*sy)*sp0,ty=(fw*sy-sd*cy)*sp0,ac=Math.min(1,dt*(ln?11:15));
+  W.mx=(W.mx||0)+(tx-(W.mx||0))*ac;W.my=(W.my||0)+(ty-(W.my||0))*ac;if(Math.hypot(W.mx,W.my)<.02&&!ln){W.mx=0;W.my=0}
+  {const vx=W.mx,vy=W.my,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));if(vx||vy)
     for(let i=0;i<n;i++){const r=walkPush(W.x+vx*dt/n,W.y+vy*dt/n,W.z,S.h);W.x=r[0];W.y=r[1]}}
   const gz=walkGround(W.x,W.y,W.z);
   if(K.Space&&!W.air&&!W.spaceHeld){W.spaceHeld=true;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else if(W.stance===0){W.vz=5.2;W.air=true}}
@@ -635,7 +637,8 @@ addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SE
   WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
 addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Control;else if(e.code.startsWith('Shift'))delete WALK.keys.Shift;else delete WALK.keys[e.code]});
 addEventListener('blur',()=>{for(const k in WALK.keys)delete WALK.keys[k]});
-let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
+const WQ={q:1,ms:10};// walk resolution follows how long frames take, so it stays smooth on slower machines
+let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();const t0=performance.now();show();WQ.ms+=(performance.now()-t0-WQ.ms)*.15;if(WQ.ms>12)WQ.q=Math.max(.4,WQ.q*.96);else if(WQ.ms<7)WQ.q=Math.min(1,WQ.q*1.03);walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
 
 addEventListener('keydown',e=>{if(!view.fly&&st&&st.btn===2&&!PHY.on&&!view.walk&&!(typeof CUS!=='undefined'&&CUS.open)&&'wasdqe'.includes(e.key.toLowerCase())&&e.key.length===1)enterFlyFromOrbit();if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});

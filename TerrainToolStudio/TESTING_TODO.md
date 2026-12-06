@@ -82,5 +82,6 @@ For any failure copy the red lines from the build window or the Output Log (filt
 ## 8. Building Maker viewport, export menu and UI (check on the PC)
 - [ ] Orbit view: wheel zooms to the cursor, middle-drag pans, F frames the building, right-drag or WASD switches to the free camera.
 - [ ] Walk mode on a big building or street at high resolution: smooth enough? (buffers are now reused and off-screen faces skipped.) Note the building and screen size if it is still slow.
+- [ ] Walk mode feel: movement eases in and out, and resolution adapts to frame time (drops while a frame takes over 12 ms, recovers when fast). Check it feels smooth rather than floaty.
 - [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
 - [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.
