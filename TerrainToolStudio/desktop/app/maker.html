@@ -548,12 +548,15 @@ function makeBuilding(P,seed){
     if(v.z0===0&&P.detail>=2)put('box',v.x,v.y,0,v.w+.14,v.d+.14,.55,S.trim,{collide:false})});
 
   // roofs
+  const trimDark='#'+[1,3,5].map(i=>Math.round(parseInt(S.trim.slice(i,i+2),16)*.8).toString(16).padStart(2,'0')).join('');
   const style=P.roof==='auto'?S.roof:P.roof,oh=S.overhang||.4;
   for(const v of vols){
     const top=v.top,ridgeAlongX=v.w>=v.d,L=ridgeAlongX?v.w:v.d,Sd=ridgeAlongX?v.d:v.w,yaw=ridgeAlongX?0:Math.PI/2;
     if(style==='flat'){put('box',v.x,v.y,top,v.w+.2,v.d+.2,.25,roofColour,{collide:true,kind:'roof'});
-      const pa=S.parapet||.6;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25,v.w+.2,.22,pa,S.trim);put('box',v.x+s*(v.w/2),v.y,top+.25,.22,v.d-.1,pa,S.trim)}}
-    else if(style==='gable'||style==='irimoya'&&false){const rise=Math.min(5.5,Sd*({european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
+      const pa=S.parapet||.6;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25,v.w+.2,.22,pa,S.trim);put('box',v.x+s*(v.w/2),v.y,top+.25,.22,v.d-.1,pa,S.trim)}
+      if(P.detail>=2){const cp=trimDark;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25+pa,v.w+.34,.36,.07,cp,{collide:false});put('box',v.x+s*(v.w/2),v.y,top+.25+pa,.36,v.d+.1,.07,cp,{collide:false})}}}
+    else if(style==='gable'||style==='irimoya'&&false){if(P.detail>=2){for(const s of[-1,1])put('box',v.x+(ridgeAlongX?0:s*(Sd/2+oh)),v.y+(ridgeAlongX?s*(Sd/2+oh):0),top-.05,ridgeAlongX?L+oh*2:.14,ridgeAlongX?.14:L+oh*2,.24,trimDark,{collide:false})}
+      const rise=Math.min(5.5,Sd*({european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='hip'){const rise=Math.min(4.5,Sd*.3);put(Math.abs(L-Sd)<1.5?'pyr':'hip',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='mono'){put('mono',v.x,v.y,top,v.w+oh*2,v.d+oh*2,Math.min(1.6,v.d*.18),roofColour,{collide:true,yaw:Math.PI})}
     else if(style==='irimoya'){put('hip',v.x,v.y,top,L+oh*2,Sd+oh*2,Math.min(2.2,Sd*.25),roofColour,{collide:true,yaw});put('hip',v.x,v.y,top+Math.min(2.2,Sd*.25)*.55,L*.5,Sd*.5,Math.min(1.6,Sd*.2),roofColour,{collide:false,yaw});
