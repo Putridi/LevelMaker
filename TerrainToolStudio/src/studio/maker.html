@@ -136,7 +136,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="g po"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><select id="dmSel" title="Door type to apply"><option value="slide">Sliding</option><option value="lock">Locked</option><option value="break">Breakable</option><option value="">Normal</option></select><button data-t="dmode" title="Click a door to give it the chosen type">Door type</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><select id="pWallT" title="Wall thickness for the Thickness tool"><option value="0">Default thickness</option><option value="0.1">Thin 10 cm</option><option value="0.2">20 cm</option><option value="0.3">30 cm</option><option value="0.5">Thick 50 cm</option><option value="0.8">Bunker 80 cm</option></select><button data-t="thick" title="Click a wall to set its thickness">Wall thickness</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g po"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
 <span class="g po"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
-<span class="g po"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
+<span class="g po"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><select id="pAn" title="Walk-time, exposure and traffic overlays for the current floor"><option value="">Analysis off</option><option value="dist">Travel time from start</option><option value="expo">Exposure (how many places see each spot)</option><option value="traf">Traffic between markers</option></select><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
 <span class="g"><b>Resize</b><button id="rzLen+" title="Make the piece longer. Everything attached beyond it moves along.">Longer</button><button id="rzLen-" title="Make the piece shorter">Shorter</button><button id="rzWid+" title="Make the piece wider">Wider</button><button id="rzWid-" title="Make the piece narrower">Narrower</button><select id="rzStep" title="How much each press changes the size"><option value="2">1 m</option><option value="4">2 m</option><option value="10">5 m</option><option value="1">0.5 m</option></select></span>
 <span class="g po"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
@@ -517,7 +517,7 @@ let flyCeil=false;const flyKeys={};
 const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
 const STANCE=[{h:1.8,eye:1.65,sp:3.2,run:5.6},{h:1.2,eye:1.05,sp:1.6,run:2.4},{h:.6,eye:.45,sp:.8,run:1.1}],WR=.3,WSTEP=.45;
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
-  for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'))continue;
+  for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
     const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
     for(let gx=Math.floor((p.x-ex)/cell);gx<=Math.floor((p.x+ex)/cell);gx++)for(let gy=Math.floor((p.y-ey)/cell);gy<=Math.floor((p.y+ey)/cell);gy++){const k=gx+','+gy;let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(b)}}
   WALK.grid=g;WALK.pcs=it.pieces}
@@ -531,7 +531,21 @@ function walkPush(x,y,feet,h){let px=x,py=y,hit=false;
   return[px,py,hit]}
 function walkGround(x,y,feet){let g=0;for(const b of walkNear(x,y,WR+1)){if(b.z1>feet+WSTEP||b.z1<=g)continue;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c;if(Math.abs(lx)<=b.hl+.05&&Math.abs(ly)<=b.hd+.05)g=b.z1}return g}
 function walkCeil(x,y,feet,h){let c=1e9;for(const b of walkNear(x,y,WR+1)){if(b.z0<feet+WSTEP||b.z0>=feet+h+.01)continue;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c,qx=Math.max(-b.hl,Math.min(b.hl,lx)),qy=Math.max(-b.hd,Math.min(b.hd,ly));if((lx-qx)**2+(ly-qy)**2<WR*WR&&b.z0<c)c=b.z0}return c}
-function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it)return;if(WALK.pcs!==it.pieces)walkBuild(it);const K=WALK.keys;
+
+
+/* doors in walk mode: E opens or slides them, locked ones refuse, breakable ones give way after a few hits */
+function walkDoors(it){return it.pieces.map((p,i)=>p.dm?i:-1).filter(i=>i>=0)}
+function walkUse(){const W=view.walk,it=items[selected];if(!W||!it)return;let best=null,bd=2.2;
+  for(const i of walkDoors(it)){const p=it.pieces[i];if(p.open>.5||p.tgt===1)continue;const d=Math.hypot(p.x-W.x,p.y-W.y);if(d<bd&&W.z+1<p.z+p.height+1&&W.z>p.z-2.5){const dx=p.x-W.x,dy=p.y-W.y,fx=Math.cos(W.yaw),fy=Math.sin(W.yaw);if((dx*fx+dy*fy)/(d||1)>.2||d<1){bd=d;best=i}}}
+  if(best==null){toast('Nothing to use here. Stand in front of a door and press E.');return}
+  const p=it.pieces[best];
+  if(p.dm==='lock'){toast('Locked');return}
+  if(p.dm==='break'){p.hits=(p.hits||0)+1;if(p.hits<3){toast('The door shudders ('+p.hits+'/3)');return}toast('The door breaks open')}
+  if(p.bx==null){p.bx=p.x;p.by=p.y}p.tgt=1}
+function walkDoorTick(it,dt){let changed=false,dirty=null;for(const i of walkDoors(it)){const p=it.pieces[i];if(p.tgt==null||p.open===p.tgt)continue;p.open=Math.min(1,(p.open||0)+dt*2.6);
+    const ax=p.ax==='x'?'x':'y',span=(ax==='x'?p.len:p.depth)*.94;if(ax==='x')p.x=p.bx+span*p.open;else p.y=p.by+span*p.open;(dirty||(dirty=new Set())).add(i);changed=true}
+  if(changed){it.proj=project(it.pieces,it.pcache||it.proj.cache,dirty);it.pcache=it.proj.cache;it.cache=null;it.bx=it.bx;walkBuild(it)}}
+function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it)return;if(WALK.pcs!==it.pieces)walkBuild(it);walkDoorTick(it,dt);const K=WALK.keys;
   const want=W.prone?2:K.Control?1:0;
   if(want>=W.stance)W.stance=want;else if(!walkPush(W.x,W.y,W.z,STANCE[want].h)[2])W.stance=want;
   const S=STANCE[W.stance];W.eye+=(S.eye-W.eye)*Math.min(1,dt*12);
@@ -560,12 +574,13 @@ function walkCleanup(){WALK.on=false;$('walkBtn').classList.remove('on');walkHud
 function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
 function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
-  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
+  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · E use door · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
 $('walkBtn').onclick=walkEnter;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
 big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
 addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
-const WALKK=['KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
+const WALKK=['KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
 addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;e.preventDefault();e.stopImmediatePropagation();
+  if(e.code==='KeyE'){if(!e.repeat)walkUse();return}
   if(e.code==='KeyZ'){if(!e.repeat){const W=view.walk;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else W.prone=true}return}
   WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
 addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Control;else if(e.code.startsWith('Shift'))delete WALK.keys.Shift;else delete WALK.keys[e.code]});
@@ -1008,7 +1023,7 @@ function cusExample(kind){const p=cusNew();
       a.ops.push({t:'door',x:20,y:10},{t:'door',x:34,y:5},{t:'door',x:20,y:24},{t:'door',x:34,y:29},{t:'door',x:10,y:29},{t:'door',x:22,y:34})}}
   return p}
 function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem(cusKey())||'null')}catch(e){}if(CUS.slot==='layout'){if(!CUS.plan||!CUS.plan.layout)CUS.plan=newLayout();return CUS.plan}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample(CUS.mode==='interior'?'ship':'house');if(CUS.mode==='interior'){CUS.plan.interior=true;CUS.plan.theme=CUS.plan.theme||'ship'}}return CUS.plan}
-const cusSave=()=>{try{localStorage.setItem(cusKey(),JSON.stringify(CUS.plan))}catch(e){}plSync()};
+const cusSave=()=>{try{localStorage.setItem(cusKey(),JSON.stringify(CUS.plan))}catch(e){}CUS.an&&(CUS.an.dirty=true);plSync()};
 const cusPush=()=>{CUS.hist.push(JSON.stringify(CUS.plan));if(CUS.hist.length>80)CUS.hist.shift()};
 const cusFl=()=>cusPlan().floors[CUS.f];
 const cusSnap=()=>+$('pSnap').value;
@@ -1217,7 +1232,37 @@ function cusFlow(){const pl=cusPlan();let bad=new Set(),narrow=new Set(),msg=[];
     const unreach=R.length-seen.size;if(unreach)msg.push(`Floor ${f+1}: ${unreach} room${unreach>1?'s':''} cannot be reached from the first room`);
     const nn=R.filter(r=>Math.min(r.x1-r.x0,r.y1-r.y0)*CG<1.2).length;if(nn)msg.push(`Floor ${f+1}: ${nn} space${nn>1?'s are':' is'} narrower than 1.2 m`)});
   CUS.flow={bad,narrow};return msg.length?msg.join('. ')+'.':'Flow check passed: every room is reachable and nothing is too narrow.'}
-function cusDrawGame(g,X,Y,Z){const fl=cusFl(),pl=cusPlan();
+
+/* ----- analysis overlays: travel time, exposure and traffic, worked out on the plan grid ----- */
+const AN_WALK=3.2,AN_RUN=5.6;
+function anGrid(fl){const R=fl.rooms.map(customRect);if(!R.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of R){x0=Math.min(x0,r.x0);y0=Math.min(y0,r.y0);x1=Math.max(x1,r.x1);y1=Math.max(y1,r.y1)}
+  const W=Math.ceil(x1-x0),H=Math.ceil(y1-y0);if(W*H>40000)return null;const ok=new Uint8Array(W*H);
+  for(const r of R)for(let x=Math.floor(r.x0);x<Math.ceil(r.x1);x++)for(let y=Math.floor(r.y0);y<Math.ceil(r.y1);y++)ok[(y-y0)*W+(x-x0)]=1;
+  return{x0,y0,W,H,ok,segs:cusBlockers(fl,true),sight:cusBlockers(fl,false)}}
+const anCross=(ax,ay,bx,by,segs)=>{for(const s of segs){const sx=s[2]-s[0],sy=s[3]-s[1],dx=bx-ax,dy=by-ay,den=dx*sy-dy*sx;if(Math.abs(den)<1e-9)continue;const t=((s[0]-ax)*sy-(s[1]-ay)*sx)/den,u=((s[0]-ax)*dy-(s[1]-ay)*dx)/den;if(t>=0&&t<=1&&u>=0&&u<=1)return true}return false};
+function anDijkstra(G,sx,sy){const{W,H,ok,x0,y0,segs}=G,D=new Float64Array(W*H).fill(1e9),P=new Int32Array(W*H).fill(-1);const si=Math.floor(sy-y0)*W+Math.floor(sx-x0);if(si<0||si>=W*H||!ok[si])return{D,P};D[si]=0;
+  const heap=[[0,si]],push=e=>{heap.push(e);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p}},pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let i=0;for(;;){let a=2*i+1,b=a+1,m=i;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(b<heap.length&&heap[b][0]<heap[m][0])m=b;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m}}return t};
+  while(heap.length){const[d,i]=pop();if(d>D[i])continue;const cx=i%W,cy=(i/W)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=cx+dx,ny=cy+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;const ni=ny*W+nx;if(!ok[ni])continue;
+    if(dx&&dy&&(!ok[cy*W+nx]||!ok[ny*W+cx]))continue;if(anCross(x0+cx+.5,y0+cy+.5,x0+nx+.5,y0+ny+.5,segs))continue;const nd=d+(dx&&dy?1.414:1);if(nd<D[ni]){D[ni]=nd;P[ni]=i;push([nd,ni])}}}
+  return{D,P}}
+function anCompute(fl,mode){const G=anGrid(fl);if(!G)return{err:'This floor is too big to analyse (limit about 100 × 100 m).'};const marks=fl.marks||[],sp=marks.find(m=>m.k==='spawn')||(CUS.walk?{x:CUS.walk.x,y:CUS.walk.y}:null);const out={G,mode};
+  if(mode==='dist'){const s=sp||{x:G.x0+1,y:G.y0+1};out.start=s;out.res=anDijkstra(G,s.x,s.y)}
+  else if(mode==='expo'){const pts=[];for(let y=0;y<G.H;y+=2)for(let x=0;x<G.W;x+=2)if(G.ok[y*G.W+x])pts.push([G.x0+x+.5,G.y0+y+.5]);while(pts.length>420)pts.splice(Math.floor(Math.random()*pts.length),1);
+    const E=new Float32Array(G.W*G.H);for(let y=0;y<G.H;y++)for(let x=0;x<G.W;x++){const i=y*G.W+x;if(!G.ok[i])continue;const px=G.x0+x+.5,py=G.y0+y+.5;let n=0;for(const q of pts){const d=Math.hypot(q[0]-px,q[1]-py);if(d>0&&d<50&&!anCross(px,py,q[0],q[1],G.sight))n++}E[i]=n/pts.length}out.E=E}
+  else{const imp=marks.filter(m=>['spawn','enemy','objective','exit'].includes(m.k));if(imp.length<2)return{err:'Place at least two markers (player start, enemy spawn, objective or exit) to see traffic.'};
+    const T=new Float32Array(G.W*G.H);for(let a=0;a<imp.length;a++){const r=anDijkstra(G,imp[a].x,imp[a].y);for(let b=a+1;b<imp.length;b++){let i=Math.floor(imp[b].y-G.y0)*G.W+Math.floor(imp[b].x-G.x0);if(i<0||i>=T.length||r.D[i]>=1e8)continue;let guard=0;while(i>=0&&guard++<5000){T[i]++;i=r.P[i]}}}out.T=T}
+  return out}
+function cusDrawAn(g,X,Y,Z,fl){const m=$('pAn')&&$('pAn').value;if(!m){CUS.an=null;return}
+  if(!CUS.an||CUS.an.mode!==m||CUS.an.dirty||CUS.an.f!==CUS.f){CUS.an={...anCompute(fl,m),mode:m,f:CUS.f,dirty:false};if(CUS.an.err)$('pInfo').textContent=CUS.an.err}
+  const A=CUS.an;if(A.err||!A.G)return;const G=A.G;g.save();
+  const heat=(v,a)=>`hsla(${Math.round(240-240*Math.min(1,v))},90%,52%,${a})`;
+  if(m==='dist'){let mx=1;for(const d of A.res.D)if(d<1e8&&d>mx)mx=d;for(let y=0;y<G.H;y++)for(let x=0;x<G.W;x++){const i=y*G.W+x,d=A.res.D[i];if(!G.ok[i]||d>=1e8)continue;g.fillStyle=heat(d/mx,.38);g.fillRect(X(G.x0+x),Y(G.y0+y),Z+.5,Z+.5)}
+    g.fillStyle='#fff';g.font='bold 11px sans-serif';for(const mk of fl.marks||[]){if(mk.k==='spawn')continue;const i=Math.floor(mk.y-G.y0)*G.W+Math.floor(mk.x-G.x0),d=A.res.D[i];if(i<0||i>=G.W*G.H||d>=1e8)continue;const mt=d*CG;g.strokeStyle='#000';g.lineWidth=3;const t=`${mt.toFixed(0)} m · ${(mt/AN_WALK).toFixed(0)}s walk · ${(mt/AN_RUN).toFixed(0)}s sprint`;g.strokeText(t,X(mk.x)+8,Y(mk.y)-8);g.fillText(t,X(mk.x)+8,Y(mk.y)-8)}}
+  else if(m==='expo'){for(let y=0;y<G.H;y++)for(let x=0;x<G.W;x++){const i=y*G.W+x;if(!G.ok[i])continue;g.fillStyle=heat(A.E[i]*1.6,.42);g.fillRect(X(G.x0+x),Y(G.y0+y),Z+.5,Z+.5)}}
+  else{let mx=1;for(const v of A.T)if(v>mx)mx=v;for(let y=0;y<G.H;y++)for(let x=0;x<G.W;x++){const i=y*G.W+x,v=A.T[i];if(!v)continue;g.fillStyle=`hsla(${50-50*v/mx},100%,55%,${.25+.6*v/mx})`;g.fillRect(X(G.x0+x),Y(G.y0+y),Z+.5,Z+.5)}}
+  g.restore()}
+$('pAn').onchange=()=>{CUS.an=null;const v=$('pAn').value;$('pInfo').textContent={'':'Analysis off',dist:'Travel time: warm colours are further from the player start. Labels give the time to each marker at walk and sprint speed.',expo:'Exposure: red spots can be seen from many places, blue spots are sheltered. Good places for cover and for ambushes.',traf:'Traffic: where the shortest routes between your markers pass. Bright spots are choke points.'}[v];cusDraw()};
+function cusDrawGame(g,X,Y,Z){const fl=cusFl(),pl=cusPlan();cusDrawAn(g,X,Y,Z,fl);
   // dark spots: places in rooms far from any light, using the lights of the last build
   if(CUS.dark&&items[0]&&items[0].info&&items[0].info.lights){const I=items[0].info,zf=CUS.f*(pl.storey||3),L=I.lights.filter(l=>l.z>=zf&&l.z<=zf+(pl.storey||3)+.5);g.fillStyle='rgba(0,0,0,.55)';
     for(const r of fl.rooms){const q=customRect(r);for(let x=q.x0;x<q.x1;x++)for(let y=q.y0;y<q.y1;y++){const wx=(x+.5)*CG-I.ox,wy=(y+.5)*CG-I.oy;if(!L.some(l=>Math.hypot(l.x-wx,l.y-wy)<4.5))g.fillRect(X(x),Y(y),Z,Z)}}}
