@@ -1,0 +1,68 @@
+# Test list for the PC (nothing below has been run in Unreal yet)
+
+Branch: `terrain-tool-studio-gr120u`. Tick items off as you go and write what you see next to anything that fails.
+For any failure copy the red lines from the build window or the Output Log (filter on `LogPython`).
+
+## 0. Get the latest build
+- [ ] Install the newest installer from the `studio-latest` pre-release (or `python build.py` in `TerrainToolStudio`).
+- [ ] Studio > Install Unreal plugin... and pick `F:\OHDcoreModKit\HDEngine`. Restart Unreal.
+- [ ] Open Studio > Unreal / SDK setup guide and check it matches what you see (note anything wrong).
+
+## 1. Studio app (no Unreal needed)
+- [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
+- [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).
+- [ ] Main menu button / `?` help button appear in every tool; the setup guide opens.
+- [ ] Squad SDK and Unreal Engine 4/5 are separate cards on the main menu; Squad export names say `_Squad_`.
+- [ ] New presets (37 templates, new room types, 7 themes) look right.
+
+## 2. Export
+- [ ] Set "Unreal content folder (inside your mod)" to `/Game/<Mod>/Maps/Environment`, then Export > Save landscape pack.
+- [ ] The zip has: heightmap, import_settings.txt, albedo.png, layers/ (`*.png`, `*.r8`, layers.json with colors + independent), foliage_instances.json, foliage_meshes/, content_folder.txt, and (OHD/Squad editions only) sdk.txt.
+- [ ] layers/Roads.png, Buildings.png and FoliageRemover.png line up with the map (roads, building footprints, margin).
+- [ ] Make a map with a road + building + field with trees, then check those layers exist.
+
+## 3. Python plugin only (no compiling)
+- [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
+- [ ] Import FBX: files land under `<content folder>/Meshes` and materials under `/Foliage`.
+- [ ] Paint the landscape from albedo (blockout look): material created in `<content folder>/Paint`, applied to the landscape.
+- [ ] Place foliage (no native plugin): TT_Foliage_<type> instanced actors; the 4.25 note shows in the log.
+- [ ] Field trees (tree lines, orchards, vines): do they appear? (still unconfirmed) Check Outliner for TT_Foliage_* and plant counts in the log.
+- [ ] Paste the block-out text into the viewport: blocks sit on the landscape (set landscape Location X/Y to -(map metres x 50), Z per import_settings.txt).
+- [ ] The folder-outside-mod warning shows for OHD/Squad exports with the default folder, and NOT for Unreal/ER2 exports.
+
+## 4. Native plugin build (Visual Studio, UE 4.25)
+- [ ] Visual Studio has the "Game development with C++" workload; `HDEngine\Engine\Build\BatchFiles\RunUAT.bat` exists.
+- [ ] Studio > Open native Unreal plugin folder, copy it somewhere writable, run `BUILD_NATIVE.bat "F:\OHDcoreModKit\HDEngine"`.
+- [ ] Build succeeds. If not, send me the red lines (likely a small API fix per file: TerrainToolNative.cpp, TerrainToolPanel.cpp, TerrainToolStudioNative.cpp).
+- [ ] Plugin copied to `HDEngine\Engine\Plugins\TerrainToolStudioNative`; Unreal restarts without a "missing modules" prompt.
+- [ ] The Terrain Tool logo button appears in the toolbar (if not, the Window menu fallback / `unreal.TerrainToolNative.open_window()`).
+
+## 5. Terrain Tool window (native plugin)
+- [ ] Landscape layers tab: Browse albedo.png; layer rows show colour swatches; landscape dropdown lists the landscape(s); material picker works.
+- [ ] Pick `MI_Landscape_Carentan`: the nine layers are found (Material Blend, Grass, WheatField, Buildings, Roads, Hedges, Mud, Foliage_Remover, Wetness).
+- [ ] Guessed pairings are sensible (Wheat to WheatField, Asphalt/Gravel to Roads, Hedge to Hedges, Mud/Dirt/Sand to Mud, Grass to Grass, FoliageRemover to Foliage_Remover, unmatched to Material Blend). Wetness stays empty.
+- [ ] "Show albedo on landscape (blockout look)" works.
+- [ ] "Paint with the material layers" (exact layer maps): the landscape paints; layer infos are reused or created under the content folder; Save All keeps it.
+- [ ] Same with "Paint from the albedo's colours" ticked: result close to the exact maps; hand-edit the albedo and check the edit shows.
+- [ ] Buildings / Roads / Foliage_Remover layers paint from footprints; foliage stays off roads and buildings.
+- [ ] Layers that were not matched are cleared, not left with old paint.
+- [ ] A different landscape material (another map's) works and shows its own layers.
+- [ ] Foliage tab: Browse foliage_instances.json; plant types and counts listed; empty slot = block-out mesh; a custom static mesh works.
+- [ ] Accept: the Foliage tool (Foliage mode palette) contains the meshes and the plants appear as real instances, including field trees.
+- [ ] Custom meshes from `Content/<Mod>/Maps/Environment/Foliage` swap correctly (scale looks right?).
+- [ ] ? Help tab text and (?) hover tips are readable.
+
+## 6. Known risks to watch
+- [ ] 4.25 only: real Foliage-tool instances need the native plugin (otherwise actor fallback, with the log note).
+- [ ] UE 4.26+ landscapes with Edit Layers may paint onto the wrong layer (not handled).
+- [ ] Toolbar button location differs by Unreal version (4.25 / 4.26-5.1 / 5.2+): not verified.
+- [ ] Never run in UE5 or the Squad SDK yet: build the native plugin once per engine version.
+- [ ] FBX import compatibility: rewritten writer verified with assimp only; the engine-shape fallback covers failures.
+
+## 7. Not done / ideas for later
+- [ ] Preview weight maps / plant counts before painting, plus an Undo button.
+- [ ] Mesh sets (several meshes per plant type, random pick), wind and cull defaults on foliage types.
+- [ ] Place buildings from the plugin (Building Maker export) in one click.
+- [ ] Re-sync after changing the map without disturbing hand-placed actors.
+- [ ] Edit Layers support for 4.26+.
+- [ ] Shared-wall merging, graph-to-level generator, incremental 3D rebuild, WebGL renderer, Unity script test, Windows/Mac installer verification, installer-page folder picker.
