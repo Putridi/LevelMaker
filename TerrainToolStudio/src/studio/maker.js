@@ -559,7 +559,40 @@ function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey,theme){const F=(k,x,y,di
     case 'bridge':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('console',(X0+X1)/2,(Y0+Y1)/2,0);break;
     case 'toilet':for(let i=0;i<Math.max(1,Math.floor(W/1.2));i++)F('locker',X0+.4+i*1.2,Y0+.3,0);break;
     case 'lab':F('table',X0+1.2,(Y0+Y1)/2,0);F('table',(X0+X1)/2+1,(Y0+Y1)/2,0);F('shelf',X1-.3,Y0+1.2,1);F('console',X0+.5,Y1-.5,0);break}}
-function makeCustom(plan){
+/* ----- modular pieces and layouts: pieces live in a library, a layout places them and snaps their doorways together ----- */
+const DOORT=['door','dbl','leaf','arch','bars'];
+const emptyFloor=()=>({walls:[],rooms:[],ops:[],stairs:[],items:[],tubes:[],marks:[],plats:[]});
+const rotXY=(x,y,k)=>{k=((k%4)+4)%4;for(let i=0;i<k;i++){const t=x;x=-y;y=t}return[x,y]};
+// one floor of a piece, turned k quarter-turns and moved by (dx,dy), in grid cells
+function xformFloor(fl,k,dx,dy){const P=(x,y)=>{const r=rotXY(x,y,k);return[r[0]+dx,r[1]+dy]},o=emptyFloor();
+  for(const r of fl.rooms){const a=P(r[0],r[1]),b=P(r[2],r[3]),n=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];if(r[4])n.push(r[4]);o.rooms.push(n)}
+  for(const w of fl.walls){const a=P(w[0],w[1]),b=P(w[2],w[3]);o.walls.push([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1]),...w.slice(4)])}
+  for(const op of fl.ops){const p=P(op.x,op.y);o.ops.push({...op,x:p[0],y:p[1]})}
+  for(const s2 of fl.stairs||[]){const p=P(s2.x,s2.y);o.stairs.push({...s2,x:p[0],y:p[1],dir:((s2.dir||0)+k)%4})}
+  for(const i of fl.items||[]){const p=P(i.x,i.y);o.items.push({...i,x:p[0],y:p[1],dir:((i.dir||0)+k)%4})}
+  for(const m of fl.marks||[]){const p=P(m.x,m.y);o.marks.push({...m,x:p[0],y:p[1],dir:((m.dir||0)+k)%4})}
+  for(const t of fl.tubes||[])o.tubes.push({...t,pts:t.pts.map(q=>P(q[0],q[1]).map(v=>+v.toFixed(3)))});
+  for(const p of fl.plats||[]){const a=P(p.x0,p.y0),b=P(p.x1,p.y1);o.plats.push({...p,x0:Math.min(a[0],b[0]),y0:Math.min(a[1],b[1]),x1:Math.max(a[0],b[0]),y1:Math.max(a[1],b[1])})}
+  return o}
+// the doorways on a piece's outside walls: where it can be snapped to another piece
+function pieceSockets(plan,k=0,dx=0,dy=0){const out=[];(plan.floors||[]).forEach((fl0,f)=>{const fl=k||dx||dy?xformFloor(fl0,k,dx,dy):fl0;
+  const ins=(x,y)=>fl.rooms.some(r=>{const q=customRect(r);return x>q.x0+.01&&x<q.x1-.01&&y>q.y0+.01&&y<q.y1-.01});
+  for(const o of fl.ops){if(!DOORT.includes(o.t))continue;const w=fl.walls.find(e=>(e[1]===e[3]&&e[1]===o.y&&o.x>=e[0]&&o.x<=e[2])||(e[0]===e[2]&&e[0]===o.x&&o.y>=e[1]&&o.y<=e[3]));if(!w)continue;
+    const hor=w[1]===w[3];let nx=0,ny=0;if(hor){const a=ins(o.x,o.y-.5),b=ins(o.x,o.y+.5);if(a===b)continue;ny=a?1:-1}else{const a=ins(o.x-.5,o.y),b=ins(o.x+.5,o.y);if(a===b)continue;nx=a?1:-1}
+    out.push({f,x:o.x,y:o.y,nx,ny,t:o.t,w:OPW[o.t]||1})}});return out}
+function pieceBounds(plan,k=0){let a=[1e9,1e9],b=[-1e9,-1e9];for(const fl of plan.floors||[]){const F=xformFloor(fl,k,0,0);for(const r of F.rooms){a=[Math.min(a[0],r[0]),Math.min(a[1],r[1])];b=[Math.max(b[0],r[2]),Math.max(b[1],r[3])]}for(const w of F.walls){a=[Math.min(a[0],w[0]),Math.min(a[1],w[1])];b=[Math.max(b[0],w[2]),Math.max(b[1],w[3])]}}return a[0]>b[0]?[0,0,4,4]:[a[0],a[1],b[0],b[1]]}
+function addWallMerged(fl,w){const hor=w[1]===w[3];let a=hor?w[0]:w[1],b=hor?w[2]:w[3];const line=hor?w[1]:w[0];if(b-a<.5)return;let parts=[[a,b]];
+  for(const e of fl.walls){const eh=e[1]===e[3];if(eh!==hor||(eh?e[1]:e[0])!==line)continue;const ea=eh?e[0]:e[1],eb=eh?e[2]:e[3],nx=[];for(const p of parts){if(eb<=p[0]||ea>=p[1]){nx.push(p);continue}if(ea>p[0])nx.push([p[0],ea]);if(eb<p[1])nx.push([eb,p[1]])}parts=nx}
+  for(const p of parts)if(p[1]-p[0]>=.5)fl.walls.push(hor?[p[0],line,p[1],line,...w.slice(4)]:[line,p[0],line,p[1],...w.slice(4)])}
+// turns a layout (references to library pieces) into an ordinary plan; piece edits show up here automatically
+function resolveLayout(plan,get){const out={...plan,layout:undefined,floors:[emptyFloor()]};
+  for(const inst of plan.layout.inst||[]){const p=get&&get(inst.pid);if(!p||!p.plan)continue;const f0=inst.f||0,n=p.plan.floors.length;while(out.floors.length<f0+n)out.floors.push(emptyFloor());
+    p.plan.floors.forEach((fl,k)=>{const F=xformFloor(fl,inst.rot||0,inst.x||0,inst.y||0),T=out.floors[f0+k];
+      for(const r of F.rooms)T.rooms.push(r);for(const w of F.walls)addWallMerged(T,w);
+      for(const o of F.ops){const e=T.ops.find(q=>q.x===o.x&&q.y===o.y);if(!e)T.ops.push(o);else if(['win','big','glass'].includes(e.t)&&!['win','big','glass'].includes(o.t))Object.assign(e,o)}
+      for(const kk of['stairs','items','tubes','marks','plats'])for(const o of F[kk])T[kk].push(o)})}
+  return out}
+function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GET==='function'?PIECE_GET:null);
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const grow=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
