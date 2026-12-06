@@ -55,7 +55,7 @@ STYLES.mexican={label:'Mexican',walls:['#d9a441','#c8553d','#4f8f9a','#d98aa0','
   win:{w:.9,h:1.5,sill:.9,gap:3.2,look:'tall'},roof:'gable',overhang:.5,balcony:'iron',stairs:'none',door:[1.4,2.6],shutters:'#2f5d62',shapes:{rect:4,L:2,court:2}};
 STYLES.vietnamese={label:'Vietnamese',walls:['#e6d9b8','#c8d6a8','#d9a8a0','#a9c6d1','#e0b858'],roofs:['#a4532f','#7a8a8d'],trim:'#f1efe8',glass:'#2b343c',storey:3.2,floors:[3,5],width:[4,6],depth:[12,18],
   win:{w:1.2,h:1.7,sill:.9,gap:2.6,look:'tall'},roof:'hip',overhang:.35,balcony:'iron',stairs:'none',door:[2.2,2.6],shapes:{rect:1}};
-const SHAPES=['any','rect','L','U','T','court','stepped'];
+const SHAPES=['any','rect','L','U','T','court','stepped','cross','H','tower','Z'];
 const resolve=(style,P)=>{const S=STYLES[style];if(style==='american'&&P.downtown)return{...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return S};
 
 /* ----- one building ----- */
@@ -75,6 +75,10 @@ function makeBuilding(P,seed){
   else if(shape==='U'){const d1=D*.45,aw=W*.28,ad=D*.65;vols.push({x:0,y:-D/2+d1/2,w:W,d:d1,z0:0,floors});for(const s of[-1,1])vols.push({x:s*(W/2-aw/2),y:-D/2+d1+ad/2-.02,w:aw,d:ad,z0:0,floors:Math.max(1,floors-(r()<.3?1:0))})}
   else if(shape==='T'){const d1=D*.5,sw=W*.34,sd=D*.6;vols.push({x:0,y:-D/2+d1/2,w:W,d:d1,z0:0,floors},{x:0,y:-D/2+d1+sd/2-.02,w:sw,d:sd,z0:0,floors:Math.max(1,floors-(r()<.5?1:0))})}
   else if(shape==='court'){const t=Math.min(W,D)*.3;vols.push({x:0,y:-(D/2-t/2),w:W,d:t,z0:0,floors},{x:0,y:D/2-t/2,w:W,d:t,z0:0,floors},{x:-(W/2-t/2),y:0,w:t,d:D-2*t+.04,z0:0,floors},{x:W/2-t/2,y:0,w:t,d:D-2*t+.04,z0:0,floors})}
+  else if(shape==='cross'){const t=Math.min(W,D)*.4;vols.push({x:0,y:0,w:W,d:t,z0:0,floors},{x:0,y:0,w:t,d:D,z0:0,floors:Math.max(1,floors-(r()<.35?1:0))})}
+  else if(shape==='H'){const aw=W*.28;for(const s of[-1,1])vols.push({x:s*(W/2-aw/2),y:0,w:aw,d:D,z0:0,floors});vols.push({x:0,y:0,w:W-2*aw+.04,d:D*.36,z0:0,floors:Math.max(1,floors-1)})}
+  else if(shape==='Z'){vols.push({x:-W*.2,y:-D*.22,w:W*.6,d:D*.56,z0:0,floors},{x:W*.2,y:D*.22,w:W*.6,d:D*.56,z0:0,floors:Math.max(1,floors-(r()<.4?1:0))})}
+  else if(shape==='tower'&&floors>=3){const f1=Math.max(1,Math.round(floors*.3));vols.push({x:0,y:0,w:W,d:D,z0:0,floors:f1},{x:0,y:0,w:W*.5,d:D*.5,z0:f1*storey,floors:floors-f1+Math.ceil(floors*.5)})}
   else if(shape==='stepped'&&floors>=3){const f1=Math.ceil(floors*.55),f2=Math.max(1,Math.ceil((floors-f1)*.65)),f3=floors-f1-f2;vols.push({x:0,y:0,w:W,d:D,z0:0,floors:f1},{x:0,y:-D*.06,w:W*.72,d:D*.7,z0:f1*storey,floors:f2});if(f3>0)vols.push({x:0,y:-D*.1,w:W*.45,d:D*.45,z0:(f1+f2)*storey,floors:f3})}
   else vols.push({x:0,y:0,w:W,d:D,z0:0,floors});
   // centre the whole footprint
