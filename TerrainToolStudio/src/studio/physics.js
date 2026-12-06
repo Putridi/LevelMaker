@@ -202,7 +202,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       if(Math.random()<.5){const lg=w0>=w1?0:1,dir=[0,0,0];dir[f.p[lg]]=1;const span=(lg?w1:w0)*.85,mid=[0,0,0];mid[f.a]=f.pl-f.sg*L*.85;mid[f.p[0]]=(f.lo[0]+f.hi[0])/2;mid[f.p[1]]=(f.lo[1]+f.hi[1])/2;mid[f.p[lg]]-=span/2;rod(f.n,mid,dir,span,RUST[0],TH)}}
     sync(b);for(const f of faces.slice(0,3))sync(f.n)};
   sim.setRebar=v=>{o.rebar=v};
-  const free=(b,v)=>{if(!b.static)return;if(!b.inC)sim.hitPt=b.pos.slice();b.pend=false;addRebar(b);b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true};
+  const free=(b,v)=>{if(!b.static)return;if(!b.inC)sim.hitPt=b.pos.slice();b.pend=false;addRebar(b);b.static=false;b.asleep=false;b.sleep=0;for(const n of b.nb){const i=n.nb.indexOf(b);if(i>=0)n.nb.splice(i,1)}b.nb=[];if(v){b.v=v.slice()}wakeNear(b);sim.dirty=true;if(b.kind==='roof'&&!b.decor&&!b.sub&&b.m>300)frag(b,2,null)};   // a roof that comes loose breaks into panels as it goes
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}
     for(const c of bodies)if(c.sub&&c.asleep&&len(sub(c.pos,b.pos))<c.rad+3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
@@ -222,7 +222,11 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       if(!ok)fail.push(b)}
     const solid=[...new Set([...fall,...fail])],cr=[...new Set(crush)].filter(b=>!solid.includes(b));if(!solid.length&&!cr.length){if(sim.tint)sim.stress();return}
     const t0=sim.t+(fail.length||cr.length?.35+Math.random()*.25:.05);for(const b of solid)b.pend=true;for(const b of cr)b.pend=true;
-    if(solid.length)sim.pend.push({t:t0,solid});
+    if(solid.length<=8)sim.pend.push({t:t0,solid});
+    else{// a collapse spreads: it starts where the damage is, runs outwards across each floor, and the floors above follow a moment after the ones below
+      const hp=sim.hitPt||solid.reduce((s,b)=>add(s,mul(b.pos,1/solid.length)),[0,0,0]),ds=solid.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1])),dm=Math.max(...ds,1),t1=Math.min(...solid.map(b=>b.tier||0)),bins=new Map();
+      solid.forEach((b,i)=>{const dl=((b.tier||0)-t1)*.2+ds[i]/dm*(o.spread==null?.9:o.spread)+Math.random()*.08,k=Math.min(8,Math.round(dl/.2));let l=bins.get(k);if(!l)bins.set(k,l=[]);l.push(b)});
+      for(const [k,l] of bins)sim.pend.push({t:t0+k*.2,solid:l})}
     if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=Math.max(...ds,1);
       cr.forEach((b,i)=>sim.pend.push({t:t0+.1+ds[i]/dm*1.5+Math.random()*.25,bodies:[b]}))}
     sim.log.push(cr.length||fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
@@ -427,7 +431,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
     if(b.static){}
-    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.45:b.kind==='wall'&&b.m>250?.6:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
+    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.32:b.kind==='wall'&&b.m>250?.6:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
   // a thin plate (window frame, wall slab, door) cannot stay balanced on its edge: tip it over before it may sleep
   const topple=b=>{if(b.sub||b.small||b.shape==='ball'||(b.nud||0)>=4||b.pos[2]>200)return false;const h=b.h,R=b.R;if(!R)return false;
     let i=0;if(h[1]<h[i])i=1;if(h[2]<h[i])i=2;const mx=Math.max(h[0],h[1],h[2]);if(h[i]>mx*.22||mx<.35)return false;
