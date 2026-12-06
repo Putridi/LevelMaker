@@ -368,7 +368,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       refit(m);m.bb=aabb(m);sync(m)}
     sim.dirty=true;return made}
   // 9. the physics step
-  const hash=new Map(),shash=new Map(),JPOOL=[];let contacts=[];
+  const hash=new Map(),shash=new Map(),JPOOL=[],AP=[],fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);let contacts=[];
   const putS=b=>{b.bb=aabb(b);cells(b.bb,k=>{let l=shash.get(k);if(!l)shash.set(k,l=[]);l.push(b)})};
   for(const b of bodies)if(b.static)putS(b);
   const imv=b=>b.static||b.asleep?0:b.im;
@@ -428,7 +428,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
     let na=0;for(const b of dyn)if(!b.asleep)na++;sim.nAwake=na;
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
-    hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(b)})}
+    for(const l of hash.values()){l.length=0;AP.push(l)}hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=AP.pop()||[]);l.push(b)})}
     const T1=performance.now();contacts=[];let stamp=sim.stamp||0;
     for(const A of dyn){if(A.asleep&&!A.touched)continue;stamp++;const bb=A.bb;
       for(let cx=Math.floor(bb[0]/CS);cx<=Math.floor(bb[3]/CS);cx++)for(let cy=Math.floor(bb[1]/CS);cy<=Math.floor(bb[4]/CS);cy++)for(let cz=Math.floor(bb[2]/CS);cz<=Math.floor(bb[5]/CS);cz++){const k=key(cx,cy,cz);
@@ -442,7 +442,6 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
             {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
             const cs=narrow(A,B);if(!cs)continue;
             if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&!wallBreak(B)&&B.wall&&o.brick&&!o.studs&&B.dmg>=B.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies)brickify(B);else if(!B.tool&&wallBreak(B)){const parts=crumble(B);if(parts.length){for(const x of parts){free(x);x.v=add(x.v,mul(A.v,.3+Math.random()*.3))}}else free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
-            const fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);
             if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
             const wf=(A.weld&&A.weld.has(B))||(B.weld&&B.weld.has(A))||(A.fam&&A.fam===B.fam);for(const c of cs){if(wf&&c.d>.3)continue;contacts.push({A,B,p:c.p,n:c.n,d:c.d,sa:c.sa,sb:c.sb})}}}}}
     sim.stamp=stamp;
@@ -508,7 +507,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   sim.pieceBody=pi=>byPiece[pi];
   sim.freeze=(keep,opt)=>{const drop=new Set(),deb=new Set();if(opt&&opt.piles)for(const b of bodies){if(b.gone||b.tool||b.decor)continue;if(b.kind==='rubble'||b.kind==='rebar'||(!b.static&&(b.small||(b.m<((b.kind==='slab'||b.kind==='roof')?1500:4200)))))for(const k of b.kids)deb.add(k.pi)}
     for(const b of bodies)if(b.gone||(b.tool&&(!b.keep||!keep)))for(const k of b.kids)drop.add(k.pi);
-    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt):out};
+    const out=[];pcs.forEach((p,i)=>{if(drop.has(i)||p.hide)return;const q={...p};if(rawColour[i]!==undefined)q.colour=rawColour[i];if(deb.has(i))q.deb=true;out.push(q)});return opt&&opt.piles?makePiles(out,opt.amt,opt.join):out};
   sim.settleStart=()=>{};
   if(o.fine)for(const b of bodies.slice())if(b.wall)brickify(b);
   return sim}
