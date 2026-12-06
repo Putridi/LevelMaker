@@ -2,11 +2,13 @@
 #   terraintool.paint()       paint the open level's landscape from an export's albedo.png
 #   terraintool.import_fbx()  import every .fbx in an export folder into /Game/TerrainTool
 # Both ask for the export folder. You can also pass it: terraintool.paint(r'C:\Users\you\Desktop\My terrain_UE4_2017')
+import json
 import os
 import unreal
 
 PAINT_FOLDER = '/Game/TerrainToolPaint'
 FBX_FOLDER = '/Game/TerrainTool'
+FOLIAGE_FOLDER = '/Game/TerrainToolFoliage'
 
 
 def pick_folder(title):
@@ -150,3 +152,92 @@ def import_fbx(folder=None):
         return
     _import(tasks)
     unreal.log('Imported %d FBX files into %s' % (len(tasks), FBX_FOLDER))
+
+
+def _foliage_type(label, mesh):
+    """a Foliage-mode entry for a plant type. Change its Mesh later and every placed instance follows."""
+    folder = FOLIAGE_FOLDER + '/Types'
+    path = folder + '/FT_' + label
+    lib = unreal.EditorAssetLibrary
+    if lib.does_asset_exist(path):
+        kind = lib.load_asset(path)
+    else:
+        factory = unreal.FoliageType_InstancedStaticMeshFactory() if hasattr(unreal, 'FoliageType_InstancedStaticMeshFactory') else None
+        kind = unreal.AssetToolsHelpers.get_asset_tools().create_asset('FT_' + label, folder, unreal.FoliageType_InstancedStaticMesh, factory)
+    if kind is not None:
+        kind.set_editor_property('mesh', mesh)
+        lib.save_asset(path)
+    return kind
+
+
+def place_foliage(folder=None):
+    """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
+    folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
+    if not folder:
+        return
+    src = os.path.join(folder, 'foliage_instances.json')
+    if not os.path.isfile(src):
+        unreal.log_error('foliage_instances.json is not in ' + folder + '. Export again from the new version of the tool.')
+        return
+    with open(src) as handle:
+        data = json.load(handle)
+    lib = unreal.EditorAssetLibrary
+    tasks = []
+    meshes_dir = os.path.join(folder, 'foliage_meshes')
+    if os.path.isdir(meshes_dir):
+        for f in os.listdir(meshes_dir):
+            if f.lower().endswith('.fbx'):
+                t = unreal.AssetImportTask()
+                t.filename = os.path.join(meshes_dir, f)
+                t.destination_path = FOLIAGE_FOLDER + '/Meshes'
+                t.automated = True
+                t.replace_existing = True
+                t.save = True
+                tasks.append(t)
+    if tasks:
+        _import(tasks)
+    world = unreal.EditorLevelLibrary.get_editor_world()
+    placed = 0
+    fallback = []
+    for kind in data['types']:
+        mesh = lib.load_asset(kind['ref']) if kind.get('ref') and lib.does_asset_exist(kind['ref']) else None
+        if mesh is None:
+            mesh = lib.load_asset(FOLIAGE_FOLDER + '/Meshes/' + kind['name'])
+        if mesh is None:
+            unreal.log_warning('No mesh for ' + kind['label'] + ', skipped')
+            continue
+        label = ''.join(c for c in kind['label'] if c.isalnum() or c == '_') or kind['name']
+        ft = _foliage_type(label, mesh)
+        transforms = [unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
+                                       scale=unreal.Vector(r[4], r[4], r[4])) for r in kind['rows']]
+        done = False
+        if ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
+            try:
+                try:
+                    unreal.InstancedFoliageActor.remove_all_instances(world, ft)
+                except Exception:
+                    pass
+                unreal.InstancedFoliageActor.add_instances(world, ft, transforms)
+                done = True
+            except Exception as error:
+                unreal.log_warning('Foliage placement failed for %s: %s' % (label, error))
+        if done:
+            placed += len(transforms)
+        else:
+            fallback.append((label, mesh, kind['rows']))
+    if fallback:
+        total = sum(len(r) for _l, _m, r in fallback)
+        unreal.log_warning('This engine version cannot add foliage instances from Python. The foliage types were still made (Foliage mode > drag them in from ' + FOLIAGE_FOLDER + '/Types). Placing %d plants as ordinary actors instead.' % total)
+        count = 0
+        for label, mesh, rows in fallback:
+            for r in rows:
+                if count >= 8000:
+                    unreal.log_warning('Stopped at 8000 actors to keep the editor responsive.')
+                    break
+                actor = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(r[0], r[1], r[2]), unreal.Rotator(roll=0, pitch=0, yaw=r[3]))
+                actor.static_mesh_component.set_static_mesh(mesh)
+                actor.set_actor_scale3d(unreal.Vector(r[4], r[4], r[4]))
+                actor.set_folder_path('TerrainToolFoliage/' + label)
+                count += 1
+        placed += count
+    unreal.log('Placed %d plants.' % placed)

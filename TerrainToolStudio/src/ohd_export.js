@@ -251,10 +251,15 @@ lib.save_loaded_asset(mat)
 land.set_editor_property('landscape_material', mat)
 unreal.log('Done. The landscape now uses ' + FOLDER + '/' + name + '. Save the level.')
 `}
+function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='function')return out;
+  const meshes=treeMeshes(),by=new Map();
+  for(const a of treeActors()){if(!by.has(a.name))by.set(a.name,{name:a.name,label:a.group.replace(/^Trees\//,''),ref:a.ref||null,rows:[]});by.get(a.name).rows.push([+a.x.toFixed(1),+a.y.toFixed(1),+a.z.toFixed(1),+a.yaw,+(+a.scale).toFixed(3)])}
+  for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
+  out.push(['foliage_instances.json',JSON.stringify({types:[...by.values()]})]);return out}
 async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
   for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
-  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);
+  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
   files.push(...markerFiles(''));

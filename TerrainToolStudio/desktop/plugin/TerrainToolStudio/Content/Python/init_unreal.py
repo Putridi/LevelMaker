@@ -10,6 +10,7 @@ try:
     tools = menus.find_menu('LevelEditor.MainMenu.Tools')
     items = [
         ('TTS_Paint', 'Terrain Tool: paint the landscape from an export...', 'import terraintool; terraintool.paint()'),
+        ('TTS_Foliage', 'Terrain Tool: place the plants as foliage...', 'import terraintool; terraintool.place_foliage()'),
         ('TTS_Fbx', 'Terrain Tool: import the FBX files from an export...', 'import terraintool; terraintool.import_fbx()'),
     ]
     for name, label, cmd in items:
