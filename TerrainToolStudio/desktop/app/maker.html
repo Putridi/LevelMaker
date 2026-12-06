@@ -176,7 +176,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label class="chk" id="cCeilRow" style="display:none"><input type="checkbox" id="cCeil"> <span>Ceiling on the top deck (leave off to look inside)</span></label>
 <button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
 <label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="blank">Blank</option></select></label>
-<label id="cExIRow" style="display:none"><span>Example level</span><select id="cExI"><option value="">Keep mine</option><option value="ship">Spaceship deck</option><option value="office">Office floors</option><option value="sewer">Sewer tunnels</option><option value="bunker">Bunker</option><option value="dungeon">Dungeon</option><option value="hospital">Hospital</option><option value="prison">Prison</option><option value="subway">Subway station</option><option value="cave">Cave / mine</option><option value="blank">Blank</option></select></label>
+<label id="cExIRow" style="display:none"><span>Example level</span><select id="cExI"><option value="">Keep mine</option><option value="ship">Spaceship deck</option><option value="office">Office floors</option><option value="sewer">Sewer tunnels</option><option value="bunker">Bunker</option><option value="dungeon">Dungeon</option><option value="hospital">Hospital</option><option value="prison">Prison</option><option value="subway">Subway station</option><option value="cave">Cave / mine</option><option value="warehouse">Warehouse</option><option value="factory">Factory</option><option value="school">School</option><option value="hotel">Hotel (2 floors)</option><option value="church">Church</option><option value="castle">Castle keep</option><option value="laboratory">Sci-fi laboratory</option><option value="blank">Blank</option></select></label>
 </div>
 <div id="gB">
 <h3>Style</h3>
@@ -879,10 +879,18 @@ const THEMES={
   hospital:{label:'Hospital / clinic',wall:'#cfe0d6',floor:'#9aa8a0',ceil:'#eef3ef',trim:'#4f7f9a',light:'#ffffff',pipe:'#b8c4be',storey:3,grid:[1.2,'#d4dcd7'],bands:[[0,.12,.04,'#7d8f87'],[.12,1.1,.03,'#a8d4c6'],[1.22,.07,.045,'#2f8f72'],[-.1,.1,.04,'#f4f8f5']]},
   prison:{label:'Prison / cell block',wall:'#8a8d90',floor:'#5a5d60',ceil:'#74777a',trim:'#2e3033',light:'#e9e2c4',pipe:'#6a6d70',storey:3.2,wallT:.3,bands:[[0,1.4,.03,'#6c7a70'],[1.4,.08,.05,'#2e3033'],[-.2,.2,.06,'#2e3033']]},
   subway:{label:'Subway station',wall:'#c9c6ba',floor:'#55585c',ceil:'#8b8e92',trim:'#e8c53b',light:'#f4f1e0',pipe:'#6a6d70',storey:4.2,bands:[[0.0,.38,.03,'#e8e6dc'],[0.38,.03,.04,'#b9b6aa'],[0.41,.38,.03,'#e8e6dc'],[0.79,.03,.04,'#b9b6aa'],[0.82,.38,.03,'#e8e6dc'],[1.2,.03,.04,'#b9b6aa'],[1.23,.38,.03,'#e8e6dc'],[1.61,.03,.04,'#b9b6aa'],[1.64,.1,.05,'#2c4a7a'],[1.75,1.9,.03,'#cfcdc2'],[-.7,.3,.1,'#c9c6ba'],[-.4,.4,.2,'#3a3d42']]},
+  warehouse:{label:'Warehouse / depot',wall:'#8e9296',floor:'#6a6d6e',ceil:'#55595c',trim:'#d9b43a',light:'#fff1cf',pipe:'#6d727a',storey:5,wallT:.3,grid:[2.4,'#5c5f61'],bands:[[0,.25,.06,'#d9b43a'],[.25,.2,.04,'#6a6d6e'],[3.2,.2,.05,'#4a4e52']]},
+  factory:{label:'Factory / plant',wall:'#7f858a',floor:'#4f5356',ceil:'#4a4e52',trim:'#c9822b',light:'#ffe9b5',pipe:'#8a6a3a',storey:4.5,wallT:.35,grid:[1.8,'#464a4d'],bands:[[0,.3,.07,'#c9822b'],[.9,.06,.04,'#5a5f63'],[2.2,.06,.04,'#5a5f63'],[3.6,.3,.08,'#6a6e72'],[-.4,.2,.1,'#c9822b']]},
+  school:{label:'School / college',wall:'#d9d5b8',floor:'#8a8472',ceil:'#ece9dc',trim:'#3f6e8a',light:'#ffffff',pipe:'#aaa690',storey:3.3,grid:[1.2,'#c8c4aa'],bands:[[0,.9,.03,'#a6b9a0'],[.9,.06,.04,'#3f6e8a'],[-.1,.1,.04,'#f4f2e8']]},
+  hotel:{label:'Hotel',wall:'#d9c8b0',floor:'#6b3f3a',ceil:'#eee7da',trim:'#b8923a',light:'#ffe2b0',pipe:'#a99a86',storey:3,grid:[1.2,'#cdbca2'],bands:[[0,.15,.05,'#5a3a30'],[.95,.07,.04,'#b8923a'],[-.12,.12,.06,'#f4eee0']]},
+  church:{label:'Church / cathedral',wall:'#b9b2a2',floor:'#7d776b',ceil:'#8d877a',trim:'#4a443a',light:'#ffd9a0',pipe:'#6a6258',storey:7,wallT:.6,bands:[[0,.5,.05,'#8a8474'],[.5,.06,.07,'#4a443a'],[4.5,.35,.1,'#6a6458'],[-.5,.4,.12,'#5a5448']]},
+  castle:{label:'Castle / keep',wall:'#8d8980',floor:'#5e5a52',ceil:'#6f6b62',trim:'#3a362f',light:'#f0b469',pipe:'#5a4a3a',storey:4.5,wallT:.8,stripe:[1.4,'#3a362f',.07],bands:[[0,.45,.04,'#6a665e'],[.45,.45,.04,'#7d796f'],[.9,.45,.04,'#6a665e'],[1.35,.45,.04,'#7d796f'],[-.4,.3,.12,'#4a463e']]},
+  laboratory:{label:'Sci-fi laboratory',wall:'#dfe6ea',floor:'#8d99a1',ceil:'#f0f4f6',trim:'#2f8fb0',light:'#e6f6ff',pipe:'#b4c2ca',accent:'#6ee0ff',storey:3.2,grid:[1.2,'#c8d2d8'],bands:[[0,.12,.04,'#9aa8b0'],[1.0,.08,.05,'#2f8fb0'],[-.1,.1,.05,'#ffffff']]},
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6,wallT:.7,rocks:true},
   dungeon:{label:'Dungeon / crypt',wall:'#968f82',floor:'#6a6459',ceil:'#7d776b',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4,wallT:.5,stripe:[1.2,'#3a352e',.07],bands:[[0.0,.43,.03,'#6d675d'],[0.45,.43,.03,'#867f73'],[0.9,.43,.03,'#6d675d'],[1.35,.43,.03,'#867f73'],[1.8,.43,.03,'#6d675d'],[2.25,.43,.03,'#867f73'],[-.9,.35,.14,'#5f5a50'],[-.55,.3,.3,'#5f5a50'],[-.25,.25,.48,'#4d493f']]}
 };
 const FUR={tank:{n:'Tank',d:[1,1,1.7],c:'#6f7d86',cyl:1},generator:{n:'Generator',d:[1.5,.9,1.1],c:'#8a7a3a'},terminal:{n:'Terminal',d:[.6,.5,1.2],c:'#2f4f66'},sofa:{n:'Sofa',d:[1.8,.8,.8],c:'#5a4a62'},cabinet:{n:'Filing cabinet',d:[.6,.5,1.4],c:'#7a8086'},copier:{n:'Copier',d:[.8,.6,1],c:'#c9c6ba'},bench:{n:'Bench',d:[1.6,.4,.45],c:'#6b5a46'},stretcher:{n:'Stretcher',d:[1.9,.6,.5],c:'#b8c4cc'},toilet:{n:'Toilet',d:[.45,.7,.4],c:'#e4e4e0'},sink:{n:'Sink',d:[.6,.45,.9],c:'#d8d8d4'},rack:{n:'Weapon rack',d:[1.4,.3,1.6],c:'#44464a'},sandbags:{n:'Sandbags',d:[1.4,.5,.8],c:'#8a7b57'},cot:{n:'Cot',d:[1.9,.8,.45],c:'#5d6168'},stalag:{n:'Stalagmite',d:[.6,.6,1.2],c:'#7a7468',cyl:1},vending:{n:'Vending machine',d:[.9,.8,1.8],c:'#a03030'},seats:{n:'Bench seats',d:[2,.5,.5],c:'#4a5f78'},
+  bookcase:{n:'Bookcase',d:[1.2,.35,2],c:'#6b4a2e'},pew:{n:'Pew',d:[2,.5,.9],c:'#5a3d26'},altar:{n:'Altar',d:[1.4,.7,1],c:'#9a9588'},throne:{n:'Throne',d:[.9,.9,1.8],c:'#7a2f2f'},counter:{n:'Counter',d:[2,.6,1.05],c:'#6a5a46'},server:{n:'Server rack',d:[.7,.9,2],c:'#2a2d33'},bath:{n:'Bathtub',d:[1.7,.75,.55],c:'#e4e4e0'},fridge:{n:'Fridge',d:[.7,.7,1.8],c:'#cfd3d6'},cooker:{n:'Cooker',d:[.7,.65,.9],c:'#8a8d90'},workbench:{n:'Workbench',d:[1.8,.7,.95],c:'#7a6244'},pallet:{n:'Pallet rack',d:[2.4,1,2.6],c:'#c0852f'},car:{n:'Car',d:[4.2,1.8,1.4],c:'#5a6a7a'},sarcophagus:{n:'Sarcophagus',d:[2,.8,.7],c:'#8a8472'},safe:{n:'Safe',d:[.8,.7,.9],c:'#44474b'},weights:{n:'Weight rack',d:[1.6,.6,1.3],c:'#3a3d42'},treadmill:{n:'Treadmill',d:[.8,1.7,1.3],c:'#2f3236'},
   arrow:{n:'Floor arrow',d:[1.2,.5,.02],c:'#e8e4d0',dec:1},stripe:{n:'Floor line',d:[3,.15,.02],c:'#e0b000',dec:1},numbers:{n:'Bay number',d:[.9,.6,.02],c:'#3f7fc0',dec:1},blood:{n:'Blood pool',d:[1.1,1.1,.02],c:'#5a1414',dec:1},scorch:{n:'Scorch mark',d:[1.4,1.4,.02],c:'#141414',dec:1},hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
 function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
@@ -898,6 +906,7 @@ function tubeSimplify(path){if(path.length<3)return path;const out=[path[0]];let
     while(k+1<path.length){const nx=path[k+1],d=Math.hypot(nx[0]-a[0],nx[1]-a[1]);if(d>3.6)break;let ok=true;for(let m=j;m<=k;m++){const p=path[m],t=Math.abs((nx[0]-a[0])*(a[1]-p[1])-(a[0]-p[0])*(nx[1]-a[1]))/(d||1);if(t>.12){ok=false;break}}if(!ok)break;k++}
     out.push(path[k]);a=path[k];j=k+1}return out}
 // rooms with a type get matching furniture
+const cntN=(a,m)=>Math.max(1,Math.min(m,Math.floor(a)));
 function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey,theme){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
   const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
   const nx=Math.max(1,Math.floor((W-1.2)/1.1)),ny=Math.max(1,Math.floor((D-1.2)/1.1));
@@ -925,6 +934,26 @@ function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey,theme){const F=(k,x,y,di
     case 'canteen':for(let i=0;i<Math.min(3,Math.floor(W/2.2));i++)for(let j=0;j<Math.min(2,Math.floor(D/2.2));j++)F('table',X0+1.2+i*2.2,Y0+1.2+j*2.2,0);break;
     case 'bridge':rowX('console',Math.max(1,Math.floor((W-1)/1.7)),Y0+.5,1.7,0);F('console',(X0+X1)/2,(Y0+Y1)/2,0);break;
     case 'toilet':for(let i=0;i<Math.max(1,Math.floor(W/1.2));i++)F('locker',X0+.4+i*1.2,Y0+.3,0);break;
+    case 'classroom':{const nc=cntN((W-1)/1.6,5),nr=cntN((D-2.4)/1.6,4);for(let j=0;j<nr;j++)for(let i=0;i<nc;i++)F('desk',X0+1+i*1.6,Y0+2.4+j*1.6,0);F('desk',mxX,Y0+.8,0);F('shelf',X1-.3,myY,1);break}
+    case 'library':{for(let j=0;Y0+.8+j*2.2<Y1-2;j++)rowX('bookcase',cntN((W-1)/1.3,8),Y0+.8+j*2.2,1.3,0);F('table',mxX,Y1-.9,0);break}
+    case 'gym':{rowX('weights',cntN((W-1)/1.8,5),Y0+.5,1.8,0);rowX('treadmill',cntN((W-1)/1.1,5),Y1-1,1.1,0);F('bench',mxX,myY,0);break}
+    case 'kitchen':{rowX('counter',cntN((W-1.4)/2,4),Y0+.4,2,0);F('cooker',X1-.5,Y0+.5,0);F('fridge',X1-.5,Y1-.5,0);F('table',mxX,myY+.4,0);break}
+    case 'pub':{P('box',mxX,Y0+.9,0,Math.max(2,W-2),.6,1.05,'#6a5a46');for(let i=0;i<cntN((W-2)/1.1,6);i++)P('cyl',X0+1.3+i*1.1,Y0+1.5,0,.4,.4,.7,'#4a3b2a');for(let i=0;i<cntN((W-1)/2.4,3);i++)for(let j=0;j<cntN((D-4)/2.4,2);j++)F('table',X0+1.4+i*2.4,Y0+3.4+j*2.4,0);rowX('barrel',cntN((W-1)/1.1,4),Y1-.5,1.1,0);break}
+    case 'shop':{for(let j=0;Y0+1.4+j*2<Y1-2;j++)rowX('shelf',cntN((W-1)/1.5,5),Y0+1.4+j*2,1.5,0);F('counter',X1-1.6,Y1-.7,0);F('terminal',X1-1,Y1-.7,0);break}
+    case 'bath':{F('toilet',X0+.5,Y0+.5,0);F('sink',X0+1.5,Y0+.4,0);F('bath',X1-1,Y1-.5,0);break}
+    case 'serverroom':{for(let j=0;Y0+.8+j*2.2<Y1-.6;j++)rowX('server',cntN((W-1)/.8,8),Y0+.8+j*2.2,.8,0);F('terminal',X1-.5,Y1-.4,0);break}
+    case 'throne':{F('throne',mxX,Y0+.9,0);F('stripe',mxX,myY,1);for(let y=Y0+2;y<Y1-1;y+=2.5){F('pillar',X0+1.2,y,0);F('pillar',X1-1.2,y,0)}break}
+    case 'chapel':{const nr=cntN((D-3)/1.4,6);for(let j=0;j<nr;j++){F('pew',X0+(W/2-1.6),Y0+2.6+j*1.4,0);F('pew',X0+(W/2+1.6),Y0+2.6+j*1.4,0)}F('altar',mxX,Y0+.8,0);break}
+    case 'barracks':{const n=cntN((W-.8)/1.1,6);for(let i=0;i<n;i++){F('bed',X0+1+i*2.1,Y0+.6,0);F('bed',X0+1+i*2.1,Y1-.6,0);if(X0+1+i*2.1>X1-2.4)break}F('locker',X1-.4,myY,1);break}
+    case 'vault':{rowX('safe',cntN((W-1)/1,6),Y0+.5,1,0);F('crate',mxX,myY,0);F('crate',mxX+1.1,myY,0);break}
+    case 'workshop':{rowX('workbench',cntN((W-1)/1.9,4),Y0+.5,1.9,0);F('generator',X1-1,Y1-.7,0);F('barrel',X0+.5,Y1-.5,0);F('barrel',X0+1.2,Y1-.5,0);break}
+    case 'warehouse':{for(let j=0;Y0+1+j*3<Y1-1.5;j++)rowX('pallet',cntN((W-1)/2.8,6),Y0+1+j*3,2.8,0);break}
+    case 'garage':{for(let j=0;j<cntN((D-.6)/2.4,3);j++)F('car',mxX,Y0+1.2+j*2.4,0);F('workbench',X0+1,Y1-.5,0);break}
+    case 'bedroom':{F('bed',X0+1.2,Y0+.8,0);F('cabinet',X1-.4,Y0+.4,0);F('desk',X1-1.2,Y1-.6,0);break}
+    case 'living':{F('sofa',mxX,Y1-.6,0);F('table',mxX,myY,0);F('shelf',X0+.3,myY,1);F('terminal',X1-.5,Y0+.5,0);break}
+    case 'hall':{for(const[a,b]of[[.28,.28],[.72,.28],[.28,.72],[.72,.72]])F('pillar',X0+W*a,Y0+D*b,0);F('crate',mxX,myY,0);F('crate',X0+1,Y0+1,0);F('crate',X1-1,Y1-1,0);break}
+    case 'morgue':{for(let j=0;j<cntN((D-1)/1.2,3);j++)F('stretcher',X0+1.2,Y0+.9+j*1.2,0);F('cabinet',X1-.4,Y0+.4,0);F('sink',X1-.5,Y1-.4,0);break}
+    case 'reception':{F('counter',mxX,Y0+1.2,0);F('terminal',mxX,Y0+1.2,0);F('seats',X0+1.4,Y1-.5,0);F('seats',X1-1.4,Y1-.5,0);F('table',mxX,Y1-1.2,0);break}
     case 'lab':F('table',X0+1.2,(Y0+Y1)/2,0);F('table',(X0+X1)/2+1,(Y0+Y1)/2,0);F('shelf',X1-.3,Y0+1.2,1);F('console',X0+.5,Y1-.5,0);break}}
 /* ----- modular pieces and layouts: pieces live in a library, a layout places them and snaps their doorways together ----- */
 const DOORT=['door','dbl','leaf','arch','bars'];
@@ -2467,7 +2496,7 @@ function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
-const THEME_MAT={ship:'metal',sewer:'concrete',bunker:'concrete',office:'drywall',dungeon:'stone',hospital:'drywall',prison:'concrete',subway:'concrete'},STYLE_MAT={afghan:'mudbrick',italian:'brick',american:'brick'};
+const THEME_MAT={warehouse:'concrete',factory:'metal',school:'drywall',hotel:'drywall',church:'stone',castle:'stone',laboratory:'metal',ship:'metal',sewer:'concrete',bunker:'concrete',office:'drywall',dungeon:'stone',hospital:'drywall',prison:'concrete',subway:'concrete'},STYLE_MAT={afghan:'mudbrick',italian:'brick',american:'brick'};
 const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]||'brick');
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
@@ -2587,6 +2616,22 @@ function cusExample(kind){const p=cusNew();
     else if(th==='prison'){const a=p.floors[0];R(a,0,12,48,20);for(let i=0;i<8;i++){R(a,i*6,0,i*6+6,12);a.ops.push({t:'bars',x:i*6+3,y:12})}R(a,0,20,24,30);R(a,24,20,48,30);a.ops.push({t:'leaf',x:12,y:20},{t:'leaf',x:36,y:20},{t:'leaf',x:0,y:16})}
     else if(th==='subway'){const a=p.floors[0],b=nf();p.floors.push(b);R(a,0,0,60,6);R(a,0,6,60,18);a.ops.push({t:'arch',x:8,y:6},{t:'arch',x:22,y:6},{t:'arch',x:38,y:6},{t:'arch',x:52,y:6});a.stairs.push({kind:'U',x:56,y:8,dir:0});
       R(b,36,6,60,18);b.ops.push({t:'dbl',x:36,y:12},{t:'big',x:48,y:18})}
+    else if(th==='warehouse'){const a=p.floors[0];R(a,0,0,80,44,'warehouse');R(a,80,0,104,22,'office');R(a,80,22,104,44,'bath');
+      a.ops.push({t:'big',x:0,y:22},{t:'big',x:40,y:44},{t:'big',x:40,y:0},{t:'door',x:80,y:11},{t:'door',x:80,y:33},{t:'win',x:92,y:0},{t:'win',x:100,y:0})}
+    else if(th==='factory'){const a=p.floors[0];R(a,0,0,70,44,'workshop');R(a,70,0,100,44,'engine');R(a,0,44,36,64,'office');R(a,36,44,70,64,'storage');
+      a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:70,y:22},{t:'door',x:18,y:44},{t:'door',x:53,y:44},{t:'big',x:100,y:22})}
+    else if(th==='school'){const a=p.floors[0];R(a,0,14,64,20);for(let i=0;i<4;i++){R(a,i*16,0,i*16+16,14,'classroom');a.ops.push({t:'door',x:i*16+8,y:14},{t:'win',x:i*16+8,y:0})}
+      R(a,0,20,22,34,'library');R(a,22,20,44,34,'gym');R(a,44,20,64,34,'canteen');a.ops.push({t:'door',x:11,y:20},{t:'dbl',x:33,y:20},{t:'door',x:54,y:20},{t:'dbl',x:0,y:17})}
+    else if(th==='hotel'){const a=p.floors[0],b=nf();p.floors.push(b);
+      for(const f of[a,b]){R(f,0,12,50,18);for(let i=0;i<4;i++){R(f,i*12,0,i*12+12,12,'bedroom');f.ops.push({t:'door',x:i*12+6,y:12},{t:'win',x:i*12+6,y:0})}
+        R(f,0,18,16,30,f===a?'reception':'bedroom');R(f,16,18,34,30,f===a?'canteen':'bath');R(f,34,18,50,30);f.ops.push({t:'door',x:8,y:18},{t:'door',x:25,y:18})}
+      a.ops.push({t:'dbl',x:0,y:15});a.stairs.push({kind:'U',x:42,y:19,dir:0});b.ops.push({t:'door',x:42,y:18})}
+    else if(th==='church'){const a=p.floors[0];R(a,0,10,50,26,'chapel');R(a,50,14,62,22,'chapel');R(a,0,0,20,10,'library');R(a,30,0,50,10,'storage');
+      a.ops.push({t:'dbl',x:0,y:18},{t:'arch',x:50,y:18},{t:'door',x:10,y:10},{t:'door',x:40,y:10},{t:'win',x:10,y:26},{t:'win',x:20,y:26},{t:'win',x:30,y:26},{t:'win',x:40,y:26})}
+    else if(th==='castle'){const a=p.floors[0];R(a,10,10,40,30,'throne');R(a,0,10,10,30,'armoury');R(a,40,10,50,30,'vault');R(a,10,0,40,10,'barracks');R(a,10,30,40,40,'kitchen');
+      a.ops.push({t:'door',x:10,y:20},{t:'door',x:40,y:20},{t:'arch',x:25,y:10},{t:'arch',x:25,y:30},{t:'dbl',x:25,y:40},{t:'win',x:0,y:20},{t:'win',x:50,y:20})}
+    else if(th==='laboratory'){const a=p.floors[0];R(a,0,10,60,16);R(a,0,0,20,10,'lab');R(a,20,0,40,10,'serverroom');R(a,40,0,60,10,'cryo');R(a,0,16,30,28,'lab');R(a,30,16,60,28,'airlock');
+      a.ops.push({t:'leaf',x:10,y:10},{t:'leaf',x:30,y:10},{t:'leaf',x:50,y:10},{t:'leaf',x:15,y:16},{t:'dbl',x:45,y:16},{t:'dbl',x:0,y:13},{t:'glass',x:5,y:0},{t:'glass',x:50,y:28})}
     else if(th==='cave'){const a=p.floors[0];R(a,0,0,16,12);R(a,16,4,30,10);R(a,30,0,46,14);R(a,10,12,24,26);R(a,24,14,40,26);
       a.ops.push({t:'arch',x:16,y:7},{t:'arch',x:30,y:7},{t:'arch',x:14,y:12},{t:'arch',x:24,y:20},{t:'arch',x:35,y:14})}
     else{const a=p.floors[0];R(a,10,10,34,24);R(a,0,0,16,10);R(a,34,0,50,10);R(a,34,24,50,34);R(a,0,24,10,34);R(a,10,24,34,34);
@@ -2730,7 +2775,7 @@ build();
 
 
 /* ----- plan editor: select, move, copy, paste, mirror, prefabs, room types ----- */
-const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine / reactor room',quarters:'Crew quarters',airlock:'Airlock',cryo:'Cryo bay',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen / mess',bridge:'Bridge / flight deck',toilet:'Toilets',lab:'Laboratory'};
+const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine / reactor room',quarters:'Crew quarters',airlock:'Airlock',cryo:'Cryo bay',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen / mess',bridge:'Bridge / flight deck',toilet:'Toilets',warehouse:'Warehouse racking',garage:'Garage',workshop:'Workshop',classroom:'Classroom',library:'Library',gym:'Gym',kitchen:'Kitchen',pub:'Bar / tavern',shop:'Shop',bath:'Bathroom',bedroom:'Bedroom',living:'Living room',reception:'Reception',serverroom:'Server room',vault:'Vault',barracks:'Barracks',throne:'Throne room',chapel:'Chapel / nave',hall:'Arena / hall (pillars)',morgue:'Morgue',lab:'Laboratory'};
 $('pRoomT').innerHTML=Object.entries(RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 const SELK=['rooms','walls','ops','stairs','items','tubes','marks','plats'];
 CUS.sel=null;CUS.sd=null;CUS.clip=null;
@@ -2851,8 +2896,52 @@ const TPL={
  'Canteen and kitchen':(T,R)=>{R(0,0,30,18,'canteen');R(30,0,42,18,'storage');T.ops.push({t:'door',x:30,y:9},{t:'door',x:15,y:18})},
  'Open office with meeting rooms':(T,R)=>{R(0,0,40,20,'office');R(40,0,56,10,'office');R(40,10,56,20,'office');T.ops.push({t:'door',x:40,y:5},{t:'door',x:40,y:15},{t:'door',x:20,y:20})},
  'Armoury and corridor':(T,R)=>{R(0,0,24,6);R(0,6,12,16,'armoury');R(12,6,24,16,'storage');T.ops.push({t:'door',x:6,y:6},{t:'door',x:18,y:6},{t:'door',x:0,y:3})},
- 'Lab suite':(T,R)=>{R(0,0,26,14,'lab');R(26,0,40,14,'lab');R(0,14,40,20);T.ops.push({t:'door',x:26,y:7},{t:'door',x:13,y:14},{t:'door',x:33,y:14})}};
-for(const k of Object.keys(TPL)){const o=document.createElement('option');o.value=k;o.textContent=k;$('pTpl').append(o)}
+ 'Lab suite':(T,R)=>{R(0,0,26,14,'lab');R(26,0,40,14,'lab');R(0,14,40,20);T.ops.push({t:'door',x:26,y:7},{t:'door',x:13,y:14},{t:'door',x:33,y:14})}, 'Cryo bay and corridor':(T,R)=>{R(0,0,40,6);R(0,6,40,22,'cryo');T.ops.push({t:'door',x:20,y:6},{t:'door',x:0,y:3},{t:'door',x:40,y:3})},
+ 'Airlock chain (3)':(T,R)=>{R(0,0,12,10,'airlock');R(12,0,24,10,'airlock');R(24,0,36,10,'airlock');T.ops.push({t:'door',x:0,y:5},{t:'dbl',x:12,y:5},{t:'dbl',x:24,y:5},{t:'door',x:36,y:5})},
+ 'Reactor core hall':(T,R)=>{R(0,0,40,40,'engine');R(40,14,52,26);T.ops.push({t:'dbl',x:40,y:20},{t:'door',x:52,y:20},{t:'door',x:20,y:0})},
+ 'Hangar bay':(T,R)=>{R(0,0,60,40,'storage');R(60,12,72,28);T.ops.push({t:'big',x:30,y:0},{t:'big',x:30,y:40},{t:'dbl',x:60,y:20},{t:'door',x:72,y:20})},
+ 'Observation lounge':(T,R)=>{R(0,0,30,16,'canteen');T.ops.push({t:'glass',x:6,y:0},{t:'glass',x:15,y:0},{t:'glass',x:24,y:0},{t:'door',x:15,y:16})},
+ 'Surgery suite':(T,R)=>{R(0,0,16,14,'medbay');R(16,0,32,14,'medbay');R(0,14,32,20);T.ops.push({t:'door',x:8,y:14},{t:'door',x:24,y:14},{t:'door',x:0,y:17},{t:'door',x:32,y:17})},
+ 'Morgue and prep':(T,R)=>{R(0,0,24,14,'morgue');R(24,0,36,14,'lab');R(0,14,36,20);T.ops.push({t:'door',x:12,y:14},{t:'door',x:30,y:14},{t:'door',x:36,y:17})},
+ 'Reception and waiting room':(T,R)=>{R(0,0,24,16,'reception');R(24,0,40,16,'office');T.ops.push({t:'dbl',x:0,y:8},{t:'door',x:24,y:8},{t:'win',x:12,y:0})},
+ 'Server room and IT office':(T,R)=>{R(0,0,20,14,'serverroom');R(20,0,40,14,'office');T.ops.push({t:'door',x:20,y:7},{t:'door',x:30,y:14},{t:'door',x:10,y:14})},
+ 'Executive suite':(T,R)=>{R(0,0,24,16,'office');R(24,0,36,16,'living');R(0,16,24,24,'bath');T.ops.push({t:'dbl',x:12,y:16},{t:'door',x:24,y:8},{t:'win',x:6,y:0},{t:'win',x:18,y:0}) },
+ 'Call centre floor':(T,R)=>{R(0,0,50,26,'office');R(50,0,64,12,'canteen');R(50,12,64,26,'toilet');T.ops.push({t:'door',x:50,y:6},{t:'door',x:50,y:19},{t:'dbl',x:25,y:26})},
+ 'Barracks with armoury':(T,R)=>{R(0,0,30,16,'barracks');R(30,0,40,16,'armoury');T.ops.push({t:'door',x:30,y:8},{t:'door',x:15,y:16},{t:'door',x:0,y:8})},
+ 'Command post':(T,R)=>{R(0,0,24,16,'bridge');R(24,0,36,16,'office');R(0,16,36,22);T.ops.push({t:'door',x:12,y:16},{t:'door',x:30,y:16},{t:'door',x:24,y:8},{t:'door',x:0,y:19})},
+ 'Vault and antechamber':(T,R)=>{R(0,0,16,16,'vault');R(16,0,30,16,'office');T.ops.push({t:'dbl',x:16,y:8},{t:'door',x:30,y:8})},
+ 'Guard post':(T,R)=>{R(0,0,12,10,'barracks');R(12,0,24,10,'armoury');T.ops.push({t:'door',x:12,y:5},{t:'door',x:6,y:10},{t:'win',x:6,y:0})},
+ 'Interrogation rooms':(T,R)=>{R(0,0,12,10);R(12,0,24,10);R(0,10,24,16);T.ops.push({t:'glass',x:12,y:5},{t:'door',x:6,y:10},{t:'door',x:18,y:10},{t:'door',x:0,y:13})},
+ 'Solitary row (4)':(T,R)=>{R(0,6,32,12);for(let i=0;i<4;i++){R(i*8,-6,i*8+8,6,'cell');T.ops.push({t:'leaf',x:i*8+4,y:6})}T.ops.push({t:'door',x:0,y:9})},
+ 'Throne room and antechamber':(T,R)=>{R(0,0,40,24,'throne');R(0,24,40,32);T.ops.push({t:'dbl',x:20,y:24},{t:'door',x:0,y:28},{t:'door',x:40,y:28})},
+ 'Chapel nave':(T,R)=>{R(0,0,36,20,'chapel');R(36,6,46,14,'chapel');T.ops.push({t:'dbl',x:0,y:10},{t:'arch',x:36,y:10},{t:'win',x:10,y:0},{t:'win',x:20,y:0},{t:'win',x:30,y:0})},
+ 'Crypt (sarcophagus hall)':(T,R)=>{R(0,0,30,14,'vault');R(0,14,30,20);T.ops.push({t:'arch',x:15,y:14},{t:'door',x:30,y:17})},
+ 'Tavern and kitchen':(T,R)=>{R(0,0,30,20,'pub');R(30,0,42,20,'kitchen');T.ops.push({t:'door',x:30,y:10},{t:'dbl',x:0,y:10},{t:'win',x:10,y:0},{t:'win',x:20,y:0})},
+ 'Blacksmith workshop':(T,R)=>{R(0,0,24,16,'workshop');R(24,0,34,16,'storage');T.ops.push({t:'big',x:0,y:8},{t:'door',x:24,y:8})},
+ 'Apartment (1 bed)':(T,R)=>{R(0,0,24,16,'living');R(24,0,36,16,'bedroom');R(24,16,36,24,'bath');R(0,16,24,24,'kitchen');T.ops.push({t:'door',x:24,y:8},{t:'door',x:30,y:16},{t:'door',x:12,y:16},{t:'door',x:0,y:8},{t:'win',x:12,y:0},{t:'win',x:30,y:0})},
+ 'Hotel corridor (6 rooms)':(T,R)=>{R(0,6,48,12);for(let i=0;i<3;i++){R(i*16,-8,i*16+16,6,'bedroom');T.ops.push({t:'door',x:i*16+8,y:6});R(i*16,12,i*16+16,26,'bedroom');T.ops.push({t:'door',x:i*16+8,y:12})}T.ops.push({t:'door',x:0,y:9})},
+ 'Shop with stockroom':(T,R)=>{R(0,0,28,18,'shop');R(28,0,40,18,'warehouse');T.ops.push({t:'dbl',x:0,y:9},{t:'door',x:28,y:9},{t:'win',x:14,y:0},{t:'win',x:14,y:18})},
+ 'Classroom block (3 + corridor)':(T,R)=>{R(0,12,48,18);for(let i=0;i<3;i++){R(i*16,0,i*16+16,12,'classroom');T.ops.push({t:'door',x:i*16+8,y:12},{t:'win',x:i*16+8,y:0})}T.ops.push({t:'dbl',x:0,y:15},{t:'door',x:48,y:15})},
+ 'Library hall':(T,R)=>{R(0,0,36,22,'library');R(36,0,48,22,'office');T.ops.push({t:'dbl',x:0,y:11},{t:'door',x:36,y:11})},
+ 'Gym':(T,R)=>{R(0,0,32,20,'gym');R(32,0,44,10,'bath');R(32,10,44,20,'storage');T.ops.push({t:'dbl',x:0,y:10},{t:'door',x:32,y:5},{t:'door',x:32,y:15})},
+ 'Garage and workshop':(T,R)=>{R(0,0,24,20,'garage');R(24,0,40,20,'workshop');T.ops.push({t:'big',x:0,y:10},{t:'door',x:24,y:10},{t:'big',x:12,y:20})},
+ 'Warehouse bay with offices':(T,R)=>{R(0,0,50,30,'warehouse');R(50,0,66,14,'office');R(50,14,66,30,'bath');T.ops.push({t:'big',x:0,y:15},{t:'big',x:25,y:30},{t:'door',x:50,y:7},{t:'door',x:50,y:22})},
+ 'Workshop and parts store':(T,R)=>{R(0,0,36,22,'workshop');R(36,0,52,22,'storage');T.ops.push({t:'big',x:0,y:11},{t:'door',x:36,y:11})},
+ 'Arena (pillars)':(T,R)=>{R(0,0,40,40,'hall');T.ops.push({t:'dbl',x:0,y:20},{t:'dbl',x:40,y:20},{t:'door',x:20,y:0},{t:'door',x:20,y:40})},
+ 'Cross junction':(T,R)=>{R(14,0,26,14);R(14,26,26,40);R(0,14,14,26);R(26,14,40,26);R(14,14,26,26);T.ops.push({t:'arch',x:20,y:14},{t:'arch',x:20,y:26},{t:'arch',x:14,y:20},{t:'arch',x:26,y:20})},
+ 'T junction':(T,R)=>{R(0,0,40,10);R(15,10,25,30);T.ops.push({t:'arch',x:20,y:10})},
+ 'L corridor':(T,R)=>{R(0,0,30,8);R(22,8,30,30);T.ops.push({t:'arch',x:26,y:8})},
+ 'Loop corridor':(T,R)=>{R(0,0,40,8);R(0,28,40,36);R(0,8,8,28);R(32,8,40,28);T.ops.push({t:'arch',x:4,y:8},{t:'arch',x:36,y:8},{t:'arch',x:4,y:28},{t:'arch',x:36,y:28})},
+ 'Choke point (two rooms)':(T,R)=>{R(0,0,24,20,'hall');R(24,7,32,13);R(32,0,56,20,'hall');T.ops.push({t:'arch',x:24,y:10},{t:'arch',x:32,y:10})}};
+const TPLG={'Spaceship':['Engine room','Crew quarters row (4 + corridor)','Bridge with airlock','Cryo bay and corridor','Airlock chain (3)','Reactor core hall','Hangar bay','Observation lounge'],
+ 'Medical':['Medbay with ward','Surgery suite','Morgue and prep'],
+ 'Office':['Open office with meeting rooms','Reception and waiting room','Server room and IT office','Executive suite','Call centre floor','Canteen and kitchen'],
+ 'Military and prison':['Cell block (6 cells + corridor)','Armoury and corridor','Barracks with armoury','Command post','Vault and antechamber','Guard post','Interrogation rooms','Solitary row (4)'],
+ 'Fantasy':['Throne room and antechamber','Chapel nave','Crypt (sarcophagus hall)','Tavern and kitchen','Blacksmith workshop'],
+ 'Civilian':['Apartment (1 bed)','Hotel corridor (6 rooms)','Shop with stockroom','Classroom block (3 + corridor)','Library hall','Gym','Garage and workshop'],
+ 'Industrial':['Lab suite','Warehouse bay with offices','Workshop and parts store'],
+ 'Level design':['Arena (pillars)','Cross junction','T junction','L corridor','Loop corridor','Choke point (two rooms)']};
+for(const[g,names]of Object.entries(TPLG)){const og=document.createElement('optgroup');og.label=g;for(const k of names){if(!TPL[k])continue;const o=document.createElement('option');o.value=k;o.textContent=k;og.append(o)}$('pTpl').append(og)}
 $('pTpl').onchange=()=>{const k=$('pTpl').value;$('pTpl').value='';if(!k)return;const T=emptyFloor(),R=(x0,y0,x1,y1,t)=>{cusAddRoom(T,x0,y0,x1,y1);if(t)T.rooms[T.rooms.length-1][4]=t};TPL[k](T,R);
   const c=$('pc'),at=[Math.round((c.clientWidth/2-CUS.ox)/(CUS.zoom*CG)/2)*2-20,Math.round((c.clientHeight/2-CUS.oy)/(CUS.zoom*CG)/2)*2-10],fl=cusFl();cusPush();selPaste(fl,T,at);dedupeFloor(fl);cusSave();cusDraw();toast('Inserted: '+k)};
 $('pMeasClr').onclick=()=>{CUS.meas=[];CUS.measA=null;cusDraw()};
