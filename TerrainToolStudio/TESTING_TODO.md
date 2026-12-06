@@ -84,5 +84,6 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Walk mode on a big building or street at high resolution: smooth enough? (buffers are now reused and off-screen faces skipped.) Note the building and screen size if it is still slow.
 - [ ] Walk mode feel: movement eases in and out, and resolution adapts to frame time (drops while a frame takes over 12 ms, recovers when fast). Check it feels smooth rather than floaty.
 - [ ] Walk game feel: head bob while walking (smaller crouched or prone), view dip on landing, wider field of view while sprinting, smooth stair stepping.
+- [ ] Walk extras: Q and R lean around corners (stops at walls), M mutes footsteps, jump works just after leaving a ledge and just before landing, the preset menu next to Walk changes eye height and speed.
 - [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
 - [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.

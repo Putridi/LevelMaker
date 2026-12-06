@@ -255,7 +255,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
-<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><select id="walkPre" title="Walk preset: eye height and speeds, to judge scale for your game"><option value="0">Walk: default</option><option value="1">Tactical (slower, 1.7 m)</option><option value="2">Arcade (fast)</option><option value="3">Child (1.3 m)</option></select><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
 <div id="gallery"></div>
@@ -2272,6 +2272,12 @@ let flyCeil=false;const flyKeys={};
 /* ----- first-person walk mode: WASD, mouse look, Shift sprint, Ctrl crouch, Z prone, Space jump ----- */
 const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
 const STANCE=[{h:1.8,eye:1.65,sp:3.2,run:5.6},{h:1.2,eye:1.05,sp:1.6,run:2.4},{h:.6,eye:.45,sp:.8,run:1.1}],WR=.3,WSTEP=.45;
+const WPRE=[[1.8,1.65,3.2,5.6],[1.85,1.72,2.7,4.8],[1.8,1.65,4.4,7.5],[1.4,1.25,2.6,4.4]];
+function walkPreset(i){const p=WPRE[i]||WPRE[0],S0=STANCE[0];S0.h=p[0];S0.eye=p[1];S0.sp=p[2];S0.run=p[3];const k=p[1]/1.65;STANCE[1].eye=1.05*k;STANCE[1].sp=p[2]*.5;STANCE[1].run=p[2]*.75;STANCE[2].eye=.45*k;STANCE[2].sp=p[2]*.25;STANCE[2].run=p[2]*.35;STANCE[1].h=1.2*k;STANCE[2].h=.6*k}
+addEventListener('DOMContentLoaded',()=>{const e=$('walkPre');e.value=localStorage.getItem('studioWalkPre')||'0';walkPreset(+e.value);e.onchange=()=>{localStorage.setItem('studioWalkPre',e.value);walkPreset(+e.value)}});
+let wAudio=null,wMute=localStorage.getItem('studioWalkMute')==='1';
+function walkStep(vol,low){if(wMute)return;try{if(!wAudio)wAudio=new(window.AudioContext||window.webkitAudioContext)();const a=wAudio;if(a.state==='suspended')a.resume();const n=a.sampleRate*.09|0,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+  const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=(low?380:620)*(.85+Math.random()*.3);const g=a.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
   for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
     const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
@@ -2311,7 +2317,10 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   {const vx=W.mx,vy=W.my,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));if(vx||vy)
     for(let i=0;i<n;i++){const r=walkPush(W.x+vx*dt/n,W.y+vy*dt/n,W.z,S.h);W.x=r[0];W.y=r[1]}}
   const gz=walkGround(W.x,W.y,W.z);
-  if(K.Space&&!W.air&&!W.spaceHeld){W.spaceHeld=true;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else if(W.stance===0){W.vz=5.2;W.air=true}}
+  if(K.Space&&!W.spaceHeld){W.spaceHeld=true;W.jb=.14}
+  W.jb=Math.max(0,(W.jb||0)-dt);W.coy=W.air?(W.coy||0)+dt:0;
+  if(W.jb>0&&(!W.air||(W.coy<.12&&W.vz<=0&&!W.jumped))){if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2]){W.prone=false;W.jb=0}}else if(W.stance===0){W.vz=5.2;W.air=true;W.jumped=true;W.jb=0}}
+  if(!W.air)W.jumped=false;
   if(!K.Space)W.spaceHeld=false;
   if(W.air||W.z>gz+.35){W.air=true;W.vz-=16*dt;W.z+=W.vz*dt;const c=W.vz>0?walkCeil(W.x,W.y,W.z-W.vz*dt,S.h):1e9;if(W.z+S.h>c){W.z=c-S.h;W.vz=0}
     const g2=walkGround(W.x,W.y,W.z-W.vz*dt);if(W.z<=g2&&W.vz<=0){W.z=g2;W.vz=0;W.air=false}}
@@ -2324,7 +2333,11 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   W.bt=(W.bt||0)+(grounded?spd*dt*(W.stance?1.3:1.7):0);W.ba=(W.ba||0)+((grounded&&spd>.3?1:0)-(W.ba||0))*Math.min(1,dt*8);
   const amp=(W.stance===2?.008:W.stance===1?.018:.032)*(K.Shift?1.35:1)*W.ba,bob=Math.abs(Math.sin(W.bt))*amp-amp*.5,sway=Math.cos(W.bt)*amp*.6;
   W.fv=(W.fv||1.2)+(((K.Shift&&fw>0&&spd>S.sp*.8)?1.32:1.2)-(W.fv||1.2))*Math.min(1,dt*6);
-  F.x=W.x+Math.sin(W.yaw)*sway;F.y=W.y-Math.cos(W.yaw)*sway;F.z=W.cz+W.eye+bob-W.dip;F.yaw=W.yaw;F.pitch=W.pitch;F.fov=W.fv}
+  const lt=(K.KeyR?1:0)-(K.KeyQ?1:0);W.lean=(W.lean||0)+(lt-(W.lean||0))*Math.min(1,dt*9);let ox=0,oy=0;
+  if(Math.abs(W.lean)>.01){const L=W.lean*.42,tx2=W.x+Math.sin(W.yaw)*L,ty2=W.y-Math.cos(W.yaw)*L,rr=walkPush(tx2,ty2,W.z+.1,S.h);ox=rr[0]-W.x;oy=rr[1]-W.y}
+  if(grounded&&spd>.5&&Math.floor(W.bt/Math.PI)!==Math.floor((W.bt-spd*dt*(W.stance?1.3:1.7))/Math.PI))walkStep(Math.min(.5,.12+spd*.05),W.stance>0);
+  if(W.dip>.05&&W.dip>(W.pdip||0))walkStep(.35,true);W.pdip=W.dip;
+  F.x=W.x+ox+Math.sin(W.yaw)*sway;F.y=W.y+oy-Math.cos(W.yaw)*sway;F.z=W.cz+W.eye+bob-W.dip;F.yaw=W.yaw;F.pitch=W.pitch;F.fov=W.fv}
 function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind==='spawn');if(mk)return{x:mk.x,y:mk.y,z:mk.z||0,yaw:(mk.yaw||0)*Math.PI/180};
   const r=(it.info&&it.info.rooms||[])[0];if(r)return{x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2,z:r.z0||0,yaw:0};return{x:0,y:0,z:0,yaw:0}}
 function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
@@ -2340,7 +2353,7 @@ function walkCleanup(){WALK.on=false;$('walkBtn').classList.remove('on');walkHud
 function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
 function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
-  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · E use door · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
+  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · Q / R lean · M footsteps · E use door · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
 
 /* ----- pictures: a PNG of the view, and a turntable video ----- */
 function stamp(){return new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')}
@@ -2366,8 +2379,9 @@ if(!localStorage.getItem('studioTour'))setTimeout(()=>tourGo(0),1200);
 $('walkBtn').onclick=walkEnter;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
 big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
 addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
-const WALKK=['KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
+const WALKK=['KeyQ','KeyR','KeyM','KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
 addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;e.preventDefault();e.stopImmediatePropagation();
+  if(e.code==='KeyM'){if(!e.repeat){wMute=!wMute;localStorage.setItem('studioWalkMute',wMute?'1':'0');toast(wMute?'Footsteps off':'Footsteps on')}return}
   if(e.code==='KeyE'){if(!e.repeat)walkUse();return}
   if(e.code==='KeyZ'){if(!e.repeat){const W=view.walk;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else W.prone=true}return}
   WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
