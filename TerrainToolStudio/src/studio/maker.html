@@ -251,7 +251,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
-<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
 <div id="gallery"></div>
@@ -478,6 +478,65 @@ $('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn'
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
   view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed.');show()};
 let flyCeil=false;const flyKeys={};
+/* ----- first-person walk mode: WASD, mouse look, Shift sprint, Ctrl crouch, Z prone, Space jump ----- */
+const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
+const STANCE=[{h:1.8,eye:1.65,sp:3.2,run:5.6},{h:1.2,eye:1.05,sp:1.6,run:2.4},{h:.6,eye:.45,sp:.8,run:1.1}],WR=.3,WSTEP=.45;
+function walkBuild(it){const g=new Map(),cell=WALK.cell;
+  for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'))continue;
+    const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
+    for(let gx=Math.floor((p.x-ex)/cell);gx<=Math.floor((p.x+ex)/cell);gx++)for(let gy=Math.floor((p.y-ey)/cell);gy<=Math.floor((p.y+ey)/cell);gy++){const k=gx+','+gy;let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(b)}}
+  WALK.grid=g;WALK.pcs=it.pieces}
+function walkNear(x,y,r){const out=new Set(),c=WALK.cell;for(let gx=Math.floor((x-r)/c);gx<=Math.floor((x+r)/c);gx++)for(let gy=Math.floor((y-r)/c);gy<=Math.floor((y+r)/c);gy++){const l=WALK.grid.get(gx+','+gy);if(l)for(const b of l)out.add(b)}return out}
+// push the walker's circle out of every box that is in the way at body height
+function walkPush(x,y,feet,h){let px=x,py=y,hit=false;
+  for(const b of walkNear(x,y,WR+.5)){if(b.z1<=feet+WSTEP||b.z0>=feet+h)continue;
+    const dx=px-b.x,dy=py-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c,qx=Math.max(-b.hl,Math.min(b.hl,lx)),qy=Math.max(-b.hd,Math.min(b.hd,ly)),ex=lx-qx,ey=ly-qy,d2=ex*ex+ey*ey;if(d2>=WR*WR)continue;
+    let nx,ny,pen;if(d2>1e-8){const d=Math.sqrt(d2);nx=ex/d;ny=ey/d;pen=WR-d}else{const ox=b.hl-Math.abs(lx),oy=b.hd-Math.abs(ly);if(ox<oy){nx=lx<0?-1:1;ny=0;pen=ox+WR}else{nx=0;ny=ly<0?-1:1;pen=oy+WR}}
+    px+=(nx*b.c-ny*b.s)*pen;py+=(nx*b.s+ny*b.c)*pen;hit=true}
+  return[px,py,hit]}
+function walkGround(x,y,feet){let g=0;for(const b of walkNear(x,y,WR+1)){if(b.z1>feet+WSTEP||b.z1<=g)continue;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c;if(Math.abs(lx)<=b.hl+.05&&Math.abs(ly)<=b.hd+.05)g=b.z1}return g}
+function walkCeil(x,y,feet,h){let c=1e9;for(const b of walkNear(x,y,WR+1)){if(b.z0<feet+WSTEP||b.z0>=feet+h+.01)continue;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c,qx=Math.max(-b.hl,Math.min(b.hl,lx)),qy=Math.max(-b.hd,Math.min(b.hd,ly));if((lx-qx)**2+(ly-qy)**2<WR*WR&&b.z0<c)c=b.z0}return c}
+function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it)return;if(WALK.pcs!==it.pieces)walkBuild(it);const K=WALK.keys;
+  const want=W.prone?2:K.Control?1:0;
+  if(want>=W.stance)W.stance=want;else if(!walkPush(W.x,W.y,W.z,STANCE[want].h)[2])W.stance=want;
+  const S=STANCE[W.stance];W.eye+=(S.eye-W.eye)*Math.min(1,dt*12);
+  let fw=(K.KeyW?1:0)-(K.KeyS?1:0),sd=(K.KeyD?1:0)-(K.KeyA?1:0);const ln=Math.hypot(fw,sd);
+  if(ln){const sp=(K.Shift&&fw>0?S.run:S.sp)/ln,cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),vx=(fw*cy+sd*sy)*sp,vy=(fw*sy-sd*cy)*sp,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));
+    for(let i=0;i<n;i++){const r=walkPush(W.x+vx*dt/n,W.y+vy*dt/n,W.z,S.h);W.x=r[0];W.y=r[1]}}
+  const gz=walkGround(W.x,W.y,W.z);
+  if(K.Space&&!W.air&&!W.spaceHeld){W.spaceHeld=true;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else if(W.stance===0){W.vz=5.2;W.air=true}}
+  if(!K.Space)W.spaceHeld=false;
+  if(W.air||W.z>gz+.35){W.air=true;W.vz-=16*dt;W.z+=W.vz*dt;const c=W.vz>0?walkCeil(W.x,W.y,W.z-W.vz*dt,S.h):1e9;if(W.z+S.h>c){W.z=c-S.h;W.vz=0}
+    const g2=walkGround(W.x,W.y,W.z-W.vz*dt);if(W.z<=g2&&W.vz<=0){W.z=g2;W.vz=0;W.air=false}}
+  else{W.z=gz;W.vz=0}
+  F.x=W.x;F.y=W.y;F.z=W.z+W.eye;F.yaw=W.yaw;F.pitch=W.pitch}
+function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind==='spawn');if(mk)return{x:mk.x,y:mk.y,z:mk.z||0,yaw:(mk.yaw||0)*Math.PI/180};
+  const r=(it.info&&it.info.rooms||[])[0];if(r)return{x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2,z:r.z0||0,yaw:0};return{x:0,y:0,z:0,yaw:0}}
+function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
+  if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
+  if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
+  const it2=items[selected];walkBuild(it2);const sp=walkSpawn(it2);
+  // the lit marker is where a player would stand; find the floor under it
+  const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
+  view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
+  walkHud(true);big.requestPointerLock&&big.requestPointerLock();show()}
+function walkLeave(){if(document.pointerLockElement)document.exitPointerLock();view={yaw:-.75,pitch:.5,zoom:1};if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}walkCleanup();show()}
+function walkCleanup(){WALK.on=false;$('walkBtn').classList.remove('on');walkHud(false);for(const k in WALK.keys)delete WALK.keys[k]}
+function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
+  WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
+function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
+  $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
+$('walkBtn').onclick=walkEnter;
+big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
+addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
+const WALKK=['KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
+addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;e.preventDefault();e.stopImmediatePropagation();
+  if(e.code==='KeyZ'){if(!e.repeat){const W=view.walk;if(W.prone){if(!walkPush(W.x,W.y,W.z,STANCE[0].h)[2])W.prone=false}else W.prone=true}return}
+  WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
+addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Control;else if(e.code.startsWith('Shift'))delete WALK.keys.Shift;else delete WALK.keys[e.code]});
+addEventListener('blur',()=>{for(const k in WALK.keys)delete WALK.keys[k]});
+let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
+
 addEventListener('keydown',e=>{if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});
 let flyT=0;(function flyLoop(ts){const dt=Math.min(.05,(ts-flyT)/1000||0);flyT=ts;if(view.fly&&Object.keys(flyKeys).length&&!(CUS&&CUS.open)){const F=view.fly,c=flyAxes(),sp=F.speed*dt*(e_shift?3:1);let mv=[0,0,0];
@@ -569,6 +628,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
   if(tool==='move'){let best=null,bd=tol;for(const a of gz.axes){const d=nearSeg(px,py,gz.P0,a.p1);if(d<bd){bd=d;best=a.i}}return best===null?null:{kind:'axis',i:best}}
   if(tool==='rotate'){for(let j=0;j<gz.ring.length-1;j++)if(nearSeg(px,py,gz.ring[j],gz.ring[j+1])<tol)return{kind:'rot'}}return null}
 big.onpointerdown=e=>{
+  if(view.walk)return;
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
@@ -612,7 +672,7 @@ big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptra
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
-big.onwheel=e=>{e.preventDefault();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
+big.onwheel=e=>{e.preventDefault();if(view.walk)return;if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
 addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
