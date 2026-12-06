@@ -2017,10 +2017,10 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       sync(b)}
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
-      for(const b of bodies){if(b.gone||b.tool||b.sub&&false||b.kind==='rebar'||!b.bb||b.bb[2]<.45)continue;if(b.static?(b.gf||!b.decor):!b.asleep)continue;cand.push(b)}
+      for(const b of bodies){if(b.gone||b.tool||b.sub&&false||b.kind==='rebar'||!b.bb||b.bb[2]<.45)continue;if(b.static||!b.asleep)continue;cand.push(b)}
       for(const b of cand){const x0=b.bb[0]+.02,y0=b.bb[1]+.02,x1=b.bb[3]-.02,y1=b.bb[4]-.02,lo=b.bb[2]-.3;let sup=false;
         for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
-        if(!sup){if(b.static)free(b,[0,0,0]);else{b.asleep=false;b.sleep=0}}}}
+        if(!sup){b.asleep=false;b.sleep=0}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
       if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
@@ -2071,9 +2071,13 @@ void main(){vC=aC;vW=aP;vId=aId;
     const FHEAD=`#version 300 es
 precision highp float;precision highp int;
 in vec4 vC;in vec3 vW;flat in float vId;in float vD;uniform float uCull;`;
-    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];
+    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;
 layout(location=0)out vec4 o;
 void main(){if(uCull>.5&&!gl_FrontFacing)discard;vec3 c=vC.rgb;
+ if(vId>-.5){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));vec3 tc=uMode==0?vec3(uOrb.y*uOrb.z,-uOrb.x*uOrb.z,uOrb.w):uFp-vW;if(dot(n,tc)<0.)n=-n;
+  float lit=max(0.,dot(n,normalize(vec3(-.45,-.6,.75))));c*=mix(vec3(.9,.95,1.08),vec3(1.07,1.03,.93),smoothstep(.15,.7,lit));
+  float wall=1.-abs(n.z);c*=mix(1.,mix(.55,1.,smoothstep(0.,1.6,vW.z)),wall);}
  for(int i=0;i<64;i++){if(i>=uNL)break;vec3 d=vW-uL[i];float d2=dot(d,d);
   for(int k=0;k<3;k++){float rr=k==0?2.8:(k==1?1.9:1.);float q=d2/(rr*rr);if(q<=1.){float a=q>.82?.105:.07;c=mix(c,vec3(1.,.886,.588),a);}}}
  o=vec4(c,1.);}`;
@@ -2120,7 +2124,7 @@ function glGeo(item,pj,fg,fly){
       const b2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b2);gl.bufferData(gl.ARRAY_BUFFER,col,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,0,0);
       const b3=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b3);gl.bufferData(gl.ARRAY_BUFFER,ids,gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,0,0);
       return{vao,b1,b2,b3}};
-    const ec=new Uint8Array(ext.length*4);for(let i=0;i<ext.length;i++){const sh=i<ground;const c=sh?[46,52,58]:[30,34,39];ec[i*4]=c[0];ec[i*4+1]=c[1];ec[i*4+2]=c[2];ec[i*4+3]=255}
+    const ec=new Uint8Array(ext.length*4);for(let i=0;i<ext.length;i++){const sh=i<ground;const c=sh?[58,64,56]:[40,45,38];ec[i*4]=c[0];ec[i*4+1]=c[1];ec[i*4+2]=c[2];ec[i*4+3]=255}
     const col=new Uint8Array(nt*12);
     G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col};
   }
@@ -2205,7 +2209,9 @@ function projectOne(p,pi){
     if(n0*(cx-pcx)+n1*(cy-pcy)+n2*(cz-pcz)<0){n0=-n0;n1=-n1;n2=-n2}
     const lit=Math.max(0,n0*SUN[0]+n1*SUN[1]+n2*SUN[2]);
     let r=0;for(let k=1;k<n;k++){const e=Math.abs(P[k][0]-a[0])+Math.abs(P[k][1]-a[1])+Math.abs(P[k][2]-a[2]);if(e>r)r=e}
-    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,n2),r})}
+    // sky light from above, a cool bounce from the shadow side, and a faint per-piece variation so plaster and brick do not look printed
+    const fill=.1*Math.max(0,-(n0*SUN[0]+n1*SUN[1]))*(1-Math.abs(n2)),hv=Math.sin(p.x*12.9898+p.y*78.233+p.z*37.719)*43758.5453,vr=1+((hv-Math.floor(hv))-.5)*.07;
+    polys.push({pi,pts:P,colour:p.colour,shade:(.36+.14*(n2*.5+.5)+.62*lit+fill)*vr,r})}
   if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);sh=hull(g)}
   return{polys,sh}}
 /* a full rebuild reuses the projection of any piece that is unchanged since last time, so editing one piece only re-projects that piece */
@@ -2255,8 +2261,8 @@ function raster(item,pj,view,W,H,dpr){
   const put3=a=>{const s=nv/3;for(const p of a){const q=tr(p);V[nv]=q[0];V[nv+1]=q[1];V[nv+2]=q[2];nv+=3}return s};
   const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
-  if(!pj.hasGround)fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([46,52,58]),50,-1);
-  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([30,34,39]),0,-1)}
+  if(!pj.hasGround)fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([58,64,56]),50,-1);
+  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([40,45,38]),0,-1)}
   const LF=item.litFn;for(let i=0;i<polys.length;i++){if(off[i]<0)continue;const pl=polys[i];let col=shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
     fan(off[i],cntA[i],pack(col),0,pl.pi)}
   return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
@@ -2280,8 +2286,8 @@ function rasterFly(item,pj,view,W,H,dpr){
   const hz=h/2+Math.tan(F.pitch)*Fl;for(let y=0;y<h;y++){const t=Math.max(0,Math.min(1,y/Math.max(1,hz))),c=y<hz?[28+30*t,38+34*t,52+40*t]:[40,46,52],cc=pack(c.map(v=>v|0));buf.fill(cc,y*w,(y+1)*w)}
   const bb=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bb[0]+bb[1])/2,gy=(bb[2]+bb[3])/2,gr=Math.max(bb[1]-bb[0],bb[3]-bb[2])*.62+60;
-  if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([46,52,58]),.004,-1);
-  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([30,34,39]),.0005,-1)}
+  if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([58,64,56]),.004,-1);
+  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([40,45,38]),.0005,-1)}
   const lamp=[F.x,F.y,F.z];
   const SX=new Float64Array(64),SY=new Float64Array(64),SZ=new Float64Array(64),hw=w/2,hh=h/2,big=polys.length>6000,fx=F.x,fy=F.y,fz=F.z;
   for(let i=0;i<polys.length;i++){const pl=polys[i],pts=pl.pts,n=pts.length,isSel=sel&&sel.has(pl.pi);

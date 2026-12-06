@@ -20,9 +20,13 @@ void main(){vC=aC;vW=aP;vId=aId;
     const FHEAD=`#version 300 es
 precision highp float;precision highp int;
 in vec4 vC;in vec3 vW;flat in float vId;in float vD;uniform float uCull;`;
-    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];
+    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;
 layout(location=0)out vec4 o;
 void main(){if(uCull>.5&&!gl_FrontFacing)discard;vec3 c=vC.rgb;
+ if(vId>-.5){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
+  vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));vec3 tc=uMode==0?vec3(uOrb.y*uOrb.z,-uOrb.x*uOrb.z,uOrb.w):uFp-vW;if(dot(n,tc)<0.)n=-n;
+  float lit=max(0.,dot(n,normalize(vec3(-.45,-.6,.75))));c*=mix(vec3(.9,.95,1.08),vec3(1.07,1.03,.93),smoothstep(.15,.7,lit));
+  float wall=1.-abs(n.z);c*=mix(1.,mix(.55,1.,smoothstep(0.,1.6,vW.z)),wall);}
  for(int i=0;i<64;i++){if(i>=uNL)break;vec3 d=vW-uL[i];float d2=dot(d,d);
   for(int k=0;k<3;k++){float rr=k==0?2.8:(k==1?1.9:1.);float q=d2/(rr*rr);if(q<=1.){float a=q>.82?.105:.07;c=mix(c,vec3(1.,.886,.588),a);}}}
  o=vec4(c,1.);}`;
@@ -69,7 +73,7 @@ function glGeo(item,pj,fg,fly){
       const b2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b2);gl.bufferData(gl.ARRAY_BUFFER,col,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,0,0);
       const b3=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b3);gl.bufferData(gl.ARRAY_BUFFER,ids,gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,1,gl.FLOAT,false,0,0);
       return{vao,b1,b2,b3}};
-    const ec=new Uint8Array(ext.length*4);for(let i=0;i<ext.length;i++){const sh=i<ground;const c=sh?[46,52,58]:[30,34,39];ec[i*4]=c[0];ec[i*4+1]=c[1];ec[i*4+2]=c[2];ec[i*4+3]=255}
+    const ec=new Uint8Array(ext.length*4);for(let i=0;i<ext.length;i++){const sh=i<ground;const c=sh?[58,64,56]:[40,45,38];ec[i*4]=c[0];ec[i*4+1]=c[1];ec[i*4+2]=c[2];ec[i*4+3]=255}
     const col=new Uint8Array(nt*12);
     G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col};
   }
