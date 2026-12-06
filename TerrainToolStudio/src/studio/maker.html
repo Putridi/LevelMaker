@@ -251,7 +251,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="asnap" title="Rotation snap">Angle</button><select id="asize" title="Rotation snap angle"><option>5</option><option>10</option><option>15</option><option>22.5</option><option>30</option><option>45</option><option>90</option></select></div>
 <div class="g"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
-<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
+<div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
 <div id="gallery"></div>
@@ -378,15 +378,17 @@ const FIG=1e6;let showFig=false;
 function figOf(it){if(!it.fig){let x1=-1e9,y1=-1e9,x0=1e9;for(const p of it.pieces){x1=Math.max(x1,p.x+p.len/2);y1=Math.max(y1,p.y+p.depth/2);x0=Math.min(x0,p.x-p.len/2)}it.fig={x:Number.isFinite(x0)?(x0+x1)/2:0,y:(Number.isFinite(y1)?y1:3)+1.4}}return it.fig}
 function figPieces(f){const o=[],b=(dx,dy,z,l,d,h,c,sh)=>o.push({shape:'box',x:f.x+dx,y:f.y+dy,z,len:l,depth:d,height:h,yaw:0,colour:c,collide:!!sh,kind:'person'});
   b(-.1,0,0,.16,.2,.82,'#3b4a63');b(.1,0,0,.16,.2,.82,'#3b4a63');b(0,0,.82,.4,.22,.6,'#ff8a1f',1);b(-.26,0,.78,.1,.1,.62,'#ff8a1f');b(.26,0,.78,.1,.1,.62,'#ff8a1f');b(0,0,1.42,.1,.1,.05,'#e9bf98');b(0,0,1.47,.2,.22,.23,'#e9bf98',1);return o}
+const DRAFT={on:localStorage.getItem('studioDraft')!=='0',until:0,t:0};
+function draftTouch(){if(!DRAFT.on)return;DRAFT.until=performance.now()+220;clearTimeout(DRAFT.t);DRAFT.t=setTimeout(()=>{try{show()}catch(e){}},260)}
 function draw(canvas,item,view){
   const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   if(!item.proj)item.proj=project(item.pieces);
-  const isBig=canvas.id==='big';let pj=item.proj,fg=null;
+  const isBig=canvas.id==='big';let pj=item.proj,fg=null;const lowNow=isBig&&DRAFT.on&&performance.now()<DRAFT.until&&item.proj.polys.length>3000;
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:''].join();
+  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){const q=isBig&&PHY.on?.7:1;C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){const q=lowNow?.5:isBig&&PHY.on?.7:1;C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
@@ -526,7 +528,7 @@ function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
 function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
   $('wkT').style.top=(r.height/2-60)+'px';$('wkT').innerHTML=lk?(W?['Standing','Crouching','Prone'][W.stance]+' · '+(W.air?'airborne':'')+'':'' ):'Click the view to look around<br><span style="opacity:.8">WASD move · Shift sprint · Ctrl crouch · Z prone · Space jump · Esc releases the mouse · press Walk again to leave</span>';$('wkT').style.display=lk&&!(W&&W.stance)?'none':'block'}
-$('walkBtn').onclick=walkEnter;
+$('walkBtn').onclick=walkEnter;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
 big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
 addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
 const WALKK=['KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
@@ -535,13 +537,13 @@ addEventListener('keydown',e=>{if(!view.walk||!WALKK.includes(e.code)||/INPUT|SE
   WALK.keys[e.code.startsWith('Control')?'Control':e.code.startsWith('Shift')?'Shift':e.code]=true},true);
 addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Control;else if(e.code.startsWith('Shift'))delete WALK.keys.Shift;else delete WALK.keys[e.code]});
 addEventListener('blur',()=>{for(const k in WALK.keys)delete WALK.keys[k]});
-let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
+let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
 
 addEventListener('keydown',e=>{if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});
 let flyT=0;(function flyLoop(ts){const dt=Math.min(.05,(ts-flyT)/1000||0);flyT=ts;if(view.fly&&Object.keys(flyKeys).length&&!(CUS&&CUS.open)){const F=view.fly,c=flyAxes(),sp=F.speed*dt*(e_shift?3:1);let mv=[0,0,0];
   const add=(v,s)=>{mv[0]+=v[0]*s;mv[1]+=v[1]*s;mv[2]+=v[2]*s};if(flyKeys.w)add(c.f,1);if(flyKeys.s)add(c.f,-1);if(flyKeys.d)add(c.r,1);if(flyKeys.a)add(c.r,-1);if(flyKeys.e)add([0,0,1],1);if(flyKeys.q)add([0,0,1],-1);
-  F.x+=mv[0]*sp;F.y+=mv[1]*sp;F.z+=mv[2]*sp;show()}requestAnimationFrame(flyLoop)})(0);
+  F.x+=mv[0]*sp;F.y+=mv[1]*sp;F.z+=mv[2]*sp;draftTouch();show()}requestAnimationFrame(flyLoop)})(0);
 let e_shift=false;addEventListener('keydown',e=>{if(e.key==='Shift')e_shift=true});addEventListener('keyup',e=>{if(e.key==='Shift')e_shift=false});
 $('undo').onclick=()=>undoEdit();$('redo').onclick=()=>redoEdit();
 
@@ -647,7 +649,7 @@ big.onpointerdown=e=>{
     if(id>=0){if(e.shiftKey||e.ctrlKey||e.metaKey){if(ed.sel.has(id))ed.sel.delete(id);else ed.sel.add(id)}else if(!ed.sel.has(id))ed.sel=new Set([id]);selTouch(ed);
       if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.mode='plane';st.C=C;st.z0=c[2];const p=planeAt(e,C,c[2]);st.p0=p;st.pushed=false}}}
 };
-big.onpointermove=e=>{
+big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
   if(!st){hover(e);return}
   if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>3)st.moved=true;
   const ed=cur(),it=items[selected];
@@ -672,7 +674,7 @@ big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptra
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
-big.onwheel=e=>{e.preventDefault();if(view.walk)return;if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
+big.onwheel=e=>{e.preventDefault();if(view.walk)return;draftTouch();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
 addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
