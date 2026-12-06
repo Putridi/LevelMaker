@@ -554,7 +554,11 @@ function walkStep(vol,low){if(wMute)return;try{if(!wAudio)wAudio=new(window.Audi
   const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=(low?380:620)*(.85+Math.random()*.3);const g=a.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
   for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
-    const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
+    let hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),z0=p.z,z1=p.z+p.height;
+    if(p.rot){// a piece that has been knocked about by physics: use the box that holds it, wherever it lies now
+      const R=p.rot,A=Math.abs;hl=(A(R[0])*p.len+A(R[1])*p.depth+A(R[2])*p.height)/2;hd=(A(R[3])*p.len+A(R[4])*p.depth+A(R[5])*p.height)/2;const hz=(A(R[6])*p.len+A(R[7])*p.depth+A(R[8])*p.height)/2;c=1;s=0;z0=p.z-hz;z1=p.z+hz;
+      if(p.deb&&hl*hd*(z1-z0)<.002)continue}
+    const ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0,z1,hl,hd,c,s};
     for(let gx=Math.floor((p.x-ex)/cell);gx<=Math.floor((p.x+ex)/cell);gx++)for(let gy=Math.floor((p.y-ey)/cell);gy<=Math.floor((p.y+ey)/cell);gy++){const k=gx+','+gy;let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(b)}}
   WALK.grid=g;WALK.pcs=it.pieces}
 function walkNear(x,y,r){const out=new Set(),c=WALK.cell;for(let gx=Math.floor((x-r)/c);gx<=Math.floor((x+r)/c);gx++)for(let gy=Math.floor((y-r)/c);gy<=Math.floor((y+r)/c);gy++){const l=WALK.grid.get(gx+','+gy);if(l)for(const b of l)out.add(b)}return out}
@@ -617,7 +621,9 @@ function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind===
 function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  const it2=items[selected];walkBuild(it2);const sp=walkSpawn(it2);
+  const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=walkSpawn(it2);
+  {// a destroyed scene can have rubble on the start point: take the nearest free spot instead
+    const gz0=Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02;if(walkPush(sp.x,sp.y,gz0,STANCE[0].h)[2]){let ok=false;for(let r=.6;r<=8&&!ok;r+=.6)for(let a=0;a<12&&!ok;a++){const x=sp.x+Math.cos(a/12*6.283)*r,y=sp.y+Math.sin(a/12*6.283)*r,g=walkGround(x,y,gz0+.5);if(!walkPush(x,y,g+.02,STANCE[0].h)[2]){sp.x=x;sp.y=y;sp.z=g;ok=true}}}}
   // the lit marker is where a player would stand; find the floor under it
   const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
   view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');

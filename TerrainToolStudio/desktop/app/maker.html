@@ -1966,6 +1966,12 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
       const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
+    // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
+    if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
+      for(const b of bodies){if(b.gone||b.tool||b.sub&&false||b.kind==='rebar'||!b.bb||b.bb[2]<.45)continue;if(b.static?(b.gf||!b.decor):!b.asleep)continue;cand.push(b)}
+      for(const b of cand){const x0=b.bb[0]+.02,y0=b.bb[1]+.02,x1=b.bb[3]-.02,y1=b.bb[4]-.02,lo=b.bb[2]-.3;let sup=false;
+        for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
+        if(!sup){if(b.static)free(b,[0,0,0]);else{b.asleep=false;b.sleep=0}}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
       if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
@@ -2423,7 +2429,11 @@ function walkStep(vol,low){if(wMute)return;try{if(!wAudio)wAudio=new(window.Audi
   const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=(low?380:620)*(.85+Math.random()*.3);const g=a.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
   for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
-    const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
+    let hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),z0=p.z,z1=p.z+p.height;
+    if(p.rot){// a piece that has been knocked about by physics: use the box that holds it, wherever it lies now
+      const R=p.rot,A=Math.abs;hl=(A(R[0])*p.len+A(R[1])*p.depth+A(R[2])*p.height)/2;hd=(A(R[3])*p.len+A(R[4])*p.depth+A(R[5])*p.height)/2;const hz=(A(R[6])*p.len+A(R[7])*p.depth+A(R[8])*p.height)/2;c=1;s=0;z0=p.z-hz;z1=p.z+hz;
+      if(p.deb&&hl*hd*(z1-z0)<.002)continue}
+    const ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0,z1,hl,hd,c,s};
     for(let gx=Math.floor((p.x-ex)/cell);gx<=Math.floor((p.x+ex)/cell);gx++)for(let gy=Math.floor((p.y-ey)/cell);gy<=Math.floor((p.y+ey)/cell);gy++){const k=gx+','+gy;let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(b)}}
   WALK.grid=g;WALK.pcs=it.pieces}
 function walkNear(x,y,r){const out=new Set(),c=WALK.cell;for(let gx=Math.floor((x-r)/c);gx<=Math.floor((x+r)/c);gx++)for(let gy=Math.floor((y-r)/c);gy<=Math.floor((y+r)/c);gy++){const l=WALK.grid.get(gx+','+gy);if(l)for(const b of l)out.add(b)}return out}
@@ -2486,7 +2496,9 @@ function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind===
 function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  const it2=items[selected];walkBuild(it2);const sp=walkSpawn(it2);
+  const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=walkSpawn(it2);
+  {// a destroyed scene can have rubble on the start point: take the nearest free spot instead
+    const gz0=Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02;if(walkPush(sp.x,sp.y,gz0,STANCE[0].h)[2]){let ok=false;for(let r=.6;r<=8&&!ok;r+=.6)for(let a=0;a<12&&!ok;a++){const x=sp.x+Math.cos(a/12*6.283)*r,y=sp.y+Math.sin(a/12*6.283)*r,g=walkGround(x,y,gz0+.5);if(!walkPush(x,y,g+.02,STANCE[0].h)[2]){sp.x=x;sp.y=y;sp.z=g;ok=true}}}}
   // the lit marker is where a player would stand; find the floor under it
   const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
   view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
