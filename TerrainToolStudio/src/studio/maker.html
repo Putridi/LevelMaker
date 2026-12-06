@@ -269,13 +269,14 @@ function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(P.length<3)ret
   for(const p of P.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
   return lo.slice(0,-1).concat(up.slice(0,-1))}
 function projectOne(p,pi){
-  const polys=[],s=pieceSolid(p),w=pieceVerts(p),pc=[p.x,p.y,p.z+p.height/2];let sh=null;
-  for(const f of s.f){const P=f.map(k=>w[k]),a=P[0],b=P[1],d=P[2];
-    let nn=[(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])];
-    const l=Math.hypot(...nn)||1;nn=nn.map(k=>k/l);const cen=P.reduce((q,v)=>[q[0]+v[0]/P.length,q[1]+v[1]/P.length,q[2]+v[2]/P.length],[0,0,0]);
-    if(nn[0]*(cen[0]-pc[0])+nn[1]*(cen[1]-pc[1])+nn[2]*(cen[2]-pc[2])<0)nn=nn.map(k=>-k);
-    const lit=Math.max(0,nn[0]*SUN[0]+nn[1]*SUN[1]+nn[2]*SUN[2]);
-    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,nn[2])})}
+  const polys=[],s=pieceSolid(p),w=pieceVerts(p),pcx=p.x,pcy=p.y,pcz=p.z+p.height/2;let sh=null;
+  for(const f of s.f){const n=f.length,P=new Array(n);let cx=0,cy=0,cz=0;for(let k=0;k<n;k++){const v=w[f[k]];P[k]=v;cx+=v[0];cy+=v[1];cz+=v[2]}cx/=n;cy/=n;cz/=n;
+    const a=P[0],b=P[1],d=P[2];
+    let n0=(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),n1=(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),n2=(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
+    const l=Math.sqrt(n0*n0+n1*n1+n2*n2)||1;n0/=l;n1/=l;n2/=l;
+    if(n0*(cx-pcx)+n1*(cy-pcy)+n2*(cz-pcz)<0){n0=-n0;n1=-n1;n2=-n2}
+    const lit=Math.max(0,n0*SUN[0]+n1*SUN[1]+n2*SUN[2]);
+    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,n2)})}
   if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);sh=hull(g)}
   return{polys,sh}}
 function project(pieces,cache,dirty){
@@ -285,12 +286,13 @@ function project(pieces,cache,dirty){
     for(const q of e.polys)polys.push(q);if(e.sh)shadow.push(e.sh)}
   return{polys,shadow,cache:cc};
 }
-const shadeHex=(hex,k)=>{const c=rgb(hex);return[clamp(c[0]*k,0,255)|0,clamp(c[1]*k,0,255)|0,clamp(c[2]*k,0,255)|0]};
+const _rgbC=new Map(),rgbC=hex=>{let c=_rgbC.get(hex);if(!c){c=rgb(hex);_rgbC.set(hex,c)}return c};
+const shadeHex=(hex,k)=>{const c=rgbC(hex);return[clamp(c[0]*k,0,255)|0,clamp(c[1]*k,0,255)|0,clamp(c[2]*k,0,255)|0]};
 function raster(item,pj,view,W,H,dpr){
   const {polys,shadow}=pj,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),sel=item.sel;
   const tr=([x,y,z])=>{const xr=x*cy+y*sy,yr=-x*sy+y*cy;return[xr,-(z*cp+yr*sp),yr*cp-z*sp]};
   let lo=[1e9,1e9],hi=[-1e9,-1e9];
-  const T=polys.map(pl=>{const q=pl.pts.map(tr);for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
+  const T=polys.map(pl=>{const pp=pl.pts,a0=tr(pp[0]),b0=tr(pp[1]),c0=tr(pp[2]);if((b0[0]-a0[0])*(c0[1]-a0[1])-(b0[1]-a0[1])*(c0[0]-a0[0])<=0)return null;const q=[a0,b0,c0];for(let k=3;k<pp.length;k++)q.push(tr(pp[k]));for(const p of q){if(p[0]<lo[0])lo[0]=p[0];if(p[1]<lo[1])lo[1]=p[1];if(p[0]>hi[0])hi[0]=p[0];if(p[1]>hi[1])hi[1]=p[1]}return q});
   if(item.wb){lo=[1e9,1e9];hi=[-1e9,-1e9];const w=item.wb;for(const x of[w[0],w[3]])for(const y of[w[1],w[4]])for(const z of[w[2],w[5]]){const q=tr([x,y,z]);lo=[Math.min(lo[0],q[0]),Math.min(lo[1],q[1])];hi=[Math.max(hi[0],q[0]),Math.max(hi[1],q[1])]}}
   const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
   const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
@@ -308,7 +310,8 @@ function raster(item,pj,view,W,H,dpr){
   fan(gq,pack([46,52,58]),50,-1);
   for(const sh of shadow){if(sh.length<3)continue;fan(sh.map(p=>tr([p[0],p[1],0])),pack([30,34,39]),0,-1)}
   T.forEach((q,i)=>{
-    const a=q[0],b=q[1],c=q[2];if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<=0)return;   // facing away
+    if(!q)return;   // facing away, skipped when projecting
+    
     const pl=polys[i];let col=shadeHex(pl.colour,pl.shade);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
     fan(q,pack(col),0,pl.pi)});
   return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
