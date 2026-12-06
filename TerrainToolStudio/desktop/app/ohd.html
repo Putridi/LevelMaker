@@ -1330,6 +1330,11 @@ function meshPath(text){
   return path.includes('.')?path:path+'.'+path.slice(path.lastIndexOf('/')+1);
 }
 // text that the UE4 editor turns into static mesh actors when pasted into a level
+function plantMatFbx(){const cols=new Set();
+  for(const p of plantRows()){if(meshPath(p.t.erid)||p.t.shape==='tuft')continue;cols.add(/^#[0-9a-fA-F]{6}$/.test(p.t.color||'')?p.t.color.toLowerCase():'#3f6f2a')}
+  if(!cols.size)return null;cols.add('#5a4128');
+  const parts=[...cols].map((c,i)=>({points:[[0,0,0],[10,0,0],[10,10,0],[0,10,0],[0,0,10],[10,0,10],[10,10,10],[0,10,10]].map(q=>[q[0]+i*20,q[1],q[2]]),faces:[[3,2,1,0],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],colour:c,collide:false}));
+  return fbx('TerrainToolFoliage_Materials',parts)}
 function plantT3D(){
   const rows=plantRows().map(p=>({...p,mesh:meshPath(p.t.erid)})).filter(p=>p.mesh);
   const actors=rows.map((p,i)=>`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolPlant_${i}
@@ -1347,11 +1352,11 @@ function plantT3D(){
          FolderPath="TerrainToolFoliage"
       End Actor`);
   // plant types with no mesh path become simple block-outs from the engine's own shapes: trunk and crown for trees, a ball for bushes
-  const ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
+  const MATDIR='/Game/TerrainToolFoliage',TRUNK='#5a4128',ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz,col)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
          Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
          End Object
          Begin Object Name="StaticMeshComponent0"
-            StaticMesh=StaticMesh'"${ENG(mesh)}"'
+            StaticMesh=StaticMesh'"${ENG(mesh)}"'${col?`\n            OverrideMaterials(0)=Material'"${MATDIR}/M_TT_${col.slice(1)}.M_TT_${col.slice(1)}"'`:''}
             RelativeLocation=(X=${x.toFixed(1)},Y=${y.toFixed(1)},Z=${z.toFixed(1)})
             RelativeRotation=(Yaw=${yaw})
             RelativeScale3D=(X=${sx.toFixed(3)},Y=${sy.toFixed(3)},Z=${sz.toFixed(3)})
@@ -1363,12 +1368,12 @@ function plantT3D(){
       End Actor`);
   for(const p of plantRows()){
     if(meshPath(p.t.erid)||p.t.shape==='tuft')continue;
-    const H=p.t.height*p.s,W=p.t.width*p.s,nm=p.t.name.replace(/[^A-Za-z0-9]+/g,'_'),fo='TerrainToolFoliage/'+nm,z0=p.z;
-    if(p.t.shape==='bush'){blk(nm,fo,'Sphere',p.x,p.y,z0+H*50,p.yaw,W,W,H);continue}
+    const H=p.t.height*p.s,W=p.t.width*p.s,nm=p.t.name.replace(/[^A-Za-z0-9]+/g,'_'),fo='TerrainToolFoliage/'+nm,z0=p.z,leaf=/^#[0-9a-fA-F]{6}$/.test(p.t.color||'')?p.t.color.toLowerCase():'#3f6f2a';
+    if(p.t.shape==='bush'){blk(nm,fo,'Sphere',p.x,p.y,z0+H*50,p.yaw,W,W,H,leaf);continue}
     const pine=p.t.shape==='pine'||p.t.shape==='cypress'||p.t.shape==='poplar',th=H*(pine?.2:.4),tw=Math.max(.15,Math.min(.6,W*.07));
-    blk(nm+'_trunk',fo,'Cylinder',p.x,p.y,z0+th*50,p.yaw,tw,tw,th);
-    if(pine)blk(nm+'_crown',fo,'Cone',p.x,p.y,z0+(th+(H-th)/2)*100,p.yaw,W,W,H-th);
-    else{const ch=H-th*.85;blk(nm+'_crown',fo,'Sphere',p.x,p.y,z0+(th*.85+ch/2)*100,p.yaw,W,W,ch)}
+    blk(nm+'_trunk',fo,'Cylinder',p.x,p.y,z0+th*50,p.yaw,tw,tw,th,TRUNK);
+    if(pine)blk(nm+'_crown',fo,'Cone',p.x,p.y,z0+(th+(H-th)/2)*100,p.yaw,W,W,H-th,leaf);
+    else{const ch=H-th*.85;blk(nm+'_crown',fo,'Sphere',p.x,p.y,z0+(th*.85+ch/2)*100,p.yaw,W,W,ch,leaf)}
   }
   return{count:actors.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
 }
@@ -1417,7 +1422,7 @@ async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
   for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
   files.push(['albedo.png',await albedoBlob()]);
-  if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text])}
+  if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
   files.push(...markerFiles(''));
   return zip(files);
@@ -1438,7 +1443,7 @@ $('t3d').onclick=()=>{
   const out=plantT3D(),missing=inUse().filter(t=>!meshPath(t.erid)).map(t=>t.name);
   if(!out.count)return alert('There are no plants to export.');
   if((out.count>5000)&&!confirm((missing.length?`No mesh path, so drawn as simple block-outs: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
-  textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');
+  textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');const mf=plantMatFbx();if(mf)setTimeout(()=>textDownload(mf,fileName()+'_foliage_materials.fbx'),500);
 };
 for(const id of['res','mapSize','maxH','pname'])$(id).addEventListener('input',showSettings);
 
