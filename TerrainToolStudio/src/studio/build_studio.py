@@ -165,6 +165,8 @@ lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'
 page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
+write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))
+files.append('setup.html')
 
 # ---- the desktop program takes the same pages (see desktop/) ----
 app = os.path.normpath(os.path.join(HERE, '..', '..', 'desktop', 'app'))

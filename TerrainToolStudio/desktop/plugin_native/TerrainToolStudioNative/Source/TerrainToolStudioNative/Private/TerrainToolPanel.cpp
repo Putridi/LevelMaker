@@ -136,14 +136,14 @@ public:
 			SNew(SBorder).Padding(12)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S1", "1. The albedo.png exported from Terrain Studio (Landscape pack)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S1", "1. The albedo.png exported from Terrain Studio (Landscape pack)  (?)")).ToolTipText(LOCTEXT("S1T", "Export > Save landscape pack in Terrain Studio and unzip it. Pick albedo.png; the layers folder and layers.json must stay next to it. This also tells the plugin which export to read."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(AlbedoBox, SEditableTextBox).OnTextCommitted(this, &STerrainToolPanel::OnAlbedoCommitted)]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(SButton).Text(LOCTEXT("Browse", "Browse...")).OnClicked(this, &STerrainToolPanel::OnBrowse)]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S2", "2. The landscape to paint"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S2", "2. The landscape to paint  (?)")).ToolTipText(LOCTEXT("S2T", "The landscape in the open level. It defaults to the one you have selected. Import the landscape first (heightmap from the same export)."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SComboBox<FStrPtr>)
@@ -155,7 +155,7 @@ public:
 						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(SelectedLandscape.IsValid() ? *SelectedLandscape : FString(TEXT("No landscape in the open level"))); })
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)  (?)")).ToolTipText(LOCTEXT("S3T", "The SDK material whose layers you want painted, for example MI_Landscape_Carentan. It must contain Layer Blend or Layer Sample nodes. Each map can use a different material."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SObjectPropertyEntryBox)
@@ -170,7 +170,7 @@ public:
 			 RebuildRows(); })
 					.DisplayThumbnail(true)
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S4", "4. Which material layer each Terrain Tool layer paints"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S4", "4. Which material layer each Terrain Tool layer paints  (?)")).ToolTipText(LOCTEXT("S4T", "Left: the layer in Terrain Studio with its colour from the albedo. Right: the material layer it paints. Pairings are guessed by name; change any of them, or choose (do not paint)."))]
 				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 10)
 				[
 					SNew(SBorder)[SAssignNew(RowBox, SScrollBox)]
@@ -190,8 +190,8 @@ public:
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaint)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use the SDK material.")).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards.")).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaint)]
 				]
 			]
 		];
@@ -483,7 +483,7 @@ public:
 			SNew(SBorder).Padding(12)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("F1", "1. The foliage_instances.json exported from Terrain Studio (Landscape pack)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("F1", "1. The foliage_instances.json exported from Terrain Studio (Landscape pack)  (?)")).ToolTipText(LOCTEXT("F1T", "It lists every plant type and where each plant goes, including trees in fields and orchards. It sits in the same folder as albedo.png."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SHorizontalBox)
@@ -504,7 +504,7 @@ public:
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
-					SNew(SButton).Text(LOCTEXT("Accept", "Accept")).OnClicked(this, &STerrainFoliagePanel::OnAccept)
+					SNew(SButton).ToolTipText(LOCTEXT("AcceptT", "Imports the block-out meshes, fills the Foliage tool with the meshes chosen here and places every plant.")).Text(LOCTEXT("Accept", "Accept")).OnClicked(this, &STerrainFoliagePanel::OnAccept)
 				]
 			]
 		];
@@ -638,6 +638,47 @@ private:
 	}
 };
 
+
+class STerrainHelpPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainHelpPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		ChildSlot
+		[
+			SNew(SBorder).Padding(12)
+			[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
+					SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("HelpText",
+						"HOW TO USE THIS WINDOW\n\n"
+						"Before you start\n"
+						"- In Terrain Studio use Export > Save landscape pack and unzip it.\n"
+						"- Set the Unreal content folder in the tool to your mod folder, for example /Game/MyMod/Maps/Environment, before exporting. Only files inside the mod folder are packaged by the SDK.\n"
+						"- Import the landscape from the heightmap in the pack (see import_settings.txt) and fix its Location X and Y.\n\n"
+						"LANDSCAPE LAYERS TAB\n"
+						"1. Browse to albedo.png from the pack.\n"
+						"2. Choose the landscape.\n"
+						"3. Choose the SDK landscape material.\n"
+						"4. Check which material layer each Terrain Tool layer paints.\n"
+						"- 'Show albedo on landscape' gives the blockout look: plain colours showing where each layer goes.\n"
+						"- 'Paint with the material layers' paints the real SDK material. Tick the albedo-colours option to read the picture's colours instead of the exact layer maps.\n\n"
+						"FOLIAGE TAB\n"
+						"1. Browse to foliage_instances.json from the pack.\n"
+						"2. Pick a static mesh per plant type, or leave empty for the block-out mesh. For your own meshes, import them into your mod folder first.\n"
+						"3. Accept: fills the Foliage tool and places the plants.\n\n"
+						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
+						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
+				]
+			]
+		];
+	}
+};
+
 static TWeakPtr<SWindow> GWindow;
 
 void TerrainToolOpenWindow()
@@ -649,7 +690,8 @@ void TerrainToolOpenWindow()
 	}
 	TSharedRef<SWidgetSwitcher> Tabs = SNew(SWidgetSwitcher).WidgetIndex(0)
 		+ SWidgetSwitcher::Slot()[SNew(STerrainToolPanel)]
-		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)];
+		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)]
+		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)];
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("Title", "Terrain Tool"))
 		.ClientSize(FVector2D(580, 660))
@@ -661,7 +703,8 @@ void TerrainToolOpenWindow()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabPaint", "Landscape layers")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(0); return FReply::Handled(); })]
-				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("TabHelpT", "How to set everything up and use this window")).Text(LOCTEXT("TabHelp", "? Help")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(2); return FReply::Handled(); })]
 			]
 			+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]
 		];

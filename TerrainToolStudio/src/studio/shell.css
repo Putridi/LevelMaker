@@ -147,3 +147,5 @@ label b:empty{display:none}
 
 #menubar .homebtn{background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;margin-right:8px;font:600 12px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
 #menubar .homebtn:hover{background:#1673cf}
+
+.helpbtn{width:26px;height:26px;margin-left:8px;border-radius:50%;border:1px solid #4a4a4a;background:#262626;color:#9fd2ff;font-weight:700;cursor:pointer}.helpbtn:hover{background:#26a0ff;color:#fff;border-color:#26a0ff}
