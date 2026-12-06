@@ -1269,6 +1269,9 @@ Landscape mode > Manage > New > Import from File
 Layer weight maps (folder "layers", 8-bit grey, same size as the heightmap):
 ${layers.map(n=>`  ${n.padEnd(20)} layers/${n}.png`).join('\n')}
 Your landscape material needs a weight-blended layer for each one you want.
+
+AFTER IMPORT: click the Landscape actor and open Details > Transform. Location must read exactly X ${s.loc[0]}  Y ${s.loc[1]}  Z ${s.loc[2]}.
+Unreal can move the actor by half the map size when it imports; if it differs, type these values in. The blockout paste and plants rely on them.
 `;
 }
 function showSettings(){
