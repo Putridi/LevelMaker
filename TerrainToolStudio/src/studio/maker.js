@@ -837,8 +837,88 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
 }
+
+/* ----- optimise for export: take out every face that is hidden inside another solid piece -----
+   Pieces overlap a lot (wall corners, walls through slabs, furniture on floors). Each face is clipped against the other convex solids and the part
+   inside them is dropped; faces lying in the same plane keep only one copy, and faces pressed against each other are both removed.
+   Collision hulls are not touched: they come back as hull-only parts that fbx() writes as UCX meshes but does not render. */
+const NO_OCCLUDE=['glass','decal','light','marker','bars','door','ladder','water','beam','pipe'];
+function cullHidden(parts){
+  const E=.03,n=parts.length;
+  const plane=(pts,f)=>{let nx=0,ny=0,nz=0;for(let a=0;a<f.length;a++){const u=pts[f[a]],v=pts[f[(a+1)%f.length]];nx+=(u[1]-v[1])*(u[2]+v[2]);ny+=(u[2]-v[2])*(u[0]+v[0]);nz+=(u[0]-v[0])*(u[1]+v[1])}
+    const l=Math.hypot(nx,ny,nz);return l<1e-9?null:[nx/l,ny/l,nz/l]};
+  const info=parts.map(p=>{
+    const pts=p.points,mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9],c=[0,0,0];
+    for(const q of pts)for(let k=0;k<3;k++){if(q[k]<mn[k])mn[k]=q[k];if(q[k]>mx[k])mx[k]=q[k];c[k]+=q[k]/pts.length}
+    const planes=[];let convex=true;
+    for(const f of p.faces){const N=plane(pts,f);if(!N){planes.push(null);continue}
+      let d=N[0]*pts[f[0]][0]+N[1]*pts[f[0]][1]+N[2]*pts[f[0]][2];
+      if(N[0]*c[0]+N[1]*c[1]+N[2]*c[2]-d>0){N[0]=-N[0];N[1]=-N[1];N[2]=-N[2];d=-d}
+      for(const q of pts)if(N[0]*q[0]+N[1]*q[1]+N[2]*q[2]-d>E){convex=false;break}
+      planes.push({N,d})}
+    return{mn,mx,planes,occ:convex&&!NO_OCCLUDE.includes(p.kind)&&p.faces.length>3}});
+  const near=parts.map(()=>[]);
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(i===j||!info[j].occ)continue;const a=info[i],b=info[j];
+    if(a.mn[0]<=b.mx[0]+E&&a.mx[0]>=b.mn[0]-E&&a.mn[1]<=b.mx[1]+E&&a.mx[1]>=b.mn[1]-E&&a.mn[2]<=b.mx[2]+E&&a.mx[2]>=b.mn[2]-E)near[i].push(j)}
+  const split=(poly,N,d)=>{const s=poly.map(q=>N[0]*q[0]+N[1]*q[1]+N[2]*q[2]-d),front=[],back=[];
+    for(let k=0;k<poly.length;k++){const a=poly[k],b=poly[(k+1)%poly.length],sa=s[k],sb=s[(k+1)%poly.length];
+      if(sa>=-E)front.push(a);if(sa<=E)back.push(a);
+      if((sa>E&&sb<-E)||(sa<-E&&sb>E)){const t=sa/(sa-sb),m=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];front.push(m);back.push(m)}}
+    return[front,back]};
+  const area=poly=>{let x=0,y=0,z=0;for(let k=0;k<poly.length;k++){const u=poly[k],v=poly[(k+1)%poly.length];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1])}return Math.hypot(x,y,z)/2};
+  const outside=(poly,own,i,j)=>{   // the parts of poly that are not inside solid j
+    const out=[];let inside=poly;
+    for(const pl of info[j].planes){if(!pl||!inside)continue;
+      const s=inside.map(q=>pl.N[0]*q[0]+pl.N[1]*q[1]+pl.N[2]*q[2]-pl.d);
+      const lo=Math.min(...s),hi=Math.max(...s);
+      if(lo>=-E){   // all in front of or on this plane
+        if(hi<=E){const same=own[0]*pl.N[0]+own[1]*pl.N[1]+own[2]*pl.N[2]>0;if(same&&i<j){out.push(inside);inside=null}else continue}   // on the plane: same way keeps the lower index, facing each other drops both
+        else{out.push(inside);inside=null}
+      }else if(hi<=E)continue;
+      else{const[fr,bk]=split(inside,pl.N,pl.d);if(fr.length>2)out.push(fr);inside=bk.length>2?bk:null}
+    }
+    return out.length>1?[poly]:out};   // a face that would break into several pieces is kept whole: fewer triangles matter more than a hidden strip
+  let floorZ=1e9;for(const p of parts)for(const v of p.points)if(v[2]<floorZ)floorZ=v[2];
+  const render=[],hulls=[];let before=0,after=0;
+  const tri=f=>Math.max(1,f.length-2);
+  parts.forEach((p,i)=>{
+    if(p.collide!==false)hulls.push({...p,hullOnly:true});
+    const pts=[],faces=[];
+    p.faces.forEach((f,fi)=>{before+=tri(f);const pn=info[i].planes[fi],own=pn&&pn.N;
+      if(own&&own[2]<-.99&&f.every(k=>p.points[k][2]<=floorZ+.5))return;   // the underside of the ground floor is never seen
+      let polys=[f.map(k=>p.points[k])];
+      if(own)for(const j of near[i]){if(!polys.length)break;const next=[];for(const q of polys)for(const r of outside(q,own,i,j))next.push(r);polys=next}
+      for(const q of polys){if(q.length<3||area(q)<.05)continue;const base=pts.length;for(const v of q)pts.push(v);faces.push(q.map((_,k)=>base+k));after+=tri(q)}});
+    if(faces.length)render.push({points:pts,faces,colour:p.colour,collide:false})});
+  const merged=mergeFlat(render);let afterM=0;for(const p of merged)for(const f of p.faces)afterM+=Math.max(1,f.length-2);
+  const all=merged.concat(hulls);all.stats={before,after:afterM};
+  return all}
+// joins neighbouring flat quads of one colour that lie in the same plane into bigger quads (walls made of many boxes become single sheets)
+function mergeFlat(parts){
+  const q=v=>Math.round(v*10),pk=p=>q(p[0])+','+q(p[1])+','+q(p[2]),key=(a,b)=>pk(a)+'|'+pk(b);
+  const norm=f=>{let x=0,y=0,z=0;for(let k=0;k<f.length;k++){const u=f[k],v=f[(k+1)%f.length];x+=(u[1]-v[1])*(u[2]+v[2]);y+=(u[2]-v[2])*(u[0]+v[0]);z+=(u[0]-v[0])*(u[1]+v[1])}const l=Math.hypot(x,y,z)||1;return[x/l,y/l,z/l]};
+  const clean=m=>{let out=m.slice(),again=true;while(again&&out.length>3){again=false;for(let i=0;i<out.length;i++){const a=out[(i+out.length-1)%out.length],b=out[i],c=out[(i+1)%out.length],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-b[0],c[1]-b[1],c[2]-b[2]],cr=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    if(Math.hypot(...cr)<=1e-3*(Math.hypot(...u)*Math.hypot(...v)||1)){out.splice(i,1);again=true;break}}}return out};
+  const groups=new Map(),others=[];
+  for(const p of parts)for(const f of p.faces){const poly=f.map(k=>p.points[k]);
+    if(poly.length!==4){others.push({colour:p.colour,poly});continue}
+    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
+    if(!groups.has(key))groups.set(key,{colour:p.colour,list:[]});groups.get(key).list.push(poly)}
+  const byColour=new Map(),push=(colour,poly)=>{if(!byColour.has(colour))byColour.set(colour,{points:[],faces:[],colour,collide:false});const t=byColour.get(colour),b=t.points.length;for(const v of poly)t.points.push(v);t.faces.push(poly.map((_,k)=>b+k))};
+  for(const g of groups.values()){let list=g.list,go=list.length>1;
+    while(go){go=false;const edge=new Map();list.forEach((f,i)=>{for(let k=0;k<4;k++)edge.set(key2(f[k],f[(k+1)%4]),[i,k])});
+      outer:for(let a=0;a<list.length;a++){const A=list[a];for(let k=0;k<4;k++){const hit=edge.get(key2(A[(k+1)%4],A[k]));if(!hit||hit[0]===a)continue;const B=list[hit[0]],j=hit[1];
+        const aa=[A[k],A[(k+1)%4],A[(k+2)%4],A[(k+3)%4]],bb=[B[j],B[(j+1)%4],B[(j+2)%4],B[(j+3)%4]],m=clean([aa[1],aa[2],aa[3],aa[0],bb[2],bb[3]]);
+        if(m.length!==4)continue;list[a]=m;list.splice(hit[0],1);go=true;break outer}}}
+    for(const poly of list)push(g.colour,poly)}
+  function key2(a,b){return key(a,b)}
+  for(const o of others)push(o.colour,o.poly);
+  return[...byColour.values()]}
+
+const OPTSTAT={b:0,a:0};
+function exportParts(pieces,on){const base=toParts(pieces);if(!(on&&base.length>1))return base;const r=cullHidden(base);OPTSTAT.b+=r.stats.before;OPTSTAT.a+=r.stats.after;return r}
 
 
 /* ----- modular kit: the building's own parts, one mesh each, so you can assemble variants in the engine ----- */

@@ -129,7 +129,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
 <button id="help" title="Keyboard shortcuts (?)">?</button>
-<button id="all" class="main">Export FBX pack</button></header>
+<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -940,7 +940,8 @@ for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
             a.point_light_component.set_editor_property("light_color", unreal.Color(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), 255))
 unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
-function fbxOf(it){return fbx(it.name,toParts(it.pieces))}
+const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
+function fbxOf(it){return fbx(it.name,exportParts(it.pieces,optOn()))}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -949,7 +950,7 @@ const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
 async function exportAll(){
-  if(!items.length)return;
+  if(!items.length)return;OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',props:'Props',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
   for(const it of items){const I=it.info;if(!I||!I.interior)continue;const n=it.name,f2=v=>(+v).toFixed(2);
     if(I.markers.length)files.push([`Gameplay/${n}_markers.csv`,'name,kind,floor,x_cm,y_cm,z_cm,yaw_deg\r\n'+I.markers.map(m=>[m.name,m.kind,m.floor,f2(m.x*100),f2(m.y*100),f2(m.z*100),f2(m.yaw*180/Math.PI)].join(',')).join('\r\n')+'\r\n']);
@@ -958,7 +959,7 @@ async function exportAll(){
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,toParts(ps))])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,exportParts(ps,optOn()))])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -970,8 +971,9 @@ async function exportAll(){
     {const PRE={wall:'BlockAll',slab:'BlockAll',col:'BlockAll',stair:'BlockAll',rail:'BlockAll',glass:'BlockAll',pipe:'NoCollision',light:'NoCollision',marker:'NoCollision',decal:'NoCollision',door:'OverlapAllDynamic',bars:'BlockAll',furniture:'BlockAll',ladder:'OverlapAllDynamic',beam:'NoCollision',water:'OverlapAllDynamic'},rows=it.pieces.filter(q=>q.collide||q.kind==='glass'||q.kind==='bars'||q.kind==='door').map(q=>[q.kind||'',PRE[q.kind]||'BlockAll',q.destr?1:0,f2(q.x*100),f2(q.y*100),f2(q.z*100),f2(q.len*100),f2(q.depth*100),f2(q.height*100),f2((q.yaw||0)*180/Math.PI)].join(','));
       files.push([`Gameplay/${n}_collision.csv`,'kind,collision_preset,breakable,x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'])}
     // modular export: one FBX per room (pieces whose centre lies inside it), origin at the room's minimum corner
-    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,toParts(ps))])}}
+    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(ps,optOn()))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+  if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
   download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
 }
 $('all').onclick=exportAll;
@@ -988,7 +990,7 @@ $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
-  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,toParts(street.pieces))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
+  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,exportParts(street.pieces,optOn()))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
 $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings

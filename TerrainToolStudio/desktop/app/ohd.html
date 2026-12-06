@@ -4644,7 +4644,7 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const colours=[...new Set(parts.map(p=>p.colour))],model=mesh(name,parts,colours);
+  const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);
   for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
     objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
   parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
