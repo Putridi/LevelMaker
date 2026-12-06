@@ -120,7 +120,7 @@ def use_folder(folder):
     if root.startswith('/Game/') and root != '/Game/TerrainToolBlockout':
         PAINT_FOLDER, FBX_FOLDER, FOLIAGE_FOLDER = root + '/Paint', root + '/Meshes', root + '/Foliage'
     else:
-        unreal.log_warning('The export is not set to a mod folder (Unreal content folder in the tool). Assets go to ' + FBX_FOLDER + ' which the SDK will NOT package. Set it to /Game/<YourMod>/Maps/Environment and export again.')
+        unreal.log_warning('The export is not set to a mod folder (Unreal content folder in the tool). Assets go to ' + FBX_FOLDER + ' which an SDK will NOT package. If you are making an SDK mod, set it to /Game/<YourMod>/Maps/Environment and export again; for your own game any folder is fine.')
     unreal.log('Assets will be imported under ' + (root or '/Game/TerrainTool*'))
 
 

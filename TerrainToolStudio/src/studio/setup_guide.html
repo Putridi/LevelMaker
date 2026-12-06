@@ -24,16 +24,16 @@ nav ol{columns:2;margin:8px 0;list-style:none;padding:0}nav a{color:#26a0ff;text
 <main id="top">
 <p>This guide takes you from nothing to a painted, foliaged landscape inside Unreal, the Operation: Harsh Doorstop SDK (Unreal 4.25), the Squad SDK or any other Unreal version. Follow the sections in order the first time; after that you only need sections 5 to 9.</p>
 <nav><b>Contents</b><ol>
-<li><a href="#how">How it fits together</a></li><li><a href="#install">1. Install the plugins</a></li><li><a href="#native">2. Build the native plugin</a></li><li><a href="#mod">3. Set up your mod folder</a></li><li><a href="#export">4. Export from Terrain Studio</a></li><li><a href="#land">5. Import the landscape</a></li><li><a href="#albedo">6. Show the albedo (blockout look)</a></li><li><a href="#paint">7. Paint the SDK material layers</a></li><li><a href="#foliage">8. Foliage</a></li><li><a href="#blockouts">9. Buildings and blockouts</a></li><li><a href="#versions">Unreal versions</a></li><li><a href="#trouble">Troubleshooting</a></li></ol></nav>
+<li><a href="#how">How it fits together</a></li><li><a href="#install">1. Install the plugins</a></li><li><a href="#native">2. Build the native plugin</a></li><li><a href="#mod">3. Set up your content folder</a></li><li><a href="#export">4. Export from Terrain Studio</a></li><li><a href="#land">5. Import the landscape</a></li><li><a href="#albedo">6. Show the albedo (blockout look)</a></li><li><a href="#paint">7. Paint the material layers</a></li><li><a href="#foliage">8. Foliage</a></li><li><a href="#blockouts">9. Buildings and blockouts</a></li><li><a href="#versions">Unreal versions</a></li><li><a href="#trouble">Troubleshooting</a></li></ol></nav>
 
 <h2 id="how">How it fits together</h2>
 <p>There are three parts, and you can stop after any of them:</p>
 <ul>
 <li><b>Terrain Tool Studio</b> (this program) makes the map and exports a <i>Landscape pack</i>: the heightmap, an albedo picture, one weight map per paint layer, the foliage layout and block-out meshes.</li>
 <li><b>The Python plugin</b> (no compiling) adds a <i>Terrain Tool</i> menu in Unreal that imports the files, shows the albedo on the landscape and places foliage as actors.</li>
-<li><b>The native plugin</b> (built once with Visual Studio) adds the <b>Terrain Tool toolbar button and window</b>. It paints the real SDK material layers and puts plants into the real Foliage tool.</li>
+<li><b>The native plugin</b> (built once with Visual Studio) adds the <b>Terrain Tool toolbar button and window</b>. It paints the material layers of <i>your own landscape material</i> (any material from your game or SDK) and puts plants into the real Foliage tool.</li>
 </ul>
-<div class="note">Everything the plugins create goes inside <b>your mod's own folder</b>. The SDK only packages files inside it, so set that up first (section 3).</div>
+<div class="note">Everything the plugins create goes inside <b>one content folder you choose</b>. In your own game that is any folder you like; if you are making a mod with an SDK it must be your mod's own folder, because the SDK only packages files inside it. Set that up first (section 3).</div>
 
 <h2 id="install">1. Install the plugins</h2>
 <div class="step">In Terrain Studio choose <b>Studio &gt; Install Unreal plugin...</b> (desktop app). Pick your SDK or engine folder, for example <code>F:\OHDcoreModKit\HDEngine</code>, a project folder, or a <code>Plugins</code> folder. The plugin is copied into <code>Engine\Plugins</code> or your project's <code>Plugins</code>.</div>
@@ -48,8 +48,8 @@ nav ol{columns:2;margin:8px 0;list-style:none;padding:0}nav a{color:#26a0ff;text
 <div class="step">Restart Unreal. The <b>Terrain Tool</b> logo button appears in the toolbar.</div>
 <div class="note">Build once for every engine version you use: a 4.25 build does not load in UE5. If the build fails, copy the red lines from the window and send them to whoever maintains the tool; compile errors are usually a one-line fix.</div>
 
-<h2 id="mod">3. Set up your mod folder</h2>
-<div class="step">In Unreal's Content Browser make your mod's folders, for example <code>Content/MyMod/Maps/Environment</code> (use the folders your SDK expects: Assets, Audio, Environment...).</div>
+<h2 id="mod">3. Set up your content folder</h2>
+<div class="step">In Unreal's Content Browser make your mod's folders, for example <code>Content/MyMod/Maps/Environment</code> (any layout you like; for an SDK mod use the folders it expects, such as Assets, Audio or Environment, inside your mod's folder).</div>
 <div class="step">In Terrain Studio set <b>Unreal content folder (inside your mod)</b> to the matching game path: <code>/Game/MyMod/Maps/Environment</code>. This field is in the export settings. Meshes, materials, painted textures and foliage are all placed under it (<code>Meshes</code>, <code>Foliage</code>, <code>Paint</code>).</div>
 <div class="note">If you leave it at the default, the plugin warns you that assets will land outside your mod and will not be packaged.</div>
 
@@ -77,9 +77,9 @@ nav ol{columns:2;margin:8px 0;list-style:none;padding:0}nav a{color:#26a0ff;text
 <div class="step">Press <b>Show albedo on landscape (blockout look)</b>. It imports the picture and puts a simple colour material on the landscape.</div>
 <p>Without the native plugin use <b>Terrain Tool &gt; Paint the landscape from an export</b> instead; it does the same.</p>
 
-<h2 id="paint">7. Paint the SDK material layers</h2>
-<p>Here the albedo is the template: it tells the plugin which layer goes where, and the SDK's own material does the final look.</p>
-<div class="step">On the <b>Landscape layers</b> tab: <b>(1)</b> choose <code>albedo.png</code>. <b>(2)</b> choose the landscape to paint (it defaults to the one you selected). <b>(3)</b> pick the landscape <b>material or material instance</b> from the SDK, for example <code>MI_Landscape_Carentan</code>. Different maps use different materials, each with its own layers.</div>
+<h2 id="paint">7. Paint the material layers</h2>
+<p>Here the albedo is the template: it tells the plugin which layer goes where, and your own landscape material does the final look. It works with any landscape material that uses landscape layers, in any engine project; an SDK's material works the same way.</p>
+<div class="step">On the <b>Landscape layers</b> tab: <b>(1)</b> choose <code>albedo.png</code>. <b>(2)</b> choose the landscape to paint (it defaults to the one you selected). <b>(3)</b> pick the landscape <b>material or material instance</b> you want painted, for example <code>MI_Landscape_Carentan</code> in the Harsh Doorstop SDK, or your own material. Different maps use different materials, each with its own layers.</div>
 <div class="step"><b>(4)</b> Check the layer list. Each Terrain Tool layer shows its colour from the albedo; choose which layer of the material it paints. Pairings are guessed by name (Wheat to WheatField, Asphalt to Roads, Hedge to Hedges, Mud to Mud, Grass to Grass; unmatched layers go to the base blend layer). Set a row to <i>do not paint</i> to skip it.</div>
 <div class="step">Press <b>Paint with the material layers</b>. Layer infos that match the material are reused; missing ones are made in your mod folder. Save the level afterwards (File &gt; Save All).</div>
 <p><b>Two ways to paint.</b> By default it uses the exact layer maps from the export, which are the most precise. Tick <i>Paint from the albedo's colours</i> to read the pixels of <code>albedo.png</code> itself; use this if an artist edited the albedo by hand. Similar colours (two greens) can be mixed up in colour mode.</p>
@@ -96,7 +96,7 @@ nav ol{columns:2;margin:8px 0;list-style:none;padding:0}nav a{color:#26a0ff;text
 
 <h2 id="blockouts">9. Buildings and blockouts</h2>
 <div class="step">Use <b>Export &gt; Paste file for Unreal</b> (or the Unreal kit). In Unreal click in the viewport, then press <kbd>Ctrl</kbd>+<kbd>V</kbd> with the text copied: the blocks, walls and block-out plants appear in place.</div>
-<div class="step">Block-out meshes can be swapped later for your real SDK assets. For a whole block-out, the same export carries buildings, walls and plants together.</div>
+<div class="step">Block-out meshes can be swapped later for your real in-engine assets. For a whole block-out, the same export carries buildings, walls and plants together.</div>
 
 <h2 id="versions">Unreal versions</h2>
 <table><tr><th>Version</th><th>Works</th></tr>
@@ -113,7 +113,7 @@ nav ol{columns:2;margin:8px 0;list-style:none;padding:0}nav a{color:#26a0ff;text
 <tr><td>"No layers/layers.json"</td><td>Export a Landscape pack again from the new version; keep <code>albedo.png</code> and the <code>layers</code> folder together.</td></tr>
 <tr><td>Material has no landscape layers</td><td>Pick the landscape material that contains Layer Blend or Layer Sample nodes, not a plain material.</td></tr>
 <tr><td>Everything is floating or offset</td><td>Set the landscape's Location X and Y as in section 5.</td></tr>
-<tr><td>Assets are outside the mod</td><td>Set the <i>Unreal content folder</i> in the tool (section 3) and export again.</td></tr>
+<tr><td>Assets land in the wrong place or outside your mod</td><td>Set the <i>Unreal content folder</i> in the tool (section 3) and export again.</td></tr>
 <tr><td>Foliage missing in fields</td><td>Add plants to the field in the tool and export again; check the plant count in the Foliage tab.</td></tr>
 <tr><td>Build failed</td><td>Check the Visual Studio C++ workload is installed and the engine path is right; send the red lines.</td></tr></table>
 </main>

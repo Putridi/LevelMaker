@@ -155,7 +155,7 @@ public:
 						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(SelectedLandscape.IsValid() ? *SelectedLandscape : FString(TEXT("No landscape in the open level"))); })
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)  (?)")).ToolTipText(LOCTEXT("S3T", "The SDK material whose layers you want painted, for example MI_Landscape_Carentan. It must contain Layer Blend or Layer Sample nodes. Each map can use a different material."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)  (?)")).ToolTipText(LOCTEXT("S3T", "The landscape material whose layers you want painted, from your own game or an SDK (for example MI_Landscape_Carentan). It must contain Layer Blend or Layer Sample nodes. Each map can use a different material."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SObjectPropertyEntryBox)
@@ -190,7 +190,7 @@ public:
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use the SDK material.")).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use your real landscape material.")).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
 					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards.")).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaint)]
 				]
 			]
@@ -402,7 +402,7 @@ private:
 		else if (Python)
 		{
 			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder));
-			Status = TEXT("The albedo is now the landscape's material, so you can see the layout, layers and colours. Use the other button for the SDK's real material.");
+			Status = TEXT("The albedo is now the landscape's material, so you can see the layout, layers and colours. Use the other button to paint your material's own layers.");
 		}
 		return FReply::Handled();
 	}
@@ -658,15 +658,15 @@ public:
 						"HOW TO USE THIS WINDOW\n\n"
 						"Before you start\n"
 						"- In Terrain Studio use Export > Save landscape pack and unzip it.\n"
-						"- Set the Unreal content folder in the tool to your mod folder, for example /Game/MyMod/Maps/Environment, before exporting. Only files inside the mod folder are packaged by the SDK.\n"
+						"- Set the Unreal content folder in the tool, for example /Game/MyMod/Maps/Environment, before exporting. Everything is imported there. (For an SDK mod it must be inside your mod's folder, because the SDK only packages that.)\n"
 						"- Import the landscape from the heightmap in the pack (see import_settings.txt) and fix its Location X and Y.\n\n"
 						"LANDSCAPE LAYERS TAB\n"
 						"1. Browse to albedo.png from the pack.\n"
 						"2. Choose the landscape.\n"
-						"3. Choose the SDK landscape material.\n"
+						"3. Choose the landscape material (any material with landscape layers, from your game or an SDK).\n"
 						"4. Check which material layer each Terrain Tool layer paints.\n"
 						"- 'Show albedo on landscape' gives the blockout look: plain colours showing where each layer goes.\n"
-						"- 'Paint with the material layers' paints the real SDK material. Tick the albedo-colours option to read the picture's colours instead of the exact layer maps.\n\n"
+						"- 'Paint with the material layers' paints the landscape with the material you chose. Tick the albedo-colours option to read the picture's colours instead of the exact layer maps.\n\n"
 						"FOLIAGE TAB\n"
 						"1. Browse to foliage_instances.json from the pack.\n"
 						"2. Pick a static mesh per plant type, or leave empty for the block-out mesh. For your own meshes, import them into your mod folder first.\n"
