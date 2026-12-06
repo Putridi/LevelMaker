@@ -68,6 +68,57 @@ int32 UTerrainToolNative::AddFoliageInstances(UObject* WorldContext, UFoliageTyp
 	return Added;
 }
 
+TArray<FName> UTerrainToolNative::GetMaterialLayerNames(ALandscapeProxy* Landscape)
+{
+	TArray<FName> Names;
+	if (Landscape)
+	{
+		Names = ALandscapeProxy::GetLayersFromMaterial(Landscape->GetLandscapeMaterial());
+	}
+	return Names;
+}
+
+bool UTerrainToolNative::EnsureLayerInfo(ALandscapeProxy* Landscape, FName LayerName, ULandscapeLayerInfoObject* Existing, const FString& LayerInfoFolder)
+{
+	if (!Landscape)
+	{
+		return false;
+	}
+	ULandscapeInfo* Info = Landscape->GetLandscapeInfo();
+	if (!Info)
+	{
+		return false;
+	}
+	ULandscapeLayerInfoObject* LayerInfo = Existing ? Existing : Info->GetLayerInfoByName(LayerName, Landscape);
+	if (!LayerInfo)
+	{
+		const FString Asset = FString::Printf(TEXT("LI_%s"), *LayerName.ToString());
+		UPackage* Package = CreatePackage(nullptr, *(LayerInfoFolder + TEXT("/") + Asset));
+		LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*Asset), RF_Public | RF_Standalone | RF_Transactional);
+		LayerInfo->LayerName = LayerName;
+		FAssetRegistryModule::AssetCreated(LayerInfo);
+		Package->MarkPackageDirty();
+	}
+	const int32 Index = Info->GetLayerInfoIndex(LayerName, Landscape);
+	if (Index != INDEX_NONE)
+	{
+		Info->Layers[Index].LayerInfoObj = LayerInfo;
+	}
+	bool bHave = false;
+	for (FLandscapeEditorLayerSettings& Settings : Landscape->EditorLayerSettings)
+	{
+		if (Settings.LayerInfoObj == LayerInfo)
+		{
+			bHave = true;
+		}
+	}
+	if (!bHave)
+	{
+		Landscape->EditorLayerSettings.Add(FLandscapeEditorLayerSettings(LayerInfo));
+	}
+	return true;
+}
+
 bool UTerrainToolNative::PaintLandscapeLayer(ALandscapeProxy* Landscape, FName LayerName, int32 OffsetX, int32 OffsetY, int32 Width, int32 Height, const TArray<uint8>& Weights)
 {
 	if (!Landscape || Width <= 0 || Height <= 0 || Weights.Num() < Width * Height)
@@ -82,21 +133,11 @@ bool UTerrainToolNative::PaintLandscapeLayer(ALandscapeProxy* Landscape, FName L
 	ULandscapeLayerInfoObject* LayerInfo = Info->GetLayerInfoByName(LayerName, Landscape);
 	if (!LayerInfo)
 	{
-		const FString PackagePath = FString::Printf(TEXT("/Game/TerrainToolLayers/LI_%s"), *LayerName.ToString());
-		UPackage* Package = CreatePackage(nullptr, *PackagePath);
-		LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*FString::Printf(TEXT("LI_%s"), *LayerName.ToString())), RF_Public | RF_Standalone | RF_Transactional);
-		LayerInfo->LayerName = LayerName;
-		FAssetRegistryModule::AssetCreated(LayerInfo);
-		Package->MarkPackageDirty();
-		const int32 Index = Info->GetLayerInfoIndex(LayerName, Landscape);
-		if (Index != INDEX_NONE)
-		{
-			Info->Layers[Index].LayerInfoObj = LayerInfo;
-		}
-		Landscape->EditorLayerSettings.Add(FLandscapeEditorLayerSettings(LayerInfo));
+		return false;
 	}
 	FLandscapeEditDataInterface Edit(Info);
-	Edit.SetAlphaData(LayerInfo, OffsetX, OffsetY, OffsetX + Width - 1, OffsetY + Height - 1, Weights.GetData(), Width, ELandscapeLayerPaintingRestriction::None, true, false);
+	// the caller supplies weights that already add up, so nothing is re-balanced here
+	Edit.SetAlphaData(LayerInfo, OffsetX, OffsetY, OffsetX + Width - 1, OffsetY + Height - 1, Weights.GetData(), Width, ELandscapeLayerPaintingRestriction::None, false, false);
 	Edit.Flush();
 	return true;
 }

@@ -226,6 +226,130 @@ def import_fbx(folder=None):
     unreal.log('Imported %d FBX files into %s' % (len(tasks), FBX_FOLDER))
 
 
+# which words in a Terrain Tool layer name point at which words in an engine material's layer name (first match wins)
+LAYER_WORDS = [
+    (('asphalt', 'road', 'path', 'gravel', 'track', 'tarmac'), ('road', 'asphalt', 'path', 'gravel')),
+    (('wheat', 'stubble', 'crop', 'maize', 'plough', 'field', 'vine'), ('wheat', 'field', 'crop', 'farm', 'plough')),
+    (('hedge',), ('hedge', 'bush')),
+    (('building', 'concrete', 'pavement', 'floor'), ('building', 'concrete', 'pavement')),
+    (('mud', 'dirt', 'earth', 'sand', 'soil'), ('mud', 'dirt', 'earth', 'soil', 'sand')),
+    (('water', 'wet'), ('wet', 'water')),
+    (('grass', 'pasture', 'orchard', 'forest', 'meadow', 'lawn'), ('grass', 'meadow', 'lawn', 'forest')),
+    (('rock', 'cliff', 'stone'), ('rock', 'cliff', 'stone')),
+    (('snow',), ('snow',)),
+]
+SKIP_LAYERS = ('remover', 'blend')  # never painted by guesswork: Foliage_Remover stops foliage, Material Blend is the base
+
+
+def _guess_layer(tool_name, engine_layers):
+    low = tool_name.lower()
+    for mine, theirs in LAYER_WORDS:
+        if any(w in low for w in mine):
+            for name in engine_layers:
+                nl = name.lower()
+                if any(w in nl for w in theirs) and not any(w in nl for w in SKIP_LAYERS):
+                    return name
+    return None
+
+
+def _selected_material():
+    try:
+        for asset in unreal.EditorUtilityLibrary.get_selected_assets():
+            if isinstance(asset, unreal.MaterialInterface):
+                return asset
+    except Exception:
+        pass
+    return None
+
+
+def paint_layers(folder=None, material=None):
+    """Paints the landscape's own material layers from the export's weight maps.
+    Select the landscape material (or material instance) you want in the Content Browser first, or pass its path as material=.
+    Needs the native plugin (TerrainToolStudioNative)."""
+    if not hasattr(unreal, 'TerrainToolNative'):
+        unreal.log_error('Painting material layers needs the native plugin. In Terrain Tool Studio open Studio > Open native Unreal plugin folder, build it with BUILD_NATIVE.bat and restart Unreal.')
+        return
+    folder = _folder(folder, 'Choose the export folder that holds the layers folder')
+    if not folder:
+        return
+    use_folder(folder)
+    meta = os.path.join(folder, 'layers', 'layers.json')
+    if not os.path.isfile(meta):
+        unreal.log_error('layers/layers.json is not in ' + folder + '. Use "Landscape pack" in the tool to export again.')
+        return
+    with open(meta) as handle:
+        info = json.load(handle)
+    size = int(info['size'])
+    land = None
+    for a in level_actors():
+        if isinstance(a, unreal.LandscapeProxy):
+            land = a
+            break
+    if land is None:
+        unreal.log_error('No landscape in the open level. Import the landscape first.')
+        return
+    mat = None
+    if isinstance(material, str):
+        mat = unreal.EditorAssetLibrary.load_asset(material)
+    elif material is not None:
+        mat = material
+    if mat is None:
+        mat = _selected_material()
+    if mat is not None:
+        land.set_editor_property('landscape_material', mat)
+        unreal.log('Landscape material set to ' + mat.get_path_name())
+    else:
+        unreal.log('Using the landscape\'s current material. (Select a material in the Content Browser first to switch it.)')
+    engine_layers = [str(n) for n in unreal.TerrainToolNative.get_material_layer_names(land)]
+    if not engine_layers:
+        unreal.log_error('The landscape material has no landscape layers. Select a landscape material that uses Layer Blend / Layer Sample nodes.')
+        return
+    unreal.log('Material layers: ' + ', '.join(engine_layers))
+    base = next((n for n in engine_layers if 'blend' in n.lower()), engine_layers[0])
+    override = {}
+    map_file = os.path.join(folder, 'layer_map.json')
+    if os.path.isfile(map_file):
+        with open(map_file) as handle:
+            override = json.load(handle)
+    used = {}
+    for tool_name in info['layers']:
+        target = override.get(tool_name) or _guess_layer(tool_name, engine_layers) or base
+        used.setdefault(target, []).append(tool_name)
+        unreal.log('  %s -> %s' % (tool_name, target))
+    unreal.log('(To change a pairing, make layer_map.json in the export folder, e.g. {"Wheat": "WheatField"}, and run again.)')
+    layer_dir = FBX_FOLDER.rsplit('/', 1)[0] + '/Layers'
+    lib = unreal.EditorAssetLibrary
+    infos = {}
+    try:
+        for data in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_class('LandscapeLayerInfoObject'):
+            infos.setdefault(str(data.asset_name), data)
+    except Exception:
+        pass
+    matname = (mat.get_name() if mat is not None else '').split('_')[-1]
+    with unreal.ScopedSlowTask(len(engine_layers), 'Painting landscape layers') as task:
+        task.make_dialog(True)
+        for name in engine_layers:
+            task.enter_progress_frame(1, name)
+            existing = None
+            fits = [(k, d) for k, d in infos.items() if k.lower().endswith('_%s_layerinfo' % name.lower())]
+            fits.sort(key=lambda kd: 0 if matname and matname.lower() in kd[0].lower() else 1)  # prefer the same material's own layer info
+            if fits:
+                existing = fits[0][1].get_asset()
+            unreal.TerrainToolNative.ensure_layer_info(land, name, existing, layer_dir)
+            total = None
+            for tool_name in used.get(name, []):
+                with open(os.path.join(folder, 'layers', tool_name + '.r8'), 'rb') as handle:
+                    raw = handle.read()
+                total = raw if total is None else bytes(min(255, a + b) for a, b in zip(total, raw))
+            if total is None:
+                total = bytes(size * size)
+            step = 128
+            for y in range(0, size, step):
+                rows = min(step, size - y)
+                unreal.TerrainToolNative.paint_landscape_layer(land, name, 0, y, size, rows, list(total[y * size:(y + rows) * size]))
+    unreal.log('Done painting %d layers. Save the level (File > Save All) to keep the paint and any layer infos.' % len(engine_layers))
+
+
 def _foliage_type(label, mesh):
     """a Foliage-mode entry for a plant type. Change its Mesh later and every placed instance follows."""
     folder = FOLIAGE_FOLDER + '/Types'
