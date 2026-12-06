@@ -99,7 +99,31 @@ function plantT3D(){
          ActorLabel="ToolPlant_${i}"
          FolderPath="TerrainToolFoliage"
       End Actor`);
-  return{count:rows.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
+  // plant types with no mesh path become simple block-outs from the engine's own shapes: trunk and crown for trees, a ball for bushes
+  const ENG=n=>`/Engine/BasicShapes/${n}.${n}`,blk=(label,folder,mesh,x,y,z,yaw,sx,sy,sz)=>actors.push(`      Begin Actor Class=/Script/Engine.StaticMeshActor Name=ToolBlockPlant_${actors.length}
+         Begin Object Class=/Script/Engine.StaticMeshComponent Name="StaticMeshComponent0"
+         End Object
+         Begin Object Name="StaticMeshComponent0"
+            StaticMesh=StaticMesh'"${ENG(mesh)}"'
+            RelativeLocation=(X=${x.toFixed(1)},Y=${y.toFixed(1)},Z=${z.toFixed(1)})
+            RelativeRotation=(Yaw=${yaw})
+            RelativeScale3D=(X=${sx.toFixed(3)},Y=${sy.toFixed(3)},Z=${sz.toFixed(3)})
+         End Object
+         StaticMeshComponent=StaticMeshComponent0
+         RootComponent=StaticMeshComponent0
+         ActorLabel="${label}"
+         FolderPath="${folder}"
+      End Actor`);
+  for(const p of plantRows()){
+    if(meshPath(p.t.erid)||p.t.shape==='tuft')continue;
+    const H=p.t.height*p.s,W=p.t.width*p.s,nm=p.t.name.replace(/[^A-Za-z0-9]+/g,'_'),fo='TerrainToolFoliage/'+nm,z0=p.z;
+    if(p.t.shape==='bush'){blk(nm,fo,'Sphere',p.x,p.y,z0+H*50,p.yaw,W,W,H);continue}
+    const pine=p.t.shape==='pine'||p.t.shape==='cypress'||p.t.shape==='poplar',th=H*(pine?.2:.4),tw=Math.max(.15,Math.min(.6,W*.07));
+    blk(nm+'_trunk',fo,'Cylinder',p.x,p.y,z0+th*50,p.yaw,tw,tw,th);
+    if(pine)blk(nm+'_crown',fo,'Cone',p.x,p.y,z0+(th+(H-th)/2)*100,p.yaw,W,W,H-th);
+    else{const ch=H-th*.85;blk(nm+'_crown',fo,'Sphere',p.x,p.y,z0+(th*.85+ch/2)*100,p.yaw,W,W,ch)}
+  }
+  return{count:actors.length,text:`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`};
 }
 
 /* block-out buildings and walls as scaled engine cubes; a pitched roof is two tilted slabs */
@@ -165,8 +189,8 @@ $('csv').onclick=()=>{if(!noPlants())textDownload(plantCSV(),fileName()+'_foliag
 $('t3d').onclick=()=>{
   if(noPlants())return;
   const out=plantT3D(),missing=inUse().filter(t=>!meshPath(t.erid)).map(t=>t.name);
-  if(!out.count)return alert('Enter a "UE4 mesh path" in at least one plant type first.');
-  if((missing.length||out.count>5000)&&!confirm((missing.length?`Left out because they have no mesh path: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
+  if(!out.count)return alert('There are no plants to export.');
+  if((out.count>5000)&&!confirm((missing.length?`No mesh path, so drawn as simple block-outs: ${missing.join(', ')}.\n`:'')+(out.count>5000?`${out.count} separate actors may make the editor very slow.\n`:'')+'Export anyway?'))return;
   textDownload(out.text,fileName()+'_foliage_paste.t3d.txt');
 };
 for(const id of['res','mapSize','maxH','pname'])$(id).addEventListener('input',showSettings);
