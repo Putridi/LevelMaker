@@ -21,6 +21,7 @@
 #include "AssetRegistryModule.h"
 #endif
 #include "UObject/Package.h"
+#include "UObject/UnrealType.h"
 
 static AInstancedFoliageActor* GetFoliageActor(UObject* WorldContext)
 {
@@ -69,7 +70,7 @@ int32 UTerrainToolNative::AddFoliageInstances(UObject* WorldContext, UFoliageTyp
 		FFoliageInstance Instance;
 		Instance.Location = T.GetLocation();
 		Instance.Rotation = T.Rotator();
-		Instance.DrawScale3D = T.GetScale3D();
+		Instance.DrawScale3D = decltype(Instance.DrawScale3D)(T.GetScale3D());   // FVector or FVector3f, depending on the engine version
 		Info->AddInstance(IFA, FoliageType, Instance);
 		Added++;
 	}
@@ -102,7 +103,11 @@ bool UTerrainToolNative::EnsureLayerInfo(ALandscapeProxy* Landscape, FName Layer
 	if (!LayerInfo)
 	{
 		const FString Asset = FString::Printf(TEXT("LI_%s"), *LayerName.ToString());
+		#if ENGINE_MAJOR_VERSION >= 5
+		UPackage* Package = CreatePackage(*(LayerInfoFolder + TEXT("/") + Asset));
+#else
 		UPackage* Package = CreatePackage(nullptr, *(LayerInfoFolder + TEXT("/") + Asset));
+#endif
 		LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*Asset), RF_Public | RF_Standalone | RF_Transactional);
 		// set by property name: the field was moved and wrapped in some UE5 versions
 		if (FNameProperty* NameProp = CastField<FNameProperty>(LayerInfo->GetClass()->FindPropertyByName(TEXT("LayerName"))))
