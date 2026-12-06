@@ -1,24 +1,33 @@
 # Runs by itself when the editor starts with the Python Editor Script Plugin enabled.
-# Adds Tools > "Terrain Tool Studio" entries. If the menu API differs in your engine version, the commands
-# still work from the Output Log: py "import terraintool; terraintool.paint()"
+# Adds the Terrain Tool commands to the editor's menu bar. Older editors (UE 4.25) have no Tools menu,
+# so a "Terrain Tool" menu is added next to Help. If menus fail, type the commands in the Output Log's Cmd box:
+#   py import terraintool; terraintool.place_foliage()
 import unreal
 
-try:
-    import terraintool
+ITEMS = [
+    ('TTS_Foliage', 'Place the plants as foliage...', 'import terraintool; terraintool.place_foliage()'),
+    ('TTS_Paint', 'Paint the landscape from an export...', 'import terraintool; terraintool.paint()'),
+    ('TTS_Fbx', 'Import the FBX files from an export...', 'import terraintool; terraintool.import_fbx()'),
+]
 
-    menus = unreal.ToolMenus.get()
-    tools = menus.find_menu('LevelEditor.MainMenu.Tools')
-    items = [
-        ('TTS_Paint', 'Terrain Tool: paint the landscape from an export...', 'import terraintool; terraintool.paint()'),
-        ('TTS_Foliage', 'Terrain Tool: place the plants as foliage...', 'import terraintool; terraintool.place_foliage()'),
-        ('TTS_Fbx', 'Terrain Tool: import the FBX files from an export...', 'import terraintool; terraintool.import_fbx()'),
-    ]
-    for name, label, cmd in items:
+
+def add_entries(menu):
+    for name, label, cmd in ITEMS:
         entry = unreal.ToolMenuEntry(name=name, type=unreal.MultiBlockType.MENU_ENTRY)
         entry.set_label(label)
         entry.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, unreal.Name(''), cmd)
-        tools.add_menu_entry('TerrainToolStudio', entry)
+        menu.add_menu_entry('TerrainToolStudio', entry)
+
+
+try:
+    import terraintool  # noqa: F401  (makes sure the module loads before any menu click)
+    menus = unreal.ToolMenus.get()
+    target = menus.find_menu('LevelEditor.MainMenu.Tools')
+    if target is None:
+        main = menus.find_menu('LevelEditor.MainMenu')
+        target = main.add_sub_menu(main.get_name(), 'TerrainToolStudio', 'TerrainTool', 'Terrain Tool', 'Terrain Tool Studio commands')
+    add_entries(target)
     menus.refresh_all_widgets()
-    unreal.log('Terrain Tool Studio: menu entries added under Tools.')
+    unreal.log('Terrain Tool Studio: menu added.')
 except Exception as e:
-    unreal.log_warning('Terrain Tool Studio: could not add menu entries (%s). Use the Output Log commands instead.' % e)
+    unreal.log_warning('Terrain Tool Studio: could not add the menu (%s). In the Output Log Cmd box use: py import terraintool; terraintool.place_foliage()' % e)
