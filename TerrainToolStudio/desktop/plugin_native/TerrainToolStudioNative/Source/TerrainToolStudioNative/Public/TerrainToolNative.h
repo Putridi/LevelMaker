@@ -38,4 +38,9 @@ public:
 	    OffsetX/OffsetY are the first vertex written. The layer must have a layer info (EnsureLayerInfo). */
 	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
 	static bool PaintLandscapeLayer(ALandscapeProxy* Landscape, FName LayerName, int32 OffsetX, int32 OffsetY, int32 Width, int32 Height, const TArray<uint8>& Weights);
+
+	/** Reads a Terrain Studio albedo.png and paints the layers by colour: every pixel is matched to the nearest of Colours (softly, Softness is a colour distance, about 18),
+	    and the weight goes to the matching Targets layer. AllLayers are every layer to write (layers nothing points at are cleared). Layer infos must already exist. */
+	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
+	static bool PaintFromAlbedo(ALandscapeProxy* Landscape, const FString& AlbedoPath, const TArray<FColor>& Colours, const TArray<FName>& Targets, const TArray<FName>& AllLayers, float Softness);
 };

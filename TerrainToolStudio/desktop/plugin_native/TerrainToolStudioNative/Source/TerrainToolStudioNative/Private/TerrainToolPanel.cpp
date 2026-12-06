@@ -10,6 +10,8 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
@@ -175,11 +177,21 @@ public:
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
+					SNew(SCheckBox).IsChecked_Lambda([this]() { return bUseAlbedo ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bUseAlbedo = State == ECheckBoxState::Checked; })
+					[
+						SNew(STextBlock).Text(LOCTEXT("UseAlbedo", "Paint from the albedo's colours (use this if you edited the albedo by hand); otherwise the exact layer maps are used"))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
 					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
-					SNew(SButton).Text(LOCTEXT("Paint", "Paint")).OnClicked(this, &STerrainToolPanel::OnPaint)
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaint)]
 				]
 			]
 		];
@@ -259,9 +271,13 @@ private:
 		RebuildRows();
 	}
 
+	TMap<FString, FColor> ToolColours;
+	bool bUseAlbedo = false;
+
 	TArray<FString> ReadToolLayers()
 	{
 		TArray<FString> Out;
+		ToolColours.Reset();
 		FString Text;
 		if (Folder.IsEmpty() || !FFileHelper::LoadFileToString(Text, *(Folder / TEXT("layers/layers.json"))))
 		{
@@ -272,6 +288,20 @@ private:
 		if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
 		{
 			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			const TArray<TSharedPtr<FJsonValue>>* Cols = nullptr;
+			const bool bHaveCols = Root->TryGetArrayField(TEXT("colors"), Cols);
+			const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
+			if (bHaveCols && Root->TryGetArrayField(TEXT("layers"), Names))
+			{
+				for (int32 i = 0; i < Names->Num() && i < Cols->Num(); i++)
+				{
+					const FString Hex = (*Cols)[i]->AsString();
+					if (Hex.Len() >= 7)
+					{
+						ToolColours.Add((*Names)[i]->AsString(), FColor::FromHex(Hex));
+					}
+				}
+			}
 			for (const TCHAR* Key : { TEXT("layers"), TEXT("independent") })
 			{
 				if (Root->TryGetArrayField(Key, List))
@@ -337,6 +367,13 @@ private:
 			RowBox->AddSlot().Padding(4)
 			[
 				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+				[
+					SNew(SBox).WidthOverride(18).HeightOverride(18)
+					[
+						SNew(SColorBlock).Color(ToolColours.Contains(Tool) ? FLinearColor(ToolColours[Tool]) : FLinearColor(0.15f, 0.15f, 0.15f))
+					]
+				]
 				+ SHorizontalBox::Slot().FillWidth(0.4f).VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Tool))]
 				+ SHorizontalBox::Slot().FillWidth(0.6f)
 				[
@@ -354,6 +391,21 @@ private:
 	}
 
 	TArray<TSharedPtr<TArray<FStrPtr>>> RowOptions;
+
+	FReply OnShowAlbedo()
+	{
+		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
+		if (AlbedoPath.IsEmpty() || Folder.IsEmpty())
+		{
+			Status = TEXT("Choose the albedo.png first.");
+		}
+		else if (Python)
+		{
+			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder));
+			Status = TEXT("The albedo is now the landscape's material, so you can see the layout, layers and colours. Use the other button for the SDK's real material.");
+		}
+		return FReply::Handled();
+	}
 
 	FReply OnPaint()
 	{
@@ -383,6 +435,7 @@ private:
 			Root->SetStringField(TEXT("folder"), Folder);
 			Root->SetStringField(TEXT("landscape"), *LandscapePaths[LandIndex]);
 			Root->SetStringField(TEXT("material"), MaterialPath);
+			Root->SetStringField(TEXT("source"), bUseAlbedo ? TEXT("albedo") : TEXT("weights"));
 			TSharedRef<FJsonObject> Map = MakeShareable(new FJsonObject());
 			for (const TSharedPtr<FPairRow>& R : Rows)
 			{

@@ -268,10 +268,11 @@ def _selected_material():
     return None
 
 
-def paint_layers(folder=None, material=None, landscape=None, mapping=None):
+def paint_layers(folder=None, material=None, landscape=None, mapping=None, source='weights'):
     """Paints the landscape's own material layers from the export's weight maps.
     Select the landscape material (or material instance) you want in the Content Browser first, or pass its path as material=.
-    Needs the native plugin (TerrainToolStudioNative)."""
+    source='weights' paints from the exact layer maps; source='albedo' reads the colours of albedo.png and links each colour to a layer
+    (use it when the albedo was touched up by hand). Needs the native plugin (TerrainToolStudioNative)."""
     if not hasattr(unreal, 'TerrainToolNative'):
         unreal.log_error('Painting material layers needs the native plugin. In Terrain Tool Studio open Studio > Open native Unreal plugin folder, build it with BUILD_NATIVE.bat and restart Unreal.')
         return
@@ -318,6 +319,8 @@ def paint_layers(folder=None, material=None, landscape=None, mapping=None):
         with open(map_file) as handle:
             override = json.load(handle)
     used = {}
+    pairs = {}
+    indep = set(info.get('independent', []))
     for tool_name in list(info['layers']) + list(info.get('independent', [])):
         if mapping is not None:
             target = mapping.get(tool_name)
@@ -331,6 +334,7 @@ def paint_layers(folder=None, material=None, landscape=None, mapping=None):
                 continue
             target = target or base
         used.setdefault(target, []).append(tool_name)
+        pairs[tool_name] = target
         unreal.log('  %s -> %s' % (tool_name, target))
     unreal.log('(To change a pairing, make layer_map.json in the export folder, e.g. {"Wheat": "WheatField"}, and run again.)')
     layer_dir = FBX_FOLDER.rsplit('/', 1)[0] + '/Layers'
@@ -355,8 +359,11 @@ def paint_layers(folder=None, material=None, landscape=None, mapping=None):
             if fits:
                 existing = lib.load_asset(fits[0][1])
             unreal.TerrainToolNative.ensure_layer_info(land, name, existing, layer_dir)
+            tools = used.get(name, [])
+            if source == 'albedo' and not (tools and all(t in indep for t in tools)):
+                continue  # the colour pass below paints this layer; only the footprint-based FoliageRemover comes from its own map
             total = None
-            for tool_name in used.get(name, []):
+            for tool_name in tools:
                 with open(os.path.join(folder, 'layers', tool_name + '.r8'), 'rb') as handle:
                     raw = handle.read()
                 total = raw if total is None else bytes(min(255, a + b) for a, b in zip(total, raw))
@@ -366,6 +373,17 @@ def paint_layers(folder=None, material=None, landscape=None, mapping=None):
             for y in range(0, size, step):
                 rows = min(step, size - y)
                 unreal.TerrainToolNative.paint_landscape_layer(land, name, 0, y, size, rows, list(total[y * size:(y + rows) * size]))
+    if source == 'albedo':
+        albedo = os.path.join(folder, 'albedo.png')
+        colours, targets = [], []
+        for tool_name, hexcol in zip(info['layers'], info.get('colors', [])):
+            if hexcol and tool_name in pairs and tool_name not in indep:
+                h = hexcol.lstrip('#')
+                colours.append(unreal.Color(r=int(h[0:2], 16), g=int(h[2:4], 16), b=int(h[4:6], 16), a=255))
+                targets.append(pairs[tool_name])
+        every = [n for n in engine_layers if not (used.get(n) and all(t in indep for t in used[n]))]
+        ok = unreal.TerrainToolNative.paint_from_albedo(land, albedo, colours, targets, every, 18.0)
+        unreal.log('Painted from the albedo colours.' if ok else 'Painting from the albedo failed (is the albedo.png there, and is it a PNG?).')
     unreal.log('Done painting %d layers. Save the level (File > Save All) to keep the paint and any layer infos.' % len(engine_layers))
 
 
@@ -547,7 +565,7 @@ def paint_from_file(path):
     """Used by the Terrain Tool window: the choices it wrote to a small json file."""
     with open(path) as handle:
         choice = json.load(handle)
-    paint_layers(choice['folder'], choice.get('material'), choice.get('landscape'), choice.get('map', {}))
+    paint_layers(choice['folder'], choice.get('material'), choice.get('landscape'), choice.get('map', {}), choice.get('source', 'weights'))
 
 
 def place_foliage_from_file(path):
