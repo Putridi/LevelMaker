@@ -15,6 +15,8 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Engine/StaticMesh.h"
 #include "Framework/Application/SlateApplication.h"
 #include "PropertyCustomizationHelpers.h"
 #include "DesktopPlatformModule.h"
@@ -383,6 +385,182 @@ private:
 	}
 };
 
+
+struct FPlantRow
+{
+	FString Label;
+	int32 Count = 0;
+	FString MeshPath; // empty: use the block-out mesh from the export
+};
+
+class STerrainFoliagePanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainFoliagePanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		ChildSlot
+		[
+			SNew(SBorder).Padding(12)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("F1", "1. The foliage_instances.json exported from Terrain Studio (Landscape pack)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(FileBox, SEditableTextBox).OnTextCommitted(this, &STerrainFoliagePanel::OnCommitted)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(SButton).Text(LOCTEXT("Browse2", "Browse...")).OnClicked(this, &STerrainFoliagePanel::OnBrowse)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("F2", "2. The mesh for each plant type. Leave a slot empty to use the block-out mesh. To use your own meshes, import them into your mod's content folder first (for example Content/YourMod/Maps/Environment/Foliage), then pick them here."))
+				]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 10)
+				[
+					SNew(SBorder)[SAssignNew(RowBox, SScrollBox)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SButton).Text(LOCTEXT("Accept", "Accept")).OnClicked(this, &STerrainFoliagePanel::OnAccept)
+				]
+			]
+		];
+	}
+
+private:
+	FString FilePath, Folder, Status;
+	TArray<TSharedPtr<FPlantRow>> Rows;
+	TSharedPtr<SEditableTextBox> FileBox;
+	TSharedPtr<SScrollBox> RowBox;
+
+	FReply OnBrowse()
+	{
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		if (Platform)
+		{
+			TArray<FString> Files;
+			void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+			if (Platform->OpenFileDialog(Parent, TEXT("Choose foliage_instances.json from the Terrain Studio export"), FilePath.IsEmpty() ? FString() : FPaths::GetPath(FilePath), TEXT(""), TEXT("Foliage layout|*.json"), 0, Files) && Files.Num())
+			{
+				SetFile(Files[0]);
+			}
+		}
+		return FReply::Handled();
+	}
+
+	void OnCommitted(const FText& Text, ETextCommit::Type)
+	{
+		SetFile(Text.ToString());
+	}
+
+	void SetFile(const FString& Path)
+	{
+		FilePath = Path;
+		FPaths::NormalizeFilename(FilePath);
+		Folder = FPaths::GetPath(FilePath);
+		if (FileBox.IsValid())
+		{
+			FileBox->SetText(FText::FromString(FilePath));
+		}
+		Rows.Reset();
+		RowBox->ClearChildren();
+		Status.Empty();
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		if (!FFileHelper::LoadFileToString(Text, *FilePath) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+		{
+			Status = TEXT("Could not read that file. It should be foliage_instances.json from a Landscape pack.");
+			return;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Types = nullptr;
+		if (!Root->TryGetArrayField(TEXT("types"), Types) || Types->Num() == 0)
+		{
+			Status = TEXT("That file has no plant types. Add plants in Terrain Studio and export again.");
+			return;
+		}
+		int32 Total = 0;
+		for (const TSharedPtr<FJsonValue>& V : *Types)
+		{
+			const TSharedPtr<FJsonObject>& O = V->AsObject();
+			if (!O.IsValid())
+			{
+				continue;
+			}
+			TSharedPtr<FPlantRow> Row = MakeShareable(new FPlantRow());
+			O->TryGetStringField(TEXT("label"), Row->Label);
+			const TArray<TSharedPtr<FJsonValue>>* R = nullptr;
+			if (O->TryGetArrayField(TEXT("rows"), R))
+			{
+				Row->Count = R->Num();
+			}
+			Total += Row->Count;
+			Rows.Add(Row);
+			RowBox->AddSlot().Padding(4)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.35f).VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s (%d)"), *Row->Label, Row->Count)))]
+				+ SHorizontalBox::Slot().FillWidth(0.65f)
+				[
+					SNew(SObjectPropertyEntryBox)
+					.AllowedClass(UStaticMesh::StaticClass())
+					.ObjectPath_Lambda([Row]() { return Row->MeshPath; })
+					.OnObjectChanged_Lambda([Row](const FAssetData& Asset)
+					{
+#if ENGINE_MAJOR_VERSION >= 5 && ENGINE_MINOR_VERSION >= 1
+						Row->MeshPath = Asset.GetObjectPathString();
+#else
+						Row->MeshPath = Asset.ObjectPath.ToString();
+#endif
+					})
+					.DisplayThumbnail(true)
+				]
+			];
+		}
+		Status = FString::Printf(TEXT("%d plant types, %d plants in total."), Rows.Num(), Total);
+	}
+
+	FReply OnAccept()
+	{
+		if (FilePath.IsEmpty() || Rows.Num() == 0)
+		{
+			Status = TEXT("Choose foliage_instances.json first.");
+			return FReply::Handled();
+		}
+		TSharedRef<FJsonObject> Root = MakeShareable(new FJsonObject());
+		Root->SetStringField(TEXT("folder"), Folder);
+		TSharedRef<FJsonObject> Map = MakeShareable(new FJsonObject());
+		for (const TSharedPtr<FPlantRow>& R : Rows)
+		{
+			if (!R->MeshPath.IsEmpty())
+			{
+				Map->SetStringField(R->Label, R->MeshPath);
+			}
+		}
+		Root->SetObjectField(TEXT("meshes"), Map);
+		FString Json;
+		FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json));
+		const FString Temp = FPaths::ProjectSavedDir() / TEXT("TerrainToolFoliage.json");
+		FFileHelper::SaveStringToFile(Json, *Temp);
+		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
+		if (Python)
+		{
+			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.place_foliage_from_file(r'%s')"), *Temp));
+			Status = TEXT("Done. The Foliage tool now has these meshes and the plants are placed. Details are in the Output Log (LogPython). Save the level to keep it.");
+		}
+		else
+		{
+			Status = TEXT("The Python Editor Script plugin is not running, so placing could not start.");
+		}
+		return FReply::Handled();
+	}
+};
+
 static TWeakPtr<SWindow> GWindow;
 
 void TerrainToolOpenWindow()
@@ -392,13 +570,23 @@ void TerrainToolOpenWindow()
 		GWindow.Pin()->BringToFront();
 		return;
 	}
+	TSharedRef<SWidgetSwitcher> Tabs = SNew(SWidgetSwitcher).WidgetIndex(0)
+		+ SWidgetSwitcher::Slot()[SNew(STerrainToolPanel)]
+		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)];
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("Title", "Terrain Tool"))
-		.ClientSize(FVector2D(560, 620))
+		.ClientSize(FVector2D(580, 660))
 		.SupportsMinimize(true)
 		.SupportsMaximize(false)
 		[
-			SNew(STerrainToolPanel)
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(12, 10, 12, 0)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabPaint", "Landscape layers")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(0); return FReply::Handled(); })]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
+			]
+			+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]
 		];
 	GWindow = Window;
 	FSlateApplication::Get().AddWindow(Window);

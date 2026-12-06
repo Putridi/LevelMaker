@@ -421,7 +421,7 @@ def _old_engine_note(version):
     unreal.log_warning('------------------------------------------------------------------------------')
 
 
-def place_foliage(folder=None):
+def place_foliage(folder=None, meshes=None):
     """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
     folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
     if not folder:
@@ -455,7 +455,14 @@ def place_foliage(folder=None):
     placed = 0
     fallback = []
     for kind in data['types']:
-        mesh = lib.load_asset(kind['ref']) if kind.get('ref') and lib.does_asset_exist(kind['ref']) else None
+        mesh = None
+        chosen = (meshes or {}).get(kind['label'])
+        if chosen:
+            mesh = lib.load_asset(chosen)
+            if mesh is None:
+                unreal.log_warning('Could not load the chosen mesh %s for %s, using the block-out instead.' % (chosen, kind['label']))
+        if mesh is None and kind.get('ref') and lib.does_asset_exist(kind['ref']):
+            mesh = lib.load_asset(kind['ref'])
         if mesh is None:
             mesh = lib.load_asset(FOLIAGE_FOLDER + '/Meshes/' + kind['name'])
         scale_to_size = False
@@ -531,3 +538,10 @@ def paint_from_file(path):
     with open(path) as handle:
         choice = json.load(handle)
     paint_layers(choice['folder'], choice.get('material'), choice.get('landscape'), choice.get('map', {}))
+
+
+def place_foliage_from_file(path):
+    """Used by the Terrain Tool window: the folder and the mesh chosen for each plant type."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    place_foliage(choice['folder'], choice.get('meshes') or {})
