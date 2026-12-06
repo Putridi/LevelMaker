@@ -22,6 +22,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
 	static int32 AddFoliageInstances(UObject* WorldContext, UFoliageType* FoliageType, const TArray<FTransform>& Transforms);
 
+	/** Opens the Terrain Tool window (the same as the toolbar button). */
+	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
+	static void OpenWindow();
+
 	/** The layer names the landscape's current material uses, in order. */
 	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
 	static TArray<FName> GetMaterialLayerNames(ALandscapeProxy* Landscape);

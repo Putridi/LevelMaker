@@ -9,6 +9,21 @@
 	"CanContainContent": false,
 	"Installed": false,
 	"Modules": [
-		{ "Name": "TerrainToolStudioNative", "Type": "Editor", "LoadingPhase": "Default" }
+		{
+			"Name": "TerrainToolStudioNative",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
+			"Name": "EditorScriptingUtilities",
+			"Enabled": true,
+			"Optional": true
+		}
 	]
 }

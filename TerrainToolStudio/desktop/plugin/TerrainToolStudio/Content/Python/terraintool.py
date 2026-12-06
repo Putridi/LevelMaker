@@ -262,7 +262,7 @@ def _selected_material():
     return None
 
 
-def paint_layers(folder=None, material=None):
+def paint_layers(folder=None, material=None, landscape=None, mapping=None):
     """Paints the landscape's own material layers from the export's weight maps.
     Select the landscape material (or material instance) you want in the Content Browser first, or pass its path as material=.
     Needs the native plugin (TerrainToolStudioNative)."""
@@ -282,7 +282,7 @@ def paint_layers(folder=None, material=None):
     size = int(info['size'])
     land = None
     for a in level_actors():
-        if isinstance(a, unreal.LandscapeProxy):
+        if isinstance(a, unreal.LandscapeProxy) and (landscape is None or a.get_path_name() == landscape):
             land = a
             break
     if land is None:
@@ -313,7 +313,13 @@ def paint_layers(folder=None, material=None):
             override = json.load(handle)
     used = {}
     for tool_name in info['layers']:
-        target = override.get(tool_name) or _guess_layer(tool_name, engine_layers) or base
+        if mapping is not None:
+            target = mapping.get(tool_name)
+            if not target:
+                unreal.log('  %s -> (not painted)' % tool_name)
+                continue
+        else:
+            target = override.get(tool_name) or _guess_layer(tool_name, engine_layers) or base
         used.setdefault(target, []).append(tool_name)
         unreal.log('  %s -> %s' % (tool_name, target))
     unreal.log('(To change a pairing, make layer_map.json in the export folder, e.g. {"Wheat": "WheatField"}, and run again.)')
@@ -518,3 +524,10 @@ def place_foliage(folder=None):
                 count += 1
         placed += count
     unreal.log('Placed %d plants.' % placed)
+
+
+def paint_from_file(path):
+    """Used by the Terrain Tool window: the choices it wrote to a small json file."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    paint_layers(choice['folder'], choice.get('material'), choice.get('landscape'), choice.get('map', {}))

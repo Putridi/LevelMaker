@@ -4,6 +4,7 @@
 #include "InstancedFoliageActor.h"
 #include "FoliageType.h"
 #include "InstancedFoliage.h"
+#include "TerrainToolPanel.h"
 #include "Landscape.h"
 #include "LandscapeProxy.h"
 #include "LandscapeInfo.h"
@@ -148,4 +149,9 @@ bool UTerrainToolNative::PaintLandscapeLayer(ALandscapeProxy* Landscape, FName L
 	Edit.SetAlphaData(LayerInfo, OffsetX, OffsetY, OffsetX + Width - 1, OffsetY + Height - 1, Weights.GetData(), Width, ELandscapeLayerPaintingRestriction::None, false, false);
 	Edit.Flush();
 	return true;
+}
+
+void UTerrainToolNative::OpenWindow()
+{
+	TerrainToolOpenWindow();
 }

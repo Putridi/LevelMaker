@@ -1,0 +1,407 @@
+#include "TerrainToolPanel.h"
+#include "CoreMinimal.h"
+#include "Editor.h"
+#include "EngineUtils.h"
+#include "Landscape.h"
+#include "LandscapeProxy.h"
+#include "Materials/MaterialInterface.h"
+#include "Widgets/SWindow.h"
+#include "Widgets/SCompoundWidget.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboBox.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Framework/Application/SlateApplication.h"
+#include "PropertyCustomizationHelpers.h"
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "IPythonScriptPlugin.h"
+#include "Runtime/Launch/Resources/Version.h"
+
+#define LOCTEXT_NAMESPACE "TerrainToolPanel"
+
+typedef TSharedPtr<FString> FStrPtr;
+
+namespace
+{
+	// which words in a Terrain Tool layer name point at which words in an engine layer name (first match wins); the same table the Python plugin uses
+	struct FWords { const TCHAR* Mine[8]; const TCHAR* Theirs[5]; };
+	static const FWords GWords[] = {
+		{ { TEXT("asphalt"), TEXT("road"), TEXT("path"), TEXT("gravel"), TEXT("track"), TEXT("tarmac"), nullptr }, { TEXT("road"), TEXT("asphalt"), TEXT("path"), TEXT("gravel"), nullptr } },
+		{ { TEXT("wheat"), TEXT("stubble"), TEXT("crop"), TEXT("maize"), TEXT("plough"), TEXT("field"), TEXT("vine"), nullptr }, { TEXT("wheat"), TEXT("field"), TEXT("crop"), TEXT("farm"), TEXT("plough") } },
+		{ { TEXT("hedge"), nullptr }, { TEXT("hedge"), TEXT("bush"), nullptr } },
+		{ { TEXT("building"), TEXT("concrete"), TEXT("pavement"), TEXT("floor"), nullptr }, { TEXT("building"), TEXT("concrete"), TEXT("pavement"), nullptr } },
+		{ { TEXT("mud"), TEXT("dirt"), TEXT("earth"), TEXT("sand"), TEXT("soil"), nullptr }, { TEXT("mud"), TEXT("dirt"), TEXT("earth"), TEXT("soil"), TEXT("sand") } },
+		{ { TEXT("water"), TEXT("wet"), nullptr }, { TEXT("wet"), TEXT("water"), nullptr } },
+		{ { TEXT("grass"), TEXT("pasture"), TEXT("orchard"), TEXT("forest"), TEXT("meadow"), TEXT("lawn"), nullptr }, { TEXT("grass"), TEXT("meadow"), TEXT("lawn"), TEXT("forest"), nullptr } },
+		{ { TEXT("rock"), TEXT("cliff"), TEXT("stone"), nullptr }, { TEXT("rock"), TEXT("cliff"), TEXT("stone"), nullptr } },
+		{ { TEXT("snow"), nullptr }, { TEXT("snow"), nullptr } },
+	};
+
+	static bool HasWord(const FString& Text, const TCHAR* const* Words, int32 Max)
+	{
+		for (int32 i = 0; i < Max && Words[i]; i++)
+		{
+			if (Text.Contains(Words[i]))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static FString GuessLayer(const FString& ToolName, const TArray<FStrPtr>& EngineLayers)
+	{
+		const FString Low = ToolName.ToLower();
+		for (const FWords& W : GWords)
+		{
+			if (!HasWord(Low, W.Mine, 8))
+			{
+				continue;
+			}
+			for (const FStrPtr& E : EngineLayers)
+			{
+				const FString El = E->ToLower();
+				if (HasWord(El, W.Theirs, 5) && !El.Contains(TEXT("remover")) && !El.Contains(TEXT("blend")))
+				{
+					return *E;
+				}
+			}
+		}
+		// anything unmatched goes to the base layer
+		for (const FStrPtr& E : EngineLayers)
+		{
+			if (E->ToLower().Contains(TEXT("blend")))
+			{
+				return *E;
+			}
+		}
+		return EngineLayers.Num() ? *EngineLayers[0] : FString();
+	}
+}
+
+struct FPairRow
+{
+	FString ToolLayer;
+	FStrPtr Pick;
+};
+
+class STerrainToolPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainToolPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		SkipText = MakeShareable(new FString(TEXT("(do not paint)")));
+		RefreshLandscapes();
+		ChildSlot
+		[
+			SNew(SBorder).Padding(12)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S1", "1. The albedo.png exported from Terrain Studio (Landscape pack)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(AlbedoBox, SEditableTextBox).OnTextCommitted(this, &STerrainToolPanel::OnAlbedoCommitted)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(SButton).Text(LOCTEXT("Browse", "Browse...")).OnClicked(this, &STerrainToolPanel::OnBrowse)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S2", "2. The landscape to paint"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SComboBox<FStrPtr>)
+					.OptionsSource(&LandscapeNames)
+					.OnGenerateWidget_Lambda([](FStrPtr Item) { return SNew(STextBlock).Text(FText::FromString(*Item)); })
+					.OnSelectionChanged_Lambda([this](FStrPtr Item, ESelectInfo::Type) { SelectedLandscape = Item; })
+					.InitiallySelectedItem(SelectedLandscape)
+					[
+						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(SelectedLandscape.IsValid() ? *SelectedLandscape : FString(TEXT("No landscape in the open level"))); })
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SObjectPropertyEntryBox)
+					.AllowedClass(UMaterialInterface::StaticClass())
+					.ObjectPath_Lambda([this]() { return MaterialPath; })
+					.OnObjectChanged_Lambda([this](const FAssetData& Asset) { 
+#if ENGINE_MAJOR_VERSION >= 5 && ENGINE_MINOR_VERSION >= 1
+			MaterialPath = Asset.GetObjectPathString();
+#else
+			MaterialPath = Asset.ObjectPath.ToString();
+#endif
+			 RebuildRows(); })
+					.DisplayThumbnail(true)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S4", "4. Which material layer each Terrain Tool layer paints"))]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 10)
+				[
+					SNew(SBorder)[SAssignNew(RowBox, SScrollBox)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				[
+					SNew(SButton).Text(LOCTEXT("Paint", "Paint")).OnClicked(this, &STerrainToolPanel::OnPaint)
+				]
+			]
+		];
+		RebuildRows();
+	}
+
+private:
+	FString AlbedoPath, Folder, MaterialPath, Status;
+	TArray<FStrPtr> LandscapeNames, LandscapePaths, EngineLayers;
+	FStrPtr SelectedLandscape, SkipText;
+	TArray<TSharedPtr<FPairRow>> Rows;
+	TSharedPtr<SEditableTextBox> AlbedoBox;
+	TSharedPtr<SScrollBox> RowBox;
+
+	void RefreshLandscapes()
+	{
+		LandscapeNames.Reset();
+		LandscapePaths.Reset();
+		UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+		if (!World)
+		{
+			return;
+		}
+		for (TActorIterator<ALandscapeProxy> It(World); It; ++It)
+		{
+			LandscapeNames.Add(MakeShareable(new FString(It->GetActorLabel())));
+			LandscapePaths.Add(MakeShareable(new FString(It->GetPathName())));
+		}
+		SelectedLandscape = LandscapeNames.Num() ? LandscapeNames[0] : nullptr;
+		if (GEditor)
+		{
+			for (FSelectionIterator Sel(GEditor->GetSelectedActors()); Sel; ++Sel)
+			{
+				if (ALandscapeProxy* L = Cast<ALandscapeProxy>(*Sel))
+				{
+					for (int32 i = 0; i < LandscapePaths.Num(); i++)
+					{
+						if (*LandscapePaths[i] == L->GetPathName())
+						{
+							SelectedLandscape = LandscapeNames[i];
+						}
+					}
+				}
+			}
+		}
+	}
+
+	FReply OnBrowse()
+	{
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		if (Platform)
+		{
+			TArray<FString> Files;
+			void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+			if (Platform->OpenFileDialog(Parent, TEXT("Choose albedo.png from the Terrain Studio export"), AlbedoPath.IsEmpty() ? FString() : FPaths::GetPath(AlbedoPath), TEXT(""), TEXT("Albedo picture|*.png"), 0, Files) && Files.Num())
+			{
+				SetAlbedo(Files[0]);
+			}
+		}
+		return FReply::Handled();
+	}
+
+	void OnAlbedoCommitted(const FText& Text, ETextCommit::Type)
+	{
+		SetAlbedo(Text.ToString());
+	}
+
+	void SetAlbedo(const FString& Path)
+	{
+		AlbedoPath = Path;
+		FPaths::NormalizeFilename(AlbedoPath);
+		Folder = FPaths::GetPath(AlbedoPath);
+		if (AlbedoBox.IsValid())
+		{
+			AlbedoBox->SetText(FText::FromString(AlbedoPath));
+		}
+		RebuildRows();
+	}
+
+	TArray<FString> ReadToolLayers()
+	{
+		TArray<FString> Out;
+		FString Text;
+		if (Folder.IsEmpty() || !FFileHelper::LoadFileToString(Text, *(Folder / TEXT("layers/layers.json"))))
+		{
+			return Out;
+		}
+		TSharedPtr<FJsonObject> Root;
+		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+		if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
+		{
+			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+			if (Root->TryGetArrayField(TEXT("layers"), List))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *List)
+				{
+					Out.Add(V->AsString());
+				}
+			}
+		}
+		return Out;
+	}
+
+	void RebuildRows()
+	{
+		Rows.Reset();
+		EngineLayers.Reset();
+		if (RowBox.IsValid())
+		{
+			RowBox->ClearChildren();
+		}
+		Status.Empty();
+		const TArray<FString> ToolLayers = ReadToolLayers();
+		UMaterialInterface* Material = MaterialPath.IsEmpty() ? nullptr : LoadObject<UMaterialInterface>(nullptr, *MaterialPath);
+		if (Material)
+		{
+			for (const FName& N : ALandscapeProxy::GetLayersFromMaterial(Material))
+			{
+				EngineLayers.Add(MakeShareable(new FString(N.ToString())));
+			}
+		}
+		if (!AlbedoPath.IsEmpty() && ToolLayers.Num() == 0)
+		{
+			Status = TEXT("No layers/layers.json next to that albedo.png. Export a Landscape pack from Terrain Studio again (the albedo.png and the layers folder must stay together).");
+		}
+		else if (Material && EngineLayers.Num() == 0)
+		{
+			Status = TEXT("That material has no landscape layers (it needs Layer Blend / Layer Sample nodes).");
+		}
+		if (!RowBox.IsValid() || ToolLayers.Num() == 0)
+		{
+			return;
+		}
+		TArray<FStrPtr> Options = EngineLayers;
+		Options.Insert(SkipText, 0);
+		for (const FString& Tool : ToolLayers)
+		{
+			TSharedPtr<FPairRow> Row = MakeShareable(new FPairRow());
+			Row->ToolLayer = Tool;
+			const FString Guess = EngineLayers.Num() ? GuessLayer(Tool, EngineLayers) : FString();
+			Row->Pick = SkipText;
+			for (const FStrPtr& E : EngineLayers)
+			{
+				if (*E == Guess)
+				{
+					Row->Pick = E;
+				}
+			}
+			Rows.Add(Row);
+			TArray<FStrPtr>* OptionsCopy = new TArray<FStrPtr>(Options); // lives as long as the panel does; small
+			RowOptions.Add(MakeShareable(OptionsCopy));
+			RowBox->AddSlot().Padding(4)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.4f).VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Tool))]
+				+ SHorizontalBox::Slot().FillWidth(0.6f)
+				[
+					SNew(SComboBox<FStrPtr>)
+					.OptionsSource(OptionsCopy)
+					.OnGenerateWidget_Lambda([](FStrPtr Item) { return SNew(STextBlock).Text(FText::FromString(*Item)); })
+					.OnSelectionChanged_Lambda([Row](FStrPtr Item, ESelectInfo::Type) { if (Item.IsValid()) { Row->Pick = Item; } })
+					.InitiallySelectedItem(Row->Pick)
+					[
+						SNew(STextBlock).Text_Lambda([Row]() { return FText::FromString(Row->Pick.IsValid() ? *Row->Pick : FString()); })
+					]
+				]
+			];
+		}
+	}
+
+	TArray<TSharedPtr<TArray<FStrPtr>>> RowOptions;
+
+	FReply OnPaint()
+	{
+		int32 LandIndex = INDEX_NONE;
+		for (int32 i = 0; i < LandscapeNames.Num(); i++)
+		{
+			if (LandscapeNames[i] == SelectedLandscape)
+			{
+				LandIndex = i;
+			}
+		}
+		if (AlbedoPath.IsEmpty() || Folder.IsEmpty())
+		{
+			Status = TEXT("Choose the albedo.png first.");
+		}
+		else if (LandIndex == INDEX_NONE)
+		{
+			Status = TEXT("There is no landscape in the open level to paint.");
+		}
+		else if (MaterialPath.IsEmpty() || Rows.Num() == 0)
+		{
+			Status = TEXT("Choose the material, then check each layer's pairing.");
+		}
+		else
+		{
+			TSharedRef<FJsonObject> Root = MakeShareable(new FJsonObject());
+			Root->SetStringField(TEXT("folder"), Folder);
+			Root->SetStringField(TEXT("landscape"), *LandscapePaths[LandIndex]);
+			Root->SetStringField(TEXT("material"), MaterialPath);
+			TSharedRef<FJsonObject> Map = MakeShareable(new FJsonObject());
+			for (const TSharedPtr<FPairRow>& R : Rows)
+			{
+				Map->SetStringField(R->ToolLayer, R->Pick == SkipText ? FString() : *R->Pick);
+			}
+			Root->SetObjectField(TEXT("map"), Map);
+			FString Json;
+			TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
+			FJsonSerializer::Serialize(Root, Writer);
+			const FString Temp = FPaths::ProjectSavedDir() / TEXT("TerrainToolPaint.json");
+			FFileHelper::SaveStringToFile(Json, *Temp);
+			IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
+			if (Python)
+			{
+				Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint_from_file(r'%s')"), *Temp));
+				Status = TEXT("Painted. Details are in the Output Log (filter on LogPython). Save the level to keep it.");
+			}
+			else
+			{
+				Status = TEXT("The Python Editor Script plugin is not running, so the painting could not start.");
+			}
+		}
+		return FReply::Handled();
+	}
+};
+
+static TWeakPtr<SWindow> GWindow;
+
+void TerrainToolOpenWindow()
+{
+	if (GWindow.IsValid())
+	{
+		GWindow.Pin()->BringToFront();
+		return;
+	}
+	TSharedRef<SWindow> Window = SNew(SWindow)
+		.Title(LOCTEXT("Title", "Terrain Tool"))
+		.ClientSize(FVector2D(560, 620))
+		.SupportsMinimize(true)
+		.SupportsMaximize(false)
+		[
+			SNew(STerrainToolPanel)
+		];
+	GWindow = Window;
+	FSlateApplication::Get().AddWindow(Window);
+}
+
+#undef LOCTEXT_NAMESPACE
