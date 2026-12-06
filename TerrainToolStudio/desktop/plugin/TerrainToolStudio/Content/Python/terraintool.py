@@ -109,6 +109,21 @@ def _folder(folder, title):
     return folder
 
 
+def use_folder(folder):
+    """Every asset goes inside the mod's own content folder (only that is packaged by the SDK). The export says which one in content_folder.txt."""
+    global PAINT_FOLDER, FBX_FOLDER, FOLIAGE_FOLDER
+    note = os.path.join(folder, 'content_folder.txt')
+    root = ''
+    if os.path.isfile(note):
+        with open(note) as handle:
+            root = handle.read().strip().rstrip('/')
+    if root.startswith('/Game/') and root != '/Game/TerrainToolBlockout':
+        PAINT_FOLDER, FBX_FOLDER, FOLIAGE_FOLDER = root + '/Paint', root + '/Meshes', root + '/Foliage'
+    else:
+        unreal.log_warning('The export is not set to a mod folder (Unreal content folder in the tool). Assets go to ' + FBX_FOLDER + ' which the SDK will NOT package. Set it to /Game/<YourMod>/Maps/Environment and export again.')
+    unreal.log('Assets will be imported under ' + (root or '/Game/TerrainTool*'))
+
+
 def _import(task_list):
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     tools.import_asset_tasks(task_list)
@@ -118,6 +133,7 @@ def paint(folder=None):
     folder = _folder(folder, 'Choose the export folder that holds albedo.png')
     if not folder:
         return
+    use_folder(folder)
     albedo = os.path.join(folder, 'albedo.png')
     if not os.path.isfile(albedo):
         unreal.log_error('albedo.png is not in ' + folder)
@@ -188,6 +204,7 @@ def import_fbx(folder=None):
     folder = _folder(folder, 'Choose the export folder that holds the .fbx files')
     if not folder:
         return
+    use_folder(folder)
     tasks = []
     for root, _dirs, files in os.walk(folder):
         if os.sep + 'LODs' in root + os.sep:
@@ -197,7 +214,7 @@ def import_fbx(folder=None):
                 t = unreal.AssetImportTask()
                 t.filename = os.path.join(root, f)
                 # the foliage paste file looks for its colour materials in this folder
-                t.destination_path = '/Game/TerrainToolFoliage' if 'foliage_materials' in f.lower() else FBX_FOLDER
+                t.destination_path = FOLIAGE_FOLDER if 'foliage_materials' in f.lower() else FBX_FOLDER
                 t.automated = True
                 t.replace_existing = True
                 t.save = True
@@ -276,6 +293,7 @@ def place_foliage(folder=None):
     folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
     if not folder:
         return
+    use_folder(folder)
     src = os.path.join(folder, 'foliage_instances.json')
     if not os.path.isfile(src):
         unreal.log_error('foliage_instances.json is not in ' + folder + '. Export again from the new version of the tool.')
