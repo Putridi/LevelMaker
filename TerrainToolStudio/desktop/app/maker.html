@@ -1901,7 +1901,12 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
   const brk=(b,imp)=>{if(b.tool||b.gone)return;
     if(b.static){}
-    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.45:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
+    else{const br=(b.kind==='slab'||b.kind==='roof')&&b.m>600?.45:b.kind==='wall'&&b.m>250?.6:1;if(imp>b.brk*5*fm()*br&&b.m>120&&bodies.length<o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1))frag(b,imp>b.brk*10*fm()*br?3:1,null)}};
+  // a thin plate (window frame, wall slab, door) cannot stay balanced on its edge: tip it over before it may sleep
+  const topple=b=>{if(b.sub||b.small||b.shape==='ball'||(b.nud||0)>=4||b.pos[2]>200)return false;const h=b.h,R=b.R;if(!R)return false;
+    let i=0;if(h[1]<h[i])i=1;if(h[2]<h[i])i=2;const mx=Math.max(h[0],h[1],h[2]);if(h[i]>mx*.22||mx<.35)return false;
+    const ax=R[i],ay=R[3+i],az=R[6+i],hh=Math.hypot(ax,ay);if(Math.abs(az)>.55||hh<.05)return false;
+    const k=(az>=0?-1:1)*(1.1+Math.random()*.5)/hh;b.w=[b.w[0]-ay*k,b.w[1]+ax*k,b.w[2]];b.v[2]+=.25;b.asleep=false;b.sleep=0;b.nud=(b.nud||0)+1;return true};
   sim.step=function(dt){
     sim.t+=dt;const T0=performance.now();
     for(let n=0;n<4&&fq.length;n++){const e=fq.shift();fragNow(e[0],e[1],e[2])}
@@ -1956,7 +1961,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     {const sh=new Map();for(const c of contacts){if(c.A.sub&&c.sa>=0)(sh.get(c.A)||sh.set(c.A,new Map()).get(c.A)).set(c.sa,((sh.get(c.A).get(c.sa))||0)+c.ln);if(c.B.sub&&c.sb>=0)(sh.get(c.B)||sh.set(c.B,new Map()).get(c.B)).set(c.sb,((sh.get(c.B).get(c.sb))||0)+c.ln)}
      for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length>=3&&C.mem.length>=10&&sim.t-C.t0>.8&&splitChunk(C,mp,false))continue;if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
-    for(const [b,imp] of impact){if(!b.static&&b.m>600&&imp>b.m*4&&sim.dust.length<28&&sim.t-(b.dustT||-9)>.6){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
+    for(const [b,imp] of impact){if(!b.static&&b.m>450&&imp>b.m*2.6&&sim.dust.length<36&&sim.t-(b.dustT||-9)>.45){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
       if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
     const T4=performance.now();
     // move
@@ -1964,7 +1969,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
       const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
-      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){if(!topple(b)){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
