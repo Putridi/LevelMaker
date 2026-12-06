@@ -1,5 +1,5 @@
 /* ----- GPU viewport: WebGL2 (Direct3D 11 through ANGLE on Windows) draws the building view; the software renderer stays as the fallback ----- */
-const GLR={ok:null,cv:null,gl:null,P:null,sky:null,gid:0,fb:null,fbW:0,fbH:0,disabled:false};
+const GLR={live:new Set(),ok:null,cv:null,gl:null,P:null,sky:null,gid:0,fb:null,fbW:0,fbH:0,disabled:false};
 function glInit(){
   if(GLR.ok!==null)return GLR.ok;GLR.ok=false;
   try{
@@ -57,7 +57,7 @@ function glGeo(item,pj,fg,fly){
   const polys=pj.polys,gk=[item.proj._gid,polys.length,fg?fg.x+','+fg.y:'',GROUND.polys?GROUND.key:'',fly?1:0,pj.hasGround?1:0].join('|');
   let G=item._gl;
   if(!G||G.gk!==gk){
-    if(G){for(const b of[G.vb,G.eb])if(b)gl.deleteBuffer(b);if(G.vao)gl.deleteVertexArray(G.vao);if(G.evao)gl.deleteVertexArray(G.evao)}
+    if(G){for(const v of[G.B,G.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(G)}
     let nt=0;const off=new Int32Array(polys.length);for(let i=0;i<polys.length;i++){off[i]=nt*3;nt+=Math.max(0,polys[i].pts.length-2)}
     const P=new Float32Array(nt*9),I=new Float32Array(nt*3);
     for(let i=0;i<polys.length;i++){const pl=polys[i],pp=pl.pts;let v=off[i];for(let k=1;k<pp.length-1;k++)for(const q of[pp[0],pp[k],pp[k+1]]){P[v*3]=q[0];P[v*3+1]=q[1];P[v*3+2]=q[2];I[v]=pl.pi;v++}}
@@ -75,7 +75,10 @@ function glGeo(item,pj,fg,fly){
       return{vao,b1,b2,b3}};
     const ec=new Uint8Array(ext.length*4);for(let i=0;i<ext.length;i++){const sh=i<ground;const c=sh?[58,64,56]:[40,45,38];ec[i*4]=c[0];ec[i*4+1]=c[1];ec[i*4+2]=c[2];ec[i*4+3]=255}
     const col=new Uint8Array(nt*12);
-    G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col};
+    G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col,item};
+    GLR.live.add(G);
+    // buildings that were regenerated or removed no longer need their GPU buffers
+    for(const o of GLR.live)if(o!==G&&!items.includes(o.item)){for(const v of[o.B,o.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(o)}
   }
   // colours: shaded per face, tinted when selected
   const sel=item.sel,ss=sel&&sel.size?(sel.size<300?[...sel].join(','):sel.size+':'+[...sel].reduce((a,b)=>a+b,0)):'',ck=[ss,item.litStamp||0,item.litFn?1:0,item.ver||0].join('|');

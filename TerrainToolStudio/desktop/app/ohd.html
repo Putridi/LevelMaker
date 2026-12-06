@@ -4670,7 +4670,7 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
     parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
-  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=objects.filter(o=>o.startsWith(' Material:')).length;
+  const all=objects.join('\n'),nM=(all.match(/^ Model: /gm)||[]).length,nMat=(all.match(/^ Material: /gm)||[]).length;   // Geometry and Model are pushed together, so count lines, not entries
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {
  FBXHeaderVersion: 1003
