@@ -321,10 +321,13 @@ def paint_layers(folder=None, material=None):
     lib = unreal.EditorAssetLibrary
     infos = {}
     try:
-        for data in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_class('LandscapeLayerInfoObject'):
-            infos.setdefault(str(data.asset_name), data)
-    except Exception:
-        pass
+        # list the assets by name rather than by class: the class-based registry calls changed in UE 5.1 and again after
+        for path in unreal.EditorAssetLibrary.list_assets('/Game', recursive=True, include_folder=False):
+            name = path.rsplit('/', 1)[-1].split('.')[0]
+            if name.lower().endswith('_layerinfo'):
+                infos[name] = path
+    except Exception as error:
+        unreal.log_warning('Could not search for existing layer infos (%s); new ones will be made.' % error)
     matname = (mat.get_name() if mat is not None else '').split('_')[-1]
     with unreal.ScopedSlowTask(len(engine_layers), 'Painting landscape layers') as task:
         task.make_dialog(True)
@@ -334,7 +337,7 @@ def paint_layers(folder=None, material=None):
             fits = [(k, d) for k, d in infos.items() if k.lower().endswith('_%s_layerinfo' % name.lower())]
             fits.sort(key=lambda kd: 0 if matname and matname.lower() in kd[0].lower() else 1)  # prefer the same material's own layer info
             if fits:
-                existing = fits[0][1].get_asset()
+                existing = lib.load_asset(fits[0][1])
             unreal.TerrainToolNative.ensure_layer_info(land, name, existing, layer_dir)
             total = None
             for tool_name in used.get(name, []):

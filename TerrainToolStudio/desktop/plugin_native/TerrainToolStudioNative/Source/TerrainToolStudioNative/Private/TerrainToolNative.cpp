@@ -9,7 +9,12 @@
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
 #include "LandscapeEdit.h"
+#include "Runtime/Launch/Resources/Version.h"
+#if __has_include("AssetRegistry/AssetRegistryModule.h")
+#include "AssetRegistry/AssetRegistryModule.h"
+#else
 #include "AssetRegistryModule.h"
+#endif
 #include "UObject/Package.h"
 
 static AInstancedFoliageActor* GetFoliageActor(UObject* WorldContext)
@@ -60,7 +65,6 @@ int32 UTerrainToolNative::AddFoliageInstances(UObject* WorldContext, UFoliageTyp
 		Instance.Location = T.GetLocation();
 		Instance.Rotation = T.Rotator();
 		Instance.DrawScale3D = T.GetScale3D();
-		Instance.BaseId = FFoliageInstanceBaseCache::InvalidBaseId;
 		Info->AddInstance(IFA, FoliageType, Instance);
 		Added++;
 	}
@@ -95,7 +99,11 @@ bool UTerrainToolNative::EnsureLayerInfo(ALandscapeProxy* Landscape, FName Layer
 		const FString Asset = FString::Printf(TEXT("LI_%s"), *LayerName.ToString());
 		UPackage* Package = CreatePackage(nullptr, *(LayerInfoFolder + TEXT("/") + Asset));
 		LayerInfo = NewObject<ULandscapeLayerInfoObject>(Package, FName(*Asset), RF_Public | RF_Standalone | RF_Transactional);
-		LayerInfo->LayerName = LayerName;
+		// set by property name: the field was moved and wrapped in some UE5 versions
+		if (FNameProperty* NameProp = CastField<FNameProperty>(LayerInfo->GetClass()->FindPropertyByName(TEXT("LayerName"))))
+		{
+			NameProp->SetPropertyValue_InContainer(LayerInfo, LayerName);
+		}
 		FAssetRegistryModule::AssetCreated(LayerInfo);
 		Package->MarkPackageDirty();
 	}
