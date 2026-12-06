@@ -1110,45 +1110,106 @@ function cusExample(kind){const p=cusNew();
     p.floors[0].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[1].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===30&&o.y===24))}
   else if(THEMES[kind]){const th=kind;p.interior=true;p.theme=th;p.roof='none';p.storey=THEMES[th].storey;p.name='Interior_'+th[0].toUpperCase()+th.slice(1);
     const R=(fl,...a)=>cusAddRoom(fl,...a),nf=()=>({walls:[],rooms:[],ops:[],stairs:[]});
-    if(th==='ship'){const a=p.floors[0],b=nf();p.floors.push(b);
-      R(a,0,8,48,14);R(a,36,0,60,8);R(a,0,14,24,30);R(a,24,14,48,30);R(a,48,8,60,22);
-      a.ops.push({t:'door',x:42,y:8},{t:'door',x:12,y:14},{t:'door',x:36,y:14},{t:'door',x:48,y:11},{t:'big',x:42,y:0},{t:'big',x:54,y:0},{t:'win',x:60,y:15});
-      a.stairs.push({kind:'S',x:6,y:15,dir:0});
-      R(b,0,14,24,30);R(b,24,14,48,30);b.ops.push({t:'door',x:24,y:22},{t:'win',x:36,y:30},{t:'win',x:12,y:30})}
-    else if(th==='office'){const a=p.floors[0],b=nf();p.floors.push(b);
-      for(const f of[a,b]){R(f,0,12,50,18);R(f,0,0,16,12);R(f,16,0,34,12);R(f,34,0,50,12);R(f,0,18,16,30);R(f,16,18,34,30);R(f,34,18,50,30);
-        f.ops.push({t:'door',x:8,y:12},{t:'door',x:25,y:12},{t:'door',x:42,y:12},{t:'door',x:8,y:18},{t:'door',x:25,y:18});
-        for(const x of[4,12,20,30,38,46]){f.ops.push({t:'win',x,y:0});f.ops.push({t:'win',x,y:30})}}
-      a.ops.push({t:'door',x:50,y:15});a.stairs.push({kind:'U',x:42,y:19,dir:0});b.ops.push({t:'door',x:42,y:18})}
-    else if(th==='sewer'){const a=p.floors[0];R(a,0,10,80,16);R(a,20,0,26,10);R(a,54,16,60,30);R(a,30,16,54,28);R(a,60,16,80,28);
-      a.ops.push({t:'big',x:23,y:10},{t:'big',x:57,y:16},{t:'big',x:42,y:16},{t:'big',x:60,y:22},{t:'door',x:0,y:13},{t:'door',x:80,y:13})}
-    else if(th==='bunker'){const a=p.floors[0];R(a,14,10,34,24);R(a,0,10,14,24);R(a,34,10,48,24);R(a,14,0,34,10);R(a,14,24,34,34);
-      a.ops.push({t:'door',x:14,y:17},{t:'door',x:34,y:17},{t:'door',x:24,y:10},{t:'door',x:24,y:24},{t:'win',x:8,y:10},{t:'win',x:41,y:24})}
-    else if(th==='hospital'){const a=p.floors[0];R(a,0,10,60,16);R(a,0,0,20,10);R(a,20,0,40,10);R(a,40,0,60,10);R(a,0,16,30,28);R(a,30,16,60,28);
-      a.ops.push({t:'leaf',x:10,y:10},{t:'leaf',x:30,y:10},{t:'leaf',x:50,y:10},{t:'leaf',x:15,y:16},{t:'leaf',x:45,y:16},{t:'dbl',x:0,y:13},{t:'win',x:6,y:0},{t:'win',x:14,y:0},{t:'win',x:26,y:0},{t:'win',x:34,y:0},{t:'win',x:46,y:0},{t:'win',x:54,y:0},{t:'win',x:8,y:28},{t:'win',x:22,y:28},{t:'win',x:38,y:28},{t:'win',x:52,y:28})}
-    else if(th==='prison'){const a=p.floors[0];R(a,0,12,48,20);for(let i=0;i<8;i++){R(a,i*6,0,i*6+6,12);a.ops.push({t:'bars',x:i*6+3,y:12})}R(a,0,20,24,30);R(a,24,20,48,30);a.ops.push({t:'leaf',x:12,y:20},{t:'leaf',x:36,y:20},{t:'leaf',x:0,y:16})}
-    else if(th==='subway'){const a=p.floors[0],b=nf();p.floors.push(b);R(a,0,0,60,6);R(a,0,6,60,18);a.ops.push({t:'arch',x:8,y:6},{t:'arch',x:22,y:6},{t:'arch',x:38,y:6},{t:'arch',x:52,y:6});a.stairs.push({kind:'U',x:56,y:8,dir:0});
-      R(b,36,6,60,18);b.ops.push({t:'dbl',x:36,y:12},{t:'big',x:48,y:18})}
-    else if(th==='warehouse'){const a=p.floors[0];R(a,0,0,80,44,'warehouse');R(a,80,0,104,22,'office');R(a,80,22,104,44,'bath');
-      a.ops.push({t:'big',x:0,y:22},{t:'big',x:40,y:44},{t:'big',x:40,y:0},{t:'door',x:80,y:11},{t:'door',x:80,y:33},{t:'win',x:92,y:0},{t:'win',x:100,y:0})}
-    else if(th==='factory'){const a=p.floors[0];R(a,0,0,70,44,'workshop');R(a,70,0,100,44,'engine');R(a,0,44,36,64,'office');R(a,36,44,70,64,'storage');
-      a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:70,y:22},{t:'door',x:18,y:44},{t:'door',x:53,y:44},{t:'big',x:100,y:22})}
-    else if(th==='school'){const a=p.floors[0];R(a,0,14,64,20);for(let i=0;i<4;i++){R(a,i*16,0,i*16+16,14,'classroom');a.ops.push({t:'door',x:i*16+8,y:14},{t:'win',x:i*16+8,y:0})}
-      R(a,0,20,22,34,'library');R(a,22,20,44,34,'gym');R(a,44,20,64,34,'canteen');a.ops.push({t:'door',x:11,y:20},{t:'dbl',x:33,y:20},{t:'door',x:54,y:20},{t:'dbl',x:0,y:17})}
-    else if(th==='hotel'){const a=p.floors[0],b=nf();p.floors.push(b);
-      for(const f of[a,b]){R(f,0,12,50,18);for(let i=0;i<4;i++){R(f,i*12,0,i*12+12,12,'bedroom');f.ops.push({t:'door',x:i*12+6,y:12},{t:'win',x:i*12+6,y:0})}
-        R(f,0,18,16,30,f===a?'reception':'bedroom');R(f,16,18,34,30,f===a?'canteen':'bath');R(f,34,18,50,30);f.ops.push({t:'door',x:8,y:18},{t:'door',x:25,y:18})}
-      a.ops.push({t:'dbl',x:0,y:15});a.stairs.push({kind:'U',x:42,y:19,dir:0});b.ops.push({t:'door',x:42,y:18})}
-    else if(th==='church'){const a=p.floors[0];R(a,0,10,50,26,'chapel');R(a,50,14,62,22,'chapel');R(a,0,0,20,10,'library');R(a,30,0,50,10,'storage');
-      a.ops.push({t:'dbl',x:0,y:18},{t:'arch',x:50,y:18},{t:'door',x:10,y:10},{t:'door',x:40,y:10},{t:'win',x:10,y:26},{t:'win',x:20,y:26},{t:'win',x:30,y:26},{t:'win',x:40,y:26})}
-    else if(th==='castle'){const a=p.floors[0];R(a,10,10,40,30,'throne');R(a,0,10,10,30,'armoury');R(a,40,10,50,30,'vault');R(a,10,0,40,10,'barracks');R(a,10,30,40,40,'kitchen');
-      a.ops.push({t:'door',x:10,y:20},{t:'door',x:40,y:20},{t:'arch',x:25,y:10},{t:'arch',x:25,y:30},{t:'dbl',x:25,y:40},{t:'win',x:0,y:20},{t:'win',x:50,y:20})}
-    else if(th==='laboratory'){const a=p.floors[0];R(a,0,10,60,16);R(a,0,0,20,10,'lab');R(a,20,0,40,10,'serverroom');R(a,40,0,60,10,'cryo');R(a,0,16,30,28,'lab');R(a,30,16,60,28,'airlock');
-      a.ops.push({t:'leaf',x:10,y:10},{t:'leaf',x:30,y:10},{t:'leaf',x:50,y:10},{t:'leaf',x:15,y:16},{t:'dbl',x:45,y:16},{t:'dbl',x:0,y:13},{t:'glass',x:5,y:0},{t:'glass',x:50,y:28})}
-    else if(th==='cave'){const a=p.floors[0];R(a,0,0,16,12);R(a,16,4,30,10);R(a,30,0,46,14);R(a,10,12,24,26);R(a,24,14,40,26);
-      a.ops.push({t:'arch',x:16,y:7},{t:'arch',x:30,y:7},{t:'arch',x:14,y:12},{t:'arch',x:24,y:20},{t:'arch',x:35,y:14})}
-    else{const a=p.floors[0];R(a,10,10,34,24);R(a,0,0,16,10);R(a,34,0,50,10);R(a,34,24,50,34);R(a,0,24,10,34);R(a,10,24,34,34);
-      a.ops.push({t:'door',x:20,y:10},{t:'door',x:34,y:5},{t:'door',x:20,y:24},{t:'door',x:34,y:29},{t:'door',x:10,y:29},{t:'door',x:22,y:34})}}
+    // every theme below is laid out like the real thing: a corridor or hall that every room opens onto, entrances that lead somewhere, and a stair hall on every floor of a multi-storey plan
+    const E=()=>emptyFloor(),W2=(fl,t)=>{const r=fl.rooms[fl.rooms.length-1];if(t)r[4]=t},Rt=(fl,x0,y0,x1,y1,t)=>{cusAddRoom(fl,x0,y0,x1,y1);W2(fl,t)};
+    // rows of rooms on both sides of a corridor; ['#stair'] entries hold a switchback stair, {ext:'dbl'} puts an entrance on the outside wall
+    const corr=(o)=>{const dn=o.dn,cw=o.cw,ds=o.ds,Wd=o.W,y1=dn+cw,D=y1+ds;p.floors=[];
+      o.rows.forEach((row,f)=>{const fl=E();p.floors.push(fl);Rt(fl,0,dn,Wd,y1,row.c);
+        for(const side of['n','s']){const L=row[side]||[];let x=0;
+          L.forEach((e,i)=>{const w=i===L.length-1?Wd-x:e[0],xe=x+w,mx=Math.floor((x+xe)/2),yA=side==='n'?0:y1,yB=side==='n'?dn:D,opt=e[2]||{},st=e[1]==='#stair';
+            Rt(fl,x,yA,xe,yB,st?undefined:e[1]);
+            fl.ops.push({t:opt.door||(e[1]==='cell'?'bars':'door'),x:mx,y:side==='n'?dn:y1});
+            const ey=side==='n'?0:D;
+            if(opt.ext)fl.ops.push({t:opt.ext,x:mx,y:ey});
+            else if(st||w<8)fl.ops.push({t:'win',x:mx,y:ey});
+            else if(w>=16){fl.ops.push({t:'win',x:x+Math.floor(w/4),y:ey},{t:'win',x:x+Math.floor(w*3/4),y:ey})}
+            else fl.ops.push({t:'win',x:mx,y:ey});
+            if(st&&f<o.rows.length-1)fl.stairs.push({kind:'U',x:mx,y:side==='n'?dn:y1,dir:side==='n'?2:0});
+            x=xe});}
+        fl.ops.push({t:'win',x:0,y:dn+Math.floor(cw/2)},{t:'win',x:Wd,y:dn+Math.floor(cw/2)})})};
+    if(th==='hospital'){p.storey=3;corr({W:64,dn:14,cw:8,ds:14,rows:[
+        {n:[[14,'reception',{ext:'dbl'}],[16,'medbay'],[10,'storage'],[12,'office'],[12,'toilet']],s:[[14,'medbay'],[14,'medbay'],[6,'#stair'],[14,'lab'],[16,'morgue']]},
+        {n:[[16,'medbay'],[16,'medbay'],[16,'medbay'],[16,'medbay']],s:[[14,'medbay'],[14,'medbay'],[6,'#stair'],[14,'medbay'],[16,'office']]}]})}
+    else if(th==='school'){corr({W:64,dn:14,cw:6,ds:14,rows:[
+        {n:[[16,'classroom'],[16,'classroom'],[16,'classroom'],[16,'classroom']],s:[[14,'reception',{ext:'dbl'}],[6,'#stair'],[8,'toilet'],[18,'library'],[18,'canteen']]},
+        {n:[[16,'classroom'],[16,'classroom'],[16,'classroom'],[16,'lab']],s:[[14,'office'],[6,'#stair'],[8,'toilet'],[18,'classroom'],[18,'classroom']]}]})}
+    else if(th==='hotel'){corr({W:60,dn:14,cw:6,ds:14,rows:[
+        {n:[[18,'reception',{ext:'dbl'}],[14,'canteen'],[14,'kitchen'],[14,'pub']],s:[[22,'living'],[6,'#stair'],[16,'storage'],[16,'office']]},
+        {n:[[15,'bedroom'],[15,'bedroom'],[15,'bedroom'],[15,'bedroom']],s:[[22,'bedroom'],[6,'#stair'],[16,'bedroom'],[16,'bedroom']]},
+        {n:[[15,'bedroom'],[15,'bedroom'],[15,'bedroom'],[15,'bedroom']],s:[[22,'bedroom'],[6,'#stair'],[16,'bedroom'],[16,'bedroom']]}]})}
+    else if(th==='office'){corr({W:64,dn:16,cw:6,ds:16,rows:[
+        {n:[[20,'reception',{ext:'dbl'}],[24,'office'],[20,'canteen']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[16,'serverroom'],[16,'storage']]},
+        {n:[[32,'office'],[32,'office']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[16,'office'],[16,'office']]},
+        {n:[[16,'office'],[16,'office'],[32,'office']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[32,'office']]}]})}
+    else if(th==='prison'){corr({W:64,dn:8,cw:8,ds:14,rows:[
+        {n:[[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell']],s:[[14,'office',{ext:'dbl',door:'leaf'}],[6,'#stair'],[14,'canteen'],[10,'kitchen'],[10,'toilet'],[10,'storage']]},
+        {n:[[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell']],s:[[14,'cell'],[6,'#stair'],[14,'cell'],[10,'cell'],[10,'cell'],[10,'cell']]}]})}
+    else if(th==='laboratory'){corr({W:60,dn:14,cw:6,ds:14,rows:[
+        {n:[[20,'lab',{door:'leaf'}],[20,'serverroom',{door:'leaf'}],[20,'cryo',{door:'leaf'}]],s:[[16,'airlock',{ext:'dbl',door:'dbl'}],[6,'#stair',{door:'leaf'}],[14,'lab',{door:'leaf'}],[24,'lab',{door:'leaf'}]]},
+        {n:[[20,'lab',{door:'leaf'}],[20,'lab',{door:'leaf'}],[20,'office',{door:'leaf'}]],s:[[16,'office',{door:'leaf'}],[6,'#stair',{door:'leaf'}],[14,'cryo',{door:'leaf'}],[24,'lab',{door:'leaf'}]]}]})}
+    else if(th==='ship'){const a=E(),b=E();p.floors=[a,b];
+      // lower deck: engineering aft, crew and mess along a spine corridor, airlock forward; the stair hall is amidships
+      Rt(a,0,12,52,18);Rt(a,0,0,22,12,'engine');Rt(a,22,0,36,12,'quarters');Rt(a,36,0,52,12,'quarters');Rt(a,0,18,12,30,'storage');Rt(a,12,18,18,30);Rt(a,18,18,36,30,'canteen');Rt(a,36,18,52,30,'medbay');Rt(a,52,8,60,22,'airlock');
+      a.ops.push({t:'leaf',x:11,y:12},{t:'leaf',x:29,y:12},{t:'leaf',x:44,y:12},{t:'leaf',x:6,y:18},{t:'leaf',x:15,y:18},{t:'leaf',x:27,y:18},{t:'leaf',x:44,y:18},{t:'dbl',x:52,y:15},{t:'door',x:60,y:15},{t:'big',x:11,y:0},{t:'big',x:42,y:0},{t:'big',x:27,y:30});
+      a.stairs.push({kind:'U',x:15,y:18,dir:0});
+      Rt(b,0,12,52,18);Rt(b,0,0,18,12,'quarters');Rt(b,18,0,36,12,'quarters');Rt(b,36,0,52,12,'office');Rt(b,0,18,12,30,'cryo');Rt(b,12,18,18,30);Rt(b,18,18,36,30,'office');Rt(b,36,18,52,30,'quarters');Rt(b,52,8,60,22,'bridge');
+      b.ops.push({t:'leaf',x:9,y:12},{t:'leaf',x:27,y:12},{t:'leaf',x:44,y:12},{t:'leaf',x:6,y:18},{t:'leaf',x:15,y:18},{t:'leaf',x:27,y:18},{t:'leaf',x:44,y:18},{t:'dbl',x:52,y:15},{t:'big',x:60,y:15},{t:'big',x:9,y:0},{t:'big',x:44,y:30})}
+    else if(th==='sewer'){const a=E();p.floors=[a];
+      // a main tunnel with side branches, a junction chamber, a pump room and a manhole shaft
+      Rt(a,0,12,80,20);Rt(a,20,0,28,12);Rt(a,50,20,58,34);Rt(a,32,20,50,32);Rt(a,58,20,80,32);Rt(a,66,0,80,12);
+      a.ops.push({t:'arch',x:24,y:12},{t:'arch',x:54,y:20},{t:'arch',x:41,y:20},{t:'arch',x:58,y:26},{t:'arch',x:72,y:12},{t:'door',x:0,y:16},{t:'door',x:80,y:16})}
+    else if(th==='bunker'){const a=E(),b=E();p.floors=[a,b];
+      // blast door and airlock, a central corridor with command, barracks, armoury, stores and a generator room, a stair to the upper tier
+      Rt(a,0,12,56,20);Rt(a,0,0,16,12,'storage');Rt(a,16,0,36,12,'barracks');Rt(a,36,0,56,12,'armoury');Rt(a,0,20,12,34,'airlock');Rt(a,12,20,18,34);Rt(a,18,20,36,34,'office');Rt(a,36,20,56,34,'engine');
+      a.ops.push({t:'dbl',x:0,y:27},{t:'leaf',x:12,y:27},{t:'leaf',x:8,y:12},{t:'leaf',x:26,y:12},{t:'leaf',x:46,y:12},{t:'leaf',x:6,y:20},{t:'leaf',x:15,y:20},{t:'leaf',x:27,y:20},{t:'leaf',x:46,y:20},{t:'win',x:26,y:0},{t:'win',x:46,y:0});
+      a.stairs.push({kind:'U',x:15,y:20,dir:0});
+      Rt(b,0,12,56,20);Rt(b,0,0,20,12,'office');Rt(b,20,0,40,12,'bridge');Rt(b,40,0,56,12,'quarters');Rt(b,0,20,12,34,'storage');Rt(b,12,20,18,34);Rt(b,18,20,36,34,'barracks');Rt(b,36,20,56,34,'storage');
+      b.ops.push({t:'leaf',x:10,y:12},{t:'leaf',x:30,y:12},{t:'leaf',x:48,y:12},{t:'leaf',x:6,y:20},{t:'leaf',x:15,y:20},{t:'leaf',x:27,y:20},{t:'leaf',x:46,y:20},{t:'win',x:30,y:0})}
+    else if(th==='subway'){const a=E(),b=E();p.floors=[a,b];
+      // platform level: a long platform hall with a stair up at each end; the concourse above has the ticket hall, gates, offices and the street entrances
+      Rt(a,0,0,72,16);Rt(a,0,16,6,28);Rt(a,66,16,72,28);
+      a.ops.push({t:'arch',x:3,y:16},{t:'arch',x:69,y:16},{t:'arch',x:0,y:8},{t:'arch',x:72,y:8});
+      a.stairs.push({kind:'U',x:3,y:16,dir:0},{kind:'U',x:69,y:16,dir:0});
+      Rt(b,0,0,72,16,'hall');Rt(b,0,16,6,28);Rt(b,66,16,72,28);Rt(b,6,16,26,28,'office');Rt(b,46,16,66,28,'shop');
+      b.ops.push({t:'arch',x:3,y:16},{t:'arch',x:69,y:16},{t:'leaf',x:16,y:16},{t:'leaf',x:56,y:16},{t:'dbl',x:36,y:0},{t:'win',x:3,y:28},{t:'win',x:69,y:28})}
+    else if(th==='warehouse'){const a=E(),b=E();p.floors=[a,b];
+      // a loading hall with dock doors, and a two-storey office and welfare block with its own stair
+      Rt(a,0,0,80,48,'warehouse');Rt(a,80,0,104,14,'office');Rt(a,80,14,86,28);Rt(a,86,14,104,28,'toilet');Rt(a,80,28,104,48,'storage');
+      a.ops.push({t:'big',x:0,y:12},{t:'big',x:0,y:36},{t:'big',x:30,y:48},{t:'big',x:60,y:48},{t:'door',x:80,y:7},{t:'door',x:80,y:21},{t:'door',x:83,y:14},{t:'door',x:95,y:14},{t:'door',x:95,y:28},{t:'door',x:80,y:38},{t:'door',x:40,y:0},{t:'win',x:92,y:0},{t:'win',x:104,y:7},{t:'win',x:104,y:38});
+      a.stairs.push({kind:'U',x:83,y:14,dir:0});
+      Rt(b,80,0,104,14,'office');Rt(b,80,14,86,28);Rt(b,86,14,104,28,'office');Rt(b,80,28,104,48,'office');
+      b.ops.push({t:'door',x:83,y:14},{t:'door',x:95,y:14},{t:'door',x:95,y:28},{t:'door',x:92,y:28},{t:'win',x:92,y:0},{t:'win',x:104,y:7},{t:'win',x:104,y:38},{t:'win',x:104,y:20})}
+    else if(th==='factory'){const a=E(),b=E();p.floors=[a,b];
+      // production floor with an engine hall, stores and a loading bay, and an office and control room on a mezzanine over the stair block
+      Rt(a,0,0,72,46,'workshop');Rt(a,72,0,104,24,'engine');Rt(a,72,24,104,46,'storage');Rt(a,0,46,26,66,'office');Rt(a,26,46,38,66);Rt(a,38,46,72,66,'storage');
+      a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:72,y:12},{t:'dbl',x:72,y:34},{t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'big',x:104,y:34},{t:'win',x:13,y:66},{t:'win',x:50,y:66},{t:'door',x:20,y:0});
+      a.stairs.push({kind:'U',x:32,y:46,dir:0});
+      Rt(b,0,46,26,66,'office');Rt(b,26,46,38,66);Rt(b,38,46,72,66,'office');
+      b.ops.push({t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'win',x:13,y:66},{t:'win',x:50,y:66})}
+    else if(th==='church'){const a=E(),b=E();p.floors=[a,b];
+      // porch and bell tower at the west end, a long nave with a chancel and apse at the east, a vestry and sacristy off the chancel
+      Rt(a,0,0,16,22);Rt(a,16,4,64,22,'chapel');Rt(a,64,6,76,20,'chapel');Rt(a,40,22,64,34,'office');Rt(a,16,22,40,34,'storage');
+      a.ops.push({t:'dbl',x:0,y:11},{t:'arch',x:16,y:11},{t:'arch',x:64,y:13},{t:'door',x:52,y:22},{t:'door',x:28,y:22},{t:'win',x:30,y:4},{t:'win',x:44,y:4},{t:'win',x:58,y:4},{t:'win',x:76,y:13},{t:'win',x:24,y:34},{t:'win',x:52,y:34});
+      a.stairs.push({kind:'U',x:8,y:0,dir:0});
+      Rt(b,0,0,16,22);b.ops.push({t:'win',x:8,y:0},{t:'win',x:0,y:11},{t:'win',x:16,y:11})}
+    else if(th==='castle'){const a=E(),b=E(),c=E();p.floors=[a,b,c];
+      // gatehouse into a great hall with kitchens behind, an armoury and stores either side; the stair tower leads to the lord's chambers and the barracks
+      Rt(a,10,10,44,32,'throne');Rt(a,0,10,10,32,'armoury');Rt(a,44,10,56,32,'vault');Rt(a,10,32,44,44,'kitchen');Rt(a,44,32,56,44);Rt(a,10,0,44,10,'barracks');Rt(a,44,0,56,10);
+      a.ops.push({t:'dbl',x:27,y:44},{t:'arch',x:10,y:21},{t:'arch',x:44,y:21},{t:'arch',x:27,y:32},{t:'arch',x:50,y:32},{t:'arch',x:50,y:10},{t:'arch',x:27,y:10},{t:'win',x:0,y:21},{t:'win',x:56,y:21},{t:'win',x:20,y:0},{t:'win',x:34,y:0});
+      a.stairs.push({kind:'U',x:47,y:32,dir:2});
+      Rt(b,10,10,44,32,'living');Rt(b,0,10,10,32,'bedroom');Rt(b,44,0,56,32);Rt(b,10,0,44,10,'barracks');Rt(b,10,32,44,44,'bedroom');Rt(b,44,32,56,44);
+      b.ops.push({t:'arch',x:44,y:21},{t:'arch',x:10,y:21},{t:'arch',x:27,y:10},{t:'arch',x:27,y:32},{t:'arch',x:50,y:32},{t:'arch',x:44,y:5},{t:'win',x:0,y:21},{t:'win',x:20,y:0},{t:'win',x:34,y:0});
+      b.stairs.push({kind:'U',x:47,y:32,dir:2});
+      Rt(c,44,0,56,32,'living');Rt(c,10,10,44,32,'throne');c.ops.push({t:'arch',x:44,y:21},{t:'win',x:50,y:0},{t:'win',x:56,y:16},{t:'win',x:20,y:10},{t:'win',x:34,y:10})}
+    else if(th==='cave'){const a=E();p.floors=[a];
+      Rt(a,0,0,22,16);Rt(a,22,4,36,12);Rt(a,36,0,60,18);Rt(a,12,16,28,34);Rt(a,28,18,48,34);Rt(a,48,18,60,30);
+      a.ops.push({t:'arch',x:22,y:8},{t:'arch',x:36,y:8},{t:'arch',x:20,y:16},{t:'arch',x:28,y:26},{t:'arch',x:42,y:18},{t:'arch',x:48,y:24})}
+    else{const a=E(),b=E();p.floors=[a,b];   // dungeon: a guardroom at the head of the stairs, cells and a torture chamber off a vaulted passage, a crypt at the end
+      Rt(a,0,10,52,18);Rt(a,0,0,16,10,'cell');Rt(a,16,0,32,10,'cell');Rt(a,32,0,52,10,'armoury');Rt(a,0,18,14,34,'barracks');Rt(a,14,18,20,34);Rt(a,20,18,52,34,'hall');
+      a.ops.push({t:'bars',x:8,y:10},{t:'bars',x:24,y:10},{t:'door',x:42,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'arch',x:36,y:18},{t:'dbl',x:0,y:14});
+      a.stairs.push({kind:'U',x:17,y:18,dir:0});
+      Rt(b,0,10,52,18);Rt(b,0,0,26,10,'hall');Rt(b,26,0,52,10,'living');Rt(b,0,18,14,34,'bedroom');Rt(b,14,18,20,34);Rt(b,20,18,52,34,'library');
+      b.ops.push({t:'door',x:13,y:10},{t:'door',x:39,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'door',x:36,y:18},{t:'win',x:13,y:0},{t:'win',x:39,y:0},{t:'win',x:7,y:34},{t:'win',x:36,y:34})}}
   return p}
 function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem(cusKey())||'null')}catch(e){}if(CUS.slot==='layout'){if(!CUS.plan||!CUS.plan.layout)CUS.plan=newLayout();return CUS.plan}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample(CUS.mode==='interior'?'ship':'house');if(CUS.mode==='interior'){CUS.plan.interior=true;CUS.plan.theme=CUS.plan.theme||'ship'}}return CUS.plan}
 const cusSave=()=>{try{localStorage.setItem(cusKey(),JSON.stringify(CUS.plan))}catch(e){}CUS.an&&(CUS.an.dirty=true);plSync()};
