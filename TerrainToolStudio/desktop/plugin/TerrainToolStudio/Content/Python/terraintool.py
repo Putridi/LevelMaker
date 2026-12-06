@@ -44,6 +44,25 @@ def editor_world():
 
 
 def pick_folder(title):
+    """Asks for a folder. Tries a PowerShell dialog (reliable on Windows), then tkinter, then the Windows shell dialog."""
+    problems = []
+    if os.name == 'nt':
+        try:
+            import subprocess
+            script = ("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                      "$f.Description = '" + title.replace("'", "") + "'; $f.ShowNewFolderButton = $false; "
+                      "$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true; "
+                      "if ($f.ShowDialog($top) -eq 'OK') { [Console]::Out.Write($f.SelectedPath) }")
+            flags = 0x08000000  # no console window
+            out = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', script], capture_output=True, text=True, creationflags=flags)
+            path = (out.stdout or '').strip()
+            if path:
+                return path
+            if out.returncode == 0:
+                return None  # the user closed the dialog
+            problems.append('powershell: ' + (out.stderr or '').strip()[:200])
+        except Exception as e:
+            problems.append('powershell: %s' % e)
     try:
         import tkinter
         from tkinter import filedialog
@@ -52,10 +71,12 @@ def pick_folder(title):
         root.attributes('-topmost', True)
         path = filedialog.askdirectory(title=title)
         root.destroy()
-        return path or None
-    except Exception:
-        pass
-    try:  # Windows folder dialog without tkinter
+        if path:
+            return path
+        return None
+    except Exception as e:
+        problems.append('tkinter: %s' % e)
+    try:
         import ctypes
         from ctypes import wintypes
 
@@ -75,14 +96,16 @@ def pick_folder(title):
         buf = ctypes.create_unicode_buffer(260)
         shell.SHGetPathFromIDListW(ctypes.c_void_p(pidl), buf)
         return buf.value or None
-    except Exception:
-        return None
+    except Exception as e:
+        problems.append('windows dialog: %s' % e)
+    unreal.log_warning('Could not open a folder dialog (' + ' | '.join(problems) + ').')
+    return None
 
 
 def _folder(folder, title):
     folder = folder or pick_folder(title)
     if not folder:
-        unreal.log_warning('No folder chosen. Pass it yourself, for example terraintool.paint(r"C:\\path\\to\\export")')
+        unreal.log_warning('No folder chosen. Give the folder in the command, for example:  py import terraintool; terraintool.place_foliage(r\'C:\\path\\to\\export\')')
     return folder
 
 
