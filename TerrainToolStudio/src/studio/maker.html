@@ -937,7 +937,7 @@ build();
 
 
 /* ----- plan editor: select, move, copy, paste, mirror, prefabs, room types ----- */
-const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine room',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen',bridge:'Bridge / control',toilet:'Toilets',lab:'Laboratory'};
+const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine / reactor room',quarters:'Crew quarters',airlock:'Airlock',cryo:'Cryo bay',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen / mess',bridge:'Bridge / flight deck',toilet:'Toilets',lab:'Laboratory'};
 $('pRoomT').innerHTML=Object.entries(RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 const SELK=['rooms','walls','ops','stairs','items','tubes','marks','plats'];
 CUS.sel=null;CUS.sd=null;CUS.clip=null;

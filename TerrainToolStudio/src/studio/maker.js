@@ -504,15 +504,16 @@ function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a
 function customHoles(fl,storey){const out=[];for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),c=[T(g.hole[0],g.hole[1]),T(g.hole[2],g.hole[3])];out.push({x0:Math.min(c[0][0],c[1][0]),y0:Math.min(c[0][1],c[1][1]),x1:Math.max(c[0][0],c[1][0]),y1:Math.max(c[0][1],c[1][1])})}return out}
 /* ----- interior level themes ----- */
 const THEMES={
-  ship:{label:'Spaceship',wall:'#dfe3e6',floor:'#8c9299',ceil:'#eceff1',trim:'#c9cfd4',light:'#fff6e4',pipe:'#8a929a',accent:'#ffe2b0',dark:'#3a3f45',storey:3},
-  office:{label:'Office / building',wall:'#d8d4c8',floor:'#7a7468',ceil:'#e6e3da',trim:'#5b564c',light:'#fff6d6',pipe:'#9a968a',storey:3},
-  sewer:{label:'Sewer / tunnels',wall:'#6f7568',floor:'#4a5046',ceil:'#5d6358',trim:'#3a3f36',light:'#b7d98a',pipe:'#7a5a3b',storey:3.2,water:'#2f4a3d'},
-  bunker:{label:'Bunker / military',wall:'#8d8b82',floor:'#5f5d56',ceil:'#7b796f',trim:'#4a483f',light:'#f2d38a',pipe:'#5e6b57',storey:2.8},
-  hospital:{label:'Hospital / clinic',wall:'#cfe0d6',floor:'#9aa8a0',ceil:'#eef3ef',trim:'#4f7f9a',light:'#ffffff',pipe:'#b8c4be',storey:3},
-  prison:{label:'Prison / cell block',wall:'#8a8d90',floor:'#5a5d60',ceil:'#74777a',trim:'#2e3033',light:'#e9e2c4',pipe:'#6a6d70',storey:3.2},
-  subway:{label:'Subway station',wall:'#c9c6ba',floor:'#55585c',ceil:'#8b8e92',trim:'#e8c53b',light:'#f4f1e0',pipe:'#6a6d70',storey:4.2},
+  ship:{label:'Spaceship',wall:'#b4b09f',floor:'#4c4f4e',ceil:'#34373a',trim:'#8d897b',light:'#fff3d8',pipe:'#6a6c66',accent:'#8ef0a8',dark:'#2a2c2c',storey:3,grid:[1.2,'#474b4d'],stripe:[.9,'#7d817e',.3],
+    bands:[[0,.25,.08,'#2a2c2c'],[.35,.36,.1,'#c3bfae'],[.8,.36,.1,'#b4b09f'],[1.25,.36,.1,'#c3bfae'],[1.7,.36,.1,'#b4b09f'],[-.5,.22,.09,'#8d897b'],[-.28,.28,.12,'#2a2c2c']]},
+  office:{label:'Office / building',wall:'#d8d4c8',floor:'#6d675c',ceil:'#e6e3da',trim:'#5b564c',light:'#fff6d6',pipe:'#9a968a',storey:3,grid:[1.2,'#c4c0b2'],bands:[[0,.12,.04,'#4a463e'],[.9,.06,.03,'#bfb9a8'],[-.15,.15,.06,'#f0ede4']]},
+  sewer:{label:'Sewer / tunnels',wall:'#6f7568',floor:'#4a5046',ceil:'#5d6358',trim:'#3a3f36',light:'#b7d98a',pipe:'#7a5a3b',storey:3.2,water:'#2f4a3d',bands:[[0,.5,.06,'#2f3a32'],[.9,.05,.03,'#3a3f36'],[1.4,.05,.03,'#3a3f36'],[1.9,.05,.03,'#3a3f36'],[2.4,.05,.03,'#3a3f36']]},
+  bunker:{label:'Bunker / military',wall:'#8d8b82',floor:'#5f5d56',ceil:'#7b796f',trim:'#4a483f',light:'#f2d38a',pipe:'#5e6b57',storey:2.8,grid:[2.4,'#55534b'],bands:[[0,.2,.06,'#d9b323'],[.75,.05,.03,'#5f5d56'],[1.5,.05,.03,'#5f5d56'],[-.3,.3,.1,'#4a483f']]},
+  hospital:{label:'Hospital / clinic',wall:'#cfe0d6',floor:'#9aa8a0',ceil:'#eef3ef',trim:'#4f7f9a',light:'#ffffff',pipe:'#b8c4be',storey:3,grid:[1.2,'#d4dcd7'],bands:[[0,.12,.04,'#7d8f87'],[.12,1.1,.03,'#a8d4c6'],[1.22,.07,.045,'#2f8f72'],[-.1,.1,.04,'#f4f8f5']]},
+  prison:{label:'Prison / cell block',wall:'#8a8d90',floor:'#5a5d60',ceil:'#74777a',trim:'#2e3033',light:'#e9e2c4',pipe:'#6a6d70',storey:3.2,bands:[[0,1.4,.03,'#6c7a70'],[1.4,.08,.05,'#2e3033'],[-.2,.2,.06,'#2e3033']]},
+  subway:{label:'Subway station',wall:'#c9c6ba',floor:'#55585c',ceil:'#8b8e92',trim:'#e8c53b',light:'#f4f1e0',pipe:'#6a6d70',storey:4.2,bands:[[0,1.6,.03,'#e8e6dc'],[1.6,.1,.05,'#2c4a7a'],[-.4,.4,.08,'#3a3d42']]},
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
-  dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
+  dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4,bands:[[.5,.06,.03,'#2c2a25'],[1,.06,.03,'#2c2a25'],[1.5,.06,.03,'#2c2a25'],[2,.06,.03,'#2c2a25'],[2.5,.06,.03,'#2c2a25'],[3,.06,.03,'#2c2a25']]}
 };
 const FUR={tank:{n:'Tank',d:[1,1,1.7],c:'#6f7d86',cyl:1},generator:{n:'Generator',d:[1.5,.9,1.1],c:'#8a7a3a'},terminal:{n:'Terminal',d:[.6,.5,1.2],c:'#2f4f66'},sofa:{n:'Sofa',d:[1.8,.8,.8],c:'#5a4a62'},cabinet:{n:'Filing cabinet',d:[.6,.5,1.4],c:'#7a8086'},copier:{n:'Copier',d:[.8,.6,1],c:'#c9c6ba'},bench:{n:'Bench',d:[1.6,.4,.45],c:'#6b5a46'},stretcher:{n:'Stretcher',d:[1.9,.6,.5],c:'#b8c4cc'},toilet:{n:'Toilet',d:[.45,.7,.4],c:'#e4e4e0'},sink:{n:'Sink',d:[.6,.45,.9],c:'#d8d8d4'},rack:{n:'Weapon rack',d:[1.4,.3,1.6],c:'#44464a'},sandbags:{n:'Sandbags',d:[1.4,.5,.8],c:'#8a7b57'},cot:{n:'Cot',d:[1.9,.8,.45],c:'#5d6168'},stalag:{n:'Stalagmite',d:[.6,.6,1.2],c:'#7a7468',cyl:1},vending:{n:'Vending machine',d:[.9,.8,1.8],c:'#a03030'},seats:{n:'Bench seats',d:[2,.5,.5],c:'#4a5f78'},
   arrow:{n:'Floor arrow',d:[1.2,.5,.02],c:'#e8e4d0',dec:1},stripe:{n:'Floor line',d:[3,.15,.02],c:'#e0b000',dec:1},numbers:{n:'Bay number',d:[.9,.6,.02],c:'#3f7fc0',dec:1},blood:{n:'Blood pool',d:[1.1,1.1,.02],c:'#5a1414',dec:1},scorch:{n:'Scorch mark',d:[1.4,1.4,.02],c:'#141414',dec:1},hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
@@ -530,9 +531,23 @@ function tubeSimplify(path){if(path.length<3)return path;const out=[path[0]];let
     while(k+1<path.length){const nx=path[k+1],d=Math.hypot(nx[0]-a[0],nx[1]-a[1]);if(d>3.6)break;let ok=true;for(let m=j;m<=k;m++){const p=path[m],t=Math.abs((nx[0]-a[0])*(a[1]-p[1])-(a[0]-p[0])*(nx[1]-a[1]))/(d||1);if(t>.12){ok=false;break}}if(!ok)break;k++}
     out.push(path[k]);a=path[k];j=k+1}return out}
 // rooms with a type get matching furniture
-function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
+function roomType(t,X0,Y0,X1,Y1,W,D,z0,cx,cy,put,storey,theme){const F=(k,x,y,dir)=>{const f=FUR[k],sw=((dir||0)%2)===1,h=f.d[2]||storey-.4;put(f.cyl?'cyl':'box',x-cx,y-cy,z0,sw?f.d[1]:f.d[0],sw?f.d[0]:f.d[1],h,f.c,{kind:k==='pillar'?'col':'furniture',collide:k==='pillar'})};
   const rowX=(k,n,y,gap,dir)=>{for(let i=0;i<n;i++)F(k,X0+.8+i*gap,y,dir)};
   const nx=Math.max(1,Math.floor((W-1.2)/1.1)),ny=Math.max(1,Math.floor((D-1.2)/1.1));
+  const mxX=(X0+X1)/2,myY=(Y0+Y1)/2,P=(sh,x,y,zz,l,d,hh,c,o)=>put(sh,x-cx,y-cy,z0+zz,l,d,hh,c,o||{kind:'furniture'}),SH=theme==='ship',DK='#2a2c2c',BG='#b4b09f',GR='#8ef0a8';
+  if(SH&&t==='engine'){const R=Math.min(1.1,Math.min(W,D)/2-.7);if(R>.4){P('cyl',mxX,myY,0,R*2,R*2,storey-.45,'#6a6c66',{kind:'col',collide:true});for(const zz of[.5,1.5,2.4])if(zz<storey-.6)P('cyl',mxX,myY,zz,R*2.5,R*2.5,.22,DK,{kind:'trim'});P('cyl',mxX,myY,.9,R*2.1,R*2.1,.5,GR,{kind:'light'});
+      for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]])P('box',mxX+dx*(R+(Math.abs(dx)?(W/2-R)/2:0)),myY+dy*(R+(dy?(D/2-R)/2:0)),0,Math.abs(dx)?W/2-R-.4:.3,dy?D/2-R-.4:.3,.12,DK,{kind:'pipe'})}
+    rowX('generator',Math.max(1,Math.floor((W-1)/2)),Y0+.7,2,0);rowX('tank',Math.max(1,Math.floor((W-1)/1.6)),Y1-.7,1.6,0);F('console',X0+.6,myY,1);return}
+  if(SH&&t==='bridge'){const wv=Math.max(2,W-1.2);P('box',mxX,Y0+.1,1.1,wv,.1,1,'#7fd0e0',{kind:'glass'});P('box',mxX,Y0+.12,2.15,wv,.1,.35,DK,{kind:'trim'});
+    for(let i=0;i<Math.max(2,Math.floor(wv/1.6));i++){const x=X0+.6+(i+.5)*wv/Math.max(2,Math.floor(wv/1.6));P('box',x,Y0+.75,0,1.4,.7,1.05,'#44504f');P('box',x,Y0+.7,1.05,1.3,.5,.05,GR,{kind:'light'})}
+    for(const sd of[-1,1])P('box',mxX+sd*Math.min(W/2-.6,2.4),myY-.2,0,.8,2,1.05,'#44504f',{yaw:sd*.5,kind:'furniture'});
+    P('cyl',mxX,myY+1,0,.5,.5,.45,DK);P('box',mxX,myY+1,.45,.7,.7,.12,'#8d897b');P('box',mxX,myY+1.3,.5,.7,.12,.8,'#8d897b');
+    P('cyl',mxX,myY-.3,0,1,1,.9,'#44504f');P('cyl',mxX,myY-.3,.9,.9,.9,.04,'#7fd0e0',{kind:'light'});return}
+  if(SH&&t==='canteen'){const n=Math.max(1,Math.min(3,Math.floor(D/2.2)));for(let j=0;j<n;j++){const y=Y0+1.4+j*2.2;if(y>Y1-1)break;P('box',mxX,y,0,Math.max(1.6,W-2.4),.8,.75,'#b4b09f');for(const sd of[-1,1])P('box',mxX,y+sd*.75,0,Math.max(1.6,W-2.4),.35,.45,DK)}
+    P('box',mxX,Y1-.4,0,Math.max(1.6,W-1.4),.6,1,'#44504f');P('box',mxX,Y1-.4,1,Math.max(1.6,W-1.4),.6,.05,GR,{kind:'light'});F('vending',X0+.6,Y0+.6,0);return}
+  if(t==='quarters'){const n=Math.max(1,Math.min(4,Math.floor(W/2.3)));for(let i=0;i<n;i++){const x=X0+1.2+i*2.3;if(x>X1-1)break;F('bed',x,Y0+.6,0);P('box',x,Y0+.6,1.1,2,.9,.5,theme==='ship'?'#b4b09f':'#d9e2e8');P('box',x+.9,Y0+.6,0,.08,.08,1.6,DK,{kind:'col'})}F('locker',X1-.4,Y1-.4,0);F('locker',X1-1,Y1-.4,0);F('desk',X0+1,Y1-.6,0);return}
+  if(t==='airlock'){P('box',mxX,myY,0,Math.max(1,W-.8),Math.max(1,D-.8),.03,'#d9b323',{kind:'decal'});P('box',mxX,myY,0,Math.max(.6,W-1.4),Math.max(.6,D-1.4),.04,DK,{kind:'decal'});F('locker',X0+.4,Y0+.4,0);F('locker',X0+1,Y0+.4,0);F('bench',X1-1,Y1-.4,0);return}
+  if(t==='cryo'){const n=Math.max(1,Math.min(6,Math.floor((W-.8)/1.3)));for(let i=0;i<n;i++){const x=X0+.9+i*(W-1.6)/Math.max(1,n-1||1)*(n>1?1:0);P('box',x,Y0+1.1,0,1,2,.35,DK);P('box',x,Y0+1.1,.35,.9,1.9,.9,'#9fd8e0',{kind:'glass'});P('box',x+.5,Y0+1.1,0,.08,.08,1.8,GR,{kind:'light'})}F('console',mxX,Y1-.5,0);return}
   switch(t){
     case 'armoury':rowX('locker',nx,Y0+.4,.6,0);rowX('shelf',Math.max(1,Math.floor((W-1)/1.5)),Y1-.4,1.5,0);F('crate',(X0+X1)/2,(Y0+Y1)/2,0);break;
     case 'cell':F('bed',X0+1.1,Y0+.6,0);F('barrel',X1-.5,Y1-.5,0);break;
@@ -561,9 +576,8 @@ function makeCustom(plan){
     for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(ext?t0:t1),col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
       const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true;
-        // spaceship look: skirting, padded ribs and a chamfered cap on every full-height wall run
-        if(IN&&plan.theme==='ship'&&z0===0&&z1===storey&&b-a>.7){const m=(a+b)/2,L2=b-a-.04,tr=(zz,hh,pr,c2)=>put('box',hor?m-cx:line-cx,hor?line-cy:m-cy,zb+zz,hor?L2:th+pr*2,hor?th+pr*2:L2,hh,c2||IN.trim,{kind:'trim'});
-          tr(0,.22,.07,IN.dark);tr(.5,.34,.05);tr(.95,.34,.05);tr(1.4,.34,.05);tr(storey-.45,.2,.1);tr(storey-.25,.25,.18)}};
+        // theme wall dressing: skirting, padding, tiles or mortar courses on every full-height wall run
+        if(IN&&IN.bands&&z0===0&&z1===storey&&b-a>.7){const m=(a+b)/2,L2=b-a-.04;for(const bd of IN.bands){const zz=bd[0]<0?storey+bd[0]:bd[0];if(zz+bd[1]>storey+.001)continue;put('box',hor?m-cx:line-cx,hor?line-cy:m-cy,zb+zz,hor?L2:th+bd[2]*2,hor?th+bd[2]*2:L2,bd[1],bd[3],{kind:'trim'})}}};
       const head=Math.min(2.3,storey-.4);let c=a0;
       for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
         if(q.o.t==='win'||q.o.t==='big'||q.o.t==='glass'){const gl=q.o.t==='glass',sill=gl?.05:q.o.t==='big'?.5:.9,hd=gl?storey-.25:head;seg(lo,hi,0,sill);seg(lo,hi,hd,storey);
@@ -572,6 +586,7 @@ function makeCustom(plan){
         else{const dh=q.o.t==='arch'?Math.min(2.5,storey-.3):Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);
           if(q.o.t==='leaf'){put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo-.2:.06,hor?.06:hi-lo-.2,dh-.05,IN?'#7a6a55':'#3a2c20',{kind:'door'})}
           if(q.o.t==='bars'){const n=Math.floor((hi-lo)/.14);for(let k=0;k<=n;k++){const pp=lo+.05+k*((hi-lo-.1)/n);put('box',hor?pp-cx:line-cx,hor?line-cy:pp-cy,zb,.025,.025,dh,'#3a3d42',{kind:'bars'})}}
+          if(IN&&plan.theme==='ship'&&q.o.t!=='arch')put('box',hor?lo-.16-cx:line-cx+th/2+.03,hor?line-cy+th/2+.03:lo-.16-cy,zb+1.35,.06,.06,.2,IN.accent,{kind:'light'});
           if(IN&&q.o.t!=='arch'){const fw=.1,mid=(lo+hi)/2;for(const sd of[-1,1]){const p=mid+sd*((hi-lo)/2-fw/2);put('box',hor?p-cx:line-cx,hor?line-cy:p-cy,zb,hor?fw:th+.04,hor?th+.04:fw,dh,IN.trim)}put('box',hor?mid-cx:line-cx,hor?line-cy:mid-cy,zb+dh-.1,hor?hi-lo:th+.04,hor?th+.04:hi-lo,.1,IN.trim)}
           if(!IN&&f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20')}
         c=Math.max(c,hi)}
@@ -607,16 +622,55 @@ function makeCustom(plan){
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
       const nl=Math.max(1,Math.round(W*D/22)),lx=Math.max(1,Math.round(Math.sqrt(nl*W/D))),ly=Math.max(1,Math.round(nl/lx));
       for(let i=0;i<lx;i++)for(let k=0;k<ly;k++)put('box',X0+(i+.5)*W/lx-cx,Y0+(k+.5)*D/ly-cy,zc-.05,Math.min(1.2,W/lx*.4),Math.min(.5,D/ly*.3),.06,IN.light,{kind:'light'});
-      if(r[4])roomType(r[4],X0,Y0,X1,Y1,W,D,zb+(f===0?.15:0),cx,cy,put,storey);
-       if(plan.theme==='ship'&&Math.min(W,D)>=1.6){const L3=Math.max(W,D),lg=W>=D,off=Math.min(Math.min(W,D)/2-.45,1.1),z3=zb+storey-.27,zf=zb+(f===0?.15:0);
-         for(const sd of(Math.min(W,D)>=3.4?[-1,1]:[0]))put('box',lg?mx:mx+sd*off,lg?my+sd*off:my,z3,lg?L3-.9:.14,lg?.14:L3-.9,.05,IN.accent,{kind:'light'});
-         // structural ribs: a chamfered arch frame every few metres
+      if(r[4])roomType(r[4],X0,Y0,X1,Y1,W,D,zb+(f===0?.15:0),cx,cy,put,storey,plan.theme);
+       {const zf=zb+(f===0?.15:0),lg0=W>=D;
+         // ceiling panel grid and floor grating bars from the theme
+         if(IN.grid){const sp=IN.grid[0];for(let u=sp;u<W-.3;u+=sp)put('box',X0+u-cx,my,zb+storey-.27,.07,D-.1,.06,IN.grid[1],{kind:'trim'});for(let v=sp;v<D-.3;v+=sp)put('box',mx,Y0+v-cy,zb+storey-.27,W-.1,.07,.06,IN.grid[1],{kind:'trim'})}
+         if(IN.stripe&&Math.min(W,D)<=3.4&&Math.min(W,D)>=1.4){const Ls=Math.max(W,D);for(let u=IN.stripe[0];u<Ls-.4;u+=IN.stripe[0])put('box',lg0?X0+u-cx:mx,lg0?my:Y0+u-cy,zf,lg0?IN.stripe[2]:Math.min(W,D)-.7,lg0?Math.min(W,D)-.7:IN.stripe[2],.03,IN.stripe[1],{kind:'trim'})}}
+       if(plan.theme==='ship'&&Math.min(W,D)>=1.6){const L3=Math.max(W,D),lg=W>=D,off=Math.min(Math.min(W,D)/2-.45,1.1),z3=zb+storey-.3,zf=zb+(f===0?.15:0);
+         for(const sd of(Math.min(W,D)>=3.4?[-1,1]:[0]))put('box',lg?mx:mx+sd*off,lg?my+sd*off:my,z3,lg?L3-1.2:.16,lg?.16:L3-1.2,.05,IN.light,{kind:'light'});
+         // structural ribs: heavy chamfered arch frames
          const nr=Math.floor((L3-.6)/3.2);for(let k=0;k<nr;k++){const a3=(k+1)*L3/(nr+1),px=lg?X0+a3-cx:mx,py=lg?my:Y0+a3-cy,hw=Math.min(W,D)/2-.08;
-           for(const sd of[-1,1])put('box',lg?px:px+sd*hw,lg?py+sd*hw:py,zf,lg?.34:.3,lg?.3:.34,storey-.5,IN.trim,{kind:'col',collide:true});
-           put('box',px,py,zb+storey-.5,lg?.34:Math.min(W,D)-.1,lg?Math.min(W,D)-.1:.34,.3,IN.trim,{kind:'trim'});
-           for(const sd of[-1,1])put('box',lg?px:px+sd*(hw-.2),lg?py+sd*(hw-.2):py,zb+storey-.8,lg?.34:.3,lg?.3:.34,.3,IN.trim,{kind:'trim'})}
-         // floor grating strip down the middle of corridors
-         if(Math.min(W,D)<=3.4)put('box',mx,my,zf,lg?L3-.6:.9,lg?.9:L3-.6,.03,IN.dark,{kind:'trim'})}
+           for(const sd of[-1,1])put('box',lg?px:px+sd*hw,lg?py+sd*hw:py,zf,lg?.4:.34,lg?.34:.4,storey-.55,IN.trim,{kind:'col',collide:true});
+           put('box',px,py,zb+storey-.55,lg?.4:Math.min(W,D)-.1,lg?Math.min(W,D)-.1:.4,.3,IN.trim,{kind:'trim'});
+           for(const sd of[-1,1])put('box',lg?px:px+sd*(hw-.25),lg?py+sd*(hw-.25):py,zb+storey-.85,lg?.4:.34,lg?.34:.4,.32,IN.trim,{kind:'trim'})}}
+       {const lg=W>=D,L=lg?W:D,Sd=Math.min(W,D),zf=zb+(f===0?.15:0),th=plan.theme,at=(u,v)=>lg?[X0+u-cx,Y0+v-cy]:[X0+v-cx,Y0+u-cy],bx=(u,v,z,l,d,h,c,o)=>{const p=at(u,v);put('box',p[0],p[1],z,lg?l:d,lg?d:l,h,c,o||{kind:'furniture'})},cl=(u,v,z,dia,h,c,o)=>{const p=at(u,v);put('cyl',p[0],p[1],z,dia,dia,h,c,o||{kind:'furniture'})};
+         if(Sd>=1.8&&L>=3){
+         if(th==='sewer'){ // channel of water between raised brick walkways, arched ribs, rusty pipes and valves
+           for(const sd of[-1,1])bx(L/2,Sd/2+sd*(Math.min(.7,Sd/2-.5)+.12),zf,L-.2,.24,.32,'#5d6358',{kind:'slab',collide:true});
+           for(let u=2.4;u<L-.6;u+=3){for(const sd of[-1,1])bx(u,Sd/2+sd*(Sd/2-.2),zf,.4,.4,storey-.7,'#7a4a3a',{kind:'col',collide:true});bx(u,Sd/2,zb+storey-.75,.4,Sd-.1,.3,'#7a4a3a',{kind:'trim'})}
+           bx(L/2,Sd/2-Sd/2+.35,zb+storey-.5,L-.4,.16,.16,'#7a5a3b',{kind:'pipe'});bx(L/2,Sd-.35,zb+storey-.65,L-.4,.1,.1,'#4d7a4a',{kind:'pipe'});
+           if(L>5){cl(L*.35,.4,zf+1,.5,.08,'#a8431f',{kind:'furniture'});bx(L*.35,.28,zf+.9,.1,.1,.4,'#7a5a3b',{kind:'pipe'})}}
+         else if(th==='bunker'){ // steel I-beams, cable tray, caged lamps, sandbags
+           for(let u=1.2;u<L-.3;u+=2.4)bx(u,Sd/2,zb+storey-.55,.22,Sd-.1,.3,'#3a3a36',{kind:'beam'});
+           bx(L/2,.5,zb+storey-.7,L-.6,.4,.1,'#6a6c66',{kind:'pipe'});
+           for(let u=2;u<L-1;u+=3.5){bx(u,Sd/2,zb+storey-.65,.3,.3,.18,'#d9d2a0',{kind:'light'})}
+           if(Sd>2.4){for(let k=0;k<3;k++)bx(.6+k*.7,Sd-.4,zf,.65,.5,.35,'#8a7b57',{kind:'furniture'});bx(1,Sd-.4,zf+.35,.65,.5,.35,'#8a7b57',{kind:'furniture'})}}
+         else if(th==='hospital'){ // green guide line, handrails, curtain rails, ceiling light panels
+           if(Sd<=3.4)bx(L/2,Sd/2,zf,L-.6,.12,.02,'#2f8f72',{kind:'decal'});
+           for(const sd of[0,1])bx(L/2,sd?Sd-.12:.12,zf+.9,L-.4,.05,.06,'#8aa89c',{kind:'trim'});
+           if(Sd>3)for(let u=1.2;u<L-.8;u+=2.2){bx(u,1.4,zb+storey-.4,.05,1.4,.25,'#9cc9d8',{kind:'furniture'})}}
+         else if(th==='prison'){ // painted floor line, caged ceiling lamps, overhead pipes
+           if(Sd<=3.6)bx(L/2,Sd/2,zf,L-.6,.14,.02,'#d9b323',{kind:'decal'});
+           for(let u=1.5;u<L-.8;u+=3){bx(u,Sd/2,zb+storey-.4,.5,.4,.14,'#e9e2c4',{kind:'light'});for(const o of[-.28,.28])bx(u+o,Sd/2,zb+storey-.4,.03,.4,.16,'#2e3033',{kind:'bars'})}
+           bx(L/2,.4,zb+storey-.55,L-.5,.14,.14,'#6a6d70',{kind:'pipe'})}
+         else if(th==='subway'){ // tiled vault ribs, sign light boxes, track with sleepers beside the platform
+           for(let u=3;u<L-.5;u+=4)bx(u,Sd/2,zb+storey-.8,.45,Sd-.1,.4,'#3a3d42',{kind:'trim'});
+           for(let u=3;u<L-1;u+=6)bx(u,.35,zb+2.6,1.4,.12,.5,'#2c6cc0',{kind:'light'});
+           if(Sd>=4&&L>=6){for(let u=.5;u<L-.4;u+=.7)bx(u,Sd-1.1,zf,.2,1.7,.08,'#4a4036',{kind:'trim'});for(const o of[-.7,.7])bx(L/2,Sd-1.1+o,zf+.08,L-.6,.08,.1,'#8a8d92',{kind:'trim'})}}
+         else if(th==='dungeon'){ // torches, stone arches, sarcophagi, hanging chains
+           for(let u=1.5;u<L-.5;u+=3){for(const sd of[0,1]){bx(u,sd?Sd-.2:.2,zf+1.7,.1,.1,.5,'#3d3932',{kind:'trim'});bx(u,sd?Sd-.2:.2,zf+2.2,.18,.18,.18,'#ffb04a',{kind:'light'})}}
+           for(let u=3;u<L-.5;u+=3.6){for(const sd of[-1,1])bx(u,Sd/2+sd*(Sd/2-.3),zf,.5,.5,storey-.9,'#6a645a',{kind:'col',collide:true});bx(u,Sd/2,zb+storey-.9,.5,Sd-.1,.4,'#6a645a',{kind:'trim'})}
+           if(Sd>=3&&L>=4){bx(L/2,Sd/2,zf,2,.9,.6,'#8a8478',{kind:'furniture',collide:true});bx(L/2,Sd/2,zf+.6,2.1,1,.12,'#9a9488',{kind:'furniture'})}
+           for(const u of[L*.3,L*.7])bx(u,Sd/2,zb+storey-1.3,.04,.04,1.1,'#2c2a25',{kind:'bars'})}
+         else if(th==='cave'){ // timber mine props and beams, rails with sleepers, lanterns, stalactites
+           for(let u=2;u<L-.5;u+=3){for(const sd of[-1,1])bx(u,Sd/2+sd*(Sd/2-.35),zf,.25,.25,storey-.5,'#6b4a2a',{kind:'col',collide:true});bx(u,Sd/2,zb+storey-.55,.3,Sd-.2,.25,'#6b4a2a',{kind:'beam'});bx(u+.1,Sd/2,zb+storey-1.1,.14,.14,.3,'#ffbf6a',{kind:'light'})}
+           for(let u=.5;u<L-.4;u+=.8)bx(u,Sd/2,zf,.18,1,.06,'#4a3320',{kind:'trim'});for(const o of[-.35,.35])bx(L/2,Sd/2+o,zf+.06,L-.5,.05,.07,'#8a8d92',{kind:'trim'});
+           for(let k=0;k<3;k++){const p=at(.8+((k*53)%100)/100*(L-1.6),.8+((k*29)%100)/100*(Sd-1.6));put('pyr',p[0],p[1],zb+storey-.2-(.5+k%2*.4),.4,.4,.6+k%2*.4,'#554b43',{kind:'trim',pitch:Math.PI})}}
+         else if(th==='office'){ // cubicle partitions, plant, reception counter
+           if(Sd>=3.4&&L>=5){for(let k=0;k<Math.min(3,Math.floor(L/2.6));k++){const u=1.4+k*2.6;bx(u,Sd/2-.9,zf,1.8,.06,1.3,'#7a8a96',{kind:'furniture'});bx(u-.9,Sd/2-.45,zf,.06,.9,1.3,'#7a8a96',{kind:'furniture'})}}
+           cl(.45,Sd-.45,zf,.5,.4,'#6a4a2a');cl(.45,Sd-.45,zf+.4,.7,.9,'#3f7a4a')}}
+       }
        const long=W>=D,inset=.25,pz=zb+storey-.45;
       if(plan.theme==='ship'||plan.theme==='sewer'||plan.theme==='bunker'){const L=long?W-.6:D-.6;if(L>2)put('box',long?mx:X0+inset+.1-cx,long?Y0+inset+.1-cy:my,pz,long?L:.14,long?.14:L,.14,IN.pipe,{kind:'pipe'});if(L>2&&plan.theme==='sewer')put('box',long?mx:X1-inset-.1-cx,long?Y1-inset-.1-cy:my,pz-.2,long?L:.2,long?.2:L,.2,IN.pipe,{kind:'pipe'})}
       if(plan.theme==='sewer'&&Math.min(W,D)>=1.8){const L=long?W:D;put('box',mx,my,zb+(f===0?.15:0),long?L-.1:Math.min(1.4,D*.5),long?Math.min(1.4,D*.5):L-.1,.04,IN.water,{kind:'water'})}
