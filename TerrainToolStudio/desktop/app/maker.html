@@ -2062,13 +2062,15 @@ function draw(canvas,item,view){
   const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(canvas.clientWidth*dpr),H=Math.round(canvas.clientHeight*dpr);if(!W||!H)return;
   if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
   if(!item.proj)item.proj=project(item.pieces);
-  const isBig=canvas.id==='big';let pj=item.proj,fg=null;const lowNow=isBig&&DRAFT.on&&performance.now()<DRAFT.until&&item.proj.polys.length>3000;
+  const isBig=canvas.id==='big';let pj=item.proj,fg=null;const lowNow=isBig&&DRAFT.on&&performance.now()<DRAFT.until&&(item.proj.polys.length>3000||!!view.fly);
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
-  if(!C){const q=lowNow?.5:isBig&&PHY.on?.7:1;C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
+  if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
+    const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));
+    C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
   if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);

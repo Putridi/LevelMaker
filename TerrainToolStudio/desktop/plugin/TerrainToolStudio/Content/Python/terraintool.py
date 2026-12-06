@@ -250,6 +250,27 @@ def _instanced_actor(label, mesh, rows):
     return actor
 
 
+def engine_version():
+    """(major, minor) of the running editor, for example (4, 25)"""
+    try:
+        text = unreal.SystemLibrary.get_engine_version()
+        parts = text.split('-')[0].split('.')
+        return int(parts[0]), int(parts[1])
+    except Exception:
+        return (0, 0)
+
+
+def _old_engine_note(version):
+    unreal.log_warning('------------------------------------------------------------------------------')
+    unreal.log_warning('NOTE - Unreal %d.%d: plants cannot be added to the Foliage tool from this version.' % version)
+    unreal.log_warning('Putting plants in the Foliage tool as real foliage instances only works in Unreal 4.26 and later (4.26, 4.27, 5.x, the Squad SDK).')
+    unreal.log_warning('This is a limit of the engine, not of the export. Here the plants are placed as one instanced actor per plant type instead:')
+    unreal.log_warning('  - the actors are named TT_Foliage_<type> in the Outliner folder TerrainToolFoliage')
+    unreal.log_warning('  - select one and change the Static Mesh on its Plants_<type> component to swap every plant of that type')
+    unreal.log_warning('  - the foliage types (FT_<type>, in ' + FOLIAGE_FOLDER + '/Types) are still made, so you can paint more with them in Foliage mode')
+    unreal.log_warning('------------------------------------------------------------------------------')
+
+
 def place_foliage(folder=None):
     """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
     folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
@@ -277,6 +298,9 @@ def place_foliage(folder=None):
     if tasks:
         _import(tasks)
     world = editor_world()
+    version = engine_version()
+    if version != (0, 0) and version < (4, 26):
+        _old_engine_note(version)
     placed = 0
     fallback = []
     for kind in data['types']:
