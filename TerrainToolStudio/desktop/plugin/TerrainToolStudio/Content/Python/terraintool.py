@@ -170,6 +170,30 @@ def _foliage_type(label, mesh):
     return kind
 
 
+def _instanced_actor(label, mesh, rows):
+    """one actor per plant type that holds every plant as an instance of one mesh: change its Static Mesh to swap them all"""
+    name = 'TT_Foliage_' + label
+    for old in unreal.EditorLevelLibrary.get_all_level_actors():
+        if old.get_actor_label() == name:
+            unreal.EditorLevelLibrary.destroy_actor(old)
+    actor = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+    actor.set_actor_label(name)
+    actor.set_folder_path('TerrainToolFoliage')
+    comp = unreal.new_object(unreal.HierarchicalInstancedStaticMeshComponent, outer=actor, name='Plants_' + label)
+    comp.set_static_mesh(mesh)
+    actor.add_instance_component(comp)
+    try:
+        comp.attach_to_component(actor.root_component, 'None', unreal.AttachmentRule.KEEP_RELATIVE, unreal.AttachmentRule.KEEP_RELATIVE,
+                                 unreal.AttachmentRule.KEEP_RELATIVE, False)
+    except Exception:
+        comp.attach_to_component(parent=actor.root_component)
+    comp.register_component()
+    for r in rows:
+        comp.add_instance(unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
+                                           scale=unreal.Vector(r[4], r[4], r[4])))
+    return actor
+
+
 def place_foliage(folder=None):
     """Imports the block-out plant meshes, makes a foliage type for each plant type and places every plant as foliage."""
     folder = _folder(folder, 'Choose the export folder that holds foliage_instances.json')
@@ -226,10 +250,19 @@ def place_foliage(folder=None):
         else:
             fallback.append((label, mesh, kind['rows']))
     if fallback:
-        total = sum(len(r) for _l, _m, r in fallback)
-        unreal.log_warning('This engine version cannot add foliage instances from Python. The foliage types were still made (Foliage mode > drag them in from ' + FOLIAGE_FOLDER + '/Types). Placing %d plants as ordinary actors instead.' % total)
-        count = 0
+        # this engine version cannot add foliage-tool instances from Python (that arrived in 4.26):
+        # keep each plant type as one actor with every plant instanced on it, and swap the mesh on that actor
+        left = []
         for label, mesh, rows in fallback:
+            try:
+                _instanced_actor(label, mesh, rows)
+                placed += len(rows)
+                unreal.log('%s: %d plants on actor TT_Foliage_%s. Select it and change the Static Mesh to swap them all.' % (label, len(rows), label))
+            except Exception as error:
+                unreal.log_warning('Instanced actor failed for %s: %s' % (label, error))
+                left.append((label, mesh, rows))
+        count = 0
+        for label, mesh, rows in left:
             for r in rows:
                 if count >= 8000:
                     unreal.log_warning('Stopped at 8000 actors to keep the editor responsive.')
