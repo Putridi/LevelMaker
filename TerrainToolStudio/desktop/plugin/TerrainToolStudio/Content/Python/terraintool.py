@@ -244,8 +244,9 @@ def _instanced_actor(label, mesh, rows):
         comp.attach_to_component(parent=actor.root_component)
     comp.register_component()
     for r in rows:
+        sx, sy, sz = (r[4], r[5], r[6]) if len(r) > 6 else (r[4], r[4], r[4])
         comp.add_instance(unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
-                                           scale=unreal.Vector(r[4], r[4], r[4])))
+                                           scale=unreal.Vector(sx, sy, sz)))
     return actor
 
 
@@ -282,13 +283,25 @@ def place_foliage(folder=None):
         mesh = lib.load_asset(kind['ref']) if kind.get('ref') and lib.does_asset_exist(kind['ref']) else None
         if mesh is None:
             mesh = lib.load_asset(FOLIAGE_FOLDER + '/Meshes/' + kind['name'])
+        scale_to_size = False
+        if mesh is None:
+            # the FBX did not import: stand in with an engine shape (a 1 m unit), sized per plant. Swap the mesh later and set the scale to 1.
+            shape = {'pine': 'Cone', 'tuft': 'Cone'}.get(kind.get('shape'), 'Sphere')
+            mesh = lib.load_asset('/Engine/BasicShapes/' + shape)
+            scale_to_size = True
+            unreal.log_warning('Block-out mesh for ' + kind['label'] + ' did not import, using an engine ' + shape + ' instead.')
         if mesh is None:
             unreal.log_warning('No mesh for ' + kind['label'] + ', skipped')
             continue
         label = ''.join(c for c in kind['label'] if c.isalnum() or c == '_') or kind['name']
         ft = _foliage_type(label, mesh)
+        if scale_to_size:
+            w, h = float(kind.get('w', 6)), float(kind.get('h', 8))
+            plain = [[r[0], r[1], r[2] + h * r[4] * 50.0, r[3], w * r[4], w * r[4], h * r[4]] for r in kind['rows']]
+        else:
+            plain = [[r[0], r[1], r[2], r[3], r[4], r[4], r[4]] for r in kind['rows']]
         transforms = [unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
-                                       scale=unreal.Vector(r[4], r[4], r[4])) for r in kind['rows']]
+                                       scale=unreal.Vector(r[4], r[5], r[6])) for r in plain]
         done = False
         if ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
             try:
@@ -303,7 +316,7 @@ def place_foliage(folder=None):
         if done:
             placed += len(transforms)
         else:
-            fallback.append((label, mesh, kind['rows']))
+            fallback.append((label, mesh, plain))
     if fallback:
         # this engine version cannot add foliage-tool instances from Python (that arrived in 4.26):
         # keep each plant type as one actor with every plant instanced on it, and swap the mesh on that actor
@@ -324,7 +337,7 @@ def place_foliage(folder=None):
                     break
                 actor = spawn_actor(unreal.StaticMeshActor, unreal.Vector(r[0], r[1], r[2]), unreal.Rotator(roll=0, pitch=0, yaw=r[3]))
                 actor.static_mesh_component.set_static_mesh(mesh)
-                actor.set_actor_scale3d(unreal.Vector(r[4], r[4], r[4]))
+                actor.set_actor_scale3d(unreal.Vector(r[4], r[5] if len(r) > 6 else r[4], r[6] if len(r) > 6 else r[4]))
                 actor.set_folder_path('TerrainToolFoliage/' + label)
                 count += 1
         placed += count
