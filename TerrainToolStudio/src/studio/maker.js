@@ -891,7 +891,7 @@ function cullHidden(parts){
       let polys=[f.map(k=>p.points[k])];
       if(own)for(const j of near[i]){if(!polys.length)break;const next=[];for(const q of polys)for(const r of outside(q,own,i,j))next.push(r);polys=next}
       for(const q of polys){if(q.length<3||area(q)<.05)continue;const base=pts.length;for(const v of q)pts.push(v);faces.push(q.map((_,k)=>base+k));after+=tri(q)}});
-    if(faces.length)render.push({points:pts,faces,colour:p.colour,collide:false})});
+    if(faces.length)render.push({points:pts,faces,colour:p.colour,grp:groupPart(p),collide:false})});
   const merged=mergeFlat(render);let afterM=0;for(const p of merged)for(const f of p.faces)afterM+=Math.max(1,f.length-2);
   const all=merged.concat(hulls);all.stats={before,after:afterM};
   return all}
@@ -903,18 +903,18 @@ function mergeFlat(parts){
     if(Math.hypot(...cr)<=1e-3*(Math.hypot(...u)*Math.hypot(...v)||1)){out.splice(i,1);again=true;break}}}return out};
   const groups=new Map(),others=[];
   for(const p of parts)for(const f of p.faces){const poly=f.map(k=>p.points[k]);
-    if(poly.length!==4){others.push({colour:p.colour,poly});continue}
-    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
-    if(!groups.has(key))groups.set(key,{colour:p.colour,list:[]});groups.get(key).list.push(poly)}
-  const byColour=new Map(),push=(colour,poly)=>{if(!byColour.has(colour))byColour.set(colour,{points:[],faces:[],colour,collide:false,ix:new Map()});const t=byColour.get(colour);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
+    if(poly.length!==4){others.push({colour:p.colour,poly,grp:p.grp});continue}
+    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${p.grp||''}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
+    if(!groups.has(key))groups.set(key,{colour:p.colour,grp:p.grp,list:[]});groups.get(key).list.push(poly)}
+  const byColour=new Map(),push=(colour,poly,grp)=>{const bk=colour+'|'+(grp||'');if(!byColour.has(bk))byColour.set(bk,{points:[],faces:[],colour,grp,collide:false,ix:new Map()});const t=byColour.get(bk);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
   for(const g of groups.values()){let list=g.list,go=list.length>1;
     while(go){go=false;const edge=new Map();list.forEach((f,i)=>{for(let k=0;k<4;k++)edge.set(key2(f[k],f[(k+1)%4]),[i,k])});
       outer:for(let a=0;a<list.length;a++){const A=list[a];for(let k=0;k<4;k++){const hit=edge.get(key2(A[(k+1)%4],A[k]));if(!hit||hit[0]===a)continue;const B=list[hit[0]],j=hit[1];
         const aa=[A[k],A[(k+1)%4],A[(k+2)%4],A[(k+3)%4]],bb=[B[j],B[(j+1)%4],B[(j+2)%4],B[(j+3)%4]],m=clean([aa[1],aa[2],aa[3],aa[0],bb[2],bb[3]]);
         if(m.length!==4)continue;list[a]=m;list.splice(hit[0],1);go=true;break outer}}}
-    for(const poly of list)push(g.colour,poly)}
+    for(const poly of list)push(g.colour,poly,g.grp)}
   function key2(a,b){return key(a,b)}
-  for(const o of others)push(o.colour,o.poly);
+  for(const o of others)push(o.colour,o.poly,o.grp);
   return[...byColour.values()].map(({ix,...rest})=>rest)}
 
 const OPTSTAT={b:0,a:0};
@@ -1020,3 +1020,38 @@ function layoutStreet(items,seed,roadW=9){
   const info={style:'street',shape:'street',floors:0,width:+(len+6).toFixed(1),depth:+(roadW+2*(pad+maxD)).toFixed(1),height:+Math.max(...items.map(it=>it.info.height)).toFixed(1),volumes:items.length,pieces:out.length,colour:'#3b3d40'};
   return{pieces:out,info,place:place.map(q=>({name:q.it.name,x:q.x,y:q.y,rot:Math.round(q.rot*180/Math.PI)}))};
 }
+
+/* ----- compiled export: a few key meshes instead of hundreds of pieces -----
+   Render faces are grouped by what they are (shell, floors, roof, glass, details, props), each group one mesh with a material per colour.
+   Collision boxes that touch and line up are merged into bigger boxes, and each hull is named after the mesh it belongs to. */
+const MESH_GROUPS=[['Shell',['wall','col']],['Floors',['slab','stair','hatch','street']],['Roof',['roof']],['Glass',['glass']],['Details',['trim','rail','beam','pipe','bars','door','ladder','decal','']]];
+const groupOf=k=>{for(const [n,l] of MESH_GROUPS)if(l.includes(k||''))return n;return 'Props'};
+// most structural pieces carry no kind, so the box that holds them decides: tall = shell, flat and wide = floor, the rest = details
+function groupPart(p){if(p.grp)return p.grp;if(p.kind)return groupOf(p.kind);let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const q of p.points)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+  const dx=hi[0]-lo[0],dy=hi[1]-lo[1],dz=hi[2]-lo[2];if(dz<=45&&Math.max(dx,dy)>=120)return 'Floors';if(dz>=140&&Math.min(dx,dy)<=100&&Math.max(dx,dy)>=60)return 'Shell';if(dz>=140&&Math.min(dx,dy)>100)return 'Shell';return 'Details'}
+function mergeBoxes(parts){
+  const box=[],other=[];
+  for(const p of parts){const P=p.points;let ok=P.length===8;let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+    if(ok){for(const q of P)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+      for(const q of P)for(let i=0;i<3;i++)if(Math.abs(q[i]-lo[i])>.6&&Math.abs(q[i]-hi[i])>.6)ok=false}
+    if(ok)box.push({p,lo,hi,g:groupPart(p)});else other.push(p)}
+  const R=v=>Math.round(v/1.5);
+  for(let pass=0;pass<3;pass++){let changed=false;
+    for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3,M=new Map();
+      for(const x of box){const k=x.g+'|'+R(x.lo[b])+'|'+R(x.hi[b])+'|'+R(x.lo[c])+'|'+R(x.hi[c]);let l=M.get(k);if(!l)M.set(k,l=[]);l.push(x)}
+      const out=[];
+      for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let cur=null;
+        for(const x of l){if(cur&&x.lo[a]<=cur.hi[a]+1){if(x.hi[a]>cur.hi[a])cur.hi[a]=x.hi[a];cur.n=(cur.n||1)+1;changed=true}else{cur=x;out.push(x)}}}
+      box.length=0;box.push(...out)}
+    if(!changed)break}
+  const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
+  for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
+  return res}
+function compileExport(pieces,on){
+  const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
+  const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
+  const order=[...MESH_GROUPS.map(g=>g[0]),'Props'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
+  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
+  const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
+  compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
+  return{parts:render,opts:{groups,hulls}}}

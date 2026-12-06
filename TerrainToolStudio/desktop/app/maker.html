@@ -129,7 +129,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
 <details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
 <button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
-<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
+<label title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit." style="margin-right:8px;color:#c8c8c8">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label><label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -308,7 +308,7 @@ function solid(shape){
 }
 // Text FBX in centimetres, Z up. parts are {points:[[x,y,z]] in Unreal axes, faces, colour}.
 // One render mesh plus a UCX_ box per piece, which Unreal reads as the mesh's collision.
-function fbx(name,parts,extras){
+function fbx(name,parts,extras,opts){
   const objects=[],links=[];let id=1000;
   const mesh=(label,list,colours)=>{
     const points=[],index=[],normals=[],uvs=[],mats=[];
@@ -344,13 +344,18 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);
-  for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
-    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
-  parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
+  const addMat=(cs,model)=>{for(const c of cs){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
+    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}};
+  if(opts&&opts.groups){// compiled: a few meshes by kind, each with its own collision hulls
+    for(const g of opts.groups){const cs=[...new Set(g.parts.map(p=>p.colour))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
+    (opts.hulls||[]).forEach((h,k)=>mesh(`UCX_${name}_${h.group}_${String(k).padStart(3,'0')}`,[h]))}
+  else if(opts&&opts.raw){// raw: every piece is its own mesh, with its own collision hull
+    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([p.colour],mesh(nm,[p],[p.colour]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
+  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);addMat(colours,model);
+    parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
-  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=colours.length;
+  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=objects.filter(o=>o.startsWith(' Material:')).length;
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {
  FBXHeaderVersion: 1003
@@ -1342,7 +1347,7 @@ function cullHidden(parts){
       let polys=[f.map(k=>p.points[k])];
       if(own)for(const j of near[i]){if(!polys.length)break;const next=[];for(const q of polys)for(const r of outside(q,own,i,j))next.push(r);polys=next}
       for(const q of polys){if(q.length<3||area(q)<.05)continue;const base=pts.length;for(const v of q)pts.push(v);faces.push(q.map((_,k)=>base+k));after+=tri(q)}});
-    if(faces.length)render.push({points:pts,faces,colour:p.colour,collide:false})});
+    if(faces.length)render.push({points:pts,faces,colour:p.colour,grp:groupPart(p),collide:false})});
   const merged=mergeFlat(render);let afterM=0;for(const p of merged)for(const f of p.faces)afterM+=Math.max(1,f.length-2);
   const all=merged.concat(hulls);all.stats={before,after:afterM};
   return all}
@@ -1354,18 +1359,18 @@ function mergeFlat(parts){
     if(Math.hypot(...cr)<=1e-3*(Math.hypot(...u)*Math.hypot(...v)||1)){out.splice(i,1);again=true;break}}}return out};
   const groups=new Map(),others=[];
   for(const p of parts)for(const f of p.faces){const poly=f.map(k=>p.points[k]);
-    if(poly.length!==4){others.push({colour:p.colour,poly});continue}
-    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
-    if(!groups.has(key))groups.set(key,{colour:p.colour,list:[]});groups.get(key).list.push(poly)}
-  const byColour=new Map(),push=(colour,poly)=>{if(!byColour.has(colour))byColour.set(colour,{points:[],faces:[],colour,collide:false,ix:new Map()});const t=byColour.get(colour);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
+    if(poly.length!==4){others.push({colour:p.colour,poly,grp:p.grp});continue}
+    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${p.grp||''}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
+    if(!groups.has(key))groups.set(key,{colour:p.colour,grp:p.grp,list:[]});groups.get(key).list.push(poly)}
+  const byColour=new Map(),push=(colour,poly,grp)=>{const bk=colour+'|'+(grp||'');if(!byColour.has(bk))byColour.set(bk,{points:[],faces:[],colour,grp,collide:false,ix:new Map()});const t=byColour.get(bk);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
   for(const g of groups.values()){let list=g.list,go=list.length>1;
     while(go){go=false;const edge=new Map();list.forEach((f,i)=>{for(let k=0;k<4;k++)edge.set(key2(f[k],f[(k+1)%4]),[i,k])});
       outer:for(let a=0;a<list.length;a++){const A=list[a];for(let k=0;k<4;k++){const hit=edge.get(key2(A[(k+1)%4],A[k]));if(!hit||hit[0]===a)continue;const B=list[hit[0]],j=hit[1];
         const aa=[A[k],A[(k+1)%4],A[(k+2)%4],A[(k+3)%4]],bb=[B[j],B[(j+1)%4],B[(j+2)%4],B[(j+3)%4]],m=clean([aa[1],aa[2],aa[3],aa[0],bb[2],bb[3]]);
         if(m.length!==4)continue;list[a]=m;list.splice(hit[0],1);go=true;break outer}}}
-    for(const poly of list)push(g.colour,poly)}
+    for(const poly of list)push(g.colour,poly,g.grp)}
   function key2(a,b){return key(a,b)}
-  for(const o of others)push(o.colour,o.poly);
+  for(const o of others)push(o.colour,o.poly,o.grp);
   return[...byColour.values()].map(({ix,...rest})=>rest)}
 
 const OPTSTAT={b:0,a:0};
@@ -1471,6 +1476,41 @@ function layoutStreet(items,seed,roadW=9){
   const info={style:'street',shape:'street',floors:0,width:+(len+6).toFixed(1),depth:+(roadW+2*(pad+maxD)).toFixed(1),height:+Math.max(...items.map(it=>it.info.height)).toFixed(1),volumes:items.length,pieces:out.length,colour:'#3b3d40'};
   return{pieces:out,info,place:place.map(q=>({name:q.it.name,x:q.x,y:q.y,rot:Math.round(q.rot*180/Math.PI)}))};
 }
+
+/* ----- compiled export: a few key meshes instead of hundreds of pieces -----
+   Render faces are grouped by what they are (shell, floors, roof, glass, details, props), each group one mesh with a material per colour.
+   Collision boxes that touch and line up are merged into bigger boxes, and each hull is named after the mesh it belongs to. */
+const MESH_GROUPS=[['Shell',['wall','col']],['Floors',['slab','stair','hatch','street']],['Roof',['roof']],['Glass',['glass']],['Details',['trim','rail','beam','pipe','bars','door','ladder','decal','']]];
+const groupOf=k=>{for(const [n,l] of MESH_GROUPS)if(l.includes(k||''))return n;return 'Props'};
+// most structural pieces carry no kind, so the box that holds them decides: tall = shell, flat and wide = floor, the rest = details
+function groupPart(p){if(p.grp)return p.grp;if(p.kind)return groupOf(p.kind);let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const q of p.points)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+  const dx=hi[0]-lo[0],dy=hi[1]-lo[1],dz=hi[2]-lo[2];if(dz<=45&&Math.max(dx,dy)>=120)return 'Floors';if(dz>=140&&Math.min(dx,dy)<=100&&Math.max(dx,dy)>=60)return 'Shell';if(dz>=140&&Math.min(dx,dy)>100)return 'Shell';return 'Details'}
+function mergeBoxes(parts){
+  const box=[],other=[];
+  for(const p of parts){const P=p.points;let ok=P.length===8;let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+    if(ok){for(const q of P)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+      for(const q of P)for(let i=0;i<3;i++)if(Math.abs(q[i]-lo[i])>.6&&Math.abs(q[i]-hi[i])>.6)ok=false}
+    if(ok)box.push({p,lo,hi,g:groupPart(p)});else other.push(p)}
+  const R=v=>Math.round(v/1.5);
+  for(let pass=0;pass<3;pass++){let changed=false;
+    for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3,M=new Map();
+      for(const x of box){const k=x.g+'|'+R(x.lo[b])+'|'+R(x.hi[b])+'|'+R(x.lo[c])+'|'+R(x.hi[c]);let l=M.get(k);if(!l)M.set(k,l=[]);l.push(x)}
+      const out=[];
+      for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let cur=null;
+        for(const x of l){if(cur&&x.lo[a]<=cur.hi[a]+1){if(x.hi[a]>cur.hi[a])cur.hi[a]=x.hi[a];cur.n=(cur.n||1)+1;changed=true}else{cur=x;out.push(x)}}}
+      box.length=0;box.push(...out)}
+    if(!changed)break}
+  const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
+  for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
+  return res}
+function compileExport(pieces,on){
+  const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
+  const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
+  const order=[...MESH_GROUPS.map(g=>g[0]),'Props'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
+  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
+  const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
+  compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
+  return{parts:render,opts:{groups,hulls}}}
 
 /* ===== collapse physics for the Building Maker =====
    Destruction the way Red Faction does it: a building is hundreds of parts, each with a weight and a strength.
@@ -2298,7 +2338,7 @@ async function groundLoad(){const id=$('cTer').value;$('cTerOpts').style.display
     const rock=Math.min(1,Math.hypot(nx,ny)*1.4),g=[84,112,66],r2=[126,118,104],col='#'+[0,1,2].map(k=>Math.round(g[k]*(1-rock)+r2[k]*rock).toString(16).padStart(2,'0')).join('');
     polys.push({pi:-1,pts:[a,d,c,b],colour:col,shade:.45+.7*lit,r:99})}
   GROUND.polys=polys;GROUND.key=id+'/'+fx+'/'+fy+'/'+span+'/'+(it&&it.ver||0);if(it)it.cache=null;show()}
-addEventListener('DOMContentLoaded',()=>{$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
+addEventListener('DOMContentLoaded',()=>{const om=$('optMesh');om.value=localStorage.getItem('studioMesh')||'compiled';om.onchange=()=>localStorage.setItem('studioMesh',om.value);$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
 /* lit preview: each face is brightened by the lights near it, so rooms darken away from them */
 function litFn(item){if(!item.P||!item.P.interior||!$('cLit').checked)return null;
   if(!item.litL||item.litV!==item.pieces){item.litV=item.pieces;item.litStamp=(item.litStamp||0)+1;item.litL=item.pieces.filter(q=>q.kind==='light').map(q=>[q.x,q.y,q.z]);const g=new Map();item.litL.forEach(l=>{const k=Math.floor(l[0]/8)+','+Math.floor(l[1]/8);(g.get(k)||g.set(k,[]).get(k)).push(l)});item.litG=g;
@@ -2881,7 +2921,12 @@ for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
 unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
 const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
-function fbxOf(it){return fbx(it.name,exportParts(it.pieces,optOn()))}
+const meshMode=()=>($('optMesh')&&$('optMesh').value)||'compiled';
+function fbxPack(name,pieces){const m=meshMode();
+  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,c.opts)}
+  if(m==='raw')return fbx(name,toParts(pieces),null,{raw:true});
+  return fbx(name,exportParts(pieces,optOn()))}
+function fbxOf(it){return fbxPack(it.name,it.pieces)}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -2899,7 +2944,7 @@ async function exportAll(){
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,exportParts(ps,optOn()))])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps)])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -2930,7 +2975,7 @@ $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
-  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,exportParts(street.pieces,optOn()))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
+  download(await zip([['Street/'+street.name+'.fbx',fbxPack(street.name,street.pieces)],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
 $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings

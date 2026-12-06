@@ -4390,7 +4390,7 @@ function solid(shape){
 }
 // Text FBX in centimetres, Z up. parts are {points:[[x,y,z]] in Unreal axes, faces, colour}.
 // One render mesh plus a UCX_ box per piece, which Unreal reads as the mesh's collision.
-function fbx(name,parts,extras){
+function fbx(name,parts,extras,opts){
   const objects=[],links=[];let id=1000;
   const mesh=(label,list,colours)=>{
     const points=[],index=[],normals=[],uvs=[],mats=[];
@@ -4426,13 +4426,18 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);
-  for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
-    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
-  parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
+  const addMat=(cs,model)=>{for(const c of cs){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
+    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}};
+  if(opts&&opts.groups){// compiled: a few meshes by kind, each with its own collision hulls
+    for(const g of opts.groups){const cs=[...new Set(g.parts.map(p=>p.colour))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
+    (opts.hulls||[]).forEach((h,k)=>mesh(`UCX_${name}_${h.group}_${String(k).padStart(3,'0')}`,[h]))}
+  else if(opts&&opts.raw){// raw: every piece is its own mesh, with its own collision hull
+    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([p.colour],mesh(nm,[p],[p.colour]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
+  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);addMat(colours,model);
+    parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
-  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=colours.length;
+  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=objects.filter(o=>o.startsWith(' Material:')).length;
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {
  FBXHeaderVersion: 1003
