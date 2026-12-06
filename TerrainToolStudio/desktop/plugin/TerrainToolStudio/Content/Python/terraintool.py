@@ -243,6 +243,12 @@ SKIP_LAYERS = ('remover', 'blend')  # never painted by guesswork: Foliage_Remove
 
 def _guess_layer(tool_name, engine_layers):
     low = tool_name.lower()
+    if 'remover' in low:
+        return next((n for n in engine_layers if 'remover' in n.lower()), None)
+    if low in ('buildings', 'roads'):
+        exact = next((n for n in engine_layers if n.lower() == low), None)
+        if exact:
+            return exact
     for mine, theirs in LAYER_WORDS:
         if any(w in low for w in mine):
             for name in engine_layers:
@@ -312,14 +318,18 @@ def paint_layers(folder=None, material=None, landscape=None, mapping=None):
         with open(map_file) as handle:
             override = json.load(handle)
     used = {}
-    for tool_name in info['layers']:
+    for tool_name in list(info['layers']) + list(info.get('independent', [])):
         if mapping is not None:
             target = mapping.get(tool_name)
             if not target:
                 unreal.log('  %s -> (not painted)' % tool_name)
                 continue
         else:
-            target = override.get(tool_name) or _guess_layer(tool_name, engine_layers) or base
+            target = override.get(tool_name) or _guess_layer(tool_name, engine_layers)
+            if target is None and tool_name in info.get('independent', []):
+                unreal.log('  %s -> (no matching layer, not painted)' % tool_name)
+                continue
+            target = target or base
         used.setdefault(target, []).append(tool_name)
         unreal.log('  %s -> %s' % (tool_name, target))
     unreal.log('(To change a pairing, make layer_map.json in the export folder, e.g. {"Wheat": "WheatField"}, and run again.)')

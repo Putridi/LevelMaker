@@ -65,6 +65,27 @@ namespace
 	static FString GuessLayer(const FString& ToolName, const TArray<FStrPtr>& EngineLayers)
 	{
 		const FString Low = ToolName.ToLower();
+		if (Low.Contains(TEXT("remover")))
+		{
+			for (const FStrPtr& E : EngineLayers)
+			{
+				if (E->ToLower().Contains(TEXT("remover")))
+				{
+					return *E;
+				}
+			}
+			return FString();
+		}
+		if (Low == TEXT("buildings") || Low == TEXT("roads"))
+		{
+			for (const FStrPtr& E : EngineLayers)
+			{
+				if (E->ToLower() == Low)
+				{
+					return *E;
+				}
+			}
+		}
 		for (const FWords& W : GWords)
 		{
 			if (!HasWord(Low, W.Mine, 8))
@@ -251,11 +272,14 @@ private:
 		if (FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
 		{
 			const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
-			if (Root->TryGetArrayField(TEXT("layers"), List))
+			for (const TCHAR* Key : { TEXT("layers"), TEXT("independent") })
 			{
-				for (const TSharedPtr<FJsonValue>& V : *List)
+				if (Root->TryGetArrayField(Key, List))
 				{
-					Out.Add(V->AsString());
+					for (const TSharedPtr<FJsonValue>& V : *List)
+					{
+						Out.Add(V->AsString());
+					}
 				}
 			}
 		}

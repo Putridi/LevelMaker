@@ -54,15 +54,24 @@ function r16(R){
 function weightMaps(R){
   const used=usedMaterials(),L=used.length,grid=new Float32Array(N*N*L),W=new Float32Array(paint.materials.length);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],W);for(let l=0;l<L;l++)grid[(y*N+x)*L+l]=W[used[l]]}
-  const maps=used.map(()=>new Uint8Array(R*R)),v=new Float64Array(L),n=new Int32Array(L);
+  // Roads and Buildings come from the real road and building footprints, whatever their ground texture is; FoliageRemover is
+  // roads and buildings with a margin and stands alone (it is not one of the blended weights)
+  const maps=used.map(()=>new Uint8Array(R*R)),roads=new Uint8Array(R*R),bld=new Uint8Array(R*R),away=new Uint8Array(R*R),v=new Float64Array(L),n=new Int32Array(L);
+  const cut=(a,sx,sy)=>{const X=Math.min(N-1,Math.round(sx)),Y=Math.min(N-1,Math.round(sy));return a[Y*N+X]},near=(sx,sy)=>{const X=Math.min(N-1,Math.round(sx)),Y=Math.min(N-1,Math.round(sy));for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=X+dx,y=Y+dy;if(x>=0&&y>=0&&x<N&&y<N&&(bldM[y*N+x]||rdM[y*N+x]))return 255}return 0};
   for(let y=0;y<R;y++)for(let x=0;x<R;x++){
     const sx=x*(N-1)/(R-1),sy=y*(N-1)/(R-1),X=Math.min(N-2,sx|0),Y=Math.min(N-2,sy|0),fx=sx-X,fy=sy-Y,i=(Y*N+X)*L;let total=0;
     for(let l=0;l<L;l++){v[l]=lerp(lerp(grid[i+l],grid[i+L+l],fx),lerp(grid[i+N*L+l],grid[i+N*L+L+l],fx),fy);total+=v[l]}
     let sum=0;for(let l=0;l<L;l++){v[l]*=255/total;n[l]=Math.floor(v[l]);sum+=n[l]}
     while(sum<255){let best=0;for(let l=1;l<L;l++)if(v[l]-n[l]>v[best]-n[best])best=l;n[best]++;sum++}
-    for(let l=0;l<L;l++)maps[l][y*R+x]=n[l];
+    const o=y*R+x,b=cut(bldM,sx,sy)?255:0,r=b?0:cut(rdM,sx,sy)?255:0;
+    for(let l=0;l<L;l++)maps[l][o]=b||r?0:n[l];
+    bld[o]=b;roads[o]=r;away[o]=near(sx,sy);
   }
-  return used.map((m,l)=>[layerName(m),maps[l]]);
+  const out=used.map((m,l)=>[layerName(m),maps[l]]);
+  if(bldM.some(Boolean))out.push(['Buildings',bld]);
+  if(rdM.some(Boolean))out.push(['Roads',roads]);
+  if(bldM.some(Boolean)||rdM.some(Boolean))out.push(['FoliageRemover',away,true]);
+  return out;
 }
 function albedoBlob(){
   const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),o=g.createImageData(N,N),W=new Float32Array(paint.materials.length);
@@ -259,7 +268,7 @@ function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='
   out.push(['foliage_instances.json',JSON.stringify({folder:contentFolder(),types:[...by.values()]})]);return out}
 async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
-  {const wm=weightMaps(R);for(const[name,pixels]of wm){files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);files.push([`layers/${name}.r8`,new Blob([pixels])])}files.push(['layers/layers.json',JSON.stringify({size:R,layers:wm.map(w=>w[0])})])}
+  {const wm=weightMaps(R);for(const[name,pixels]of wm){files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);files.push([`layers/${name}.r8`,new Blob([pixels])])}files.push(['layers/layers.json',JSON.stringify({size:R,layers:wm.filter(w=>!w[2]).map(w=>w[0]),independent:wm.filter(w=>w[2]).map(w=>w[0])})])}
   files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());files.push(['content_folder.txt',contentFolder()]);
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
