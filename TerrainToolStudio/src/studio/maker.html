@@ -404,14 +404,16 @@ $('gsnap').onclick=()=>{gOn=!gOn;saveTb();tbSync()};$('asnap').onclick=()=>{aOn=
 $('figBtn').onclick=()=>{showFig=!showFig;$('figBtn').classList.toggle('on',showFig);show()};
 $('trailBtn').onclick=()=>{showTrail=!showTrail;saveTb();tbSync();show()};
 $('gsize').onchange=$('asize').onchange=saveTb;
-$('frame').onclick=()=>{view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');show()};
+$('frame').onclick=()=>{if(view.fly)return $('flyBtn').onclick();view={yaw:-.75,pitch:.5,zoom:1};show()};
 function flyAxes(){const F=view.fly,cy=Math.cos(F.yaw),sy=Math.sin(F.yaw),cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),f=[cp*cy,cp*sy,sp],r=[sy,-cy,0];return{f,r,u:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]]}}
-$('flyBtn').onclick=()=>{if(view.fly){const{yaw,pitch,zoom}=view;view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');show();return}
+$('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}show();return}
   const it=items[selected];if(!it)return;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),yaw=.9,pitch=-.55,f=[Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch)];
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
+  if(it.P&&it.P.interior&&$('cLightRow').style.display!==''&&false){}
+  if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
   view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed.');show()};
-const flyKeys={};
+let flyCeil=false;const flyKeys={};
 addEventListener('keydown',e=>{if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});
 let flyT=0;(function flyLoop(ts){const dt=Math.min(.05,(ts-flyT)/1000||0);flyT=ts;if(view.fly&&Object.keys(flyKeys).length&&!(CUS&&CUS.open)){const F=view.fly,c=flyAxes(),sp=F.speed*dt*(e_shift?3:1);let mv=[0,0,0];
