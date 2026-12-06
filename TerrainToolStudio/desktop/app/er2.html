@@ -820,7 +820,15 @@ bindView(map,toGrid,(dx,dy)=>{const b=map.getBoundingClientRect(),k=map.width/b.
   v2.z=clamp(v2.z*f,.5,40);const k=1/old-1/scale2();v2.x=clamp(v2.x+mx*k);v2.y=clamp(v2.y+my*k)});
 bindView(glc,pick,(dx,dy,pan)=>{
   if(pan){const k=1/(glc.clientHeight*v3.zoom*.65),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),mz=-dy*k/Math.max(.35,Math.sin(v3.pitch)),mx=-dx*k;v3.x=clamp(v3.x+c*mx+s*mz);v3.z=clamp(v3.z-s*mx+c*mz)}
-  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},f=>v3.zoom=clamp(v3.zoom*f,.4,40));
+  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
+// Unreal-style keys in the 3D view: hold the right mouse button and use WASD to glide over the map, F frames the whole map
+{let rmb=false;const held={};glc.addEventListener('pointerdown',e=>{if(e.button===2)rmb=true});addEventListener('pointerup',e=>{if(e.button===2){rmb=false;for(const k in held)delete held[k]}});
+ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=1;schedule();return}
+  if(rmb&&'wasdqe'.includes(k)&&k.length===1){held[k]=true;e.preventDefault()}});
+ addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
+ let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
+   v3.x=clamp(v3.x+(-s*fw+c*sd)*sp);v3.z=clamp(v3.z+(-c*fw-s*sd)*sp);if(held.q)v3.zoom=clamp(v3.zoom/(1+dt*1.5),.4,40);if(held.e)v3.zoom=clamp(v3.zoom*(1+dt*1.5),.4,40);schedule()}requestAnimationFrame(tick)})(0)}
 
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('b').textContent=t;

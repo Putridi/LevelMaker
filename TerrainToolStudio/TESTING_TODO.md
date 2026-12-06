@@ -87,3 +87,4 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Walk extras: Q and R lean around corners (stops at walls), M mutes footsteps, jump works just after leaving a ledge and just before landing, the preset menu next to Walk changes eye height and speed.
 - [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
 - [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.
+- [ ] Terrain Tool 3D view: wheel zooms toward the cursor, hold right mouse and use WASD to glide (Q/E zoom), F frames the whole map.
