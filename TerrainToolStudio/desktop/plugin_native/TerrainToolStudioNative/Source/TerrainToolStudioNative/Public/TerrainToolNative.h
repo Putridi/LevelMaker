@@ -1,0 +1,29 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "TerrainToolNative.generated.h"
+
+class UFoliageType;
+class ALandscapeProxy;
+
+/** Callable from the editor's Python as unreal.TerrainToolNative.<function> */
+UCLASS()
+class TERRAINTOOLSTUDIONATIVE_API UTerrainToolNative : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	/** Remove every instance of this foliage type from the current level's Foliage tool. */
+	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
+	static void ClearFoliage(UObject* WorldContext, UFoliageType* FoliageType);
+
+	/** Add instances of the foliage type to the Foliage tool. Returns how many were added. */
+	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
+	static int32 AddFoliageInstances(UObject* WorldContext, UFoliageType* FoliageType, const TArray<FTransform>& Transforms);
+
+	/** Paint one landscape layer. Weights is Width*Height bytes (0..255), row by row from the landscape's top-left vertex.
+	    OffsetX/OffsetY are the first vertex written. Makes the layer info asset if the landscape has none. */
+	UFUNCTION(BlueprintCallable, Category = "TerrainTool")
+	static bool PaintLandscapeLayer(ALandscapeProxy* Landscape, FName LayerName, int32 OffsetX, int32 OffsetY, int32 Width, int32 Height, const TArray<uint8>& Weights);
+};

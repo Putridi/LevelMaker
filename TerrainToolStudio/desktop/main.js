@@ -92,6 +92,9 @@ function menu() {
     { label: 'Studio', submenu: [
       { label: 'Main menu (choose a tool)', accelerator: 'CmdOrCtrl+Shift+H', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
+      { label: 'Open native Unreal plugin folder (needs Visual Studio)...', click: () => {
+        const n = [path.join(process.resourcesPath || '', 'plugin_native', 'TerrainToolStudioNative'), path.join(__dirname, 'plugin_native', 'TerrainToolStudioNative')].find(p => fs.existsSync(p));
+        if (n) { shell.showItemInFolder(path.join(n, 'BUILD_NATIVE.bat')); dialog.showMessageBox(win, { type: 'info', message: 'Native plugin (real Foliage-tool placement in Unreal 4.25)', detail: 'Copy this folder somewhere writable, open a Command Prompt in it and run:\n\nBUILD_NATIVE.bat "F:\\OHDcoreModKit\\HDEngine"\n\n(use your own engine folder). Restart Unreal afterwards. The Python plugin uses it automatically when present.' }); } } },
       { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },

@@ -299,7 +299,7 @@ def place_foliage(folder=None):
         _import(tasks)
     world = editor_world()
     version = engine_version()
-    if version != (0, 0) and version < (4, 26):
+    if version != (0, 0) and version < (4, 26) and not hasattr(unreal, 'TerrainToolNative'):
         _old_engine_note(version)
     placed = 0
     fallback = []
@@ -327,7 +327,14 @@ def place_foliage(folder=None):
         transforms = [unreal.Transform(location=unreal.Vector(r[0], r[1], r[2]), rotation=unreal.Rotator(roll=0, pitch=0, yaw=r[3]),
                                        scale=unreal.Vector(r[4], r[5], r[6])) for r in plain]
         done = False
-        if ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
+        if ft is not None and hasattr(unreal, 'TerrainToolNative'):
+            try:
+                unreal.TerrainToolNative.clear_foliage(world, ft)
+                added = unreal.TerrainToolNative.add_foliage_instances(world, ft, transforms)
+                done = added > 0
+            except Exception as error:
+                unreal.log_warning('Native foliage placement failed for %s: %s' % (label, error))
+        if not done and ft is not None and hasattr(unreal, 'InstancedFoliageActor') and hasattr(unreal.InstancedFoliageActor, 'add_instances'):
             try:
                 try:
                     unreal.InstancedFoliageActor.remove_all_instances(world, ft)

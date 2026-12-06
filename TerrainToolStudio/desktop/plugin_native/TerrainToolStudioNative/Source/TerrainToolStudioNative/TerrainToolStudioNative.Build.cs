@@ -1,0 +1,10 @@
+using UnrealBuildTool;
+
+public class TerrainToolStudioNative : ModuleRules
+{
+	public TerrainToolStudioNative(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "UnrealEd", "Foliage", "Landscape", "LandscapeEditor" });
+	}
+}

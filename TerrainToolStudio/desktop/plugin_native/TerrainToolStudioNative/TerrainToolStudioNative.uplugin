@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Terrain Tool Studio Native",
+	"Description": "Adds plants to the Foliage tool as real foliage instances, and paints landscape layers, from the Terrain Tool Studio Python plugin. Needs to be compiled.",
+	"Category": "Editor",
+	"CreatedBy": "Terrain Tool Studio",
+	"CanContainContent": false,
+	"Installed": false,
+	"Modules": [
+		{ "Name": "TerrainToolStudioNative", "Type": "Editor", "LoadingPhase": "Default" }
+	]
+}
