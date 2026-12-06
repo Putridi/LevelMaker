@@ -5000,7 +5000,7 @@ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
 const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),
-  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Switch game (project browser)',browser]]),
+  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Switch game (project browser)',browser]]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
   menu('Export',exportItems),
@@ -5493,6 +5493,28 @@ function openRecover(){
     catch(e){alert('That autosave could not be opened.')}}]);
   listPopup('Recover an earlier autosave',items,'None yet. A copy is kept every few minutes while you work.');
 }
+
+/* ----- content browser: terrain projects live in the same library as building pieces, in folders ----- */
+const LIB='studioPieceLib',LIBF='studioPieceFolders',lib=()=>{try{return JSON.parse(localStorage.getItem(LIB))||{}}catch(e){return{}}},libFolders=()=>{try{return JSON.parse(localStorage.getItem(LIBF))||[]}catch(e){return[]}};
+const assetDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('studioAssets',1);r.onupgradeneeded=()=>r.result.createObjectStore('blobs');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const assetPut=async(id,blob)=>{const d=await assetDB();return new Promise((ok,no)=>{const t=d.transaction('blobs','readwrite');t.objectStore('blobs').put(blob,id);t.oncomplete=ok;t.onerror=()=>no(t.error)})};
+const assetGet=async id=>{const d=await assetDB();return new Promise((ok,no)=>{const q=d.transaction('blobs').objectStore('blobs').get(id);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})};
+const curKey='studioCurAsset-'+S.key;
+function assetThumb(){try{let best=null;for(const c of document.querySelectorAll('canvas')){if(!c.width||c.offsetParent===null)continue;if(!best||c.width*c.height>best.width*best.height)best=c}if(!best)return'';const o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/best.width,120/best.height);g.drawImage(best,(192-best.width*k)/2,(120-best.height*k)/2,best.width*k,best.height*k);return o.toDataURL('image/jpeg',.6)}catch(e){return''}}
+async function saveToBrowser(asNew){
+  const L=lib(),F=libFolders();let id=!asNew&&localStorage.getItem(curKey);const old=id&&L[id];const name0=$('pname').value||'My terrain';
+  let name=old?old.name:prompt('Name this terrain in the content browser',name0);if(!name)return;
+  let folder=old?old.folder||'':null;
+  if(folder===null){const f=prompt('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Squad/Maps'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/')}
+  try{const blob=projectBlob();id=old?id:'t'+Date.now().toString(36);await assetPut(id,blob);
+    const L2=lib();L2[id]={id,name,kind:'terrain',folder,edition:S.key,thumb:assetThumb(),ver:((old&&old.ver)||0)+1,date:Date.now(),size:blob.size};localStorage.setItem(LIB,JSON.stringify(L2));
+    let acc='';const F2=libFolders();for(const seg of folder.split('/').filter(Boolean)){acc=acc?acc+'/'+seg:seg;if(!F2.includes(acc))F2.push(acc)}localStorage.setItem(LIBF,JSON.stringify(F2));localStorage.setItem(curKey,id);
+    status(`Saved "${name}" to the content browser${folder?' in '+folder:''}.`)}
+  catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
+async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)throw new Error('missing');loading=true;try{await openProject(blob)}finally{loading=false}localStorage.setItem(curKey,id);unsaved=false;status('Opened "'+(lib()[id]||{}).name+'" from the content browser.')}catch(e){alert('That terrain could not be opened from the content browser.')}}
+function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
+  listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
+addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;localStorage.removeItem('studioOpenAsset');const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key)await openFromBrowser(id)},1600));
 })();
 </script>
 </body>
