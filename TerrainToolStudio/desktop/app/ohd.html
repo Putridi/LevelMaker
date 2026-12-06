@@ -1418,10 +1418,90 @@ $('fue').onclick=()=>{
   textDownload(out.text,fileName()+'_blockout_paste.t3d.txt');
 };
 
+function uePaintPy(){const m=mapM();return`# Terrain tool: paints the landscape from albedo.png, no weight-map layers needed.
+# Needs Edit > Plugins > "Python Editor Script Plugin" (restart the editor). Run with File (UE4) or Tools (UE5) > Execute Python Script.
+# Keep this file next to albedo.png. It imports the picture, builds a material that stretches it over the landscape, and puts it on the landscape.
+import os
+import unreal
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FOLDER = '/Game/TerrainToolPaint'
+SIZE_CM = ${m*100}
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+mel = unreal.MaterialEditingLibrary
+lib = unreal.EditorAssetLibrary
+
+land = None
+for a in unreal.EditorLevelLibrary.get_all_level_actors():
+    if isinstance(a, unreal.LandscapeProxy):
+        land = a
+        break
+if land is None:
+    raise RuntimeError('No landscape in the open level. Import the landscape first, then run this again.')
+origin, ext = land.get_actor_bounds(False)
+minx = origin.x - ext.x
+miny = origin.y - ext.y
+size = ext.x * 2.0
+if abs(size - SIZE_CM) > SIZE_CM * 0.05:
+    unreal.log_warning('Landscape is %.0f cm wide but the export expects %.0f cm. Using the landscape.' % (size, SIZE_CM))
+unreal.log('Landscape corner %.0f, %.0f  size %.0f cm' % (minx, miny, size))
+
+task = unreal.AssetImportTask()
+task.filename = os.path.join(HERE, 'albedo.png')
+task.destination_path = FOLDER
+task.destination_name = 'T_TT_Albedo'
+task.automated = True
+task.replace_existing = True
+task.save = True
+tools.import_asset_tasks([task])
+tex = lib.load_asset(FOLDER + '/T_TT_Albedo')
+if tex is None:
+    raise RuntimeError('Could not import albedo.png from ' + HERE)
+tex.set_editor_property('never_stream', True)
+lib.save_loaded_asset(tex)
+
+name = 'M_TT_LandscapePaint'
+if lib.does_asset_exist(FOLDER + '/' + name):
+    lib.delete_asset(FOLDER + '/' + name)
+mat = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+
+def node(cls, x, y):
+    return mel.create_material_expression(mat, cls, x, y)
+
+wp = node(unreal.MaterialExpressionWorldPosition, -1100, 0)
+mask = node(unreal.MaterialExpressionComponentMask, -900, 0)
+mask.set_editor_property('r', True)
+mask.set_editor_property('g', True)
+mask.set_editor_property('b', False)
+mask.set_editor_property('a', False)
+shift = node(unreal.MaterialExpressionConstant2Vector, -900, 160)
+shift.set_editor_property('r', -minx)
+shift.set_editor_property('g', -miny)
+add = node(unreal.MaterialExpressionAdd, -700, 0)
+scale = node(unreal.MaterialExpressionMultiply, -500, 0)
+scale.set_editor_property('const_b', 1.0 / size)
+sample = node(unreal.MaterialExpressionTextureSample, -250, 0)
+sample.set_editor_property('texture', tex)
+rough = node(unreal.MaterialExpressionConstant, -250, 300)
+rough.set_editor_property('r', 0.95)
+
+mel.connect_material_expressions(wp, '', mask, '')
+mel.connect_material_expressions(mask, '', add, 'A')
+mel.connect_material_expressions(shift, '', add, 'B')
+mel.connect_material_expressions(add, '', scale, 'A')
+mel.connect_material_expressions(scale, '', sample, 'UVs')
+mel.connect_material_property(sample, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+mel.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
+mel.recompile_material(mat)
+lib.save_loaded_asset(mat)
+
+land.set_editor_property('landscape_material', mat)
+unreal.log('Done. The landscape now uses ' + FOLDER + '/' + name + '. Save the level.')
+`}
 async function landscapePack(){
   const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
   for(const[name,pixels]of weightMaps(R))files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);
-  files.push(['albedo.png',await albedoBlob()]);
+  files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
   if(hasFeatures()){files.push(['roads_buildings.csv',featureCSV()]);if(pieces().length)files.push(['blockout_paste.t3d.txt',blockT3D().text])}
   files.push(...markerFiles(''));
