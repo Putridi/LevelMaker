@@ -254,7 +254,7 @@ unreal.log('Done. The landscape now uses ' + FOLDER + '/' + name + '. Save the l
 `}
 function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='function')return out;
   const meshes=treeMeshes(),by=new Map();
-  for(const a of treeActors()){if(!by.has(a.name))by.set(a.name,{name:a.name,label:a.group.replace(/^Trees\//,''),ref:a.ref||null,rows:[]});by.get(a.name).rows.push([+a.x.toFixed(1),+a.y.toFixed(1),+a.z.toFixed(1),+a.yaw,+(+a.scale).toFixed(3)])}
+  for(const a of treeActors()){if(!by.has(a.name)){const ty=foliage.types.find(t=>treeName(t)===a.name)||{};by.set(a.name,{name:a.name,label:a.group.replace(/^Trees\//,''),ref:a.ref||null,shape:ty.shape||'leaf',w:ty.width||6,h:ty.height||8,rows:[]})};by.get(a.name).rows.push([+a.x.toFixed(1),+a.y.toFixed(1),+a.z.toFixed(1),+a.yaw,+(+a.scale).toFixed(3)])}
   for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
   out.push(['foliage_instances.json',JSON.stringify({types:[...by.values()]})]);return out}
 async function landscapePack(){

@@ -4385,6 +4385,8 @@ function fbx(name,parts,extras){
     const list_=(key,v)=>`${key}: *${v.length} {\n a: ${v.join(',')}\n }`,g=id++,m=id++;
     const layer=(type,key,body)=>`  LayerElement${type}: 0 {\n   Version: 101\n   Name: ""\n   MappingInformationType: "${key}"\n   ${body}\n  }`;
     objects.push(` Geometry: ${g}, "Geometry::${label}", "Mesh" {
+  Properties70:  {
+  }
   ${list_('Vertices',points.flat().map(v=>+v.toFixed(2)))}
   ${list_('PolygonVertexIndex',index)}
   GeometryVersion: 124
@@ -4398,19 +4400,37 @@ ${['Normal','UV',...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    
  }
  Model: ${m}, "Model::${label}", "Mesh" {
   Version: 232
+  Properties70:  {
+   P: "InheritType", "enum", "", "",1
+   P: "DefaultAttributeIndex", "int", "Integer", "",0
+  }
+  Shading: T
+  Culling: "CullingOff"
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
   const colours=[...new Set(parts.map(p=>p.colour))],model=mesh(name,parts,colours);
   for(const c of colours){const q=rgb(c).map(v=>(v/255).toFixed(4)),m=id++;
-    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
+    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`);links.push(` C: "OO",${m},${model}`)}
   parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]));
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
+  const nM=objects.filter(o=>o.startsWith(' Model:')).length,nMat=colours.length;
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {
  FBXHeaderVersion: 1003
  FBXVersion: 7400
+ CreationTimeStamp:  {
+  Version: 1000
+  Year: 2024
+  Month: 1
+  Day: 1
+  Hour: 0
+  Minute: 0
+  Second: 0
+  Millisecond: 0
+ }
+ Creator: "Terrain Tool Studio"
 }
 GlobalSettings:  {
  Version: 1000
@@ -4418,11 +4438,78 @@ GlobalSettings:  {
 ${[prop('UpAxis',2),prop('UpAxisSign',1),prop('FrontAxis',1),prop('FrontAxisSign',-1),prop('CoordAxis',0),prop('CoordAxisSign',1),'  P: "UnitScaleFactor", "double", "Number", "",1'].join('\n')}
  }
 }
+Documents:  {
+ Count: 1
+ Document: 999000, "Scene", "Scene" {
+  Properties70:  {
+   P: "SourceObject", "object", "", ""
+   P: "ActiveAnimStackName", "KString", "", "", ""
+  }
+  RootNode: 0
+ }
+}
+References:  {
+}
+Definitions:  {
+ Version: 100
+ Count: ${1+nM*2+nMat}
+ ObjectType: "GlobalSettings" {
+  Count: 1
+ }
+ ObjectType: "Model" {
+  Count: ${nM}
+  PropertyTemplate: "FbxNode" {
+   Properties70:  {
+    P: "RotationActive", "bool", "", "",0
+    P: "InheritType", "enum", "", "",0
+    P: "ScalingMax", "Vector3D", "Vector", "",0,0,0
+    P: "DefaultAttributeIndex", "int", "Integer", "",-1
+    P: "Lcl Translation", "Lcl Translation", "", "A",0,0,0
+    P: "Lcl Rotation", "Lcl Rotation", "", "A",0,0,0
+    P: "Lcl Scaling", "Lcl Scaling", "", "A",1,1,1
+    P: "Visibility", "Visibility", "", "A",1
+    P: "Visibility Inheritance", "Visibility Inheritance", "", "",1
+   }
+  }
+ }
+ ObjectType: "Geometry" {
+  Count: ${nM}
+  PropertyTemplate: "FbxMesh" {
+   Properties70:  {
+    P: "Color", "ColorRGB", "Color", "",0.8,0.8,0.8
+    P: "BBoxMin", "Vector3D", "Vector", "",0,0,0
+    P: "BBoxMax", "Vector3D", "Vector", "",0,0,0
+    P: "Primary Visibility", "bool", "", "",1
+    P: "Casts Shadows", "bool", "", "",1
+    P: "Receive Shadows", "bool", "", "",1
+   }
+  }
+ }
+ ObjectType: "Material" {
+  Count: ${nMat}
+  PropertyTemplate: "FbxSurfaceLambert" {
+   Properties70:  {
+    P: "ShadingModel", "KString", "", "", "Lambert"
+    P: "MultiLayer", "bool", "", "",0
+    P: "EmissiveColor", "Color", "", "A",0,0,0
+    P: "EmissiveFactor", "Number", "", "A",1
+    P: "AmbientColor", "Color", "", "A",0.2,0.2,0.2
+    P: "AmbientFactor", "Number", "", "A",1
+    P: "DiffuseColor", "Color", "", "A",0.8,0.8,0.8
+    P: "DiffuseFactor", "Number", "", "A",1
+    P: "Opacity", "Number", "", "A",1
+   }
+  }
+ }
+}
 Objects:  {
 ${objects.join('\n')}
 }
 Connections:  {
 ${links.join('\n')}
+}
+Takes:  {
+ Current: ""
 }
 `;
 }
