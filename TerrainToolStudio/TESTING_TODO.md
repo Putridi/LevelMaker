@@ -33,6 +33,7 @@ For any failure copy the red lines from the build window or the Output Log (filt
 ## 4. Native plugin build (Visual Studio, UE 4.25)
 - [ ] Visual Studio has the "Game development with C++" workload; `HDEngine\Engine\Build\BatchFiles\RunUAT.bat` exists.
 - [ ] Studio > Open native Unreal plugin folder, copy it somewhere writable, run `BUILD_NATIVE.bat "F:\OHDcoreModKit\HDEngine"`.
+- [ ] Alternative if the bat fails: put the plugin in a project's `Plugins` folder, right-click the `.uproject` > Generate Visual Studio project files, open the `.sln`, build `Development Editor` / `Win64` (see the setup guide, section 2).
 - [ ] Build succeeds. If not, send me the red lines (likely a small API fix per file: TerrainToolNative.cpp, TerrainToolPanel.cpp, TerrainToolStudioNative.cpp).
 - [ ] Plugin copied to `HDEngine\Engine\Plugins\TerrainToolStudioNative`; Unreal restarts without a "missing modules" prompt.
 - [ ] The Terrain Tool logo button appears in the toolbar (if not, the Window menu fallback / `unreal.TerrainToolNative.open_window()`).
