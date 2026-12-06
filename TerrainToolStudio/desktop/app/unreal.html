@@ -194,6 +194,13 @@ label b:empty{display:none}
 #menubar .homebtn:hover{background:#1673cf}
 
 .helpbtn{width:26px;height:26px;margin-left:8px;border-radius:50%;border:1px solid #4a4a4a;background:#262626;color:#9fd2ff;font-weight:700;cursor:pointer}.helpbtn:hover{background:#26a0ff;color:#fff;border-color:#26a0ff}
+
+.drop .dhead{padding:8px 10px 3px;color:var(--hi2);font:600 11px 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.drop button{flex-wrap:wrap;gap:0 20px;align-content:flex-start}
+.drop button .d{flex-basis:100%;white-space:normal;color:var(--dim);font-size:11.5px;line-height:1.35;margin-top:1px}
+.drop button:hover .d{color:#e6f1ff}
+.menu.right>.drop,.menu:has(.dhead)>.drop{min-width:360px;max-width:420px}
+.drop .dhead:first-child{padding-top:4px}
 </style>
 </head>
 <body>
@@ -5201,8 +5208,11 @@ nav.remove();
 
 /* ----- menus ----- */
 const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
-  const fill=()=>{drop.textContent='';for(const it of items){if(!it){drop.append(make('hr'));continue}const[text,fn,key,id]=it;if(id&&!$(id))continue;
-    const b=make('button',{type:'button'},make('span',{textContent:text}),make('kbd',{textContent:key||''}));b.onclick=()=>{close();fn()};drop.append(b)}};
+  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of items){if(!it){if(shown)drop.append(make('hr'));continue}
+    if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
+    const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
+    if(pending){drop.append(pending);pending=null}shown++;
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:key||''}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};
@@ -5211,8 +5221,26 @@ addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('.men
 const item=(text,id,key)=>[text,press(id),key,id];
 const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
 const maker=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='maker.html'};
-const exportItems=[item('Save landscape pack (.zip)','uePack'),item('16-bit heightmap','ueHeight'),item('Heightmap for ER2 editor','exportGame'),item('16-bit PNG for ER2 (experimental)','png16'),item('Standard heightmap PNG','export'),item('16-bit RAW','raw'),item('Albedo colour map','colorMap'),item('Layer colour map','layerMap'),null,
-  item('Unreal kit (buildings and walls)','fkit'),item('Unity package','funity'),item('Paste file for Unreal','fue'),item('3D model (OBJ)','fobj'),item('Building list (CSV)','fcsv'),null,item('Overview map (PNG)','ovSave'),null,['All export settings…',()=>showMode('export',true)]];
+const exportItem=(text,id,desc)=>[text,press(id),'',id,desc];
+const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
+  exportItem('Landscape pack (everything for Unreal)','uePack','One zip with the heightmap, colour picture, paint layers, plants and import notes. Use this with the Terrain Tool plugin.'),
+  exportItem('Paste file for Unreal (buildings and walls)','fue','Text you paste into the Unreal viewport with Ctrl+V: blocks, walls, buildings and plants appear in place.'),
+  exportItem('Unreal kit (buildings and walls)','fkit','Building and wall meshes plus a script that places them in an Unreal level.'),
+  {head:'Heightmaps (the shape of the land only)'},
+  exportItem('16-bit heightmap (PNG)','ueHeight','Terrain height with full detail, for Unreal\'s Import from File.'),
+  exportItem('16-bit RAW heightmap','raw','The same height data as a raw file, for engines that ask for .r16 or .raw.'),
+  exportItem('Standard heightmap (8-bit PNG)','export','A plain grey picture. Only 256 height steps, so use it for previews.'),
+  exportItem('Heightmap for the ER2 editor','exportGame','The heightmap in the format the Easy Red 2 map editor reads.'),
+  exportItem('16-bit PNG for ER2 (experimental)','png16','A higher-detail version for ER2. May not work with every ER2 version.'),
+  {head:'Pictures'},
+  exportItem('Albedo colour picture','colorMap','The map\'s colours as one picture, so artists can see the layout and style while blocking out.'),
+  exportItem('Layer colour map','layerMap','Which paint layer is where, drawn in flat colours.'),
+  exportItem('Overview map (PNG)','ovSave','A map picture with grid squares and contour lines, for planning or printing.'),
+  {head:'Other engines and lists'},
+  exportItem('Unity package','funity','Blocks, walls and buildings as a Unity package.'),
+  exportItem('3D model (OBJ)','fobj','All buildings and walls as one 3D model for any 3D program.'),
+  exportItem('Building list (CSV)','fcsv','A spreadsheet of every building with its position and size.'),
+  null,['All export settings…',()=>showMode('export',true),'',null,'Folder names, picture sizes and other options for the exports above.']];
 const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};

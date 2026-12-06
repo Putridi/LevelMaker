@@ -124,12 +124,12 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <body>
 <header><h1>Building Maker <span class="sub">· block-out buildings, interiors and destruction</span></h1>
 <a href="index.html" style="background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;font-weight:600">◂ Main menu</a>
-<a href="setup.html" title="How to set up Unreal or an SDK and use the exports" style="border:1px solid #4a4a4a;border-radius:50%;padding:1px 8px;color:#9fd2ff;font-weight:700">?</a>
 <span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
-<button id="help" title="Keyboard shortcuts (?)">?</button>
-<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main">Export FBX pack</button></header>
+<details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
+<button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
+<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -2072,10 +2072,11 @@ function rasterFly(item,pj,view,W,H,dpr){
   const cam=p=>{const d=[p[0]-F.x,p[1]-F.y,p[2]-F.z];return[d[0]*r[0]+d[1]*r[1],d[0]*u[0]+d[1]*u[1]+d[2]*u[2],d[0]*f[0]+d[1]*f[1]+d[2]*f[2]]};
   const clip=q=>{const o=[];for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length],ia=a[2]>=NEAR,ib2=b[2]>=NEAR;if(ia)o.push(a);if(ia!==ib2){const t=(NEAR-a[2])/(b[2]-a[2]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return o};
   const prj=q=>q.map(p=>[w/2+p[0]/p[2]*Fl,h/2-p[1]/p[2]*Fl,-1/p[2]]);
-  const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
-  const tri=(A,B,C,col,bias,id)=>{const ax=A[0],ay=A[1],bx=B[0],by=B[1],cx=C[0],cy2=C[1],den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
+  const FB=rasterFly.B&&rasterFly.B.n===w*h?rasterFly.B:(rasterFly.B={n:w*h,buf:new Uint32Array(w*h),zb:new Float32Array(w*h),ib:new Int32Array(w*h)}),{buf,zb,ib}=FB;zb.fill(1e9);ib.fill(-1);
+  const tri=(A,B,C,col,bias,id)=>triS(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],col,bias,id);
+  const triS=(ax,ay,az,bx,by,bz,cx,cy2,cz,col,bias,id)=>{const den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
     const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(0,Math.floor(Math.min(ay,by,cy2))),y1=Math.min(h-1,Math.ceil(Math.max(ay,by,cy2)));
-    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=A[2]-C[2],zb2=B[2]-C[2],dzx=d1x*za+d2x*zb2,zc=C[2]+bias;
+    const inv=1/den,d1x=(by-cy2)*inv,d1y=(cx-bx)*inv,d2x=(cy2-ay)*inv,d2y=(ax-cx)*inv,za=az-cz,zb2=bz-cz,dzx=d1x*za+d2x*zb2,zc=cz+bias;
     for(let y=y0;y<=y1;y++){const py=y+.5,px=x0+.5;let l1=d1x*(px-cx)+d1y*(py-cy2),l2=d2x*(px-cx)+d2y*(py-cy2),z=zc+l1*za+l2*zb2,k=y*w+x0;
       for(let x=x0;x<=x1;x++,k++,l1+=d1x,l2+=d2x,z+=dzx){if(l1<-1e-4||l2<-1e-4||1-l1-l2<-1e-4)continue;if(z<zb[k]){zb[k]=z;buf[k]=col;ib[k]=id}}}};
   const pack=c=>(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0],fan=(q,col,bias,id)=>{const P=prj(clip(q.map(cam)));for(let i=1;i<P.length-1;i++)tri(P[0],P[i],P[i+1],col,bias,id)};
@@ -2086,8 +2087,19 @@ function rasterFly(item,pj,view,W,H,dpr){
   if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([46,52,58]),.004,-1);
   for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([30,34,39]),.0005,-1)}
   const lamp=[F.x,F.y,F.z];
-  for(let i=0;i<polys.length;i++){const pl=polys[i];if(polys.length>6000&&pl.r){const z0=cam(pl.pts[0])[2];if(z0>NEAR&&pl.r*Fl/z0<.5&&!(sel&&sel.has(pl.pi)))continue}const q=pl.pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;const P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue;
-    let col=shadeHex(pl.colour,pl.shade*(item.litFn?item.litFn(pl):1));if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);const pc=pack(col);for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi)}
+  const SX=new Float64Array(64),SY=new Float64Array(64),SZ=new Float64Array(64),hw=w/2,hh=h/2,big=polys.length>6000,fx=F.x,fy=F.y,fz=F.z;
+  for(let i=0;i<polys.length;i++){const pl=polys[i],pts=pl.pts,n=pts.length,isSel=sel&&sel.has(pl.pi);
+    if(big&&pl.r&&!isSel){const p0=pts[0],z0=(p0[0]-fx)*f[0]+(p0[1]-fy)*f[1]+(p0[2]-fz)*f[2];if(z0>NEAR&&pl.r*Fl/z0<.5)continue}
+    let near=false,minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+    if(n<=60)for(let k=0;k<n;k++){const p=pts[k],dx=p[0]-fx,dy=p[1]-fy,dz=p[2]-fz,z=dx*f[0]+dy*f[1]+dz*f[2];
+      if(z<NEAR){near=true;break}const x=hw+(dx*r[0]+dy*r[1])/z*Fl,y=hh-(dx*u[0]+dy*u[1]+dz*u[2])/z*Fl;SX[k]=x;SY[k]=y;SZ[k]=-1/z;if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y}
+    else near=true;
+    if(!near){if(maxx<0||minx>w||maxy<0||miny>h)continue;let ar=0;for(let k=0;k<n;k++){const k2=k+1===n?0:k+1;ar+=SX[k]*SY[k2]-SX[k2]*SY[k]}if(ar<=0)continue;if(maxx-minx<.4&&maxy-miny<.4&&!isSel)continue}
+    let P=null;if(near){const q=pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue}
+    const lit=item.litFn?item.litFn(pl):1,key=pl.shade*lit+(isSel?1e3:0);let pc;
+    if(pl.fk===key)pc=pl.fp;else{let col=shadeHex(pl.colour,pl.shade*lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
+    if(P)for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi);
+    else for(let k=1;k<n-1;k++)triS(SX[0],SY[0],SZ[0],SX[k],SY[k],SZ[k],SX[k+1],SY[k+1],SZ[k+1],pc,0,pl.pi)}
   return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
 }
 // a brush splat that follows the surfaces: every pixel whose 3D position is inside the sphere gets tinted

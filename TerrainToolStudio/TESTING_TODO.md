@@ -78,3 +78,9 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Re-sync after changing the map without disturbing hand-placed actors.
 - [ ] Edit Layers support for 4.26+.
 - [ ] Shared-wall merging, graph-to-level generator, incremental 3D rebuild, WebGL renderer, Unity script test, Windows/Mac installer verification, installer-page folder picker.
+
+## 8. Building Maker viewport, export menu and UI (check on the PC)
+- [ ] Orbit view: wheel zooms to the cursor, middle-drag pans, F frames the building, right-drag or WASD switches to the free camera.
+- [ ] Walk mode on a big building or street at high resolution: smooth enough? (buffers are now reused and off-screen faces skipped.) Note the building and screen size if it is still slow.
+- [ ] Export menu in Studio: grouped headings and short descriptions read clearly in every edition (ER2 shows "Buildings and walls").
+- [ ] Building Maker header: Help menu holds Keyboard shortcuts and the Unreal / SDK setup guide.

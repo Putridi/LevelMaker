@@ -149,3 +149,10 @@ label b:empty{display:none}
 #menubar .homebtn:hover{background:#1673cf}
 
 .helpbtn{width:26px;height:26px;margin-left:8px;border-radius:50%;border:1px solid #4a4a4a;background:#262626;color:#9fd2ff;font-weight:700;cursor:pointer}.helpbtn:hover{background:#26a0ff;color:#fff;border-color:#26a0ff}
+
+.drop .dhead{padding:8px 10px 3px;color:var(--hi2);font:600 11px 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.drop button{flex-wrap:wrap;gap:0 20px;align-content:flex-start}
+.drop button .d{flex-basis:100%;white-space:normal;color:var(--dim);font-size:11.5px;line-height:1.35;margin-top:1px}
+.drop button:hover .d{color:#e6f1ff}
+.menu.right>.drop,.menu:has(.dhead)>.drop{min-width:360px;max-width:420px}
+.drop .dhead:first-child{padding-top:4px}
