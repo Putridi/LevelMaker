@@ -21,6 +21,13 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] layers/Roads.png, Buildings.png and FoliageRemover.png line up with the map (roads, building footprints, margin).
 - [ ] Make a map with a road + building + field with trees, then check those layers exist.
 
+## 2b. Building geometry cleanup (Remove hidden faces checkbox in the Building Maker)
+- [ ] Export a building pack with the box ticked, import one into Blender: overlapping and buried faces are gone, walls are single sheets, nothing is missing or inside-out.
+- [ ] Compare with the box unticked (should look identical from outside and inside; the ground-floor underside is removed on purpose).
+- [ ] In Unreal the collision (UCX hulls) is unchanged and the building still has the same materials and colours.
+- [ ] Look for cracks or flickering where walls meet slabs (faces that would split into several pieces are kept whole, so a hidden strip may remain).
+- [ ] The toast after export shows the triangle saving (about 25 to 40 percent on the test templates; houses about 15 percent).
+
 ## 3. Python plugin only (no compiling)
 - [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
 - [ ] Import FBX: files land under `<content folder>/Meshes` and materials under `/Foliage`.
