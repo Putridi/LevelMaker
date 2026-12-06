@@ -90,7 +90,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <button id="all" class="main">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
-<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
+<span class="g"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><select id="pWallT" title="Wall thickness for the Thickness tool"><option value="0">Default thickness</option><option value="0.1">Thin 10 cm</option><option value="0.2">20 cm</option><option value="0.3">30 cm</option><option value="0.5">Thick 50 cm</option><option value="0.8">Bunker 80 cm</option></select><button data-t="thick" title="Click a wall to set its thickness">Wall thickness</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
 <span class="g"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
 <span class="g"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
@@ -661,6 +661,10 @@ if PLACE:
 import csv, glob
 import json
 for nf in glob.glob(os.path.join(ROOT, "Gameplay", "*_nav.json")):
+    for lk in json.load(open(nf)).get("links_vertical", []):
+        a = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.NavLinkProxy, unreal.Vector(lk["x_cm"], lk["y_cm"], 0))
+        a.set_actor_label("NavLink_" + lk["kind"])
+for nf in glob.glob(os.path.join(ROOT, "Gameplay", "*_nav.json")):
     bb = json.load(open(nf))["bounds_cm"]
     lo, hi = bb["min"], bb["max"]
     v = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.NavMeshBoundsVolume, unreal.Vector((lo[0]+hi[0])/2, (lo[1]+hi[1])/2, (lo[2]+hi[2])/2))
@@ -693,7 +697,12 @@ async function exportAll(){
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
       for(const d of I.doors){if(!['door','dbl','leaf','arch','bars'].includes(d.type))continue;const A=inR(d.x,d.y-.6,d.floor),B=inR(d.x,d.y+.6,d.floor),C=inR(d.x-.6,d.y,d.floor),E=inR(d.x+.6,d.y,d.floor);for(const[a2,b2]of[[A,B],[C,E]])if(a2&&b2&&a2!==b2)nav.links.push({from:a2.id,to:b2.id,x_cm:d.x*100,y_cm:d.y*100,width_cm:d.width*100,type:d.type})}
+      nav.agent={radius_cm:34,half_height_cm:88,max_step_cm:45,max_slope_deg:44};
+      nav.links_vertical=I.stairsL.filter(s=>s.kind==='L'||s.kind==='H').map(s=>({kind:s.kind==='L'?'ladder':'hatch',floor:s.floor,x_cm:s.x*100,y_cm:s.y*100,climb_cm:I.storey*100}));
       if(nav.rooms.length)files.push([`Gameplay/${n}_nav.json`,JSON.stringify(nav,null,1)])}
+    // collision hints: a physics preset for every kind of piece
+    {const PRE={wall:'BlockAll',slab:'BlockAll',col:'BlockAll',stair:'BlockAll',rail:'BlockAll',glass:'BlockAll',pipe:'NoCollision',light:'NoCollision',marker:'NoCollision',decal:'NoCollision',door:'OverlapAllDynamic',bars:'BlockAll',furniture:'BlockAll',ladder:'OverlapAllDynamic',beam:'NoCollision',water:'OverlapAllDynamic'},rows=it.pieces.filter(q=>q.collide||q.kind==='glass'||q.kind==='bars'||q.kind==='door').map(q=>[q.kind||'',PRE[q.kind]||'BlockAll',q.destr?1:0,f2(q.x*100),f2(q.y*100),f2(q.z*100),f2(q.len*100),f2(q.depth*100),f2(q.height*100),f2((q.yaw||0)*180/Math.PI)].join(','));
+      files.push([`Gameplay/${n}_collision.csv`,'kind,collision_preset,breakable,x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'])}
     // modular export: one FBX per room (pieces whose centre lies inside it), origin at the room's minimum corner
     if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,toParts(ps))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
@@ -812,7 +821,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   // stairwells coming up from the floor below
   if(CUS.f>0)for(const h of customHoles(pl.floors[CUS.f-1],st)){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(X(h.x0/CG),Y(h.y0/CG),(h.x1-h.x0)*CUS.zoom,(h.y1-h.y0)*CUS.zoom)}
   // walls
-  for(const w of fl.walls){const ext=wallIsExt(fl,w);g.strokeStyle=ext?'#efe9d6':'#b7b19f';g.lineWidth=Math.max(2,(ext?.3:.15)*CUS.zoom);g.lineCap='square';g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
+  for(const w of fl.walls){const ext=wallIsExt(fl,w);g.strokeStyle=ext?'#efe9d6':'#b7b19f';g.lineWidth=Math.max(2,(w[5]||(ext?.3:.15))*CUS.zoom);g.lineCap='square';g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
   // openings
   for(const o of fl.ops){const w=OPW[o.t]||1,hor=fl.walls.find(e=>(e[1]===e[3]&&e[1]===o.y&&o.x>=e[0]&&o.x<=e[2]))?true:false,cx=X(o.x),cy=Y(o.y),L=w/CG*Z/2;
     g.save();g.translate(cx,cy);if(!hor)g.rotate(Math.PI/2);
@@ -853,23 +862,29 @@ const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*C
 const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
 function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
 $('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+// tunnels join: a new point near another tunnel's line (or its points) snaps onto it
+function cusTubeSnap(raw,self){const fl=cusFl(),tol=Math.max(1.2/CG,10/(CUS.zoom*CG));let best=null,bd=tol;
+  for(const tb of fl.tubes||[]){if(tb===self)continue;for(const q of tb.pts){const d=Math.hypot(q[0]-raw[0],q[1]-raw[1]);if(d<bd*.7){bd=d/.7;best=[q[0],q[1]]}}
+    const P=tubePath(tb.pts);for(let i=0;i<P.length-1;i++){const ax=P[i][0]/CG,ay=P[i][1]/CG,sx=P[i+1][0]/CG-ax,sy=P[i+1][1]/CG-ay,l2=sx*sx+sy*sy,t=l2?Math.max(0,Math.min(1,((raw[0]-ax)*sx+(raw[1]-ay)*sy)/l2)):0,qx=ax+sx*t,qy=ay+sy*t,d=Math.hypot(raw[0]-qx,raw[1]-qy);if(d<bd){bd=d;best=[+qx.toFixed(2),+qy.toFixed(2)]}}}
+  return best}
 function cusTubeDone(){const tp=CUS.tubeP;CUS.tubeP=null;if(tp&&tp.length>1){cusPush();const fl=cusFl();(fl.tubes=fl.tubes||[]).push({pts:tp,r:+$('pTubeR').value});cusSave()}cusDraw()}
 const pc=$('pc');
 pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.button===1||e.button===2||e.shiftKey&&false){CUS.pan={x:e.clientX,y:e.clientY,ox:CUS.ox,oy:CUS.oy,btn:e.button,moved:false};return}
-  if(e.button!==0)return;const p=cusPt(e),fl=cusFl(),t=CUS.tool;
+  if(e.button!==0)return;let p=cusPt(e);const fl=cusFl(),t=CUS.tool;
   if((t==='sel'||t==='tube')&&!CUS.tubeP){const raw=cusRaw(e);for(const tb of fl.tubes||[])for(let i=0;i<tb.pts.length;i++)if(Math.hypot(tb.pts[i][0]-raw[0],tb.pts[i][1]-raw[1])<Math.max(.5,7/(CUS.zoom*CG))){cusPush();CUS.sd={mode:'tpt',tb,i};return}}
   if(t==='sel'){cusSelDown(e,p);return}
   if(t==='mark'){cusPush();(fl.marks=fl.marks||[]).push({k:$('pMarkK').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
   if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
   if(t==='cyc'){const raw=cusRaw(e),oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){const o=fl.ops[oi],ring=['door','dbl','leaf','arch','bars'],ring2=['win','big','glass'],R=ring.includes(o.t)?ring:ring2,nx=R[(R.indexOf(o.t)+1)%R.length];cusPush();o.t=nx;cusSave();$('pInfo').textContent='Opening is now: '+nx;cusDraw()}return}
+  if(t==='thick'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(nw){cusPush();const v=+$('pWallT').value;nw.w[4]=nw.w[4]||0;if(v)nw.w[5]=v;else nw.w.length=Math.min(nw.w.length,nw.w[4]?5:4);cusSave();$('pInfo').textContent=v?'Wall is now '+Math.round(v*100)+' cm thick':'Wall thickness reset';cusDraw()}return}
   if(t==='soft'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(nw){cusPush();if(nw.w[4]===1)nw.w.length=4;else nw.w[4]=1;cusSave();$('pInfo').textContent=nw.w[4]===1?'Wall marked breakable (dashed red)':'Wall is solid again';cusDraw()}return}
   if(t==='plat'){CUS.drag=p;CUS.hover=p;return}
   if(t==='door'||t==='dbl'||t==='win'||t==='big'||t==='leaf'||t==='arch'||t==='bars'||t==='glass'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.2);if(!nw)return;const s=cusSnap(),u=Math.round(nw.u/s)*s,w=(OPW[t]||1)/CG/2,a=nw.hor?nw.w[0]:nw.w[1],b=nw.hor?nw.w[2]:nw.w[3];if(u-w<a-.01||u+w>b+.01){$('pInfo').textContent='That opening does not fit on this wall';return}
     cusPush();const x=nw.hor?u:nw.w[0],y=nw.hor?nw.w[1]:u;fl.ops=fl.ops.filter(o=>!(Math.abs(o.x-x)+Math.abs(o.y-y)<(w+(OPW[o.t]||1)/CG/2)&&(nw.hor?o.y===y:o.x===x)));fl.ops.push({t,x,y});cusSave();cusDraw();return}
   if(t==='hatch'){if(CUS.f<1){$('pInfo').textContent='Hatches cut the floor above: switch to a higher deck first';return}cusPush();cusPlan().floors[CUS.f-1].stairs.push({kind:'H',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='tube'&&CUS.tJust&&e.timeStamp-CUS.tJust<500)return;
-  if(t==='tube'){const tp=CUS.tubeP,now=e.timeStamp;if(!tp){CUS.tubeP=[p];CUS.tAt=now}else{const l=tp[tp.length-1];if(Math.hypot(l[0]-p[0],l[1]-p[1])<.01||now-CUS.tAt<450&&Math.hypot(l[0]-p[0],l[1]-p[1])*CG<1.5){CUS.tJust=now;cusTubeDone();return}tp.push(p);CUS.tAt=now}CUS.tpaint={pts:[cusRaw(e)],on:false};cusDraw();return}
+  if(t==='tube'){const tp=CUS.tubeP,now=e.timeStamp;{const sn=cusTubeSnap(cusRaw(e));if(sn)p=sn}if(!tp){CUS.tubeP=[p];CUS.tAt=now}else{const l=tp[tp.length-1];if(Math.hypot(l[0]-p[0],l[1]-p[1])<.01||now-CUS.tAt<450&&Math.hypot(l[0]-p[0],l[1]-p[1])*CG<1.5){CUS.tJust=now;cusTubeDone();return}tp.push(p);CUS.tAt=now}CUS.tpaint={pts:[cusRaw(e)],on:false};cusDraw();return}
   if(t==='fur'){cusPush();(fl.items=fl.items||[]).push({k:$('pFur').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='stairU'||t==='stairS'||t==='ladder'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':t==='ladder'?'L':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='erase'){const raw=cusRaw(e);cusPush();
@@ -903,9 +918,9 @@ $('pAuto').onclick=()=>{cusPush();const z=$('pAutoSz').value.split(',').map(Numb
 $('pClear').onclick=()=>{cusPush();const fl=cusFl();fl.walls=[];fl.rooms=[];fl.ops=[];fl.stairs=[];cusSave();cusDraw()};
 $('pUndo').onclick=()=>{const s=CUS.hist.pop();if(s){CUS.plan=JSON.parse(s);CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);cusSave();cusSyncBar();cusDraw()}};
 $('pCeilT').onchange=()=>{cusPlan().ceilT=$('pCeilT').value;if($('pCeilT').value!=='flat'){cusPlan().ceiling=true;$('cCeil').checked=true}cusSave()};
-function cusDress(){const pl=cusPlan(),th=pl.theme||'ship',pack={ship:['console','crate','locker'],office:['desk','table','shelf'],sewer:['barrel','crate'],bunker:['crate','barrel','locker','shelf'],dungeon:['barrel','table','crate'],hospital:['bed','locker','table'],prison:['table','locker'],subway:['pillar','crate'],cave:['crate','barrel']}[th]||['crate'],fl=cusFl();let n=0;cusPush();
-  fl.rooms.forEach((r,ri)=>{const q=customRect(r),W=q.x1-q.x0,D=q.y1-q.y0;if(W<8||D<8)return;const k=pack[ri%pack.length],nn=Math.min(3,Math.floor(W*D/60)+1);for(let i=0;i<nn;i++){const x=q.x0+2+(i*3)%(W-3),y=q.y1-2-(i%2);if(!(fl.items||[]).some(o=>Math.hypot(o.x-x,o.y-y)<2)){(fl.items=fl.items||[]).push({k,x,y,dir:0});n++}}
-    if(Math.min(W,D)>=6){(fl.items=fl.items||[]).push({k:'stain',x:q.x0+W/2,y:q.y0+D/2,dir:ri%2});n++}});
+function cusDress(){const pl=cusPlan(),th=pl.theme||'ship',pack={ship:['console','terminal','generator','tank','locker','crate'],office:['desk','cabinet','copier','sofa','shelf','vending'],sewer:['barrel','crate','tank','generator'],bunker:['rack','sandbags','crate','generator','locker','shelf'],dungeon:['barrel','bench','table','crate','rack'],hospital:['stretcher','bed','cabinet','sink','toilet','vending'],prison:['cot','toilet','sink','bench','locker'],subway:['seats','vending','pillar','crate','bench'],cave:['stalag','crate','barrel','sandbags']}[th]||['crate'],deco={ship:['hazard','numbers','arrow'],office:['stripe','arrow'],sewer:['stain','stain','arrow'],bunker:['hazard','scorch','numbers'],dungeon:['blood','stain','scorch'],hospital:['stripe','arrow','blood'],prison:['numbers','stripe','stain'],subway:['stripe','hazard','arrow'],cave:['stain','scorch']}[th]||['stain'],fl=cusFl();let n=0;cusPush();
+  fl.rooms.forEach((r,ri)=>{const q=customRect(r),W=q.x1-q.x0,D=q.y1-q.y0;if(W<8||D<8)return;const nn=Math.min(4,Math.floor(W*D/40)+1);for(let i=0;i<nn;i++){const k=pack[(ri+i)%pack.length],x=q.x0+2+(i*3)%(W-3),y=q.y1-2-(i%2);if(!(fl.items||[]).some(o=>Math.hypot(o.x-x,o.y-y)<2)){(fl.items=fl.items||[]).push({k,x,y,dir:0});n++}}
+    if(Math.min(W,D)>=6){(fl.items=fl.items||[]).push({k:deco[ri%deco.length],x:q.x0+W/2,y:q.y0+D/2,dir:ri%2});n++}});
   for(const o of fl.ops)if(o.t==='dbl'||o.t==='arch'||o.t==='big'){(fl.items=fl.items||[]).push({k:'hazard',x:o.x,y:o.y+2,dir:0});n++}
   cusSave();$('pInfo').textContent=n+' props added. Undo removes them.';cusDraw()}
 $('pDress').onclick=cusDress;
@@ -924,21 +939,21 @@ build();
 /* ----- plan editor: select, move, copy, paste, mirror, prefabs, room types ----- */
 const RTYPES={'':'Plain room',armoury:'Armoury',cell:'Cell',engine:'Engine room',medbay:'Medbay',storage:'Storage',office:'Office',canteen:'Canteen',bridge:'Bridge / control',toilet:'Toilets',lab:'Laboratory'};
 $('pRoomT').innerHTML=Object.entries(RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-const SELK=['rooms','walls','ops','stairs','items','tubes','marks'];
+const SELK=['rooms','walls','ops','stairs','items','tubes','marks','plats'];
 CUS.sel=null;CUS.sd=null;CUS.clip=null;
 function cusSelIn(fl,r){const inn=(x,y)=>x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1,L=(a)=>a||[];
-  return{rooms:fl.rooms.filter(q=>{const c=customRect(q);return inn(c.x0,c.y0)&&inn(c.x1,c.y1)}),walls:fl.walls.filter(w=>inn(w[0],w[1])&&inn(w[2],w[3])),ops:fl.ops.filter(o=>inn(o.x,o.y)),stairs:L(fl.stairs).filter(o=>inn(o.x,o.y)),items:L(fl.items).filter(o=>inn(o.x,o.y)),tubes:L(fl.tubes).filter(t=>t.pts.every(q=>inn(q[0],q[1]))),marks:L(fl.marks).filter(o=>inn(o.x,o.y))}}
+  return{rooms:fl.rooms.filter(q=>{const c=customRect(q);return inn(c.x0,c.y0)&&inn(c.x1,c.y1)}),walls:fl.walls.filter(w=>inn(w[0],w[1])&&inn(w[2],w[3])),ops:fl.ops.filter(o=>inn(o.x,o.y)),stairs:L(fl.stairs).filter(o=>inn(o.x,o.y)),items:L(fl.items).filter(o=>inn(o.x,o.y)),tubes:L(fl.tubes).filter(t=>t.pts.every(q=>inn(q[0],q[1]))),marks:L(fl.marks).filter(o=>inn(o.x,o.y)),plats:L(fl.plats).filter(o=>inn(o.x0,o.y0)&&inn(o.x1,o.y1))}}
 const selCount=S=>S?SELK.reduce((n,k)=>n+S[k].length,0):0;
 function selBox(S){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
   for(const r of S.rooms){const q=customRect(r);add(q.x0,q.y0);add(q.x1,q.y1)}for(const w of S.walls){add(w[0],w[1]);add(w[2],w[3])}
-  for(const k of['ops','stairs','items','marks'])for(const o of S[k])add(o.x,o.y);for(const t of S.tubes)for(const q of t.pts)add(q[0],q[1]);return x0>x1?null:{x0,y0,x1,y1}}
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k])add(o.x,o.y);for(const t of S.tubes)for(const q of t.pts)add(q[0],q[1]);for(const o of S.plats){add(o.x0,o.y0);add(o.x1,o.y1)}return x0>x1?null:{x0,y0,x1,y1}}
 function selShift(S,dx,dy){for(const r of S.rooms){r[0]+=dx;r[2]+=dx;r[1]+=dy;r[3]+=dy}for(const w of S.walls){w[0]+=dx;w[2]+=dx;w[1]+=dy;w[3]+=dy}
-  for(const k of['ops','stairs','items','marks'])for(const o of S[k]){o.x+=dx;o.y+=dy}for(const t of S.tubes)for(const q of t.pts){q[0]+=dx;q[1]+=dy}}
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k]){o.x+=dx;o.y+=dy}for(const t of S.tubes)for(const q of t.pts){q[0]+=dx;q[1]+=dy}for(const o of S.plats){o.x0+=dx;o.x1+=dx;o.y0+=dy;o.y1+=dy}}
 function selMirror(S,axis){const b=selBox(S);if(!b)return;const cx=b.x0+b.x1,cy=b.y0+b.y1,mx=x=>cx-x,my=y=>cy-y,X=axis==='x';
   for(const r of S.rooms){const q=customRect(r);if(X){r[0]=mx(q.x1);r[2]=mx(q.x0);r[1]=q.y0;r[3]=q.y1}else{r[1]=my(q.y1);r[3]=my(q.y0);r[0]=q.x0;r[2]=q.x1}}
   for(const w of S.walls){if(X){const a=mx(w[2]),c=mx(w[0]);w[0]=a;w[2]=c}else{const a=my(w[3]),c=my(w[1]);w[1]=a;w[3]=c}}
   for(const k of['ops','stairs','items','marks'])for(const o of S[k]){if(X)o.x=mx(o.x);else o.y=my(o.y);if(o.dir!==undefined){const d=((o.dir%4)+4)%4;o.dir=X?(d===1?3:d===3?1:d):(d===0?2:d===2?0:d)}}
-  for(const t of S.tubes)for(const q of t.pts){if(X)q[0]=mx(q[0]);else q[1]=my(q[1])}}
+  for(const t of S.tubes)for(const q of t.pts){if(X)q[0]=mx(q[0]);else q[1]=my(q[1])}for(const o of S.plats){if(X){const a=mx(o.x1),c=mx(o.x0);o.x0=a;o.x1=c}else{const a=my(o.y1),c=my(o.y0);o.y0=a;o.y1=c}}}
 const selClone=S=>JSON.parse(JSON.stringify(S));
 function selPaste(fl,C,at){const b=selBox(C);if(!b)return null;const dx=at[0]-b.x0,dy=at[1]-b.y0,N=selClone(C);selShift(N,dx,dy);
   for(const k of SELK){fl[k]=fl[k]||[];for(const o of N[k])fl[k].push(o)}return N}
@@ -958,7 +973,7 @@ function cusDrawSel(g,X,Y,Z){const d=CUS.sd,S=CUS.sel;
   if(S){g.strokeStyle='#ffb04a';g.lineWidth=3;for(const w of S.walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
     for(const r of S.rooms){const q=customRect(r);g.fillStyle='rgba(255,176,74,.15)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
     for(const k of['ops','stairs','items','marks'])for(const o of S[k]){g.beginPath();g.arc(X(o.x),Y(o.y),6,0,6.3);g.stroke()}
-    for(const t of S.tubes)for(const q of t.pts){g.beginPath();g.arc(X(q[0]),Y(q[1]),6,0,6.3);g.stroke()}}
+    for(const t of S.tubes)for(const q of t.pts){g.beginPath();g.arc(X(q[0]),Y(q[1]),6,0,6.3);g.stroke()}for(const o of S.plats)g.strokeRect(X(o.x0),Y(o.y0),(o.x1-o.x0)*Z,(o.y1-o.y0)*Z)}
   // room type labels
   const fl=cusFl();g.fillStyle='#cfe3f5';g.font='bold 11px sans-serif';for(const r of fl.rooms)if(r[4]){const q=customRect(r);g.fillText(RTYPES[r[4]]||r[4],X((q.x0+q.x1)/2)-28,Y((q.y0+q.y1)/2)+4)}}
 $('pMirX').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'x');cusSave();cusDraw()};

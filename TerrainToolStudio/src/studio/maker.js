@@ -514,7 +514,8 @@ const THEMES={
   cave:{label:'Cave / mine',wall:'#6a5f55',floor:'#4a4239',ceil:'#554b43',trim:'#3a332d',light:'#ffbf6a',pipe:'#5a4a3a',storey:3.6},
   dungeon:{label:'Dungeon / crypt',wall:'#7b746a',floor:'#4f4a42',ceil:'#6a645a',trim:'#3d3932',light:'#f0b469',pipe:'#5a4a3a',storey:3.4}
 };
-const FUR={hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
+const FUR={tank:{n:'Tank',d:[1,1,1.7],c:'#6f7d86',cyl:1},generator:{n:'Generator',d:[1.5,.9,1.1],c:'#8a7a3a'},terminal:{n:'Terminal',d:[.6,.5,1.2],c:'#2f4f66'},sofa:{n:'Sofa',d:[1.8,.8,.8],c:'#5a4a62'},cabinet:{n:'Filing cabinet',d:[.6,.5,1.4],c:'#7a8086'},copier:{n:'Copier',d:[.8,.6,1],c:'#c9c6ba'},bench:{n:'Bench',d:[1.6,.4,.45],c:'#6b5a46'},stretcher:{n:'Stretcher',d:[1.9,.6,.5],c:'#b8c4cc'},toilet:{n:'Toilet',d:[.45,.7,.4],c:'#e4e4e0'},sink:{n:'Sink',d:[.6,.45,.9],c:'#d8d8d4'},rack:{n:'Weapon rack',d:[1.4,.3,1.6],c:'#44464a'},sandbags:{n:'Sandbags',d:[1.4,.5,.8],c:'#8a7b57'},cot:{n:'Cot',d:[1.9,.8,.45],c:'#5d6168'},stalag:{n:'Stalagmite',d:[.6,.6,1.2],c:'#7a7468',cyl:1},vending:{n:'Vending machine',d:[.9,.8,1.8],c:'#a03030'},seats:{n:'Bench seats',d:[2,.5,.5],c:'#4a5f78'},
+  arrow:{n:'Floor arrow',d:[1.2,.5,.02],c:'#e8e4d0',dec:1},stripe:{n:'Floor line',d:[3,.15,.02],c:'#e0b000',dec:1},numbers:{n:'Bay number',d:[.9,.6,.02],c:'#3f7fc0',dec:1},blood:{n:'Blood pool',d:[1.1,1.1,.02],c:'#5a1414',dec:1},scorch:{n:'Scorch mark',d:[1.4,1.4,.02],c:'#141414',dec:1},hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
 function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
   // centripetal Catmull-Rom, the same curve the terrain tool uses for roads and rivers
@@ -557,7 +558,7 @@ function makeCustom(plan){
     // floors
     for(const r of fl.rooms){const q=customRect(r);slab(q.x0*CG,q.y0*CG,q.x1*CG,q.y1*CG,f===0?0:zb-.2,f===0?.15:.2,holes)}
     // walls with their doorways and windows cut out
-    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=ext?t0:t1,col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
+    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(ext?t0:t1),col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
       const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true};
       const head=Math.min(2.3,storey-.4);let c=a0;
@@ -579,7 +580,7 @@ function makeCustom(plan){
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
     // furniture placed by hand in the plan editor
-    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':'furniture',collide:it.k==='pillar'})}
+    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':F.dec?'decal':'furniture',collide:it.k==='pillar'})}
     // raised platforms, catwalks and gantries
     for(const pl of fl.plats||[]){const px0=Math.min(pl.x0,pl.x1)*CG,px1=Math.max(pl.x0,pl.x1)*CG,py0=Math.min(pl.y0,pl.y1)*CG,py1=Math.max(pl.y0,pl.y1)*CG,h=Math.max(.4,Math.min(storey-.6,pl.h||1.5)),fz=zb+(f===0?.15:0),PW=px1-px0,PD=py1-py0,mxp=(px0+px1)/2-cx,myp=(py0+py1)/2-cy,gc=IN?IN.trim:'#5d6168';
       put('box',mxp,myp,fz+h-.12,PW,PD,.12,gc,{kind:'slab',collide:true});
@@ -587,11 +588,17 @@ function makeCustom(plan){
       for(let k=1;k<Math.floor(Math.max(PW,PD)/4);k++){const a=k*4;put('box',PW>=PD?px0+a-cx:mxp,PW>=PD?myp:py0+a-cy,fz,.14,.14,h-.12,'#4a4d52',{kind:'col',collide:true})}
       const rh=1.0,rt=.05;put('box',mxp,py0+rt/2-cy,fz+h,PW,rt,rh,'#7a7d82',{kind:'rail'});put('box',mxp,py1-rt/2-cy,fz+h,PW,rt,rh,'#7a7d82',{kind:'rail'});put('box',px0+rt/2-cx,myp,fz+h,rt,PD,rh,'#7a7d82',{kind:'rail'});put('box',px1-rt/2-cx,myp,fz+h,rt,PD,rh,'#7a7d82',{kind:'rail'})}
     // round tunnels
-    for(const tb of fl.tubes||[]){const path=tubeSimplify(tubePath(tb.pts)),r=tb.r,fz=zb+(f===0?.15:0),ax=fz+r*.55,N=14,col=IN?IN.wall:'#8a8a82';
+    const TB=(fl.tubes||[]).map(tb=>({tb,path:tubeSimplify(tubePath(tb.pts)),r:tb.r,ax:zb+(f===0?.15:0)+tb.r*.55})),dPath=(o,x,y)=>{let best=1e9;for(let i=0;i<o.path.length-1;i++){const p=o.path[i],q=o.path[i+1],sx=q[0]-p[0],sy=q[1]-p[1],l2=sx*sx+sy*sy,t=l2?Math.max(0,Math.min(1,((x-p[0])*sx+(y-p[1])*sy)/l2)):0;best=Math.min(best,Math.hypot(x-p[0]-sx*t,y-p[1]-sy*t))}return best};
+    for(const me of TB){const tb=me.tb,path=me.path,r=tb.r,fz=zb+(f===0?.15:0),ax=fz+r*.55,N=14,col=IN?IN.wall:'#8a8a82',others=TB.filter(o=>o!==me);
       for(let i=0;i<path.length-1;i++){const a=path[i],b=path[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<.05)continue;const th=Math.atan2(dy,dx),mxp=(a[0]+b[0])/2-cx,myp=(a[1]+b[1])/2-cy,len=L*1.08;
         put('box',mxp,myp,fz-.2,len,r*1.7,.2,IN?IN.floor:'#6b665c',{yaw:th,kind:'slab',collide:true});
+        // where another tunnel joins or crosses, the walls are cut in short strips and the ones inside its bore are left out; far-away stretches stay in long strips
+        const NS=Math.ceil(L/.9),nearAt=g=>others.some(o=>dPath(o,a[0]+dx*g,a[1]+dy*g)<o.r+.7),flags=[];for(let g=0;g<NS;g++)flags.push(others.length>0&&nearAt((g+.5)/NS));
+        const runs=[];for(let g=0;g<NS;){let h2=g+1;if(!flags[g])while(h2<NS&&!flags[h2])h2++;runs.push([g,h2,flags[g]]);g=h2}
+        for(const[g0,g1,near]of runs){const u0=g0/NS,u1=g1/NS,sa=[a[0]+dx*u0,a[1]+dy*u0],sb=[a[0]+dx*u1,a[1]+dy*u1],smx=(sa[0]+sb[0])/2,smy=(sa[1]+sb[1])/2,slen=L*(u1-u0)*(runs.length>1?1.04:1.08),smxp=smx-cx,smyp=smy-cy;
         for(let k=0;k<N;k++){const ph=(k+.5)/N*Math.PI*2,sn=Math.sin(ph),cs=Math.cos(ph);if(sn<-.57)continue;const ch=2*Math.PI*(r+.12)/N*1.06,rr=r+.125,cc=[0,-sn,cs],pc=[0,rr*cs,rr*sn],c0=[pc[0]-cc[0]*ch/2,pc[1]-cc[1]*ch/2,pc[2]-cc[2]*ch/2],ct=Math.cos(th),st2=Math.sin(th);
-          pieces.push({shape:'box',x:mxp+(c0[0]*ct-c0[1]*st2),y:myp+(c0[0]*st2+c0[1]*ct),z:ax+c0[2],len,depth:.25,height:ch,yaw:th,pitch:0,roll:0,rot:[1,0,0,0,cs,-sn,0,sn,cs],colour:col,collide:true,kind:'wall',mat:IN?'solid':undefined})}
+          if(near){const wx=smx-rr*cs*st2,wy=smy+rr*cs*ct,wz=ax+rr*sn;if(others.some(o=>Math.hypot(dPath(o,wx,wy),wz-o.ax)<o.r-.02))continue}
+          pieces.push({shape:'box',x:smxp+(c0[0]*ct-c0[1]*st2),y:smyp+(c0[0]*st2+c0[1]*ct),z:ax+c0[2],len:slen,depth:.25,height:ch,yaw:th,pitch:0,roll:0,rot:[1,0,0,0,cs,-sn,0,sn,cs],colour:col,collide:true,kind:'wall',mat:IN?'solid':undefined})}}
         if(IN&&i%2===1)put('box',mxp,myp,ax+r-.12,.6,.25,.06,IN.light,{kind:'light',yaw:th})}}
     // furnishings and lights from the theme
     if(IN)for(const r of fl.rooms){const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy,zc=zb+storey-.2,seed=(q.x0*31+q.y0*17+f*7)%5;
