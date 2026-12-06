@@ -257,7 +257,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
-</div><div id="ctx"></div><div id="hint">Drag to turn · wheel to zoom</div></div>
+</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
 <div id="gallery"></div>
 </section>
 </main>
@@ -2046,7 +2046,7 @@ function raster(item,pj,view,W,H,dpr){
     if(pl.pi>=0)for(let k=base;k<nv;k+=3){const X=V[k],Y=V[k+1];if(X<lx)lx=X;if(Y<ly)ly=Y;if(X>hx)hx=X;if(Y>hy)hy=Y}}
   lo=[lx,ly];hi=[hx,hy];
   if(item.wb){lo=[1e9,1e9];hi=[-1e9,-1e9];const w=item.wb;for(const x of[w[0],w[3]])for(const y of[w[1],w[4]])for(const z of[w[2],w[5]]){const q=tr([x,y,z]);lo=[Math.min(lo[0],q[0]),Math.min(lo[1],q[1])];hi=[Math.max(hi[0],q[0]),Math.max(hi[1],q[1])]}}
-  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc,oy=h/2-(lo[1]+hi[1])/2*sc+h*.03;
+  const size=Math.max(hi[0]-lo[0],hi[1]-lo[1])||1,SS=dpr>1||W>500?1:2,w=W*SS,h=H*SS,sc=Math.min(w,h)*.8/size*view.zoom*(item.info&&item.info.shape==='kit'&&W>500?1.7:1),ox=w/2-(lo[0]+hi[0])/2*sc+(view.pan?view.pan[0]*w:0),oy=h/2-(lo[1]+hi[1])/2*sc+h*.03+(view.pan?view.pan[1]*h:0);
   const buf=new Uint32Array(w*h),zb=new Float32Array(w*h).fill(1e9),ib=new Int32Array(w*h).fill(-1);
   const tri=(ia,ib2,ic,col,bias,id)=>{const a3=ia*3,b3=ib2*3,c3=ic*3,Az=V[a3+2],Bz=V[b3+2],Cz=V[c3+2];
     const ax=ox+V[a3]*sc,ay=oy+V[a3+1]*sc,bx=ox+V[b3]*sc,by=oy+V[b3+1]*sc,cx=ox+V[c3]*sc,cy2=oy+V[c3+1]*sc,den=(by-cy2)*(ax-cx)+(cx-bx)*(ay-cy2);if(Math.abs(den)<1e-9)return;
@@ -2153,7 +2153,7 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
   if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
     const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));
@@ -2240,14 +2240,22 @@ $('figBtn').onclick=()=>{showFig=!showFig;$('figBtn').classList.toggle('on',show
 $('trailBtn').onclick=()=>{showTrail=!showTrail;saveTb();tbSync();show()};
 $('gsize').onchange=$('asize').onchange=saveTb;
 $('frame').onclick=()=>{if(view.fly)return $('flyBtn').onclick();view={yaw:-.75,pitch:.5,zoom:1};show()};
+addEventListener('keydown',e=>{if(e.key!=='f'&&e.key!=='F'||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')||(typeof CUS!=='undefined'&&CUS.open)||view.walk||PHY.on)return;$('frame').click();e.preventDefault()});
 function flyAxes(){const F=view.fly,cy=Math.cos(F.yaw),sy=Math.sin(F.yaw),cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),f=[cp*cy,cp*sy,sp],r=[sy,-cy,0];return{f,r,u:[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]]}}
+let flyToldOnce=false;
+// Unreal-style: holding the right mouse button and moving or pressing W A S D leaves the orbit view and flies the camera from where it already is
+function enterFlyFromOrbit(){const it=items[selected];if(!it||view.fly||view.walk||PHY.on)return false;const o=view;$('flyBtn').onclick();if(!view.fly)return false;
+  const cy=Math.cos(o.yaw),sy=Math.sin(o.yaw),cp=Math.cos(o.pitch),sp=Math.sin(o.pitch),d=[-sy*cp,cy*cp,-sp],F=view.fly;
+  let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
+  const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),dist=R*.95/clamp(o.zoom,.3,8);
+  F.yaw=Math.atan2(d[1],d[0]);F.pitch=Math.asin(clamp(d[2],-1,1));F.x=c[0]-d[0]*dist;F.y=c[1]-d[1]*dist;F.z=c[2]-d[2]*dist;show();return true}
 $('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}show();return}
   const it=items[selected];if(!it)return;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),yaw=.9,pitch=-.55,f=[Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch)];
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if(it.P&&it.P.interior&&$('cLightRow').style.display!==''&&false){}
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed.');show()};
+  view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');if(!flyToldOnce){flyToldOnce=true;toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed. Press F to go back to the orbit view.')}show()};
 let flyCeil=false;const flyKeys={};
 /* ----- first-person walk mode: WASD, mouse look, Shift sprint, Ctrl crouch, Z prone, Space jump ----- */
 const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
@@ -2345,7 +2353,7 @@ addEventListener('keyup',e=>{if(e.code.startsWith('Control'))delete WALK.keys.Co
 addEventListener('blur',()=>{for(const k in WALK.keys)delete WALK.keys[k]});
 let walkT=0;(function walkLoop(ts){const dt=Math.min(.05,(ts-walkT)/1000||0);walkT=ts;if(WALK.on&&!view.walk)walkCleanup();if(view.walk){if(CUS&&CUS.open)walkLeave();else{walkTick(dt);draftTouch();show();walkHudPos()}}requestAnimationFrame(walkLoop)})(0);
 
-addEventListener('keydown',e=>{if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
+addEventListener('keydown',e=>{if(!view.fly&&st&&st.btn===2&&!PHY.on&&!view.walk&&!(typeof CUS!=='undefined'&&CUS.open)&&'wasdqe'.includes(e.key.toLowerCase())&&e.key.length===1)enterFlyFromOrbit();if(!view.fly||!(st&&st.btn===2))return;const k=e.key.toLowerCase();if('wasdqe'.includes(k)&&k.length===1){flyKeys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
 addEventListener('keyup',e=>{delete flyKeys[e.key.toLowerCase()]});addEventListener('blur',()=>{for(const k in flyKeys)delete flyKeys[k]});
 let flyT=0;(function flyLoop(ts){const dt=Math.min(.05,(ts-flyT)/1000||0);flyT=ts;if(view.fly&&Object.keys(flyKeys).length&&!(CUS&&CUS.open)){const F=view.fly,c=flyAxes(),sp=F.speed*dt*(e_shift?3:1);let mv=[0,0,0];
   const add=(v,s)=>{mv[0]+=v[0]*s;mv[1]+=v[1]*s;mv[2]+=v[2]*s};if(flyKeys.w)add(c.f,1);if(flyKeys.s)add(c.f,-1);if(flyKeys.d)add(c.r,1);if(flyKeys.a)add(c.r,-1);if(flyKeys.e)add([0,0,1],1);if(flyKeys.q)add([0,0,1],-1);
@@ -2438,6 +2446,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
 big.onpointerdown=e=>{
   if(view.walk)return;
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
+  if(e.button===1)e.preventDefault();
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
@@ -2466,6 +2475,8 @@ big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
     if(st.btn===2){F.yaw-=dx*.004;F.pitch=clamp(F.pitch-dy*.004,-1.5,1.5)}
     else if(st.btn===1){const c=flyAxes();for(let k=0;k<3;k++){F[['x','y','z'][k]]+=(-dx*c.r[k]+dy*c.u[k])*F.speed*.004}}
     else{F.yaw-=dx*.004;const c=flyAxes();F.x-=dy*F.speed*.01*Math.cos(F.yaw);F.y-=dy*F.speed*.01*Math.sin(F.yaw)}show();return}
+  if(st.mode==='orbit'&&!view.fly&&st.btn===2&&st.moved&&!PHY.on&&!view.walk&&enterFlyFromOrbit()){st.x=e.clientX;st.y=e.clientY;return}
+  if(st.mode==='orbit'&&!view.fly&&(st.btn===1||st.btn===0&&e.shiftKey&&st.id<0)){const rc=big.getBoundingClientRect(),p=view.pan||(view.pan=[0,0]);p[0]+=(e.clientX-st.x)/rc.width;p[1]+=(e.clientY-st.y)/rc.height;st.x=e.clientX;st.y=e.clientY;show();return}
   if(st.mode==='orbit'){view.yaw+=(e.clientX-st.x)*.008;view.pitch=clamp(view.pitch+(e.clientY-st.y)*.006,.05,1.45);st.x=e.clientX;st.y=e.clientY;show();return}
   if(!st.moved||!ed)return;
   if(!st.pushed){pushUndo(ed);st.pushed=true}
@@ -2480,7 +2491,7 @@ big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptra
   if(s.btn===2&&!s.moved){openMenu(e);return}
   if(s.btn===0&&!s.moved&&s.mode==='orbit'&&s.id<0&&!e.shiftKey){const ed=cur();if(ed&&ed.sel.size){ed.sel=new Set();selTouch(ed)}}
   if(s.pushed){const ed=cur();if(ed)touch(ed)}};
-big.onwheel=e=>{e.preventDefault();if(view.walk)return;draftTouch();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}view.zoom=clamp(view.zoom*(e.deltaY<0?1.1:.9),.4,4);show()};
+big.onwheel=e=>{e.preventDefault();if(view.walk)return;draftTouch();if(view.fly){const F=view.fly;if(st&&st.btn===2){F.speed=clamp(F.speed*(e.deltaY<0?1.2:.83),.5,200);$('flyBtn').title='Fly speed '+F.speed.toFixed(1)+' m/s'}else{const c=flyAxes(),d=(e.deltaY<0?1:-1)*F.speed*.35;F.x+=c.f[0]*d;F.y+=c.f[1]*d;F.z+=c.f[2]*d}show();return}{const z0=view.zoom,z1=clamp(z0*(e.deltaY<0?1.12:.89),.25,14),k=z1/z0,rc=big.getBoundingClientRect(),mx=(e.clientX-rc.left)/rc.width-.5,my=(e.clientY-rc.top)/rc.height-.5,p=view.pan||[0,0];view.zoom=z1;view.pan=[mx-(mx-p[0])*k,my-(my-p[1])*k];show()}};
 addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1}))});
 addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
