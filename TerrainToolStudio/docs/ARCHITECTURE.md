@@ -2,7 +2,7 @@
 
 ## Build pipeline
 - `build.py` runs the `src/build_*.py` scripts and the patch scripts (`patch_*.py`), which assemble the editions' HTML from a base file plus patches, then `src/studio/build_studio.py` builds the Studio pages (`index`, `maker`, editions) into `desktop/app/`.
-- Source of truth for the Building Maker is `src/studio/maker.html` + `maker.js` + `physics.js` + `glview.js` + `shell.js/css`. Never edit `desktop/app/*.html` by hand; they are generated (but committed).
+- Source of truth for the Building Maker is `src/studio/maker.html` + `maker.js` + `physics.js` + `glview.js` + `dock.js`; the terrain editions' editor frame is `shell.js/css` + `dock.js`. Never edit `desktop/app/*.html` by hand; they are generated (but committed).
 
 ## Building Maker
 **Procedural generator**: `maker.js` `makeBuilding(P)`.
@@ -41,3 +41,6 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 ## Sites and library buildings (`src/sites.js`, `src/patch_sites.py`)
 
 `build.py` runs `patch_sites.py` after the biome patch. It injects `sites.js` before the military bases block and patches `emptyFeatures`/`upgrade` (`features.libs`), `change()` (calls `adoptLibs()`), `setTool` (re-reads the library), `buildingKit` (dispatches `t.custom` to `customKit` and `t.site` to `siteKit`), the wall pieces (dam walls) and the tool panel (`fsite`). `SITES[kind].gen(S)` receives helpers `B` (building), `M` (main building, may be a library building), `Rd` (road), `Wl` (wall) in the site's local frame; roads must be added before buildings because a new road clears buildings in its way. The Building Maker side is `bakeForTerrain` in `maker.html`.
+
+## Editor frame and docking (`src/studio/dock.js`)
+`Dock.create(host,opt)` owns a layout tree and moves the registered panel elements into it (they are moved, never recreated, so their event handlers and ids stay). `render()` rebuilds the split/tab DOM, parks closed panels in a hidden `.dk-park`, saves to localStorage and fires a window `resize` so canvases refit. Tree edits (`apply` on drop, `hide`, `show`) are followed by `tidy`, which removes empty stacks, collapses single-child splits and merges nested splits of the same direction. `askText()` (also from `dock.js`) is the in-page replacement for `prompt()`, which Electron does not support.

@@ -8,7 +8,7 @@ window.copyDiagnostics=async()=>{const t=['Terrain Tool Studio diagnostics','Pag
   let done=false;try{await navigator.clipboard.writeText(t);done=true}catch(e){}
   const say=window.toastMsg||window.toast,m=done?'Diagnostics copied. Paste them into your message.':'Could not copy automatically.';
   if(typeof say==='function')say(m);
-  if(!done)prompt('Copy this text and send it with your problem report:',t)}})();
+  if(!done){if(window.askText)askText('Copy this text and send it with your problem report:',t,{long:true,readOnly:true,only:true,ok:'Close'});else prompt('Copy this text and send it with your problem report:',t)}}})();
 (()=>{
 const S=window.STUDIO;
 const ICON={
@@ -121,27 +121,37 @@ const ORDER=Object.keys(MODES);
 
 /* ----- build the frame ----- */
 const modeScroll=make('div',{className:'pscroll'}),modeTitle=make('span');
-const modePanel=make('section',{id:'modePanel',className:'panel'},make('div',{className:'ptitle'},make('i'),modeTitle),modeScroll);
+const modePanel=make('section',{id:'modePanel',className:'panel'},modeScroll);
 const pages={};
 for(const k of ORDER){pages[k]=make('div',{className:'page'},...MODES[k][2]);modeScroll.append(pages[k])}
 
 const help=make('div',{id:'help'},make('strong'),$('hint'));
+const nothing=make('p',{className:'empty',textContent:'Pick a tool or select something to see its settings here.'});
 const brushBox=make('div',{id:'brushBox'},cat('Brush',[lineOf('radius'),lineOf('str'),lineOf('soft'),lineOf('target'),lineOf('step'),keys]));
 const plantBox=make('div',{id:'plantBox'},cat('Planting brush',paintBrush),cat('Brush settings',brushSet,false),cat('Plants in the view',plantShow,false));
 const featBox=make('div',{id:'featBox'},$('ffields'),$('fnote'));
 const find=make('input',{id:'find',type:'text',placeholder:'Search the outliner…'}),tree=make('div',{id:'tree'});
-const outliner=make('section',{id:'outliner',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Outliner'})),find,make('div',{className:'pscroll'},tree));
-const detailScroll=make('div',{className:'pscroll'},help,brushBox,plantBox,featBox);
-const details=make('section',{id:'details',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Details'})),detailScroll);
-const splitL=make('div',{className:'split'}),splitR=make('div',{className:'split'}),splitH=make('div',{className:'split h'});
-const rightPanel=make('section',{id:'rightPanel'},outliner,splitH,details);
+const outliner=make('section',{id:'outliner',className:'panel'},find,make('div',{className:'pscroll'},tree));
+const detailScroll=make('div',{className:'pscroll'},brushBox,plantBox,featBox,nothing);
+const details=make('section',{id:'details',className:'panel'},detailScroll);
 
 for(const[id,text]of[['v2','Top'],['v3','Perspective']])$(id).append(make('div',{className:'tag',textContent:text}));
 
 const toolbar=make('div',{id:'toolbar'}),menubar=make('div',{id:'menubar'});
-const status=make('footer',{id:'statusbar'},statusLine,$('info'));
-const frame=make('div',{id:'ue'},menubar,toolbar,make('div',{id:'body'},modePanel,splitL,main,splitR,rightPanel),status);
+const status=make('footer',{id:'statusbar'},help,statusLine,$('info'));
+const dockHost=make('div',{id:'body',className:'dk-root'});
+const frame=make('div',{id:'ue'},menubar,toolbar,dockHost,status);
 document.body.prepend(frame);
+/* ----- every panel can be docked anywhere, tabbed together or floated; the layout is remembered ----- */
+const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const dock=Dock.create(dockHost,{key:'terrain',main:'viewport',layout:LAYOUT,floatHost:frame,
+  panels:[{id:'modes',title:'Landscape',tip:'The tools and settings of the mode chosen in the toolbar',el:modePanel,home:'details',help:'mode'},
+    {id:'viewport',title:'Viewport',tip:'The top and perspective views',el:main,closable:false,help:'viewport'},
+    {id:'outliner',title:'Outliner',tip:'Everything placed on the map',el:outliner,home:'details',help:'outliner'},
+    {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'}],
+  presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
+    'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
+  help:k=>openHelp(k),onResize:()=>schedule()});
 
 const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
 const press=id=>()=>$(id)&&$(id).click();
@@ -155,7 +165,7 @@ nav.remove();
 
 /* ----- menus ----- */
 const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
-  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of items){if(!it){if(shown)drop.append(make('hr'));continue}
+  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
@@ -239,15 +249,16 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Main menu (choose another tool)',browser]]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
-  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
+  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',exportItems),
-  menu('Help',[['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+  menu('Help',[['Help for the panels',()=>openHelp(mode)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
 toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
-  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help: how to set up Unreal or an SDK and use the exports',onclick:()=>open('setup.html')}));
+  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help for the panels, the controls and the guides',onclick:()=>openHelp(mode)}));
 const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
 $('pname').addEventListener('input',heading);
 
@@ -266,11 +277,12 @@ function showDetails(){
   const quiet={world:'Set the map size and how it is shown.',paint:'Change the rules on the left. The ground repaints as you go.',export:'Choose what to save on the left.'}[mode];
   help.querySelector('strong').textContent=quiet?MODES[mode][0]:picked&&tool==='fsel'?'Selected':TITLE[tool]||MODES[mode][0];
   off($('hint'),!!quiet);let q=help.querySelector('.quiet');if(!q){q=make('p',{className:'quiet'});help.append(q)}q.textContent=quiet||'';off(q,!quiet);
+  off(nothing,[brushBox,plantBox,featBox].some(b=>!b.classList.contains('off'))&&(!featBox.classList.contains('off')?featBox.textContent.trim().length>0:true));
 }
 function showMode(k,choosing){
   mode=k;
   for(const m of ORDER){pages[m].classList.toggle('on',m===k);modeButtons[m].classList.toggle('on',m===k)}
-  modeTitle.textContent=MODES[k][0];modeScroll.scrollTop=0;
+  modeTitle.textContent=MODES[k][0];modeScroll.scrollTop=0;dock.title('modes',MODES[k][0]);if(choosing)dock.show('modes');
   if(choosing){const want=k==='sculpt'?lastSculpt:k==='foliage'?lastPlant:toolMode(tool)===k?tool:'fsel';if(want!==tool){setTool(want);return}}
   showDetails();
 }
@@ -358,7 +370,7 @@ addEventListener('keydown',e=>{
 // foliage.paintOn lists texture names the brush may plant on; empty means anywhere. It is saved with the project.
 const layerPick=make('div',{id:'layerPick'});
 const showWhere=btn('Show where the brush can paint',()=>{$('grow').click();showWhere.classList.toggle('on',showGrow)});
-const layerHelp=make('p');
+const layerHelp=make('p',{className:'keep'});
 const chosenLayers=()=>(foliage.paintOn||[]).filter(n=>paint.materials.some(m=>m.name===n));
 let gate=false,LW=new Float32Array(0),listedLayers='';
 function onLayers(gx,gy){
@@ -390,7 +402,7 @@ function renderLayers(force){
   const chip=(text,colour,on,fn)=>{const b=btn('',fn,{className:'layerchip'+(on?' on':'')});const i=make('i');if(colour)i.style.background=colour;else i.className='any';b.append(i,make('span',{textContent:text}));return b};
   layerPick.replaceChildren(chip('Any layer','',!want.length,()=>setLayers([])),
     ...all.map(n=>chip(n,swatch(n),want.includes(n),()=>setLayers(want.includes(n)?want.filter(o=>o!==n):[...want,n]))));
-  layerHelp.textContent=want.length?'The brush only plants on: '+want.join(', ')+'. This overrides each plant’s own ground filter.':'Click texture layers to keep the brush on them.';
+  layerHelp.textContent=want.length?'The brush only plants on: '+want.join(', ')+'.':'';
 }
 function swatch(name){const i=paint.materials.findIndex(m=>m.name===name),c=texCache[i]&&texCache[i].rgb;return c?`rgb(${c.map(Math.round).join()})`:'#666'}
 pages.foliage.insertBefore(cat('Paint only on these layers',[layerPick,layerHelp,make('div',{className:'row'},showWhere)]),pages.foliage.lastElementChild);
@@ -677,18 +689,58 @@ hints.fsel+=' Alt+drag a border or line to add a new point there.';
 // letting go of Alt must not jump to the window's own menu
 addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault()});
 
-/* ----- resizable panels ----- */
-let sizes={};try{sizes=JSON.parse(localStorage.getItem('studioPanels'))||{}}catch(e){}
-const apply=()=>{for(const[k,v]of Object.entries(sizes))frame.style.setProperty('--'+k,v)};apply();
-const resizer=(handle,key,measure)=>{handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);
-  handle.onpointermove=ev=>{sizes[key]=measure(ev);apply();schedule()};
-  handle.onpointerup=()=>{handle.onpointermove=handle.onpointerup=null;try{localStorage.setItem('studioPanels',JSON.stringify(sizes))}catch(e){}dispatchEvent(new Event('resize'));schedule()}}};
-const px=(v,a,b)=>Math.round(Math.max(a,Math.min(b,v)))+'px';
-resizer(splitL,'left',e=>px(e.clientX,230,Math.min(480,innerWidth*.4)));
-resizer(splitR,'right',e=>px(innerWidth-e.clientX,260,Math.min(520,innerWidth*.4)));
-resizer(splitH,'out',e=>{const b=rightPanel.getBoundingClientRect();return px(e.clientY-b.top,90,b.height-150)});
-
+try{localStorage.removeItem('studioPanels')}catch(e){}
 old.remove();
+/* ----- the help page: the explanations that used to sit beside the controls ----- */
+const HELP={layout:[],viewport:[],outliner:[],details:[]};
+const taken=new Set();
+const movable=p=>!taken.has(p)&&!p.id&&!p.closest('#ffields,#editBox,.keep')&&!p.classList.contains('keep')&&!p.querySelector('input,select,button,textarea')&&p.textContent.trim().length>20;
+const gather=(key,title,nodes)=>{nodes=nodes.filter(n=>n&&!taken.has(n));if(!nodes.length)return;nodes.forEach(n=>{taken.add(n);n.remove()});(HELP[key]=HELP[key]||[]).push({title,nodes})};
+// a paragraph under a heading inside a category keeps that heading in the help page
+const headed=ps=>{const out=[],seen=new Set();for(const p of ps){let h=p.previousElementSibling;while(h&&h.tagName!=='H3')h=h.previousElementSibling;
+  if(h&&!seen.has(h)){seen.add(h);out.push(make('h4',{textContent:h.textContent}))}out.push(p)}return out};
+for(const k of ORDER)for(const c of pages[k].querySelectorAll('details.cat')){
+  const ps=[...c.querySelectorAll('p')].filter(movable);if(!ps.length)continue;
+  const sum=c.querySelector('summary');sum.title=ps.map(p=>p.textContent.trim()).join('\n\n');gather(k,sum.textContent.trim(),headed(ps))}
+gather('details','The brush',[keys,...[...brushBox.querySelectorAll('p')].filter(movable)]);
+gather('details','Foliage brush',[...plantBox.querySelectorAll('p')].filter(movable));
+gather('viewport','Using the mouse in the views',[...document.querySelectorAll('.view>.cap')]);
+gather('foliage','Paint only on these layers',[make('p',{textContent:'Click one or more texture layers to keep the foliage brush on them. Plants then go only where those layers are painted, and each plant\u2019s own ground filter is set aside; height, slope and water filters still apply. Show where the brush can paint colours the map green and red. Any layer turns it off. Erasing is not limited by layer.'})]);
+// a heading left with nothing under it goes, then a category left empty
+for(const k of ORDER)for(const h of pages[k].querySelectorAll('h3')){const n=h.nextElementSibling;if(!n||n.tagName==='H3')h.remove()}
+for(const k of ORDER)for(const c of pages[k].querySelectorAll('details.cat')){const b=c.querySelector(':scope>.body');if(b&&!b.children.length)c.remove()}
+const helpPage=make('div',{id:'helpPage'});document.body.append(helpPage);
+const para=t=>make('p',{textContent:t});
+const ownHelp={
+  layout:['Layout and windows',[
+    'Every panel has a tab at its top. Drag a tab onto the left, right, top or bottom part of another panel to dock it beside that panel. Drop it on the middle of a panel, or on its row of tabs, to join it as another tab. Drop it on the very edge of the window to dock it along that whole side, or anywhere outside the panels to float it in its own window, which you can move by its tab row and resize from the corner.',
+    'Drag the thin bars between panels to resize them. The × on a tab closes that panel; Window brings it back where it was. The layout is remembered for next time.',
+    'Window > Save layout as… keeps the current layout under a name, and the saved layouts are listed there to load again. Window > Reset to the default layout puts everything back. Export layouts to a file copies your layouts to another computer.',
+    'The ? at the right of a panel\u2019s tabs opens the part of this page about that panel. The line at the bottom of the window says what the tool in hand does.']],
+  viewport:['Viewport',['Split, Top view and 3D view in the toolbar choose which views show. Lines: on / off beside the Perspective label hides splines, outlines and markers in the 3D view. F looks at the selected thing.']],
+  outliner:['Outliner',['Everything you have placed is listed by kind. Click an entry to select it, double-click to look at it, and type in the search box to find something by name. edit all beside a group selects every one of that kind so a setting you change is copied to all of them.']],
+  details:['Details',['Shows the brush while sculpting or planting, and the settings of the selected road, building, wood, city or marker. Tick Update while dragging sliders to see changes as you drag.']]};
+const sections=()=>['layout','viewport','outliner','details',...ORDER].map(k=>[k,ownHelp[k]?ownHelp[k][0]:MODES[k][0]+' mode']);
+let helpBuilt=false;
+function buildHelp(){
+  const nav=make('nav'),body=make('div',{className:'hbody'});
+  for(const[k,title]of sections()){
+    const sec=make('section',{id:'help-'+k},make('h2',{textContent:title}));
+    if(ownHelp[k])sec.append(...ownHelp[k][1].map(para));
+    if(!ownHelp[k])sec.append(para(MODES[k][1]+'.'));
+    for(const g of HELP[k]||[]){sec.append(make('h3',{textContent:g.title}));for(const n of g.nodes){n.classList.remove('off');sec.append(n)}}
+    body.append(sec);
+    const a=make('button',{type:'button',textContent:title});a.onclick=()=>show(k);a.dataset.k=k;nav.append(a)}
+  nav.append(make('hr'),btn('Controls',()=>{closeHelp();controls()}),btn('User guide',()=>open(S.guide)),btn('Unreal / SDK setup guide',()=>open('setup.html')));
+  const shut=btn('Close',()=>closeHelp(),{className:'main'});
+  helpPage.append(make('div',{className:'hwin'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Help'}),make('span',{className:'space'}),shut),make('div',{className:'hmain'},nav,body)));
+  const show=k=>{const t=$('help-'+k);if(t)body.scrollTop=t.offsetTop-body.offsetTop-6;nav.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k))};
+  helpPage.show=show;helpBuilt=true}
+function openHelp(k){if(!helpBuilt)buildHelp();helpPage.classList.add('on');helpPage.show(k==='mode'?mode:k||mode)}
+function closeHelp(){helpPage.classList.remove('on')}
+helpPage.onpointerdown=e=>{if(e.target===helpPage)closeHelp()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&helpPage.classList.contains('on')){closeHelp();e.stopImmediatePropagation()}},true);
+window.openHelp=openHelp;
 if(foliage.types.length)renderPalette();
 showMode(toolMode(tool)||'build',false);setTool(tool);heading();relist();
 window.studio={showMode,look,choose,get mode(){return mode}};
@@ -741,9 +793,9 @@ const curKey='studioCurAsset-'+S.key;
 function assetThumb(){try{let best=null;for(const c of document.querySelectorAll('canvas')){if(!c.width||c.offsetParent===null)continue;if(!best||c.width*c.height>best.width*best.height)best=c}if(!best)return'';const o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/best.width,120/best.height);g.drawImage(best,(192-best.width*k)/2,(120-best.height*k)/2,best.width*k,best.height*k);return o.toDataURL('image/jpeg',.6)}catch(e){return''}}
 async function saveToBrowser(asNew){
   const L=lib(),F=libFolders();let id=!asNew&&localStorage.getItem(curKey);const old=id&&L[id];const name0=$('pname').value||'My terrain';
-  let name=old?old.name:prompt('Name this terrain in the content browser',name0);if(!name)return;
+  let name=old?old.name:await askText('Name this terrain in the content browser',name0);if(!name)return;
   let folder=old?old.folder||'':null;
-  if(folder===null){const f=prompt('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Squad/Maps'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/')}
+  if(folder===null){const f=await askText('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Squad/Maps'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/')}
   try{const blob=projectBlob();id=old?id:'t'+Date.now().toString(36);await assetPut(id,blob);
     const L2=lib();L2[id]={id,name,kind:'terrain',folder,edition:S.key,thumb:assetThumb(),ver:((old&&old.ver)||0)+1,date:Date.now(),size:blob.size};localStorage.setItem(LIB,JSON.stringify(L2));
     let acc='';const F2=libFolders();for(const seg of folder.split('/').filter(Boolean)){acc=acc?acc+'/'+seg:seg;if(!F2.includes(acc))F2.push(acc)}localStorage.setItem(LIBF,JSON.stringify(F2));localStorage.setItem(curKey,id);

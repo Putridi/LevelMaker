@@ -417,9 +417,10 @@ function importAsset(){
   inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const text=await f.text(),base=f.name.replace(/\.[^.]+$/,'').slice(0,40);
     try{
       if(/\.obj$/i.test(f.name)){
-        const size=+(prompt('How long is the longest side of this model, in metres?','12')||0);if(!(size>0))return;
+        const ask=(q,d)=>window.askText?askText(q,d):Promise.resolve(prompt(q,d));
+        const size=+((await ask('How long is the longest side of this model, in metres?','12'))||0);if(!(size>0))return;
         const data=objToParts(text,size,'#9a9a9a');if(!data)return alert('That OBJ file has no faces I can read.');
-        const name=(prompt('Name in the library:',base)||'').trim().slice(0,40);if(!name)return;
+        const name=((await ask('Name in the library:',base))||'').trim().slice(0,40);if(!name)return;
         saveLibEntry(name,data);$('fnote').textContent=`Imported "${name}": ${data.parts.length} blocks, ${data.w} x ${data.d} x ${data.h} m. Pick it as "★ ${name}" in the Building list.`;
       }else{
         const j=JSON.parse(text),src=j.app==='terrain-buildlib'?j.buildings:j;let n=0;

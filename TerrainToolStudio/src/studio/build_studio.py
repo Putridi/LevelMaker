@@ -70,16 +70,18 @@ open(os.path.join(HERE, 'studio.ico'), 'wb').write(head + blobs)
 ICON = '<link rel="icon" type="image/png" href="data:image/png;base64,%s">' % base64.b64encode(png(64)).decode()
 
 # ---- the pages ----
-css, js = read(HERE + '/shell.css'), read(HERE + '/shell.js')
+css, js, dock = read(HERE + '/shell.css'), read(HERE + '/shell.js'), read(HERE + '/dock.js')
 LAYOUT = '''<h2 id="studio">The editor layout</h2>
 <p>Terrain Tool Studio arranges the tool like a game engine editor. Where the rest of this guide mentions a section of the old sidebar, find it under the mode listed here.</p>
 <table>
 <tr><th>Part</th><th>What is there</th></tr>
 <tr><td>Menu bar</td><td>File (new, open, save, switch game), Edit, View, Export and Help.</td></tr>
 <tr><td>Toolbar</td><td>Save, open, undo, redo, the seven modes, the view buttons and Export.</td></tr>
-<tr><td>Left panel</td><td>The tools and settings for the mode you are in.</td></tr>
-<tr><td>Outliner (top right)</td><td>Everything you have placed. Click to select, double-click to look at it, or search by name.</td></tr>
-<tr><td>Details (bottom right)</td><td>What the tool in hand does, the brush, and the settings of the selected thing.</td></tr>
+<tr><td>Mode panel (left at first)</td><td>The tools and settings for the mode you are in. Its tab carries the mode's name.</td></tr>
+<tr><td>Outliner (top right at first)</td><td>Everything you have placed. Click to select, double-click to look at it, or search by name.</td></tr>
+<tr><td>Details (bottom right at first)</td><td>The brush and the settings of the selected thing.</td></tr>
+<tr><td>Status bar</td><td>What the tool in hand does, and messages such as Saved.</td></tr>
+<tr><td>Window menu</td><td>Show or hide panels, save and load layouts, reset the layout.</td></tr>
 </table>
 <table>
 <tr><th>Mode</th><th>Old sidebar sections</th></tr>
@@ -131,7 +133,8 @@ LAYOUT = '''<h2 id="studio">The editor layout</h2>
 <p><strong>Building Maker</strong> (the fourth card on the start page, or File &gt; Building maker) makes packs of block-out buildings. Pick a style (Afghan, Italian, European, Soviet, Japanese, American with a downtown option, African, Middle Eastern), set the floors, width, depth, footprint shape, roof, windows, balconies and stairs, then press <strong>Randomise</strong> for new variants. <strong>Export all as FBX pack</strong> downloads a zip of one FBX per building plus a manifest and import notes, for Unreal, Unity or anything else. Buildings are in metres with the floor at zero and the door facing +Y; each FBX carries simple collision boxes and one material per colour. <strong>Inside</strong> makes the walls hollow with floors, rooms and a stairwell; <strong>Condition</strong> makes damaged or ruined versions with breaches and rubble. <strong>Physics</strong> (toolbar) brings a building down for real. Every wall, floor, roof and column is a separate part with its own weight (from its material) and strength, and the parts are grouped into storeys as in Red Faction: when a storey can no longer carry what is above it, that storey and everything above it turn into falling rigid bodies that hit, break and bury what is below. Broken parts shatter into irregular clustered chunks (Voronoi fracture, smallest at the point of impact); Walls take damage in layers: plaster chips first, then the brick (repeated hits add up). With <em>Brick walls crumble along the bricks</em> on, a wall whose plaster has gone is rebuilt from courses of bricks, so blasts and hits leave stepped, ragged holes instead of clean cuts. <em>Stud framing</em> instead strips a wall back to wooden studs. <em>Fracture amount</em> sets how much, from parts that break off whole (0) to heavy shattering (1), like Chaos in Unreal. Parts cut off from the ground fall too, and floors and roofs with nothing under them drop. Pick a tool, then click the building: an <em>Explosive</em> (power and radius), a <em>Wrecking ball</em>, a <em>Heavy object</em> (concrete block, shipping container, car, boulder, steel beam or slab, dropped from a height or thrown at a speed so it lands against the side), or <em>Knock out</em> / <em>Remove</em> a single part. Turn on <em>Show stress</em> to see which storeys are close to failing, use slow motion to watch it, and press <strong>Freeze and keep</strong> when you like the look: the building stays exactly as it fell, and Export writes it out as it is (undo takes you back to the standing building). A toolbar across the top of the preview works like Unreal's viewport bar: <strong>Select / Move / Rotate / Paint</strong> (Q, W, E, B), World or Local gizmo axes, grid snap and its size, rotation snap and its angle, undo and redo, and a trail toggle. Click a piece to select it (Shift adds), drag the gizmo arrows or ring or drag a piece across the ground, and <strong>right-click</strong> for copy, paste, duplicate, delete, mirror (flip or mirror-copy across the building), turn 90, 45 and 180 degrees, drop to the floor and select-all-like-this. Ctrl+C, V, D, Z, Y, A, Delete and the arrow keys work too, and the Selection panel gives exact numbers. Manual edits last until you change a setting or press Randomise, so export first. The <strong>Paint</strong> tool shows a brush that sits on the walls and roof in 3D and leaves an orange trail of everything you have painted. Drag over the preview to blast exactly where you want: walls break into ragged panels, unsupported floors and roofs collapse or hang tilted, concrete columns and rebar stay standing and rubble piles up. Right-drag turns the view, Alt or <em>Erase</em> removes damage, and your painting is kept per building while you change other settings. <strong>What to make</strong> also switches to a <em>modular kit</em> (wall, window, door, corner, roof and stair parts as separate meshes) or to <em>props</em> (fences, walls, hedges, sandbags, sheds, stalls, vehicles, street furniture). <strong>Street preview</strong> and <strong>Export street</strong> line the buildings up on both sides of a road in one FBX, with a CSV of where each one sits. Choose <em>Custom building (draw your own plan)</em> under What to make to design a building from the ground up: the plan editor is a snap grid (0.5, 1 or 2 m) where you drag out rooms, draw walls, click walls to add doors, double doors, windows and big windows, and place U-shaped or straight stairs (R turns them). Add floors, copy a floor to the next one, pick the style, storey height and roof, then <em>Build in 3D</em>. The result is a normal building, so you can edit it, destroy it with physics and export it.</p>
 <h3>Importing a heightmap</h3>
 <p>Press the <strong>Import heightmap</strong> button on the toolbar (also at the top of the World and Landscape panels, and under File), or drag a PNG or JPG height image onto the window.</p>
-<p>Drag the black bars between panels to resize them. Press <kbd>F</kbd> to look at the selected thing.</p>
+<h3>Moving the panels around</h3>
+<p>Every panel (the mode panel, Viewport, Outliner and Details) has a tab. Drag a tab onto the left, right, top or bottom part of another panel to dock it there, onto the middle of a panel or its row of tabs to join it as a tab, onto the very edge of the window to dock it along that whole side, or outside the panels to float it in its own window. Drag the thin bars between panels to resize them. <strong>Window</strong> shows or hides panels, saves the layout under a name, loads a saved one, and resets to the default. The <strong>?</strong> on a panel's tab row opens the help for that panel, where the explanations that used to sit beside the controls now live. Press <kbd>F</kbd> to look at the selected thing.</p>
 '''
 EDITIONS = [('er2', 'Easy Red 2', 'ER2-Terrain-Tool', 'ER2 Terrain Tool.html'),
             ('ohd', 'Operation: Harsh Doorstop', 'OHD-Terrain-Tool', 'OHD Terrain Tool.html'),
@@ -144,7 +147,7 @@ for key, label, folder, name in EDITIONS:
     a = s.index('</head>')
     s = s[:a] + ICON + '\n<style>\n' + css + '</style>\n' + s[a:]
     b = s.rindex('</body>')
-    s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n" % (key, label, key, js) + s[b:]
+    s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n<script>\n%s</script>\n" % (key, label, key, dock, js) + s[b:]
     write(f'{OUT}/{key}.html', s)
     g = read(f'src/editions/{folder}/User Guide.html')
     mark = '<h2 id="start">'
@@ -166,7 +169,7 @@ lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'
 _py = read(os.path.join(HERE, '..', '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'))
 _col = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
 assert '`' not in _col and '${' not in _col and chr(92) not in _col
-page = read(HERE + '/maker.html').replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
+page = read(HERE + '/maker.html').replace('/*DOCK*/', dock).replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))
