@@ -228,6 +228,14 @@ const suites = {
       return { parts: d.parts.length, w: d.w, d: d.d, h: d.h, ok2, saved: !!l };
     });
     ok('OBJ import makes a block-out with the right size', obj && obj.parts >= 1 && obj.parts < 400 && Math.abs(obj.w - 8) < 1.3 && Math.abs(obj.d - 12) < 1.3 && Math.abs(obj.h - 4) < 1.3 && obj.ok2 && obj.saved, obj);
+    const cnt = async (o) => { await p.evaluate((o) => { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: 'dock', size: 1, seed: 3, angle: 0, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true }, o); change(() => placeSite(.5, .5)); }, o); await wait(); return p.evaluate(() => ({ n: features.buildings.length, ruined: features.buildings.filter(b => b.ruin > 0).length, walls: features.walls.length, paths: features.paths.length, pcs: pieces().length })); };
+    const full = await cnt({}), thin = await cnt({ density: .3 }), wrecked = await cnt({ damage: 1 }), bare = await cnt({ roads: false, fences: false }), jit = await cnt({ jitter: 1 }), again = await cnt({ density: .3 });
+    ok('density thins the repeated parts', thin.n < full.n * .6 && thin.n > 5 && again.n === thin.n, [full.n, thin.n, again.n]);
+    ok('damage turns buildings into ruins', full.ruined === 0 && wrecked.ruined > 15 && wrecked.pcs > 0, [full.ruined, wrecked.ruined]);
+    ok('roads and fences can be switched off', bare.walls === 0 && bare.paths === 0 && full.walls > 0 && full.paths > 0, [full, bare]);
+    ok('jitter keeps the same number of parts', jit.n === full.n, [full.n, jit.n]);
+    const rv = await p.evaluate(() => { features = emptyFeatures(); const b = makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); features.buildings.push(b); featVersion++; const intact = pieces().length; b.ruin = .5; featVersion++; const ruined = pieces().filter(q => q.name.startsWith('Building0')); return { intact, ruined: ruined.length, max: ruined.reduce((a, q) => Math.max(a, q.height + (q.lift || 0)), 0) }; });
+    ok('a ruined building is low rubble and broken walls', rv.ruined > 3 && rv.max < 5.5 * .6, rv);
     ok('library village style and shop town style exist', vil === 'lib:Test|true', vil);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();

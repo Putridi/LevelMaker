@@ -28,6 +28,22 @@ function customKit(b,t,put){
   }
 }
 
+/* --- damage: a building with b.ruin between 0 and 1 is drawn as a ruin (0.35 = broken walls, 1 = flat rubble) --- */
+function ruinKit(b,t,colour,put){
+  const q=clamp(b.ruin,0,1),r=rng(Math.floor((b.u*7919+b.v*104729)*9973)),w=b.w,d=b.d,h=b.h,col=colour||t.colour||'#9a948a';
+  put(0,0,{len:w,depth:d,height:.25,colour:'#7d7a73'});
+  for(const[x,y,L,turn]of[[0,d/2-.15,w,0],[0,-d/2+.15,w,0],[w/2-.15,0,d,1],[-w/2+.15,0,d,1]]){
+    const n=Math.max(1,Math.round(L/3));
+    for(let i=0;i<n;i++){if(r()<q*.85)continue;const seg=L/n,hh=h*(1-q)*(.3+.7*r());if(hh<.4)continue;const c=((i+.5)/n-.5)*L;
+      put(turn?x:x+c,turn?y+c:y,{len:turn?.3:seg*.96,depth:turn?seg*.96:.3,height:hh,lift:.25,colour:col})}}
+  const heaps=2+Math.round(q*5);
+  for(let i=0;i<heaps;i++)put((r()-.5)*w*.8,(r()-.5)*d*.8,{len:1.2+r()*2.5,depth:1+r()*2,height:.3+r()*.7*(.5+q),lift:.25,yaw:b.rot+r()*3,colour:['#8a857c','#6f6b64','#a39d92'][i%3]});
+}
+// damages a share of the buildings added since index n0
+function ruinFrom(n0,amount,seed){
+  if(!(amount>0))return;const r=rng(seed*53+9);
+  for(let i=n0;i<features.buildings.length;i++){const b=features.buildings[i],t=BUILD[b.type];if(!t||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;if(r()<amount)b.ruin=+clamp(.35+r()*.65).toFixed(2)}
+}
 /* --- site parts: each one is a block-out kit like the buildings above --- */
 const CONTAINER_COLOURS=['#b5452f','#2f5fa0','#d4a62c','#3d7a4a','#8a8c90','#c26a2c','#4b3f6a','#a8322d'];
 function siteKit(b,t,colour,put){
@@ -215,6 +231,8 @@ const SITES={
       Wl('fence',1.2,[[56,-44],[110,-44],[110,34],[56,34]])}}
 };
 let lastSite=null;
+// parts that can be thinned out by Density and nudged by Jitter
+const SITE_FILLER=new Set(['container','logpile','timberstack','plane','baleheap','pylon','transformer','stockpile','coalpile','house','shed','garage','hangar','tank','openshed','shop']);
 // digs a terraced pit: stepped benches on the way down, with the floor eased towards the middle height
 function digPit(S,R,depth){
   strip();
@@ -240,22 +258,29 @@ function placeSite(u,v){
   const o=opt.site,site=SITES[o.kind];if(!site)return;
   const m=mapM(),id=newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
   const W=(lx,ly)=>[X+lx*c-ly*sn,Y+lx*sn+ly*c],ok=q=>q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6;
-  const B=(type,lx,ly,turn,w,d,h,more)=>{const q=W(lx,ly),t=BUILD[type];if(!t||!ok(q)||features.buildings.length>=3000)return null;
+  const dn=o.density??1,jit=o.jitter??0,r2=rng(o.seed*31+5);
+  const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
+    if(filler&&r2()>dn)return null;   // Density thins out the repeated parts
+    if(filler&&jit>0){lx+=(r2()-.5)*jit*6;ly+=(r2()-.5)*jit*6;turn+=(r2()-.5)*jit*.6}
+    const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=3000)return null;
     const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0,...more};
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
   const M=(type,lx,ly,turn,w,d,h)=>{const key=o.lib&&'lib:'+o.lib,L=key&&BUILD[key];return L?B(key,lx,ly,turn,L.w[0],L.d[0],L.h):B(type,lx,ly,turn,w,d,h)};
-  const Rd=(kind,pts)=>{const q=pts.map(p=>W(...p));if(q.every(ok)){const p=addStreet(q,kind);p.site=id}};
-  const Wl=(kind,height,pts)=>{const q=pts.map(p=>W(...p).map(z=>clamp(z,6,m-6)/m));if(q.length<2)return;const w={kind,height,pts:q,site:id};features.walls.push(w)};
+  const Rd=(kind,pts)=>{if(o.roads===false)return;const q=pts.map(p=>W(...p));if(q.every(ok)){const p=addStreet(q,kind);p.site=id}};
+  const Wl=(kind,height,pts)=>{if(o.fences===false)return;const q=pts.map(p=>W(...p).map(z=>clamp(z,6,m-6)/m));if(q.length<2)return;const w={kind,height,pts:q,site:id};features.walls.push(w)};
   // roads go in first, because a new road clears whatever stands on it
+  const n0=features.buildings.length;
   site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id});
+  ruinFrom(n0,o.damage,o.seed);
   lastSite=id;
 }
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
-function siteFields(range,choose,button,head){
+function siteFields(range,choose,button,head,tick){
   const o=opt.site;
   return[head('New site'),choose('Site',Object.entries(SITES).map(([k,v])=>[k,v.label]),o.kind,v=>o.kind=v),el('p',{textContent:SITES[o.kind].note}),
-    range('Size',.6,1.8,.1,o,'size'),range('Rotation',0,359,1,o,'angle','°'),range('Layout seed',0,99,1,o,'seed'),
+    range('Size',.6,1.8,.1,o,'size'),range('Density of repeated parts',.1,1,.05,o,'density'),range('Position jitter',0,1,.05,o,'jitter'),range('Damaged / destroyed',0,1,.05,o,'damage'),
+    range('Rotation',0,359,1,o,'angle','°'),range('Layout seed',0,99,1,o,'seed'),tick('Roads and tracks',o,'roads'),tick('Fences and walls',o,'fences'),
     choose('Main building',[['','Procedural'],...libNames()],o.lib||'',v=>o.lib=v),
     el('div',{className:'row'},button('Refresh library buildings',refreshLibs)),libButtons(button),
     el('div',{className:'row'},button('Remove last site',()=>{if(lastSite)removeSite(lastSite);lastSite=null}),button('Remove all sites',()=>{if(!features.buildings.some(b=>b.site)&&!features.walls.some(w=>w.site))return;if(confirm('Remove every site?'))change(()=>{features.buildings=features.buildings.filter(b=>!b.site);features.paths=features.paths.filter(p=>!p.site);features.walls=features.walls.filter(w=>!w.site);sel=null})})),
