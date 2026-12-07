@@ -273,7 +273,8 @@ function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(P.length<3)ret
   for(const p of P.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
   return lo.slice(0,-1).concat(up.slice(0,-1))}
 function projectOne(p,pi){
-  const polys=[],s=pieceSolid(p),w=pieceVerts(p),pcx=p.x,pcy=p.y,pcz=p.z+p.height/2;let sh=null;
+  const polys=[],s=pieceSolid(p),w=pieceVerts(p);let pcx=p.x,pcy=p.y,pcz=p.z+p.height/2,sh=null;
+  if(p.mesh&&w.length){pcx=pcy=pcz=0;for(const v of w){pcx+=v[0];pcy+=v[1];pcz+=v[2]}pcx/=w.length;pcy/=w.length;pcz/=w.length}   // a thin slanted slab has its box centre on its own surface, so use the middle of its corners to tell which way is out
   for(const f of s.f){const n=f.length,P=new Array(n);let cx=0,cy=0,cz=0;for(let k=0;k<n;k++){const v=w[f[k]];P[k]=v;cx+=v[0];cy+=v[1];cz+=v[2]}cx/=n;cy/=n;cz/=n;
     const a=P[0],b=P[1],d=P[2];
     let n0=(b[1]-a[1])*(d[2]-a[2])-(b[2]-a[2])*(d[1]-a[1]),n1=(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2]),n2=(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
