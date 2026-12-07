@@ -12,6 +12,9 @@
 Note: `BUILD_NATIVE.bat` copies `desktop/plugin/TerrainToolStudio/Content/Python/terraintool.py` into the built plugin's `Content/Python`, so the native plugin alone is enough (the window's buttons call that script); the separate Python plugin is only needed for its Tools-menu entries. The window now shows Python errors in its status line.
 
 ## How to build (Windows)
+**Quick way:** double-click `BUILD_NATIVE.bat`. It asks for the engine folder and the project folder (or `.uproject`) once, remembers them in `ttsn_settings.txt`, builds, and installs straight into `<project>\Plugins\TerrainToolStudioNative` (old copy replaced). After that, just press Enter at both questions. Written without a Windows machine to test the new prompts/install step; if it misbehaves send the output.
+
+Details:
 1. Install Visual Studio with the "Game development with C++" workload (VS 2022 or newer for UE 5.x).
 2. Open PowerShell in `TerrainToolStudio\desktop\plugin_native\TerrainToolStudioNative` and run `.\BUILD_NATIVE.bat "F:\UE_5.8"` (or double-click it and type the engine folder). The engine folder is the one that contains `Engine\Build\BatchFiles\RunUAT.bat`.
 3. The script checks the path, copies the plugin to `C:\TTSN_build` (a short path, because long or bracketed paths break UnrealBuildTool), builds there while printing progress, writes everything to `build_log.txt` next to the script, and at the end lists only the error lines. It always pauses so the window stays open.
