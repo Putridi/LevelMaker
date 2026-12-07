@@ -195,7 +195,7 @@ const suites = {
     const wait = () => p.waitForTimeout(250);
     ok('site tool exists', await p.evaluate(() => typeof placeSite === 'function' && !!document.querySelector('[data-t="fsite"]')));
     const kinds = await p.evaluate(() => Object.keys(SITES));
-    ok('seven site kinds', kinds.length === 7, kinds);
+    ok('nine site kinds', kinds.length === 9, kinds);
     for (const k of kinds) {
       await p.evaluate((k) => { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, size: 1, seed: 3, angle: 20, lib: '' }); change(() => placeSite(.5, .5)); }, k);
       await wait();
@@ -220,6 +220,14 @@ const suites = {
     ok('library building places with its 2 parts and is copied into the project', lib.has && lib.n === 2 && lib.kept, lib);
     ok('project keeps the building when the library is gone', lib.afterRemove && lib.again === 2, lib);
     const vil = await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Test: { name: 'Test', w: 10, d: 8, h: 6, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#aa8866']] } })); syncLib(); return Object.keys(STYLES.library.mix).join() + '|' + !!STYLES.shops; });
+    const obj = await p.evaluate(() => {
+      const cube = 'v 0 0 0\nv 4 0 0\nv 4 2 0\nv 0 2 0\nv 0 0 6\nv 4 0 6\nv 4 2 6\nv 0 2 6\nf 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 4 8 5 1';
+      const d = objToParts(cube, 12, '#999999'); if (!d) return null;
+      saveLibEntry('ObjTest', d); const ok2 = !!BUILD['lib:ObjTest'];
+      const l = JSON.parse(localStorage.getItem('studioBuildLib')).ObjTest;
+      return { parts: d.parts.length, w: d.w, d: d.d, h: d.h, ok2, saved: !!l };
+    });
+    ok('OBJ import makes a block-out with the right size', obj && obj.parts >= 1 && obj.parts < 400 && Math.abs(obj.w - 8) < 1.3 && Math.abs(obj.d - 12) < 1.3 && Math.abs(obj.h - 4) < 1.3 && obj.ok2 && obj.saved, obj);
     ok('library village style and shop town style exist', vil === 'lib:Test|true', vil);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();

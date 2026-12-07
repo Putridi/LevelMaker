@@ -3784,6 +3784,16 @@ function siteKit(b,t,colour,put){
     put(0,0,{len:w+.5,depth:d+.5,height:.4,lift:h,colour:'#d4d2ca'});put(w*.2,0,{len:w*.18,depth:d*.5,height:2.2,lift:h+.4,colour:'#8a8d8a'});
     put(0,d/2+2.2,{len:Math.min(10,w*.3),depth:4.4,height:.35,lift:3.6,colour:'#c9c7bf'});for(const i of[-1,1])put(i*Math.min(4.6,w*.14),d/2+4,{len:.3,depth:.3,height:3.6,colour:'#c9c7bf'});
     put(0,d/2+.06,{len:3,depth:.08,height:.9,lift:h-2.6,colour:'#c8302b'});put(0,d/2+.06,{len:.9,depth:.08,height:3,lift:h-3.6,colour:'#c8302b'});return}
+  if(k==='runway'){put(0,0,{len:w,depth:d,height:h,colour});for(let x=-w/2+25;x<w/2-20;x+=30)put(x,0,{len:15,depth:.9,height:.04,lift:h,colour:'#e8e8e4'});
+    for(const s of[-1,1]){put(s*(w/2-6),0,{len:12,depth:d*.8,height:.04,lift:h,colour:'#e8e8e4'});for(let j=-3;j<=3;j++)put(s*(w/2-4),j*d*.1,{len:10,depth:1,height:.05,lift:h,colour:'#e8e8e4'})}return}
+  if(k==='plane'){put(0,0,{len:w,depth:d*.09,height:d*.09,lift:1,colour:'#e6e6e2'});put(w*.05,0,{len:w*.16,depth:d,height:.3,lift:1.1,colour:'#d4d6d6'});
+    put(-w*.44,0,{len:w*.12,depth:d*.32,height:.25,lift:1.3+h*.3,colour:'#d4d6d6'});put(-w*.44,0,{len:w*.1,depth:.25,height:h*.4,lift:1.1,colour:'#c0c4c4'});
+    for(const j of[-1,1])put(w*.05,j*d*.2,{len:w*.1,depth:d*.05,height:d*.05,lift:.7,colour:'#8a8d8e'});return}
+  if(k==='tower'){put(0,0,{len:w,depth:d,height:h*.8,colour});put(0,0,{len:w*1.9,depth:d*1.9,height:h*.18,lift:h*.8,colour:'#3a4f5a'});put(0,0,{len:w*2.1,depth:d*2.1,height:.35,lift:h*.98,colour:'#b9b7b0'});put(0,0,{len:.2,depth:.2,height:4,lift:h+.35,colour:'#c8362c'});return}
+  if(k==='terminal'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.94,depth:.1,height:h*.55,lift:1.2,colour:'#38505c'});put(0,0,{len:w+1,depth:d+1,height:.5,lift:h,colour:'#8a8d90'});
+    put(0,d/2+3,{len:w*.5,depth:6,height:.4,lift:h*.65,colour:'#9a9d9e'});for(const i of[-1,0,1])put(i*w*.2,d/2+5.6,{len:.4,depth:.4,height:h*.65,colour:'#7a7d80'});return}
+  if(k==='hangar'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{shape:'gable',len:w+.6,depth:d+.6,height:d*.18,lift:h,colour:'#7a8084'});put(w/2,0,{len:.15,depth:d*.8,height:h*.85,colour:'#4a4f52'});return}
+  if(k==='bale'){const n=Math.max(1,Math.round(w/1.6));for(let i=0;i<n;i++)for(let j=0;j<Math.max(1,Math.round(d/1.6));j++)put((i-(n-1)/2)*1.6,(j-(Math.max(1,Math.round(d/1.6))-1)/2)*1.6,S({len:1.45,depth:1.45,height:h*.4,colour:i%2?'#d2b25a':'#c9a850'}));return}
   if(k==='shop'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.9,depth:.1,height:2.4,lift:.3,colour:'#2d3d46'});
     put(0,d/2+.9,{len:w*.94,depth:1.8,height:.15,lift:2.9,colour:['#a33a2c','#2f5f87','#3d7a4a','#b58a2a'][tone%4]});
     if(h>5)for(const i of[-1,1])put(i*w*.25,d/2+.03,{len:w*.18,depth:.1,height:1.2,lift:4.2,colour:'#2d3d46'});
@@ -3812,6 +3822,12 @@ Object.assign(BUILD,{
   transformer:{label:'Transformer',w:[4,5],d:[3,4],h:4,roof:'flat',colour:'#7a8088',site:'trafo'},
   mast:{label:'Radio mast',w:[5,8],d:[5,8],h:90,roof:'flat',colour:'#c8c8c8',site:'mast'},
   hospital:{label:'Hospital block',w:[48,70],d:[14,18],h:14,roof:'flat',colour:'#e4e2da',site:'hospital'},
+  runway:{label:'Runway / taxiway',w:[800,1600],d:[30,45],h:.3,roof:'flat',colour:'#4c4e50',site:'runway'},
+  plane:{label:'Parked aircraft',w:[20,40],d:[20,36],h:6,roof:'flat',colour:'#e6e6e2',site:'plane'},
+  tower:{label:'Control tower',w:[6,8],d:[6,8],h:24,roof:'flat',colour:'#d2d0c8',site:'tower'},
+  terminal:{label:'Airport terminal',w:[60,100],d:[22,30],h:10,roof:'flat',colour:'#c9ccc9',site:'terminal'},
+  hangar:{label:'Aircraft hangar',w:[34,50],d:[30,40],h:12,roof:'gable',colour:'#a9aeb0',site:'hangar'},
+  baleheap:{label:'Hay bales',w:[6,12],d:[4,8],h:3,roof:'flat',colour:'#d2b25a',site:'bale',round:false},
   shop:{label:'Shop with awning',w:[6,10],d:[8,12],h:7,roof:'gable',colour:'#d8c9ae',colours:['#d8c9ae','#c9b79a','#e0d6c0','#bfae96'],site:'shop'}});
 // towns with shops along the street (Village tool)
 STYLES.shops={label:'Market town (shops and houses)',mix:{shop:6,block:2,house:3,cottage:1},first:'church',street:'road',wall:'none',tight:true,plots:{pave:1.5,front:0}};
@@ -3883,6 +3899,28 @@ const SITES={
       B('mast',0,0,0,8,8,70+50*s);B('mast',-26,-12,0,4,4,30+12*s);B('mast',24,-14,0,4,4,26+10*s);
       M('shed',14,14,0,7,5,3);B('tank',-14,16,0,5,5,2.4);
       Wl('wire',2.4,[[-34,-30],[34,-30],[34,28],[-34,28],[-34,-30]])}}
+,
+  airport:{label:'Airport',note:'A runway with markings, a parallel taxiway, an apron with parked aircraft, a terminal, control tower, hangars, fuel tanks and a fence. The runway runs along the site\'s rotation.',
+    gen(S){const{B,M,Rd,Wl,s,r}=S,len=Math.round((700+500*s)/50)*50,hangars=1+Math.round(s*2),planes=2+Math.round(s*3);
+      levelPad(S,-len/2-30,len/2+30,-235,45,90);
+      B('runway',0,0,0,len,40,.3,{blend:3});B('runway',0,-85,0,len,18,.3,{blend:3});
+      for(let i=0;i<4;i++)B('runway',-len*.3+i*len*.2,-42,1.5708,50,14,.3,{blend:3});
+      B('quay',0,-135,0,len*.4,70,1,{blend:3});
+      Rd('road',[[-len*.3,-215],[len*.3,-215]]);
+      M('terminal',-len*.08,-190,0,80,24,10);B('tower',len*.1,-190,0,7,7,24);
+      for(let i=0;i<hangars;i++)B('hangar',-len*.14+i*48+(len*.22),-185,0,42,34,12);
+      for(let i=0;i<planes;i++)B('plane',-len*.17+i*len*.07,-125+(i%2)*14,3.1416,24+r()*14,26+r()*8,6+r()*2);
+      B('tank',-len*.34,-205,0,14,14,9);B('tank',-len*.34+18,-205,0,14,14,9);
+      Wl('fence',2,[[-len/2-30,-240],[len/2+30,-240],[len/2+30,40],[-len/2-30,40],[-len/2-30,-240]])}},
+  farm:{label:'Farm (house, barn, silos and paddocks)',note:'A farmhouse, a big barn, silos, sheds, hay bales and a stock paddock behind a fence, with a track to the road. Use the Fields tool for the crops around it.',
+    gen(S){const{B,M,Rd,Wl,s,r}=S,silos=1+Math.round(s*1.5),barns=1+Math.round(s);
+      Rd('track',[[0,70],[0,16]]);
+      M('house',-16,6,0,11,9,5.5);
+      for(let i=0;i<barns;i++)B('barn',20,-4-i*18,0,18,10,5);
+      for(let i=0;i<silos;i++)B('tank',-30+i*7,-22,0,6,6,14);
+      B('shed',-18,-8,0,5,4,2.6);B('shed',36,22,0,6,4,2.6);B('baleheap',6,-26,0,10,6,3);B('baleheap',-2,-34,0,10,6,3);
+      Wl('fence',1.4,[[-44,-44],[56,-44],[56,34],[-44,34],[-44,-44]]);
+      Wl('fence',1.2,[[56,-44],[110,-44],[110,34],[56,34]])}}
 };
 let lastSite=null;
 // digs a terraced pit: stepped benches on the way down, with the floor eased towards the middle height
@@ -3894,6 +3932,16 @@ function digPit(S,R,depth){
     const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,d=Math.hypot(lx/R,ly/(R*.8));if(d>=1.05)continue;
     const q=clamp((1.05-d)/1.05),mix=.7*Math.floor(q*benches)/benches+.3*q,k=j*N+i;
     H[k]=clamp(Math.min(H[k],lerp(H[k],h0,.5*q)-mix*dm));
+  }
+}
+// levels a rectangle of ground (site frame) to the height at the site's middle, easing out over `ease` metres
+function levelPad(S,x0,x1,y0,y1,ease){
+  strip();
+  const cm=cellM(),c=Math.cos(S.rot),sn=Math.sin(S.rot),h0=getH(S.X/cm,S.Y/cm),R=Math.hypot(Math.max(Math.abs(x0),Math.abs(x1)),Math.max(Math.abs(y0),Math.abs(y1)))+ease;
+  const i0=Math.max(0,Math.floor((S.X-R)/cm)),i1=Math.min(N-1,Math.ceil((S.X+R)/cm)),j0=Math.max(0,Math.floor((S.Y-R)/cm)),j1=Math.min(N-1,Math.ceil((S.Y+R)/cm));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,out=Math.hypot(Math.max(0,x0-lx,lx-x1),Math.max(0,y0-ly,ly-y1));
+    if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
 function placeSite(u,v){
@@ -3917,10 +3965,63 @@ function siteFields(range,choose,button,head){
   return[head('New site'),choose('Site',Object.entries(SITES).map(([k,v])=>[k,v.label]),o.kind,v=>o.kind=v),el('p',{textContent:SITES[o.kind].note}),
     range('Size',.6,1.8,.1,o,'size'),range('Rotation',0,359,1,o,'angle','°'),range('Layout seed',0,99,1,o,'seed'),
     choose('Main building',[['','Procedural'],...libNames()],o.lib||'',v=>o.lib=v),
-    el('div',{className:'row'},button('Refresh library buildings',refreshLibs)),
+    el('div',{className:'row'},button('Refresh library buildings',refreshLibs)),libButtons(button),
     el('div',{className:'row'},button('Remove last site',()=>{if(lastSite)removeSite(lastSite);lastSite=null}),button('Remove all sites',()=>{if(!features.buildings.some(b=>b.site)&&!features.walls.some(w=>w.site))return;if(confirm('Remove every site?'))change(()=>{features.buildings=features.buildings.filter(b=>!b.site);features.paths=features.paths.filter(p=>!p.site);features.walls=features.walls.filter(w=>!w.site);sel=null})})),
     el('p',{textContent:'Dams: use the Wall tool, pick Dam wall, and click along the dam. Its height is how far the top stands above the highest ground under it. Every site part can be selected and edited afterwards; "Remove the whole site" is on the selected building.'})];
 }
+
+/* --- import your own assets: .obj meshes become block-outs, .json files carry library buildings --- */
+// An OBJ is rasterised onto a coarse grid and the filled cells are merged into boxes, so the terrain tools and
+// every procedural tool can use it like any other block-out building. OBJ y is up; the longest side is scaled to `size` metres.
+function objToParts(text,size,colour){
+  const V=[],F=[];
+  for(const line of text.split(/\r?\n/)){const t=line.trim().split(/\s+/);
+    if(t[0]==='v')V.push([+t[1],+t[2],+t[3]]);
+    else if(t[0]==='f'){const ix=t.slice(1).map(q=>{let i=parseInt(q);return i<0?V.length+i:i-1});for(let k=1;k+1<ix.length;k++)F.push([ix[0],ix[k],ix[k+1]])}}
+  if(!V.length||!F.length)return null;
+  const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const p of V)for(let a=0;a<3;a++){if(p[a]<lo[a])lo[a]=p[a];if(p[a]>hi[a])hi[a]=p[a]}
+  const ext=[hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]],long=Math.max(ext[0],ext[1],ext[2])||1,k=size/long;
+  for(let res=34;res>=8;res-=6){
+    const cell=size/res,cells=new Set(),key=(i,j,l)=>i+','+j+','+l;
+    // x stays x, OBJ z becomes terrain y, OBJ y becomes height
+    const P=V.map(p=>[(p[0]-lo[0])*k,(p[2]-lo[2])*k,(p[1]-lo[1])*k]);
+    for(const[a,b,c]of F){const A=P[a],B=P[b],C=P[c];if(!A||!B||!C)continue;
+      const L=Math.max(Math.hypot(B[0]-A[0],B[1]-A[1],B[2]-A[2]),Math.hypot(C[0]-A[0],C[1]-A[1],C[2]-A[2]),Math.hypot(C[0]-B[0],C[1]-B[1],C[2]-B[2])),n=Math.min(60,Math.max(1,Math.ceil(L/(cell*.5))));
+      for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++){const u=i/n,v=j/n,w=1-u-v;cells.add(key(Math.floor((A[0]*w+B[0]*u+C[0]*v)/cell),Math.floor((A[1]*w+B[1]*u+C[1]*v)/cell),Math.floor((A[2]*w+B[2]*u+C[2]*v)/cell)))}}
+    // merge: runs along x, then neighbours in y, then in z
+    const runs=[],seen=new Set(),all=[...cells].map(s=>s.split(',').map(Number)).sort((p,q)=>p[2]-q[2]||p[1]-q[1]||p[0]-q[0]);
+    let cur=null;for(const[i,j,l]of all){if(cur&&cur.j===j&&cur.l===l&&cur.i1+1===i)cur.i1=i;else{cur={i0:i,i1:i,j,l};runs.push(cur)}}
+    const slabs=[];const byRow=new Map();for(const r of runs){const kk=r.i0+'|'+r.i1+'|'+r.l;const prev=byRow.get(kk);if(prev&&prev.j1+1===r.j)prev.j1=r.j;else{const s={i0:r.i0,i1:r.i1,j0:r.j,j1:r.j,l:r.l};slabs.push(s);byRow.set(kk,s)}}
+    const parts=[],byLay=new Map();for(const s of slabs){const kk=[s.i0,s.i1,s.j0,s.j1].join('|'),prev=byLay.get(kk);if(prev&&prev.l1+1===s.l)prev.l1=s.l;else{const q={...s,l0:s.l,l1:s.l};parts.push(q);byLay.set(kk,q)}}
+    if(parts.length<=1200||res<=8){
+      const w=Math.max(.1,Math.ceil(ext[0]*k/cell)*cell),d=Math.max(.1,Math.ceil(ext[2]*k/cell)*cell),h=Math.max(.1,Math.ceil(ext[1]*k/cell)*cell),r2=v=>Math.round(v*100)/100;
+      return{w:r2(w),d:r2(d),h:r2(h),parts:parts.map(q=>['box',r2((q.i0+q.i1+1)/2*cell-w/2),r2((q.j0+q.j1+1)/2*cell-d/2),r2(q.l0*cell),r2((q.i1-q.i0+1)*cell),r2((q.j1-q.j0+1)*cell),r2((q.l1-q.l0+1)*cell),0,colour])};
+    }
+  }
+  return null;
+}
+function saveLibEntry(name,data){const L=libStore();const old=L[name];L[name]={name,...data,ver:((old&&old.ver)||0)+1,date:Date.now()};localStorage.setItem('studioBuildLib',JSON.stringify(L));syncLib()}
+function importAsset(){
+  const inp=el('input',{type:'file',accept:'.obj,.json,.ttslib'});
+  inp.onchange=async()=>{const f=inp.files[0];if(!f)return;const text=await f.text(),base=f.name.replace(/\.[^.]+$/,'').slice(0,40);
+    try{
+      if(/\.obj$/i.test(f.name)){
+        const size=+(prompt('How long is the longest side of this model, in metres?','12')||0);if(!(size>0))return;
+        const data=objToParts(text,size,'#9a9a9a');if(!data)return alert('That OBJ file has no faces I can read.');
+        const name=(prompt('Name in the library:',base)||'').trim().slice(0,40);if(!name)return;
+        saveLibEntry(name,data);$('fnote').textContent=`Imported "${name}": ${data.parts.length} blocks, ${data.w} x ${data.d} x ${data.h} m. Pick it as "★ ${name}" in the Building list.`;
+      }else{
+        const j=JSON.parse(text),src=j.app==='terrain-buildlib'?j.buildings:j;let n=0;
+        for(const[k,v]of Object.entries(src||{}))if(v&&Array.isArray(v.parts)&&v.w>0&&v.d>0&&v.h>0){saveLibEntry(String(v.name||k).slice(0,40),{w:v.w,d:v.d,h:v.h,parts:v.parts});n++}
+        if(!n)return alert('That file has no library buildings in it.');$('fnote').textContent=`Imported ${n} building${n===1?'':'s'} into the library.`;
+      }
+      showFields();
+    }catch(e){alert('Could not read that file: '+e.message)}};
+  inp.click();
+}
+function exportLib(){const L=libStore();if(!Object.keys(L).length)return alert('The library is empty. Send buildings from the Building Maker, or import some first.');
+  download(new Blob([JSON.stringify({app:'terrain-buildlib',buildings:L})],{type:'application/json'}),'my-building-library.json')}
+const libButtons=button=>el('div',{className:'row'},button('Import asset (.obj / .json)…',importAsset),button('Export library…',exportLib));
 
 /* --- military bases --- */
 // A base is a level rectangle. Its wall, buildings and gate road are ordinary features that carry
@@ -4659,7 +4760,7 @@ function showFields(){
   else if(tool==='ftrench'){rows.push(head('New trench system'),...trenchFields(opt.trench,true),el('div',{className:'row'},button('Dig trenches',finishDraft)))}
   else if(tool==='fbridge'){rows.push(head('New bridge'),...bridgeFields(opt.bridge),el('div',{className:'row'},button('Build bridge',finishDraft)))}
   else if(tool==='fwall'){const o=opt[opt.wallKind];rows.push(head('New walls and fences'),choose('Kind',names(WALLS),opt.wallKind,v=>opt.wallKind=v),range('Height',.6,16,.1,o,'height',' m'),el('div',{className:'row'},button('Finish line',finishDraft)))}
-  else if(tool==='fhouse'){const h=opt.house;rows.push(head('New building'),choose('Type',names(BUILD),h.type,v=>{const b=BUILD[v];Object.assign(h,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),head('Wall or fence around it'),...yardFields(h))}
+  else if(tool==='fhouse'){const h=opt.house;rows.push(head('New building'),choose('Type',names(BUILD),h.type,v=>{const b=BUILD[v];Object.assign(h,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),head('Wall or fence around it'),...yardFields(h))}
   else if(tool==='fvillage'){const v=opt.village;const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style'}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),range('Distance from road',0,15,.5,v,'setback',' m'),
     choose('Walls round buildings',[['style','Suit the style'],...yards],v.walls,x=>v.walls=x),range('Yard size',1,15,.5,v,'margin',' m'),range('Wall height',.6,4,.1,v,'yardH',' m'),
     tick('Make streets if needed',v,'streets'),...(drawn?[]:[tick('Join up with roads in the circle',v,'join')]),tick('Buildings behind the street',v,'scatter'),range('Steepest building plot',3,35,1,v,'maxSlope','°'),range('Ground blend',0,20,.5,v,'blend',' m'),range('Layout seed',0,99,1,v,'seed'));if(drawn)rows.push(tick('Surround it with fields',v,'fields'),range('Fields reach out',30,250,5,v,'fieldReach',' m'),el('p',{textContent:'Field settings are on the Fields tool.'}),el('div',{className:'row'},button('Build village',finishDraft)))}
