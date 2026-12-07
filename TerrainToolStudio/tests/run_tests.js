@@ -278,6 +278,17 @@ const suites = {
     await p.close();
   },
 
+  async 'export window and Soviet estates'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2500 });
+    await p.evaluate(() => { localStorage.setItem('studioExportPick', 'ueHeight'); exportWindow(); });
+    await p.click('#xwin button:has-text("Check size")');
+    await p.waitForFunction(() => /Size: \d/.test(document.getElementById('xwin').innerText), null, { timeout: 60000 }).catch(() => {});
+    ok('terrain export window shows the size before saving', /Size: \d/.test(await p.evaluate(() => document.getElementById('xwin').innerText)));
+    const n = await p.evaluate(async () => { const t = {}; for (const seed of [5, 8]) { features = emptyFeatures(); featVersion++; change(() => addCity([[.1, .1], [.9, .1], [.9, .9], [.1, .9]], { ...defaultCity(), ...cityType('soviet'), seed })); await new Promise(r => setTimeout(r, 1500)); for (const x of features.buildings) t[x.type] = (t[x.type] || 0) + 1; } return t; });
+    ok('Soviet cities get garage mazes, kiosks and transformer booths', n.garagerow > 10 && n.kiosk > 0 && n.substation > 0, n);
+    await p.close();
+  },
+
   async 'terrain editions: sites, library and Russian houses'(b) {
     for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
       const p = await page(b, ed, { wait: 1800 });

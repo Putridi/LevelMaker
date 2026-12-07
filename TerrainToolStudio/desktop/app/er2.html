@@ -3091,7 +3091,7 @@ function microPlan(c,block){
     const sh=floors(6,3.4,4.4);
     for(const k of byLength)front('stalinka',k,2.5,sh,true,64);
     for(const k of byLength.slice(0,3))walk(doorstep(k),middle(),middle(),4);
-    put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));
+    put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
     // a service lane or two wandering in from the streets
@@ -3122,13 +3122,20 @@ function microPlan(c,block){
       somewhere('school');somewhere('highrise',30,14,floors(12))
     }else if(block.seed&1){
       // lock-up garages and a boiler house behind a line of flats
-      front('apartment',byLength[0],5,floors(5),false,64);somewhere('boiler');
-      for(let v=-hy+30;v<hy-8;v+=15)for(let u=-hx+22;u<hx-16;u+=37)if(r()<.8)put('garages',u+(r()-.5)*3,v,[0,1],undefined,undefined,undefined,4)
+      front('apartment',byLength[0],5,floors(5),false,64);somewhere(r()<.6?'boilerhouse':'boiler');if(r()<.5)somewhere('substation',20,4);
+      // a maze of lock-up garages: brick rows back to back, doors onto the lanes between them, gaps for the passages
+      const rowD=6,lane=7,bay=3.2,pitch=rowD*2+lane+.4;
+      for(let v=-hy+26;v+pitch<hy-4;v+=pitch)for(let u=-hx+8;u<hx-8;){const L=Math.min((6+(r()*9|0))*bay,Math.floor((hx-8-u)/bay)*bay);if(L<bay*3)break;
+        const cu=u+L/2,hh=+(2.6+r()*.4).toFixed(1);
+        if(r()<.93)put('garagerow',cu,v+rowD/2,[0,-1],L,rowD,hh,.3,1);if(r()<.93)put('garagerow',cu,v+rowD*1.5+.4,[0,1],L,rowD,hh,.3,1);u+=L+4+r()*5}
     }else{
       // a works yard
       front('factory',byLength[0],6,undefined,false,32)||somewhere('factory');for(let k=0;k<2+area/6000;k++)somewhere(k&1?'warehouse':'factory',30,10);somewhere('boiler');somewhere('garages')
     }
     if(style!==5){for(let k=0;k<1+area/9000;k++)somewhere('playground',25);if(r()<.35)somewhere('garages',25)}
+    // the small things every estate has: kiosks, a transformer booth, a shop, sometimes a water tower or a boiler house
+    if(r()<.6)somewhere('kiosk',20,4);if(r()<.45)somewhere('substation',20,4);if(r()<.35)somewhere('shop',25,6);
+    if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
@@ -5487,7 +5494,7 @@ const item=(text,id,key)=>[text,press(id),key,id];
 const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
 const maker=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='maker.html'};
 const exportItem=(text,id,desc)=>[text,press(id),'',id,desc];
-const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
+const exportItems=[['Export window… (pick, see the size, save)',()=>exportWindow(),'',null,'Every export in one list. Shows how big the file will be before you save it.'],null,{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
   exportItem('Landscape pack (everything for Unreal)','uePack','One zip with the heightmap, colour picture, paint layers, plants and import notes. Use this with the Terrain Tool plugin.'),
   exportItem('Paste file for Unreal (buildings and walls)','fue','Text you paste into the Unreal viewport with Ctrl+V: blocks, walls, buildings and plants appear in place.'),
   exportItem('Unreal kit (buildings and walls)','fkit','Building and wall meshes plus a script that places them in an Unreal level.'),
@@ -5506,6 +5513,48 @@ const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for U
   exportItem('3D model (OBJ)','fobj','All buildings and walls as one 3D model for any 3D program.'),
   exportItem('Building list (CSV)','fcsv','A spreadsheet of every building with its position and size.'),
   null,['All export settings…',()=>showMode('export',true),'',null,'Folder names, picture sizes and other options for the exports above.']];
+
+/* ----- the Export window: every export in one list, with the real file size before saving ----- */
+// it runs the chosen export with the download caught, so the size shown is exact and Save writes the same files
+const catchExport=id=>new Promise(done=>{
+  const real=window.download,got=[];let last=Date.now(),start=Date.now();
+  window.download=(blob,name)=>{got.push({blob,name});last=Date.now()};
+  const busy=()=>{const b=document.getElementById('busy');return b&&b.style.display&&b.style.display!=='none'};
+  const finish=()=>{window.download=real;done(got)};
+  try{$(id).click()}catch(e){console.error(e);return finish()}
+  const tick=()=>{const now=Date.now();
+    if(busy())last=now;
+    if(got.length&&now-last>900)return finish();
+    if(!got.length&&!busy()&&now-start>3000)return finish();
+    if(now-start>240000)return finish();
+    setTimeout(tick,150)};
+  setTimeout(tick,150)});
+const sizeText=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
+function exportWindow(){
+  close();const old=document.getElementById('xwin');if(old)old.remove();
+  const list=exportItems.filter(it=>Array.isArray(it)&&it[3]&&$(it[3]));
+  const cache=new Map();let pick=localStorage.getItem('studioExportPick');if(!list.some(it=>it[3]===pick))pick=list[0][3];
+  const back=make('div',{id:'xwin',style:'position:fixed;inset:0;background:#000b;z-index:100000;display:flex;align-items:center;justify-content:center'});
+  const box=make('div',{style:'background:#1c1c1c;border:1px solid #444;border-radius:6px;width:680px;max-height:86vh;display:flex;flex-direction:column;color:#ddd;box-shadow:0 12px 40px #000'});
+  const rows=make('div',{style:'overflow:auto;padding:6px 10px;flex:1'}),info=make('div',{style:'padding:10px 16px;border-top:1px solid #333;color:#9fd2ff;min-height:20px'});
+  const btn=(t,main)=>make('button',{type:'button',textContent:t,className:main?'main':'',style:'padding:6px 14px'});
+  const check=btn('Check size'),save=btn('Save…',true),cancel=btn('Close');
+  box.append(make('div',{style:'padding:14px 16px 4px'},make('h2',{textContent:'Export',style:'margin:0;font-size:16px;color:#fff'}),make('div',{textContent:'Pick what to export. Check size builds it once and shows exactly how big it is; Save then writes that same file.',style:'color:#999;margin-top:3px'})),rows,info,make('div',{style:'display:flex;gap:8px;justify-content:flex-end;padding:0 16px 14px'},cancel,check,save));
+  back.append(box);document.body.append(back);
+  const shown=()=>{const c=cache.get(pick);info.style.color='#9fd2ff';
+    info.textContent=c?(c.length?`Size: ${sizeText(c.reduce((n,f)=>n+f.blob.size,0))}${c.length>1?` in ${c.length} files`:''} (${c.map(f=>f.name).join(', ')})`:'Nothing was made: see the message it gave.'):'Size: not checked yet.'};
+  for(const it of list){const[text,,,id,desc]=it,r=make('label',{style:'display:flex;gap:10px;padding:7px 6px;border-radius:4px;cursor:pointer'});
+    const radio=make('input',{type:'radio',name:'xpick',checked:id===pick});radio.onchange=()=>{pick=id;localStorage.setItem('studioExportPick',id);shown()};
+    r.append(radio,make('div',{},make('div',{textContent:text,style:'color:#eee'}),make('div',{textContent:desc||'',style:'color:#8d8d8d;font-size:12px'})));rows.append(r)}
+  const run=async()=>{if(cache.has(pick))return cache.get(pick);info.style.color='#9fd2ff';info.textContent='Building it…';check.disabled=save.disabled=true;
+    try{const got=await catchExport(pick);cache.set(pick,got);return got}finally{check.disabled=save.disabled=false}};
+  check.onclick=async()=>{await run();shown()};
+  save.onclick=async()=>{const got=await run();shown();if(!got.length)return;
+    got.forEach((f,k)=>setTimeout(()=>window.download(f.blob,f.name),k*400));
+    info.textContent=`Saved ${got.map(f=>f.name).join(', ')} (${sizeText(got.reduce((n,f)=>n+f.blob.size,0))}).`};
+  cancel.onclick=()=>back.remove();back.addEventListener('pointerdown',e=>{if(e.target===back)back.remove()});
+  shown()}
+window.exportWindow=exportWindow;
 const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
