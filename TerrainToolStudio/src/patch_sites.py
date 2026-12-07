@@ -46,7 +46,7 @@ rep("  if(tool==='fvillage'){change(()=>village(u,v,radiusM()));return}",
 rep("  else if(tool==='fsel')rows.push(el('p',{textContent:'Nothing selected.'}));",
     "  else if(tool==='fsite')rows.push(...siteFields(range,choose,button,head,tick));\n  else if(tool==='fsel')rows.push(el('p',{textContent:'Nothing selected.'}));")
 rep("    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'",
-    "    if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));\n    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'")
+    "    if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));\n    if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));\n    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'")
 
 # the Building tool also gets the library buttons
 rep("...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),", "...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),")

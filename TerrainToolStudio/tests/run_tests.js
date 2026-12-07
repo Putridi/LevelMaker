@@ -270,6 +270,11 @@ const suites = {
     ok('Export FBX pack opens an export window', !!(await p.$('#packDlg')));
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 40000 }).catch(() => null), p.click('#pdSave')]);
     ok('the export window saves a zip', !!dl && /\.zip$/.test(dl.suggestedFilename()));
+    for (const [scope, re] of [['one', /\.zip$/], ['fbx', /\.fbx$/]]) {
+      await p.click('#all'); await p.waitForTimeout(200); await p.selectOption('#pdScope', scope);
+      const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 40000 }).catch(() => null), p.click('#pdSave')]);
+      ok(`export window: selected only (${scope})`, !!d2 && re.test(d2.suggestedFilename()), d2 && d2.suggestedFilename());
+    }
     await p.close();
   },
 

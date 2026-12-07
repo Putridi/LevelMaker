@@ -462,3 +462,12 @@ function garageFields(range,choose,button,head,tick){
     range('Layout seed',0,99,1,o,'seed'),el('div',{className:'row'},button('Create garage blocks',finishDraft)),
     el('div',{className:'row'},button('Remove last garages',()=>{if(lastSite)removeSite(lastSite);lastSite=null}))]
 }
+
+/* --- export one building as its own FBX --- */
+function exportBuildingFbx(o){
+  const n=features.buildings.indexOf(o);if(n<0)return;
+  const key=`SM_TT_B${String(n).padStart(4,'0')}_`,g=unrealMeshes().find(m=>m.name.startsWith(key));
+  if(!g){alert('This building has no shape to export yet.');return}
+  const name=g.name.replace(/[^A-Za-z0-9_]+/g,'_');
+  download(new Blob([fbx(name,g.parts)],{type:'application/octet-stream'}),name+'.fbx');
+}
