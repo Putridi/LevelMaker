@@ -122,7 +122,9 @@ function makeBuilding(P,seed){
   // the threshold sits on whatever the entrance steps lead up to, and the opening is raised to match so a person standing on it clears the lintel
   const porch=S.porch&&!P.downtown?S.porch:null;
   const thr=porch==='porch'?.3:porch==='veranda'?.55:stairKind==='stoop'?.4:.36;
-  put('box',doorX,fy,thr,dw,.2,dh,'#3a2c20');ops.push({v:front,side:0,u:doorX-front.x,w:dw,z0:0,z1:thr+dh});
+  put('box',doorX,fy,thr,dw,.2,dh,'#3a2c20',{kind:'door'});ops.push({v:front,side:0,u:doorX-front.x,w:dw,z0:0,z1:thr+dh});
+  // Soviet blocks: every section has its own entrance into its own stairwell, a real opening in the wall
+  const secDoors=[];if(P.style==='soviet')for(let i=1;i<sovN;i++){const x=front.x+((i+.5)/sovN-.5)*front.w;secDoors.push(x);ops.push({v:front,side:0,u:x-front.x,w:1.6,z0:0,z1:2.3})}
   if(P.detail>=2)put('box',doorX,fy,thr+dh,dw+.5,.3,.18,S.trim);
   if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2-.15,0,pw,pd+.3,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
     for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour);
@@ -145,7 +147,7 @@ function makeBuilding(P,seed){
     if(len<v.d-1.5){flight(wx,y0,0,-1,1.1,H,S.trim);const ly=y0-len-.5;
       put('box',wx,ly,H-.15,1.1,1,.15,S.trim,{collide:true});
       if(stairKind==='roof')put('box',wx-sidePick*.95,ly,H-.15,1.9,1,.15,S.trim,{collide:true});
-      else{put('box',v.x+sidePick*(v.w/2),ly,storey,.2,1.1,2.1,'#3a2c20');put('box',wx,ly-.6,H-.15+.15,1.1,.06,.9,'#55585d')}}}
+      else{put('box',v.x+sidePick*(v.w/2),ly,storey,.2,1.1,2.1,'#3a2c20',{kind:'door'});put('box',wx,ly-.6,H-.15+.15,1.1,.06,.9,'#55585d')}}}
   // a fire escape on the side wall: landings that touch the wall at each floor, joined by stairs that run along it, and a stair down to the ground
   if(stairKind==='fire'||P.downtown&&stairKind!=='none'&&P.stairs==='auto'){
     const v=vols[0],cnt=Math.min(v.floors,8),pd=1.6,run=Math.max(2,Math.ceil(storey/.2))*.28,wx=v.x+v.w/2+.8,iron='#3d3f42',R=pd+run;
@@ -167,7 +169,7 @@ function makeBuilding(P,seed){
         const px=v.x+nx*off+tx*u,py=v.y+ny*off+ty*u;
         for(let f=0;f<v.floors;f++){const z=v.z0+f*storey+win.sill,zm=z+win.h/2;
           if(inside(px+nx*.7,py+ny*.7,zm,v))continue;
-          if(v===front&&side===0&&f===0&&Math.abs(px-doorX)<dw/2+win.w/2+.4)continue;
+          if(v===front&&side===0&&f===0&&(Math.abs(px-doorX)<dw/2+win.w/2+.4||secDoors.some(x=>Math.abs(px-x)<.8+win.w/2+.4)))continue;
           ops.push({v,side,u:horiz?px-v.x:py-v.y,w:win.w,z0:z,z1:z+win.h});
           const gx=px+nx*.07,gy=py+ny*.07,bal=f>0&&side<2&&S.balcony!=='none'&&balCol.has(i);
           if(bal)balcony(px,py,nx,ny,z-win.sill,yaw,horiz);
@@ -219,7 +221,7 @@ function makeBuilding(P,seed){
       for(const o of vols){if(o===v)continue;
         const near=horiz?Math.abs((v.y+sg*v.d/2)-(o.y-sg*o.d/2))<.35:Math.abs((v.x+sg*v.w/2)-(o.x-sg*o.w/2))<.35;if(!near)continue;
         const a=horiz?Math.max(v.x-v.w/2,o.x-o.w/2):Math.max(v.y-v.d/2,o.y-o.d/2),b=horiz?Math.min(v.x+v.w/2,o.x+o.w/2):Math.min(v.y+v.d/2,o.y+o.d/2);if(b-a<1.8)continue;
-        const sideIdx=horiz?(sg>0?0:1):(sg>0?2:3);if(ops.some(p=>p.v===v&&p.side===sideIdx&&p.z0<.5&&p.w<1.4&&!p.isWin))continue;
+        const sideIdx=horiz?(sg>0?0:1):(sg>0?2:3);const base=horiz?v.x:v.y;if(ops.some(p=>p.v===v&&p.side===sideIdx&&p.z0<.5&&p.w<1.7&&!p.isWin&&p.u+base>a+.3&&p.u+base<b-.3))continue;
         const mid=(a+b)/2-(horiz?v.x:v.y);for(let f=0;f<Math.min(v.floors,o.floors);f++)ops.push({v,side:sideIdx,u:mid,w:1.3,z0:v.z0+f*storey,z1:v.z0+f*storey+2.1,isWin:false})}}
     // stair cores: a switchback stair in its own enclosed core that opens off the entrance hall, so every flight arrives on a landing with floor beyond it
     const tread=.27,sn=Math.ceil(storey/.18),sn1=Math.ceil(sn/2),sn2=sn-sn1,riser=storey/sn,cores=[],sections=[];
@@ -244,11 +246,57 @@ function makeBuilding(P,seed){
           hall={v,ax:O.ax,e,outer,bd,s0:landOuter?outer:bd,dirS:landOuter?-e:e,Lh,run,tread,riser,sn,strips:[sa,two?sb:sa],ulo,uhi,alo,ahi,X0,X1,Y0,Y1,rest:O.L-Lh>.01,dpos:side<0?uhi-.7:ulo+.7};break}}}
     const hallXY=(s,u)=>hall.ax==='y'?[u,hall.s0+hall.dirS*s]:[hall.s0+hall.dirS*s,u];
     // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
-    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall'})};
+    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
       let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
-    // rooms: cut a rectangle across its long axis into rooms about 3.5 m deep, each wall with a doorway; fromEnd = which end the entrance is at (-1 low, 1 high)
-    const rooms=(zb,x0,x1,y0,y1,axis,fromEnd)=>{if(x1-x0<1.6||y1-y0<1.6)return;const ax=axis||((x1-x0)>=(y1-y0)?'x':'y'),len=ax==='x'?x1-x0:y1-y0,n=clamp(Math.floor(len/3.5),1,4);
-      for(let k=1;k<n;k++){const p=(ax==='x'?x0:y0)+len*k/n,lo=ax==='x'?y0:x0,hi=ax==='x'?y1:x1,c=lo+(hi-lo)*(k%2?.3:.7);pwall(zb,ax==='x',p,lo,hi,[{c,w:.95}])}};
+    // rooms: a house plan, not a row of rooms opening into each other. A space deep enough gets a corridor along its long axis
+    // with rooms on both sides (one side when shallower); rooms differ in size (one big living room, a small bathroom) and each
+    // has its own door off the corridor. Partition walls are moved clear of the windows so none ends in the middle of one.
+    // Small spaces are split into a row as before. fromEnd = which end the entrance is at (-1 low, 1 high); unused for corridors,
+    // which run the full length so they meet the entrance wherever it is.
+    const rnd=k=>{const q=Math.sin(k*12.9898+((seed||0)%9973)*7.31+cores.length*3.3)*43758.5453;return q-Math.floor(q)};
+    const clearOfWindows=(ax,p,lo,hi,zb)=>{const bad=[];
+      for(const o of ops){const v=o.v;if(o.z1<zb+.1||o.z0>zb+storey-.1)continue;const horiz=o.side<2;
+        if(ax==='x'&&horiz){const wy=v.y+(o.side===0?1:-1)*v.d/2;if(Math.abs(wy-lo)<.8||Math.abs(wy-hi)<.8)bad.push([v.x+o.u-o.w/2-.2,v.x+o.u+o.w/2+.2])}
+        if(ax==='y'&&!horiz){const wx=v.x+(o.side===2?1:-1)*v.w/2;if(Math.abs(wx-lo)<.8||Math.abs(wx-hi)<.8)bad.push([v.y+o.u-o.w/2-.2,v.y+o.u+o.w/2+.2])}}
+      for(const d of[0,.25,-.25,.5,-.5,.75,-.75,1,-1,1.3,-1.3]){const q=p+d;if(!bad.some(([a,b])=>q>a&&q<b))return q}return p};
+    const rooms=(zb,x0,x1,y0,y1,axis,fromEnd)=>{if(x1-x0<1.6||y1-y0<1.6)return;const ax=axis||((x1-x0)>=(y1-y0)?'x':'y'),len=ax==='x'?x1-x0:y1-y0,dep=ax==='x'?y1-y0:x1-x0;
+      const A0=ax==='x'?x0:y0,B0=ax==='x'?y0:x0,B1=B0+dep,sd=Math.round((x0*31+y0*17+zb*7)*10);
+      // a cross wall at distance p along the long axis, from across lo to hi; a long wall at across position q
+      const cross=(p,lo,hi,doors)=>pwall(zb,ax==='x',p,lo,hi,doors),long=(q,doors)=>pwall(zb,ax!=='x',q,A0,A0+len,doors);
+      // widths for n rooms filling L: varied, none under 2.2 m
+      const widths=(L,k0)=>{const n=clamp(Math.round(L/3.6),1,6),w=[];let sum=0;for(let i=0;i<n;i++){const x=.7+.6*rnd(sd+k0+i);w.push(x);sum+=x}
+        let out=w.map(x=>x/sum*L);if(n>1&&out.some(x=>x<2.2))out=Array(n).fill(L/n);return out};
+      // the hall staircase, if it runs through this space: the corridor keeps clear of it and no partition crosses it,
+      // so the stairs end up in a room (as in most houses) with that room's door off the corridor
+      let ob=null;if(hall){const a=[hall.s0+hall.dirS*.6,hall.s0+hall.dirS*(1+hall.run)],u=[Math.min(hall.strips[0][0],hall.strips[1][0])-.1,Math.max(hall.strips[0][1],hall.strips[1][1])+.1],
+        al=[Math.min(...a),Math.max(...a)],wx=hall.ax==='y'?u:al,wy=hall.ax==='y'?al:u;
+        if(wx[1]>x0&&wx[0]<x1&&wy[1]>y0&&wy[0]<y1)ob={along:ax==='x'?wx:wy,across:ax==='x'?wy:wx}}
+      const hitsOb=(lo,hi)=>ob&&ob.across[1]>lo&&ob.across[0]<hi;
+      if(len<4.5||dep<3.4){const n=clamp(Math.floor(len/3.5),1,4),cuts=[];
+        for(let k=1;k<n;k++){let p=clearOfWindows(ax,A0+len*k/n,B0,B1,zb);
+          // a partition that would cut through the stairs moves to the nearer end of the flight, or is left out
+          if(hitsOb(B0,B1)&&p>ob.along[0]-.3&&p<ob.along[1]+.3){const a=ob.along[0]-.3,b=ob.along[1]+.3;p=p-a<b-p?a:b;if(p<A0+1.6||p>A0+len-1.6)continue}
+          if(cuts.some(q=>Math.abs(q-p)<1.6))continue;cuts.push(p)}
+        cuts.forEach((p,k)=>{let c=B0+dep*((k+1)%2?.3:.7);
+          // a cut at the end of the flight: its door goes beside the stairs, not into them
+          if(ob&&p>ob.along[0]-.35&&p<ob.along[1]+.35&&c+.5>ob.across[0]&&c-.5<ob.across[1]){const lo=ob.across[0]-B0,hi=B1-ob.across[1];c=lo>=hi?(B0+ob.across[0])/2:(ob.across[1]+B1)/2}
+          cross(p,B0,B1,[{c,w:.95}])});return}
+      // one-sided: the corridor runs along the front (+Y, where the doors are) or, across the building, along the side nearest the middle
+      let front=ax==='x'?true:(x0+x1)/2<0;const cw=1.25,double=dep>=8.2;
+      let c0=double?B0+(dep-cw)/2:(front?B1-cw:B0);
+      if(ob&&hitsOb(c0,c0+cw)){const up=ob.across[1]+.02,dn=ob.across[0]-cw-.02;
+        if(double){c0=up+cw<=B1-2.2?up:dn>=B0+2.2?dn:c0}
+        // one-sided: the corridor runs right beside the stairs; with no room for it the space stays an open stair hall
+        else if(up+cw<=B1+.01){front=false;c0=up}else if(dn>=B0-.01){front=true;c0=dn}else return}
+      const c1=c0+cw,bands=double?[[B0,c0,c0],[c1,B1,c1]]:[front?[B0,c0,c0]:[c1,B1,c1]];
+      bands.forEach(([lo,hi,wallAt],bi)=>{if(hi-lo<2)return;const ws=widths(len,bi*13),doors=[];let at=A0;
+        ws.forEach((w,i)=>{if(at>=A0+len-.5)return;let end=i===ws.length-1?A0+len:clearOfWindows(ax,at+w,lo,hi,zb);
+          // a partition never cuts through the stairs: the room grows to take the whole flight
+          if(hitsOb(lo,hi)&&end>ob.along[0]-.3&&end<ob.along[1]+.3)end=Math.min(A0+len,ob.along[1]+.3);if(i<ws.length-1&&A0+len-end<1.6)end=A0+len;
+          // the door sits near the corridor end of the room nearest the entrance, so furniture can go along the far wall
+          const dc=Math.max(at+.6,Math.min(end-.6,(at+end)/2+(rnd(sd+i+bi*7)-.5)*Math.max(0,end-at-1.6)));
+          doors.push({c:dc,w:.9});if(end<A0+len-.01)cross(end,lo,hi,[]);at=end});
+        long(wallAt,doors)})};
     for(const v of vols){
       for(let f=0;f<=v.floors;f++){const zb=v.z0+f*storey;
         const slab=(x0,x1,y0,y1,z,h)=>{if(x1-x0>.05&&y1-y0>.05)put('box',(x0+x1)/2,(y0+y1)/2,z,x1-x0,y1-y0,h,'#8f8a7d',{kind:'slab',collide:true})};
@@ -314,14 +362,14 @@ function makeBuilding(P,seed){
       if((K==='european'||K==='british')&&style==='gable')for(const v of vols){if(v.w<v.d||v.top<storey*2)continue;const Sd=v.d,rise=Math.min(5.5,Sd*.5);if(rise<2.5)continue;
         const t=Sd*.2,zz=v.top+rise*(1-t/(Sd/2+oh))-.3;
         for(let k=0;k<(v.w>14?3:2);k++){const dx=((k+.5)/(v.w>14?3:2)-.5)*v.w*.7;
-          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass)}}}
+          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
     if(K==='soviet'){
       // sections: one entrance with a canopy and a tall stair-window strip per staircase, and a band between floors
       const v=front,n=sovN;
       for(const vv of vols)for(let f=1;f<vv.floors;f++)put('box',vv.x,vv.y,vv.z0+f*storey-.1,vv.w+.08,vv.d+.08,.2,dark(wall,.82));
       for(let i=0;i<n;i++){const x=v.x+((i+.5)/n-.5)*v.w,yy=v.y+v.d/2,y2=v.y-v.d/2;
-        if(i>0){put('box',x,yy,0,1.6,.2,2.3,'#3a2c20');ops.push({v,side:0,u:x-v.x,w:1.6,z0:0,z1:2.3})}put('box',x,yy+.9,2.55,3,1.8,.16,S.trim,{collide:true});for(const s of[-1,1])put('box',x+s*1.35,yy+1.7,0,.12,.12,2.55,S.trim);
-        put('box',x,yy+.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass);put('box',x,y2-.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass)}}
+        if(i>0)put('box',x,yy,0,1.6,.2,2.3,'#3a2c20',{kind:'door'});put('box',x,yy+.9,2.55,3,1.8,.16,S.trim,{collide:true});for(const s of[-1,1])put('box',x+s*1.35,yy+1.7,0,.12,.12,2.55,S.trim);
+        put('box',x,yy+.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass,{kind:'glass'});put('box',x,y2-.06,.9+storey*.5,1,.1,v.floors*storey-storey*.9,S.glass,{kind:'glass'})}}
     if(K==='afghan'){
       // beam ends poking out under the roof edge, shallow mud domes on some roofs, and a tall mud wall round the yard
       for(const v of tops){const side=1;for(let i=0;i*.8<v.w-.6;i++)put('box',v.x-v.w/2+.5+i*.8,v.y+v.d/2+.1,v.top-.5,.16,.35,.16,'#5b4630');}
@@ -527,6 +575,12 @@ function pieceVerts(p){
 }
 /* ----- custom buildings: a plan drawn on a snap grid (cells of 0.5 m) becomes walls, floors, doors, windows, stairs and a roof ----- */
 const CG=.5;
+// room finishes from the plan editor's Details tab: floor material, painted walls with skirting, ceiling style (room[5])
+const FIN={wood:{n:'Wood boards',c:'#8a6440',line:'#6e4f33',step:.6},parquet:{n:'Parquet',c:'#9b6b3f',line:'#7a5230',grid:.6},tile:{n:'Tiles',c:'#d6d2c8',line:'#a9a499',grid:.6},
+  stone:{n:'Stone flags',c:'#a89f8f',line:'#7f7769',grid:.9},carpet:{n:'Carpet',c:'#6b4f5e',rim:'#4f3a46'},lino:{n:'Lino',c:'#b8a98a'},concrete:{n:'Polished concrete',c:'#9a9890',line:'#85837c',grid:3},
+  metal:{n:'Metal plate',c:'#6f7378',line:'#55595e',grid:1.2}};
+// low walls and counters drawn in the plan editor (floor.lows: [x0,y0,x1,y1,kind])
+const LOWS={low:{n:'Low wall (1.1 m)'},counter:{n:'Kitchen counter'},bar:{n:'Bar counter'},rail:{n:'Railing'},glasswall:{n:'Glass partition'},shelfrow:{n:'Shelving row'}};
 const OPW={door:1.0,dbl:1.8,win:1.5,big:2.4,leaf:1.0,arch:2.4,bars:1.0,glass:3.0};
 function customRect(r){return{x0:Math.min(r[0],r[2]),y0:Math.min(r[1],r[3]),x1:Math.max(r[0],r[2]),y1:Math.max(r[1],r[3])}}
 // the rooms on a floor cover a side of a wall: exterior walls have a room on one side only
@@ -562,7 +616,10 @@ const THEMES={
 };
 const FUR={tank:{n:'Tank',d:[1,1,1.7],c:'#6f7d86',cyl:1},generator:{n:'Generator',d:[1.5,.9,1.1],c:'#8a7a3a'},terminal:{n:'Terminal',d:[.6,.5,1.2],c:'#2f4f66'},sofa:{n:'Sofa',d:[1.8,.8,.8],c:'#5a4a62'},cabinet:{n:'Filing cabinet',d:[.6,.5,1.4],c:'#7a8086'},copier:{n:'Copier',d:[.8,.6,1],c:'#c9c6ba'},bench:{n:'Bench',d:[1.6,.4,.45],c:'#6b5a46'},stretcher:{n:'Stretcher',d:[1.9,.6,.5],c:'#b8c4cc'},toilet:{n:'Toilet',d:[.45,.7,.4],c:'#e4e4e0'},sink:{n:'Sink',d:[.6,.45,.9],c:'#d8d8d4'},rack:{n:'Weapon rack',d:[1.4,.3,1.6],c:'#44464a'},sandbags:{n:'Sandbags',d:[1.4,.5,.8],c:'#8a7b57'},cot:{n:'Cot',d:[1.9,.8,.45],c:'#5d6168'},stalag:{n:'Stalagmite',d:[.6,.6,1.2],c:'#7a7468',cyl:1},vending:{n:'Vending machine',d:[.9,.8,1.8],c:'#a03030'},seats:{n:'Bench seats',d:[2,.5,.5],c:'#4a5f78'},
   bookcase:{n:'Bookcase',d:[1.2,.35,2],c:'#6b4a2e'},pew:{n:'Pew',d:[2,.5,.9],c:'#5a3d26'},altar:{n:'Altar',d:[1.4,.7,1],c:'#9a9588'},throne:{n:'Throne',d:[.9,.9,1.8],c:'#7a2f2f'},counter:{n:'Counter',d:[2,.6,1.05],c:'#6a5a46'},server:{n:'Server rack',d:[.7,.9,2],c:'#2a2d33'},bath:{n:'Bathtub',d:[1.7,.75,.55],c:'#e4e4e0'},fridge:{n:'Fridge',d:[.7,.7,1.8],c:'#cfd3d6'},cooker:{n:'Cooker',d:[.7,.65,.9],c:'#8a8d90'},workbench:{n:'Workbench',d:[1.8,.7,.95],c:'#7a6244'},pallet:{n:'Pallet rack',d:[2.4,1,2.6],c:'#c0852f'},car:{n:'Car',d:[4.2,1.8,1.4],c:'#5a6a7a'},sarcophagus:{n:'Sarcophagus',d:[2,.8,.7],c:'#8a8472'},safe:{n:'Safe',d:[.8,.7,.9],c:'#44474b'},weights:{n:'Weight rack',d:[1.6,.6,1.3],c:'#3a3d42'},treadmill:{n:'Treadmill',d:[.8,1.7,1.3],c:'#2f3236'},
-  arrow:{n:'Floor arrow',d:[1.2,.5,.02],c:'#e8e4d0',dec:1},stripe:{n:'Floor line',d:[3,.15,.02],c:'#e0b000',dec:1},numbers:{n:'Bay number',d:[.9,.6,.02],c:'#3f7fc0',dec:1},blood:{n:'Blood pool',d:[1.1,1.1,.02],c:'#5a1414',dec:1},scorch:{n:'Scorch mark',d:[1.4,1.4,.02],c:'#141414',dec:1},hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
+  arrow:{n:'Floor arrow',d:[1.2,.5,.02],c:'#e8e4d0',dec:1},stripe:{n:'Floor line',d:[3,.15,.02],c:'#e0b000',dec:1},numbers:{n:'Bay number',d:[.9,.6,.02],c:'#3f7fc0',dec:1},blood:{n:'Blood pool',d:[1.1,1.1,.02],c:'#5a1414',dec:1},scorch:{n:'Scorch mark',d:[1.4,1.4,.02],c:'#141414',dec:1},hazard:{n:'Hazard stripes',d:[1.6,.3,.02],c:'#e0b000'},stain:{n:'Stain / grime',d:[1.2,1.2,.02],c:'#25221f'},crate:{n:'Crate',d:[.9,.9,.9],c:'#7a6144'},desk:{n:'Desk',d:[1.6,.8,.75],c:'#6b5a46'},table:{n:'Table',d:[1.4,1.4,.75],c:'#7b6a55'},bed:{n:'Bed',d:[2,.9,.5],c:'#d9e2e8'},shelf:{n:'Shelf',d:[1.4,.4,2],c:'#5b4a3a'},console:{n:'Console',d:[1.5,.7,1.1],c:'#3f6a80'},barrel:{n:'Barrel',d:[.6,.6,.9],c:'#6a4a2a',cyl:1},pillar:{n:'Pillar',d:[.5,.5,0],c:'#9a978c'},painting:{n:'Painting (on wall)',d:[.9,.05,.65],c:'#8a6a45',z:1.3,wall:1},mirror:{n:'Mirror (on wall)',d:[.6,.04,.9],c:'#b9c6cc',z:1.1,wall:1},tvwall:{n:'TV (on wall)',d:[1.2,.08,.7],c:'#1d1f22',z:1.2,wall:1},
+  shelfw:{n:'Wall shelf (on wall)',d:[1,.25,.05],c:'#7a5a3a',z:1.55,wall:1},cabw:{n:'Wall cupboard (on wall)',d:[1.2,.35,.7],c:'#c9c2b2',z:1.45,wall:1},radiator:{n:'Radiator (on wall)',d:[1,.1,.6],c:'#d8d8d4',z:.15,wall:1},
+  lampw:{n:'Wall lamp (on wall)',d:[.18,.15,.25],c:'#f0e0a0',z:1.85,wall:1,light:1},poster:{n:'Poster / notice board (on wall)',d:[.7,.02,.9],c:'#c8b78a',z:1.2,wall:1,dec:1},hooks:{n:'Coat hooks (on wall)',d:[.8,.06,.08],c:'#4a4d52',z:1.7,wall:1},
+  clock:{n:'Clock (on wall)',d:[.32,.04,.32],c:'#e8e4da',z:2,wall:1},vent:{n:'Air vent (on wall)',d:[.5,.03,.3],c:'#8a8d90',z:2.2,wall:1},switchbox:{n:'Fuse box (on wall)',d:[.4,.15,.5],c:'#7d8288',z:1.4,wall:1},locker:{n:'Locker',d:[.5,.5,1.9],c:'#5a6f7d'}};
 // tunnels: a smoothed path with a round cross-section, built from a ring of flat panels
 function tubePath(pts){const P=pts.map(q=>[q[0]*CG,q[1]*CG]);if(P.length<2)return[];const out=[P[0]],n=P.length,lerp=(a,b,t)=>a+(b-a)*t;
   // centripetal Catmull-Rom, the same curve the terrain tool uses for roads and rivers
@@ -659,6 +716,36 @@ function resolveLayout(plan,get){const out={...plan,layout:undefined,floors:[emp
       for(const o of F.ops){const e=T.ops.find(q=>q.x===o.x&&q.y===o.y);if(!e)T.ops.push(o);else if(['win','big','glass'].includes(e.t)&&!['win','big','glass'].includes(o.t))Object.assign(e,o)}
       for(const kk of['stairs','items','tubes','marks','plats'])for(const o of F[kk])T[kk].push(o)})}
   return out}
+// Details tab: floor finish patterns, painted walls with skirting, ceiling beams, low walls and counters
+function customDetails(fl,f,zb,storey,cx,cy,put,IN,t0,t1){const zf=zb+(f===0?.15:0);
+  for(const r of fl.rooms){const fin=r[5];if(!fin)continue;const q=customRect(r),X0=q.x0*CG,Y0=q.y0*CG,X1=q.x1*CG,Y1=q.y1*CG,W=X1-X0,D=Y1-Y0,mx=(X0+X1)/2-cx,my=(Y0+Y1)/2-cy;
+    const F=FIN[fin.f];
+    if(F){put('box',mx,my,zf,W-.1,D-.1,.012,F.c,{kind:'decal'});
+      if(F.step){const lg=W>=D;for(let u=F.step;u<(lg?D:W)-.1;u+=F.step)put('box',lg?mx:X0+u-cx,lg?Y0+u-cy:my,zf+.012,lg?W-.12:.02,lg?.02:D-.12,.004,F.line,{kind:'decal'})}
+      if(F.grid){for(let u=F.grid;u<W-.1;u+=F.grid)put('box',X0+u-cx,my,zf+.012,.02,D-.12,.004,F.line,{kind:'decal'});for(let v=F.grid;v<D-.1;v+=F.grid)put('box',mx,Y0+v-cy,zf+.012,W-.12,.02,.004,F.line,{kind:'decal'})}
+      if(F.rim)put('box',mx,my,zf+.012,W-.5,D-.5,.004,F.rim,{kind:'decal'})}
+    // painted walls and skirting: a thin lining on the room side of each wall, cut round its doors and windows
+    if(fin.w||fin.s){const edges=[[q.x0,q.y0,q.x1,q.y0,0,1],[q.x0,q.y1,q.x1,q.y1,0,-1],[q.x0,q.y0,q.x0,q.y1,1,1],[q.x1,q.y0,q.x1,q.y1,1,-1]];
+      for(const[a0,b0,a1,b1,vert,inw]of edges){const line=vert?a0:b0,lo=(vert?b0:a0)*CG,hi=(vert?b1:a1)*CG,wl=fl.walls.find(w=>vert?(w[0]===w[2]&&w[0]===line&&w[1]<=b0+.01&&w[3]>=b1-.01):(w[1]===w[3]&&w[1]===line&&w[0]<=a0+.01&&w[2]>=a1-.01));
+        const th=wl?(wl[5]||(IN&&IN.wallT)||(wallIsExt(fl,wl)?t0:t1)):t1,off=line*CG+inw*(th/2+.012),ops=fl.ops.filter(o=>vert?o.x===line&&o.y>b0&&o.y<b1:o.y===line&&o.x>a0&&o.x<a1).map(o=>({t:o.t,c:(vert?o.y:o.x)*CG,w:OPW[o.t]||1})).sort((p,q2)=>p.c-q2.c);
+        const seg=(u0,u1,z0,z1,col,dp)=>{if(u1-u0<.04||z1-z0<.01)return;put('box',vert?off-cx:(u0+u1)/2-cx,vert?(u0+u1)/2-cy:off-cy,zf+z0,vert?dp:u1-u0,vert?u1-u0:dp,z1-z0,col,{kind:'trim'})};
+        const top=storey-(f===0?.15:0)-.2,head=Math.min(2.3,storey-.4);let c=lo+th/2;
+        for(const o of ops){const a=o.c-o.w/2,b=o.c+o.w/2,win=o.t==='win'||o.t==='big'||o.t==='glass',sill=o.t==='glass'?.05:o.t==='big'?.5:.9,hd=o.t==='glass'?storey-.25:o.t==='arch'?Math.min(2.5,storey-.3):win?head:Math.min(2.1,storey-.5);
+          if(fin.w){seg(c,a,0,top,fin.w,.02);if(win)seg(a,b,0,sill,fin.w,.02);seg(a,b,hd,top,fin.w,.02)}if(fin.s){seg(c,a,0,.1,fin.sc||'#ece8de',.03);if(win)seg(a,b,0,.1,fin.sc||'#ece8de',.03)}c=b}
+        if(fin.w)seg(c,hi-th/2,0,top,fin.w,.02);if(fin.s)seg(c,hi-th/2,0,.1,fin.sc||'#ece8de',.03)}}
+    // ceiling: exposed beams across the short side, or a coffered grid
+    if(fin.c==='beams'||fin.c==='coffer'){const lg=W>=D,zc=zb+storey-.2-.22,bc=fin.c==='beams'?'#6b4a2f':'#d9d4c8';
+      for(let u=1.2;u<(lg?W:D)-.4;u+=fin.c==='beams'?1.2:1.5)put('box',lg?X0+u-cx:mx,lg?my:Y0+u-cy,zc,lg?.18:W-.1,lg?D-.1:.18,.22,bc,{kind:'beam'});
+      if(fin.c==='coffer')for(let v=1.5;v<(lg?D:W)-.4;v+=1.5)put('box',lg?mx:X0+v-cx,lg?Y0+v-cy:my,zc,lg?W-.1:.18,lg?.18:D-.1,.22,bc,{kind:'beam'})}}
+  // low walls, counters, railings, glass partitions and shelving rows
+  for(const L of fl.lows||[]){const[a0,b0,a1,b1,k]=L,hor=b0===b1,x0=a0*CG-cx,y0=b0*CG-cy,len=(hor?a1-a0:b1-b0)*CG,mx=hor?x0+len/2:x0,my=hor?y0:y0+len/2,B=(l,d,z,h,c,o)=>put('box',mx,my,zf+z,hor?l:d,hor?d:l,h,c,o||{kind:'furniture',collide:true}),wc=IN?IN.wall:'#c9c3b2';
+    if(len<.3)continue;
+    if(k==='counter'){B(len,.6,0,.86,'#c9c2b2');B(len+.04,.64,.86,.04,'#5c5a55',{kind:'trim'})}
+    else if(k==='bar'){B(len,.45,0,1.05,'#6b4a2f');B(len+.1,.6,1.05,.05,'#3a2c20',{kind:'trim'})}
+    else if(k==='rail'){const n=Math.max(1,Math.round(len/1.2));for(let i=0;i<=n;i++){const u=-len/2+i*len/n;put('box',hor?mx+u:mx,hor?my:my+u,zf,.05,.05,1,'#5d6168',{kind:'rail',collide:true})}B(len,.05,.97,.05,'#7a7d82',{kind:'rail',collide:true});B(len,.03,.5,.03,'#7a7d82',{kind:'rail'})}
+    else if(k==='glasswall'){B(len,.12,0,1,wc,{kind:'wall',collide:true});B(len,.04,1,Math.min(1.1,storey-1.4),'#2b343c',{kind:'glass',collide:true})}
+    else if(k==='shelfrow'){B(len,.5,0,1.9,'#7a7d82');for(const z of[.4,.85,1.3,1.75])B(len,.52,z,.03,'#5d6168',{kind:'trim'})}
+    else{B(len,.15,0,1.1,wc,{kind:'wall',collide:true});B(len,.22,1.1,.04,IN?IN.trim:'#d9d4c8',{kind:'trim'})}}}
 function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GET==='function'?PIECE_GET:null);
   const S=resolve(plan.style,{style:plan.style}),IN=plan.interior?(THEMES[plan.theme]||THEMES.ship):null,storey=plan.storey||(IN?IN.storey:3),pieces=[],nf=plan.floors.length,t0=IN?.3:.3,t1=IN?.2:.15;
   const put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,mat:IN?'solid':undefined,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':''),...(o.dm?{dm:o.dm,ax:o.ax}:{})});
@@ -675,7 +762,7 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
     // walls with their doorways and windows cut out
     for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(IN&&IN.wallT)||(ext?t0:t1),col=IN?IN.wall:ext?(plan.wallColour||S.walls[0]):'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
-      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true;
+      const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:true});if(w[4]===1)pieces[pieces.length-1].destr=true;
         // cave: rough boulders along the walls
         if(IN&&IN.rocks&&z0===0&&z1===storey&&b-a>.7){const n=Math.max(2,Math.round((b-a)/.7));for(let k=0;k<n;k++){const rv=(i2)=>{const v=Math.sin((a*12.9898+line*78.233+k*37.719+i2*4.581)*43758.5453);return v-Math.floor(v)};
           const pp=a+(k+.5)*(b-a)/n,bw=.7+rv(1)*.8,bh=.5+rv(2)*1.1,z2=rv(3)*(storey-bh),pr=.12+rv(4)*.3,sh=.75+rv(5)*.4,cc=shadeHex(IN.wall,sh);
@@ -695,7 +782,7 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
           if(q.o.t==='bars'){const n=Math.floor((hi-lo)/.14);for(let k=0;k<=n;k++){const pp=lo+.05+k*((hi-lo-.1)/n);put('box',hor?pp-cx:line-cx,hor?line-cy:pp-cy,zb,.025,.025,dh,'#3a3d42',{kind:'bars'})}}
           if(IN&&plan.theme==='ship'&&q.o.t!=='arch')put('box',hor?lo-.16-cx:line-cx+th/2+.03,hor?line-cy+th/2+.03:lo-.16-cy,zb+1.35,.06,.06,.2,IN.accent,{kind:'light'});
           if(IN&&q.o.t!=='arch'){const fw=.1,mid=(lo+hi)/2;for(const sd of[-1,1]){const p=mid+sd*((hi-lo)/2-fw/2);put('box',hor?p-cx:line-cx,hor?line-cy:p-cy,zb,hor?fw:th+.04,hor?th+.04:fw,dh,IN.trim)}put('box',hor?mid-cx:line-cx,hor?line-cy:mid-cy,zb+dh-.1,hor?hi-lo:th+.04,hor?th+.04:hi-lo,.1,IN.trim)}
-          if(!IN&&f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20')}
+          if(!IN&&f===0&&ext&&q.o.t!=='dbl')put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo:.08,hor?.08:hi-lo,dh,'#3a2c20',{kind:'door'})}
         c=Math.max(c,hi)}
       seg(c,a1,0,storey)}
     // stairs up to the next floor
@@ -705,8 +792,9 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
       else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
         for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
-    // furniture placed by hand in the plan editor
-    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':F.dec?'decal':'furniture',collide:it.k==='pillar'})}
+    // furniture placed by hand in the plan editor (wall details hang at their own height)
+    for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0)+(F.z||0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':F.light?'light':F.dec?'decal':'furniture',collide:it.k==='pillar'})}
+    customDetails(fl,f,zb,storey,cx,cy,put,IN,t0,t1);
     // raised platforms, catwalks and gantries
     for(const pl of fl.plats||[]){const px0=Math.min(pl.x0,pl.x1)*CG,px1=Math.max(pl.x0,pl.x1)*CG,py0=Math.min(pl.y0,pl.y1)*CG,py1=Math.max(pl.y0,pl.y1)*CG,h=Math.max(.4,Math.min(storey-.6,pl.h||1.5)),fz=zb+(f===0?.15:0),PW=px1-px0,PD=py1-py0,mxp=(px0+px1)/2-cx,myp=(py0+py1)/2-cy,gc=IN?IN.trim:'#5d6168';
       put('box',mxp,myp,fz+h-.12,PW,PD,.12,gc,{kind:'slab',collide:true});
@@ -876,7 +964,7 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide,points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100])}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
 }
 
 /* ----- optimise for export: take out every face that is hidden inside another solid piece -----
@@ -1086,10 +1174,34 @@ function mergeBoxes(parts){
   const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
   for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
   return res}
+/* ----- fewer materials: colours close to each other become one, the most-used colour of the group wins -----
+   Every colour is a material in the engine and every material on a mesh is a draw call. Damage shading, brick courses and
+   weathering make dozens of near-identical colours; merging them leaves a handful, and one map for the whole pack means every
+   building in it reuses the same materials. Glass keeps its own colours. tol: largest colour distance merged (0-255 scale);
+   cap: at most this many colours (0 = no limit), merging the least used into their nearest. */
+const MATMODES={all:[0,0],close:[12,0],few:[22,16],fewest:[34,8]};
+function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],cap=M[1],map=new Map();if(!tol&&!cap)return null;
+  const hex=c=>typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c),v3=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),dist=(a,b)=>{const r=(a[0]+b[0])/2,dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt((2+r/256)*dr*dr+4*dg*dg+(2+(255-r)/256)*db*db)/3};
+  for(const glass of[false,true]){const use=new Map();
+    for(const ps of lists)for(const q of ps){if(q.hide||!hex(q.colour)||(q.kind==='glass')!==glass)continue;const a=q.len*q.depth+q.len*q.height+q.depth*q.height||.01;use.set(q.colour,(use.get(q.colour)||0)+a)}
+    const reps=[],own=new Map();
+    for(const [c,a] of [...use.entries()].sort((x,y)=>y[1]-x[1])){const v=v3(c);let best=null,bd=1e9;for(const r of reps){const d=dist(v,r.v);if(d<bd){bd=d;best=r}}
+      if(best&&bd<=tol){own.set(c,best);best.a+=a}else{const r={c,v,a};reps.push(r);own.set(c,r)}}
+    // over the cap: the least-used colour joins its nearest neighbour, again and again
+    const lim=glass?Math.max(2,Math.round(cap/4)):cap;
+    while(lim&&reps.length>lim){reps.sort((x,y)=>x.a-y.a);const r=reps.shift();let best=reps[0],bd=1e9;for(const o of reps){const d=dist(r.v,o.v);if(d<bd){bd=d;best=o}}best.a+=r.a;r.to=best}
+    for(const [c,r] of own){let x=r;while(x.to)x=x.to;map.set((glass?'g':'')+c,x.c)}}
+  return map}
+// the pieces with merged colours (the originals are not changed)
+function palApply(pieces,map){if(!map)return pieces;return pieces.map(q=>{const c=map.get((q.kind==='glass'?'g':'')+q.colour);return c&&c!==q.colour?{...q,colour:c}:q})}
+// loose debris: bricks, shards and bars need no collision of their own in the engine. DEBCOL is the smallest loose piece (m³)
+// that keeps one: by default only big lumps you could stand on or hide behind
+const DEBCOLS={big:.5,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
+const smallDebris=p=>{if(p.kind==='rubble'&&!p.mesh||p.kind==='rebar'||p.kind==='stud')return true;if(!(p.deb||p.mesh))return false;return p.len*p.depth*p.height<(p.deb?DEBCOL:.04)};
 function compileExport(pieces,on){
   const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
   const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
-  const order=[...MESH_GROUPS.map(g=>g[0]),'Props'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
+  const order=[...MESH_GROUPS.map(g=>g[0]),'Props','Debris'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
   const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
   const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
   compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};

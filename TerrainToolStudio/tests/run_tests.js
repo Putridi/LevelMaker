@@ -162,6 +162,36 @@ const suites = {
     await p.close();
   },
 
+  // after physics: keep the result, keep it as a copy, or go back to the intact building; and lighter exports
+  async 'maker keep or put back, lighter exports'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.evaluate(seed); await build(p, 'european');
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    const blast = () => p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 300; k++) s.step(1 / 70); });
+    const n0 = await p.evaluate(() => JSON.parse(PHY.orig).length);
+    await blast();
+    await p.click('#phKeepCopy'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(400);
+    const a = await p.evaluate(() => ({ n: items.length, name: items[1] && items[1].name, orig: items[0].pieces.length, copy: items[1] && items[1].pieces.length, intact: !!(items[1] && items[1].intact), phy: PHY.on }));
+    ok('keep as a copy: a destroyed copy is added and the original is put back', a.n === 2 && /_Destroyed$/.test(a.name) && a.orig === n0 && a.copy !== n0 && a.intact && !a.phy, a);
+    await p.evaluate(() => { selected = 0; show(); }); await p.click('#phBtn'); await p.waitForTimeout(300); await blast();
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(400);
+    const c = await p.evaluate(() => ({ n: items[0].pieces.length, intact: !!items[0].intact, btn: $('intactRow').style.display !== 'none', copies: items.length }));
+    await p.click('#restoreIntact'); await p.waitForTimeout(300);
+    const d = await p.evaluate(() => ({ n: items[0].pieces.length, intact: !!items[0].intact }));
+    ok('keep this result, then restore the intact building', c.intact && c.btn && c.copies === 2 && c.n !== n0 && d.n === n0 && !d.intact, { c, d, n0 });
+    // the pack export works for a generated hollow building, merges colours and leaves collision off the LOD copies
+    const e = await p.evaluate(async () => { const it = items[1], mats = t => (t.match(/ Material: /g) || []).length;
+      PAL = null; const all = fbxOf(it); PAL = paletteMap([it.pieces], 'few'); const few = fbxOf(it); PAL = null;
+      const lod = fbxPack('x', it.pieces, { noHull: true });
+      let zip = 0; try { zip = (await exportAllRun([items[0]])).size; } catch (err) { zip = -1; }
+      return { all: mats(all), few: mats(few), lodUcx: (lod.match(/Model::UCX_/g) || []).length, idx: /NormalsIndex/.test(all) && /UVIndex/.test(all), zip }; });
+    ok('destroyed building: merged colours use fewer materials', e.few < e.all && e.few <= 16, e);
+    ok('LOD copies carry no collision meshes', e.lodUcx === 0, e);
+    ok('FBX normals and UVs are indexed tables', e.idx, e);
+    ok('pack export works for a hollow generated building', e.zip > 1000, e);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
@@ -287,6 +317,32 @@ const suites = {
     const n = await p.evaluate(async () => { const t = {}; for (const seed of [5, 8]) { features = emptyFeatures(); featVersion++; change(() => addCity([[.1, .1], [.9, .1], [.9, .9], [.1, .9]], { ...defaultCity(), ...cityType('soviet'), seed })); await new Promise(r => setTimeout(r, 1500)); for (const x of features.buildings) t[x.type] = (t[x.type] || 0) + 1; } return t; });
     ok('Soviet cities get garage mazes, kiosks and transformer booths', n.garagerow > 10 && n.kiosk > 0 && n.substation > 0, n);
     await p.close();
+  },
+
+  async 'Building Maker buildings in the procedural tools and exports'(b) {
+    // one browser context for both pages, so the Maker's IndexedDB is the one the terrain page reads
+    const ctx = await b.newContext({ viewport: { width: 1400, height: 850 } }), open = async f => { const q = await ctx.newPage(); q.errors = []; q.on('pageerror', e => q.errors.push(e.message)); await q.goto(APP + f); await q.evaluate(() => localStorage.setItem('studioTour', '1')); await q.reload(); await q.waitForTimeout(1800); return q; };
+    const p = await open('unreal.html'), m = await open('maker.html');
+    const lib = await m.evaluate(async () => { const it = items[0], bk = bakeForTerrain(it, 1500), { origin, ...keep } = bk; blSaveFull('T1', it, origin, 3); await new Promise(r => setTimeout(r, 1200)); return { T1: { name: 'T1', ...keep, ver: 3, date: 1 } }; });
+    await m.close();
+    const r = await p.evaluate(async l => {
+      localStorage.setItem('studioBuildLib', JSON.stringify(l)); loadLibFull(); syncLib(); await new Promise(r => setTimeout(r, 600));
+      const libCount = () => features.buildings.filter(x => String(x.type).startsWith('lib:')).length, out = {};
+      features = emptyFeatures(); featVersion++; Object.assign(opt.village, { style: 'europe', place: 'circle', layout: 'loose', join: false, lib: .5, libPick: '' }); village(.5, .5, 150); out.village = [libCount(), features.buildings.length];
+      features = emptyFeatures(); featVersion++; Object.assign(opt.village, { lib: 0 }); village(.5, .5, 150); out.off = libCount();
+      features = emptyFeatures(); featVersion++; addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), lib: .3 }); out.city = [libCount(), features.buildings.length];
+      features = emptyFeatures(); features.buildings.push(makeBuilding('lib:T1', () => .5, .5, .5, 0, {})); featVersion++;
+      const files = unrealScriptFiles(unrealMeshes(), '/Game/X', 'S'), f = files.find(x => /Bld_libT1\.fbx$/.test(x[0])), full = libFull('lib:T1');
+      out.full = !!(f && full && f[1] === full.fbx); out.json = !files.find(x => /level\.json$/.test(x[0]))[1].includes('FBXHeader');
+      out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length === 2;
+      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes([FOLDER");
+      return out;
+    }, lib);
+    ok('library buildings mix into villages and cities, and not when the share is 0', r.village[0] > 0 && r.city[0] > 0 && r.off === 0, r);
+    ok('exports use the full-detail Building Maker mesh for library buildings', r.full && r.json, r);
+    ok('procedural panels offer your buildings; the level script applies colours', r.panel && r.colours, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await ctx.close();
   },
 
   async 'terrain editions: sites, library and Russian houses'(b) {

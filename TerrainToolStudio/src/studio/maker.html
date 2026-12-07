@@ -31,7 +31,7 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #ctx{position:fixed;display:none;z-index:20;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
 #ctx button{display:flex;justify-content:space-between;width:100%;gap:16px;background:none;border:0;color:#dde;padding:5px 10px;font-size:12px;text-align:left;border-radius:4px}
 #ctx button:hover:not(:disabled){background:#2a6df4}#ctx button:disabled{color:#667}#ctx i{color:#889;font-style:normal}#ctx hr{border:0;border-top:1px solid #333b44;margin:3px 0}
-#insp{display:none}#phBox{display:none}
+#insp{display:none}#phBox{display:none}.phAct{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:#1b1b1b;padding:6px 0 8px;margin-bottom:4px;border-bottom:1px solid #333}.phAct button{flex:1 1 auto}
 #stage{position:relative;flex:1;min-height:0;background:radial-gradient(#242a30,#13161a)}
 #big{width:100%;height:100%;display:block;cursor:grab}
 #info{position:absolute;left:12px;bottom:10px;color:#9aa;pointer-events:none;text-shadow:0 1px 2px #000}
@@ -87,6 +87,17 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #plan.dock{right:46%}
 #plan.lay .po,#plan.lay #pRot{display:none!important}
 #ptb .lo{display:none}
+#ptb label.pc{display:flex;gap:3px;align-items:center;margin:0;font-size:12px;color:#cdd}
+#ptb{flex-direction:column;flex-wrap:nowrap;gap:6px}
+#prTop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#prTabs{display:flex;gap:2px;flex-wrap:wrap;flex:1}
+#ptb button.prTab{background:transparent;border:none;border-bottom:2px solid transparent;border-radius:0;padding:5px 10px;color:#9aa6b2;font-weight:600}
+#ptb button.prTab:hover{color:#fff}
+#ptb button.prTab.on{background:transparent;color:#fff;border-bottom-color:#2a6df4}
+#prPins{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
+#prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
+#ptb .g.prOff{display:none!important}
 #plan.lay .lo{display:flex}
 #pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
 
@@ -136,6 +147,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="g lo"><b>Layout</b><button id="lRot" title="Turn the selected piece (R)">Rotate</button><button id="lDup" title="Duplicate the selected piece (Ctrl+D)">Duplicate</button><button id="lDel" title="Remove the selected piece (Delete)">Delete</button><button id="lDeckDn" title="Show the deck below">◀</button><button id="lDeck" title="Deck being edited. New pieces are placed on it.">Deck 1</button><button id="lDeckUp" title="Show the deck above (adds one when you place a piece there)">▶</button><button id="lLift" title="Move the selected piece one deck up">Raise piece</button><button id="lLower" title="Move the selected piece one deck down">Lower piece</button><button id="lBridge" title="Add a corridor between doorways that face each other across a gap">Connect gaps</button><button id="lSnap" class="on" title="Snap doorways to each other as you drag">Snap doorways</button></span>
 <span class="g po"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><select id="dmSel" title="Door type to apply"><option value="slide">Sliding</option><option value="lock">Locked</option><option value="break">Breakable</option><option value="">Normal</option></select><button data-t="dmode" title="Click a door to give it the chosen type">Door type</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><select id="pWallT" title="Wall thickness for the Thickness tool"><option value="0">Default thickness</option><option value="0.1">Thin 10 cm</option><option value="0.2">20 cm</option><option value="0.3">30 cm</option><option value="0.5">Thick 50 cm</option><option value="0.8">Bunker 80 cm</option></select><button data-t="thick" title="Click a wall to set its thickness">Wall thickness</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g po"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
+<span class="g po"><b>Details</b><select id="pFinF" title="Floor finish for the room you click"><option value="">Floor: as is</option></select><label class="pc" title="Paint the walls of the room"><input type="checkbox" id="pFinPW"> Paint walls</label><input type="color" id="pFinWC" value="#e6dfd0" title="Wall colour"><label class="pc"><input type="checkbox" id="pFinSk" checked> Skirting</label><select id="pFinC" title="Ceiling"><option value="">Ceiling: plain</option><option value="beams">Exposed beams</option><option value="coffer">Coffered</option></select><button data-t="finish" title="Click rooms to give them this floor, wall paint, skirting and ceiling">Apply to room</button><button data-t="unfinish" title="Click a room to take its finishes off">Clear room</button><select id="pLowK" title="What to draw"></select><button data-t="low" title="Drag along a line: low walls, kitchen and bar counters, railings, glass partitions, shelving rows">Draw low wall / counter</button><select id="pWallItem" title="Wall details: click next to a wall to hang one"></select><button data-t="wallitem">Hang on wall</button></span>
 <span class="g po"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
 <span class="g po"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><select id="pAn" title="Walk-time, exposure and traffic overlays for the current floor"><option value="">Analysis off</option><option value="dist">Travel time from start</option><option value="expo">Exposure (how many places see each spot)</option><option value="traf">Traffic between markers</option></select><button id="pArray" title="Repeat the selected items in a row. Select something first with the Select tool.">Array</button><button data-t="measure" title="Click two points to measure the distance">Measure</button><button id="pMeasClr" title="Remove measurements">Clear measures</button><button id="pScale" title="Show a player-size marker and a scale bar">Scale refs</button><select id="pTpl" title="Insert a ready-made room set at the middle of the view"><option value="">Templates…</option></select><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
@@ -195,13 +207,15 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label><span>Outside stairs</span><select id="stairs"><option value="auto">Style's own</option><option value="none">None</option><option value="side">Up to first floor</option><option value="roof">Up to the roof</option></select></label>
 <label><span>Detail level</span><select id="detail"><option value="1">1 · simple</option><option value="2" selected>2 · frames and sills</option><option value="3">3 · shutters and mullions</option></select></label>
 <label><span>Inside</span><select id="interior"><option value="0">Solid block-out</option><option value="1">Hollow, with floors, rooms and stairs</option></select></label>
+<label class="chk" title="Leave every window as an open hole: no glass panes"><input type="checkbox" id="noGlass"> <span>Remove glass from windows</span></label><label class="chk" title="Leave every doorway open: no door leaves"><input type="checkbox" id="noDoors"> <span>Remove doors (open doorways)</span></label>
 <label><span>Condition <b id="clevT">Intact</b></span><input id="clevel" type="range" min="0" max="100" step="5" value="0"><select id="condition" style="display:none"><option value="intact">Intact</option><option value="damaged">Damaged</option><option value="ruin">Ruin</option></select></label>
 </div>
 <div id="dmgBox"><h3>Destruction</h3>
 <p class="note">Pick the <b>Paint</b> tool in the bar above the preview, then drag over the building. The brush shows on the walls and roof as you go, and the orange trail marks what you have painted. Walls break into ragged panels, unsupported floors and roofs fall, columns and rebar stay standing and rubble piles up.</p>
 <div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
 <div id="phBox"><h3>Physics</h3>
-<p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
+<div class="phAct"><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is now. You can still go back to the intact building later.">Keep this result</button><button id="phKeepCopy" title="Keep the destroyed building as a new copy in the list under the preview, and put this one back as it was">Keep as a copy</button><button id="phExit" title="Throw this destruction away and put the building back how it was before physics">Put it back</button></div>
+<p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. When you like the look press <b>Keep this result</b> (or <b>Keep as a copy</b> to try again on the original); <b>Put it back</b> throws the destruction away.</p>
 <label><span>Preset</span><select id="phPreset"><option value="">Custom</option><option value="light">Light blast</option><option value="heavy">Heavy blast</option><option value="shell">Artillery shell</option><option value="quake">Earthquake</option></select></label>
 <div class="row"><button id="phCollapse" title="Knock out the ground-floor walls on one side and let the building fall">Collapse it</button><button id="phRec" title="Record the preview as a video file while the physics runs">Record video</button><button id="phUndoHit" title="Go back to before the last hit">Undo last hit</button></div>
 <label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
@@ -226,11 +240,11 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label class="chk"><input type="checkbox" id="phKeep"> <span>Keep any remaining tools in the export</span></label>
 <label class="chk"><input type="checkbox" id="phSmoke"> <span>Smoke and fire after big hits</span></label>
 <label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
-<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
-<div class="row"><button id="phReset">Reset</button><button id="phExit" title="Put the building back how it was before physics">Cancel (put it back)</button></div>
+<div class="row"><button id="phRun">Pause</button><button id="phReset" title="Start the destruction again from the intact building">Start again</button></div>
 <p class="note" id="phStats"></p></div>
 <div id="selBox"><h3>Selection</h3>
 <p class="note" id="selInfo"></p>
+<div class="row" id="intactRow" style="display:none"><button id="restoreIntact" title="Throw away the kept destruction and bring back the building as it was before physics">Restore the intact building</button></div>
 <div id="insp">
 <label class="pair"><span>X, Y (m)</span><input type="number" id="ix" step=".1"><input type="number" id="iy" step=".1"></label>
 <label><span>Height off floor</span><input type="number" id="iz" step=".1"></label>
@@ -476,7 +490,7 @@ function draw(canvas,item,view){
 
 /* ----- state, controls, gallery ----- */
 const $=id=>document.getElementById(id);
-const ids=['kind','propset','interior','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+const ids=['kind','propset','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('pTheme').innerHTML=$('cTheme').innerHTML=Object.entries(THEMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
@@ -502,6 +516,8 @@ function build(){
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  // tick boxes: open window holes without glass, and open doorways without door leaves
+  {const noG=$('noGlass').checked,noD=$('noDoors').checked;if(noG||noD)for(const it of items){if(!it.pieces)continue;it.pieces=it.pieces.filter(q=>!(noG&&q.kind==='glass')&&!(noD&&q.kind==='door'));if(it.info)it.info.pieces=it.pieces.length}}
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
 }
@@ -723,7 +739,7 @@ function selectNone(){const it=cur();if(!it)return;it.sel=new Set();selTouch(it)
 function selectSame(){const it=cur();if(!it||!it.sel.size)return;const f=it.pieces[[...it.sel][0]];it.sel=new Set();it.pieces.forEach((p,i)=>{if(p.shape===f.shape&&p.colour===f.colour&&(p.kind||'')===(f.kind||''))it.sel.add(i)});selTouch(it)}
 // inspector in the sidebar: exact numbers for one selected piece
 const FLD=[['ix','x'],['iy','y'],['iz','z'],['il','len'],['id','depth'],['ih','height']];
-function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
+function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('intactRow').style.display=it&&it.intact?'':'none';$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
   $('insp').style.display=n===1?'':'none';if(n===1){const p=it.pieces[[...it.sel][0]];for(const[f,k]of FLD)$(f).value=+p[k].toFixed(3);$('ia').value=Math.round((p.yaw*180/Math.PI)%360*100)/100;$('ic').value=p.colour}}
 for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]][k]=+$(f).value});
 $('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
@@ -867,16 +883,22 @@ function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
 $('phBtn').onclick=()=>{if(PHY.on){pileAsk()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
-function phDoFreeze(piles){if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles,amt:+$('pileAmt').value,join:+$('pileCnt').value});phStop(false)}
+function phDoFreeze(piles){if(!PHY.on)return;const it=PHY.item,frozen=PHY.sim.freeze($('phKeep').checked,{piles,amt:+$('pileAmt').value,join:+$('pileCnt').value}),orig=PHY.orig,copy=PHY.asCopy;PHY.asCopy=false;
+  if(!copy){it.pieces=frozen;it.intact=it.intact||orig;phStop(false);toast('Kept. "Restore the intact building" in the side panel brings it back.');return}
+  // keep as a copy: the destroyed state becomes a new entry next to this one, and this one goes back to how it was
+  phStop(true);const base=it.name.replace(/_Destroyed(_\d+)?$/,''),n=items.filter(x=>x.name===base+'_Destroyed'||x.name.startsWith(base+'_Destroyed_')).length+1;
+  const c={...it,pieces:frozen,name:base+'_Destroyed'+(n>1?'_'+n:''),key:undefined,sel:new Set(),undo:[],redo:[],thumb:null,proj:null,pcache:null,cache:null,bx:null,wb:null,hover:null,intact:orig,info:{...it.info,pieces:frozen.length}};
+  const at=items.indexOf(it)+1;items.splice(at,0,c);selected=at;gallery();touch(c);tbSync();toast(`Kept as ${c.name}. The original is back as it was.`)}
 let pileT=0;
 function pileEst(){clearTimeout(pileT);$('pileEst').textContent='Counting…';pileT=setTimeout(()=>{if(!PHY.on||!PHY.sim)return;try{const a=PHY.sim.freeze($('phKeep').checked,{piles:false}),b=PHY.sim.freeze($('phKeep').checked,{piles:true,amt:+$('pileAmt').value,join:+$('pileCnt').value}),r=b.filter(p=>p.kind==='rubble'&&p.mesh).length;$('pileEst').textContent=`${a.length.toLocaleString()} pieces now. With piles: ${b.length.toLocaleString()} pieces, ${r} rubble heaps (${(100-b.length/a.length*100).toFixed(0)}% fewer).`}catch(e){$('pileEst').textContent=''}},60)}
 function pileAsk(){if(!PHY.on)return;$('pileAmt').value=$('phPileAmt').value;$('pileBox').classList.add('on');pileEst()}
 $('pileCnt').onchange=$('pileAmt').oninput=()=>{$('phPileAmt').value=$('pileAmt').value;pileEst()};
 $('pileYes').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(true)};
 $('pileKeep').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(false)};
-$('pileCancel').onclick=()=>$('pileBox').classList.remove('on');
+$('pileCancel').onclick=()=>{PHY.asCopy=false;$('pileBox').classList.remove('on')};
 $('pileBox').onclick=e=>{if(e.target===$('pileBox'))$('pileBox').classList.remove('on')};
-$('phFreeze').onclick=pileAsk;
+$('phFreeze').onclick=()=>{PHY.asCopy=false;pileAsk()};$('phKeepCopy').onclick=()=>{PHY.asCopy=true;pileAsk()};
+$('restoreIntact').onclick=()=>{const it=cur();if(!it||!it.intact)return;if(PHY.on)phStop(false);pushUndo(it);it.pieces=JSON.parse(it.intact);delete it.intact;it.sel=new Set();touch(it);toast('The intact building is back (Ctrl+Z undoes this)')};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 let REC=null;
@@ -956,6 +978,7 @@ import os, unreal
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DEST = "/Game/BlockOut"
 PLACE = True
+#TT_COLOURS#
 tasks = []
 for d, _, fs in os.walk(ROOT):
     if os.path.basename(d) == "LODs":
@@ -970,9 +993,20 @@ for d, _, fs in os.walk(ROOT):
             o.import_mesh = True; o.import_materials = True; o.import_textures = False; o.import_as_skeletal = False
             o.static_mesh_import_data.combine_meshes = False
             o.static_mesh_import_data.auto_generate_collision = False
+            try:
+                # a colour used by several buildings (and their LODs) is made once and reused, not once per file
+                o.texture_import_data.material_search_location = unreal.MaterialSearchLocation.ALL_ASSETS
+            except Exception:
+                pass
             t.options = o
             tasks.append(t)
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+# every mesh, LODs included, then uses instances of one master material: one colour, one shared material
+imported = [p for t in tasks for p in t.imported_object_paths]
+try:
+    colour_meshes(imported, DEST + "/Materials")
+except Exception as error:
+    unreal.log_warning("Colours not applied: %s" % error)
 if PLACE:
     x = 0.0
     for t in tasks:
@@ -1012,10 +1046,13 @@ unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
 const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
 const meshMode=()=>($('optMesh')&&$('optMesh').value)||'compiled';
-function fbxPack(name,pieces){const m=meshMode();
-  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,c.opts)}
-  if(m==='raw')return fbx(name,toParts(pieces),null,{raw:true});
-  return fbx(name,exportParts(pieces,optOn()))}
+// set while an export runs: one colour map for the whole pack, so every building reuses the same few materials
+let PAL=null;
+// o.noHull: no collision meshes (LOD copies: the engine takes collision from LOD 0)
+function fbxPack(name,pieces,o){const m=meshMode(),nh=o&&o.noHull;pieces=palApply(pieces,PAL);
+  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,nh?{...c.opts,hulls:[]}:c.opts)}
+  if(m==='raw')return fbx(name,toParts(pieces).map(p=>nh?{...p,collide:false}:p),null,{raw:true});
+  const ps=exportParts(pieces,optOn());return fbx(name,nh?ps.filter(p=>!p.hullOnly).map(p=>({...p,collide:false})):ps)}
 function fbxOf(it){return fbxPack(it.name,it.pieces)}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
@@ -1037,28 +1074,31 @@ function exportAll(){
   <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
   <label style="display:block;margin-bottom:10px">What to export<br><select id="pdScope" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="all">Everything: all ${items.length} in one zip (mass export)</option><option value="one">Only the selected one: ${(items[selected]&&items[selected].name)||'none selected'} (zip with its data)</option><option value="fbx">Only the selected one: just its .fbx file</option></select></label>
   <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="close">Merge close colours (recommended)</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Only matters for destroyed buildings. Collision on every brick and shard makes big files and slow physics in the engine.">Debris collision<br><select id="pdDeb" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="big">Big lumps only (recommended)</option><option value="all">Every piece bigger than a brick</option><option value="none">None (debris is only for looks)</option></select></label>
   <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
   <div id="pdSize" style="min-height:18px;color:#c8c8c8;margin-bottom:6px"></div><div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdCheck">Check size</button><button id="pdSave" class="main">Save as…</button></div></div>`;
   document.body.append(d);
-  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(last.mat&&MATMODES[last.mat])$d('pdMat').value=last.mat;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
   // the pack is built once for the size readout and the same file is saved, unless an option changes
   let cacheKey='',cacheBlob=null,sizeTimer=0;
   const applyOpts=()=>{for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}};
-  const build=async()=>{const scope=$d('pdScope').value,one=items[selected];applyOpts();const key=[scope,selected,$d('pdMesh').value,$d('pdGeo').checked].join('|');
+  const build=async()=>{const scope=$d('pdScope').value,one=items[selected];applyOpts();const key=[scope,selected,$d('pdMesh').value,$d('pdGeo').checked,$d('pdMat').value,$d('pdDeb').value].join('|');
     if(key===cacheKey&&cacheBlob)return cacheBlob;
-    const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await exportAllRun(scope==='one'?[one]:items);cacheKey=key;cacheBlob=blob;return blob};
+    const list=scope==='all'?items:[one];PAL=paletteMap(list.map(it=>it.pieces),$d('pdMat').value);DEBCOL=DEBCOLS[$d('pdDeb').value]||DEBCOLS.big;
+    try{const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await exportAllRun(list);cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null}};
   const mb=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
   const sizeIt=async()=>{const z=$d('pdSize');if(!z)return;if($d('pdScope').value!=='all'&&!items[selected]){z.textContent='';return}
     z.textContent='Working out the size…';try{const b=await build();if($d('pdSize'))z.textContent='Size: '+mb(b.size)}catch(e){z.textContent='Size: could not be worked out ('+((e&&e.message)||e)+')'}};
   // small packs get their size straight away; big ones on request, so the window opens at once
   const sizeSoon=()=>{clearTimeout(sizeTimer);const z=$d('pdSize');if(pieces>12000&&$d('pdScope').value==='all'){if(z)z.textContent='Size: press Check size (large pack)';return}sizeTimer=setTimeout(sizeIt,250)};
-  $d('pdCheck').onclick=sizeIt;$d('pdMesh').onchange=sizeSoon;$d('pdGeo').onchange=sizeSoon;sizeSoon();
+  $d('pdCheck').onclick=sizeIt;$d('pdMesh').onchange=sizeSoon;$d('pdMat').onchange=sizeSoon;$d('pdDeb').onchange=sizeSoon;$d('pdGeo').onchange=sizeSoon;sizeSoon();
   const close=()=>{clearTimeout(sizeTimer);d.remove()};$d('pdCancel').onclick=close;d.addEventListener('pointerdown',e=>{if(e.target===d)close()});
   $d('pdSave').onclick=async()=>{
     const scope=$d('pdScope').value,one=items[selected];if(scope!=='all'&&!one){$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='Select a building in the list first.';return}
     const ext=scope==='fbx'?'.fbx':'.zip',name=($d('pdName').value.trim()||packFileName()).replace(/\.(zip|fbx)$/i,'')+ext,types=scope==='fbx'?[{description:'FBX model',accept:{'model/fbx':['.fbx']}}]:[{description:'Zip file',accept:{'application/zip':['.zip']}}];
-    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked}))}catch(e){}
+    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked,mat:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
     let handle=null;
     if(window.showSaveFilePicker&&!/Electron/i.test(navigator.userAgent)){try{handle=await showSaveFilePicker({suggestedName:name,types})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
     $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));
@@ -1073,14 +1113,14 @@ function exportAll(){
 async function exportAllRun(list){list=list||items;
   OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',props:'Props',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=list.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
-  for(const it of list){const I=it.info;if(!I||!I.interior)continue;const n=it.name,f2=v=>(+v).toFixed(2);
+  for(const it of list){if(!it.info||!it.info.interior)continue;const I={markers:[],rooms:[],doors:[],lights:[],stairsL:[],...it.info},n=it.name,f2=v=>(+v).toFixed(2);   // generated hollow buildings have no room lists
     if(I.markers.length)files.push([`Gameplay/${n}_markers.csv`,'name,kind,floor,x_cm,y_cm,z_cm,yaw_deg\r\n'+I.markers.map(m=>[m.name,m.kind,m.floor,f2(m.x*100),f2(m.y*100),f2(m.z*100),f2(m.yaw*180/Math.PI)].join(',')).join('\r\n')+'\r\n']);
     files.push([`Gameplay/${n}_rooms.csv`,'id,type,floor,min_x_cm,min_y_cm,max_x_cm,max_y_cm,min_z_cm,max_z_cm\r\n'+I.rooms.map(r=>[r.id,r.type||'',r.floor,r.x0,r.y0,r.x1,r.y1,r.z0,r.z1].map(v=>typeof v==='number'?f2(v*100):v).join(',')).join('\r\n')+'\r\n']);
     files.push([`Gameplay/${n}_doors.csv`,'type,mode,floor,x_cm,y_cm,width_cm\r\n'+I.doors.map(d=>[d.type,d.mode||'normal',d.floor,f2(d.x*100),f2(d.y*100),f2(d.width*100)].join(',')).join('\r\n')+'\r\n']);
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps)])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps,{noHull:true})])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -1092,7 +1132,7 @@ async function exportAllRun(list){list=list||items;
     {const PRE={wall:'BlockAll',slab:'BlockAll',col:'BlockAll',stair:'BlockAll',rail:'BlockAll',glass:'BlockAll',pipe:'NoCollision',light:'NoCollision',marker:'NoCollision',decal:'NoCollision',door:'OverlapAllDynamic',bars:'BlockAll',furniture:'BlockAll',ladder:'OverlapAllDynamic',beam:'NoCollision',water:'OverlapAllDynamic'},rows=it.pieces.filter(q=>q.collide||q.kind==='glass'||q.kind==='bars'||q.kind==='door').map(q=>[q.kind||'',PRE[q.kind]||'BlockAll',q.destr?1:0,f2(q.x*100),f2(q.y*100),f2(q.z*100),f2(q.len*100),f2(q.depth*100),f2(q.height*100),f2((q.yaw||0)*180/Math.PI)].join(','));
       files.push([`Gameplay/${n}_collision.csv`,'kind,collision_preset,breakable,x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'])}
     // modular export: one FBX per room (pieces whose centre lies inside it), origin at the room's minimum corner
-    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(ps,optOn()))])}}
+    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(palApply(ps,PAL),optOn()))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+list.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
   return await zip(files);
@@ -1288,6 +1328,9 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   // the floor below, faint, to line things up
   if(CUS.f>0){g.strokeStyle='#3b4652';g.lineWidth=Math.max(1,.2*CUS.zoom*.5);for(const w of pl.floors[CUS.f-1].walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}}
   for(const r of fl.rooms){const q=customRect(r);g.fillStyle='rgba(60,95,130,.28)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+  for(const r of fl.rooms){const fin=r[5];if(!fin)continue;const q=customRect(r),F=FIN[fin.f];if(F){g.globalAlpha=.45;g.fillStyle=F.c;g.fillRect(X(q.x0)+3,Y(q.y0)+3,(q.x1-q.x0)*Z-6,(q.y1-q.y0)*Z-6);g.globalAlpha=1}
+    if(fin.w){g.strokeStyle=fin.w;g.lineWidth=3;g.strokeRect(X(q.x0)+4,Y(q.y0)+4,(q.x1-q.x0)*Z-8,(q.y1-q.y0)*Z-8)}if(fin.c){g.fillStyle='#e8e2d4';g.font='10px sans-serif';g.fillText(fin.c==='beams'?'beams':'coffered',X(q.x0)+6,Y(q.y1)-6)}}
+  for(const L of fl.lows||[]){g.strokeStyle={counter:'#c9c2b2',bar:'#8a5a3a',rail:'#9aa0a8',glasswall:'#7fd0e0',shelfrow:'#7a7d82'}[L[4]]||'#d9d4c8';g.lineWidth=Math.max(3,Z*(L[4]==='counter'||L[4]==='shelfrow'?.5:.2));g.setLineDash(L[4]==='rail'?[4,3]:[]);g.beginPath();g.moveTo(X(L[0]),Y(L[1]));g.lineTo(X(L[2]),Y(L[3]));g.stroke();g.setLineDash([])}
   // stairwells coming up from the floor below
   if(CUS.f>0)for(const h of customHoles(pl.floors[CUS.f-1],st)){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(X(h.x0/CG),Y(h.y0/CG),(h.x1-h.x0)*CUS.zoom,(h.y1-h.y0)*CUS.zoom)}
   // walls
@@ -1316,7 +1359,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   // what the cursor is about to do
   cusDrawGame(g,X,Y,Z);cusDrawSel(g,X,Y,Z);
   const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
-    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall'||CUS.tool==='plat')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
+    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall'||CUS.tool==='plat'||CUS.tool==='low')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'||CUS.tool==='low'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
       g.strokeStyle='#26a0ff';g.lineWidth=2;g.setLineDash([6,4]);if(CUS.tool==='room')g.strokeRect(X(d[0]),Y(d[1]),(ex-d[0])*Z,(ey-d[1])*Z);else{g.beginPath();g.moveTo(X(d[0]),Y(d[1]));g.lineTo(X(ex),Y(ey));g.stroke()}g.setLineDash([]);
       const w=Math.abs(ex-d[0])*CG,h2=Math.abs(ey-d[1])*CG;$('pInfo').textContent=CUS.tool==='room'?`${w.toFixed(1)} × ${h2.toFixed(1)} m · ${(w*h2).toFixed(1)} m²`:`${Math.max(w,h2).toFixed(1)} m`}
     else{g.fillStyle='#26a0ff';g.beginPath();g.arc(sx,sy,4,0,6.3);g.fill();$('pInfo').textContent=`x ${(hv[0]*CG).toFixed(1)} m · y ${(hv[1]*CG).toFixed(1)} m · floor ${CUS.f+1} of ${pl.floors.length}`}
@@ -1332,7 +1375,10 @@ function cusClose(rebuild){CUS.open=false;$('plan').style.display='none';cusSave
 const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*CG;return[Math.round(((e.clientX-r.left-CUS.ox)/Z)/s)*s,Math.round(((e.clientY-r.top-CUS.oy)/Z)/s)*s]};
 const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
 function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
-$('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pFur').innerHTML=Object.entries(FUR).filter(([,v])=>!v.wall).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pWallItem').innerHTML=Object.entries(FUR).filter(([,v])=>v.wall).map(([k,v])=>`<option value="${k}">${v.n.replace(' (on wall)','')}</option>`).join('');
+$('pFinF').innerHTML+=Object.entries(FIN).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pLowK').innerHTML=Object.entries(LOWS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 // tunnels join: a new point near another tunnel's line (or its points) snaps onto it
 function cusTubeSnap(raw,self){const fl=cusFl(),tol=Math.max(1.2/CG,10/(CUS.zoom*CG));let best=null,bd=tol;
   for(const tb of fl.tubes||[]){if(tb===self)continue;for(const q of tb.pts){const d=Math.hypot(q[0]-raw[0],q[1]-raw[1]);if(d<bd*.7){bd=d/.7;best=[q[0],q[1]]}}
@@ -1346,8 +1392,14 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
   if((t==='sel'||t==='tube')&&!CUS.tubeP){const raw=cusRaw(e);for(const tb of fl.tubes||[])for(let i=0;i<tb.pts.length;i++)if(Math.hypot(tb.pts[i][0]-raw[0],tb.pts[i][1]-raw[1])<Math.max(.5,7/(CUS.zoom*CG))){cusPush();CUS.sd={mode:'tpt',tb,i};return}}
   if(t==='sel'){cusSelDown(e,p);return}
   if(t==='mark'){cusPush();(fl.marks=fl.marks||[]).push({k:$('pMarkK').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
-  if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
-  if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4]&&!fl.rooms[ri][5])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
+  if(t==='room'||t==='wall'||t==='low'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='finish'||t==='unfinish'){const raw=cusRaw(e),r=fl.rooms.find(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(!r){$('pInfo').textContent='Click inside a room';return}cusPush();
+    if(t==='unfinish'){if(r.length>5)r.length=5;if(!r[4])r.length=4}else{while(r.length<5)r.push(undefined);r[5]={f:$('pFinF').value||undefined,w:$('pFinPW').checked?$('pFinWC').value:undefined,s:$('pFinSk').checked||undefined,c:$('pFinC').value||undefined}}
+    cusSave();$('pInfo').textContent=t==='unfinish'?'Finishes removed from that room':'Room finished: '+[FIN[$('pFinF').value]&&FIN[$('pFinF').value].n,$('pFinPW').checked&&'painted walls',$('pFinSk').checked&&'skirting',$('pFinC').value&&'ceiling '+$('pFinC').value].filter(Boolean).join(', ');cusDraw();return}
+  if(t==='wallitem'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.5),k=$('pWallItem').value,F=FUR[k];if(!nw||!F){$('pInfo').textContent='Click close to a wall, on the side the item should hang';return}
+    const line=nw.hor?nw.w[1]:nw.w[0],side=Math.sign((nw.hor?raw[1]:raw[0])-line)||1,th=nw.w[5]||(wallIsExt(fl,nw.w)?.3:.15),off=side*(th/2+F.d[1]/2+.005)/CG,u=Math.round(nw.u*20)/20;
+    cusPush();(fl.items=fl.items||[]).push({k,x:nw.hor?u:line+off,y:nw.hor?line+off:u,dir:nw.hor?0:1});cusSave();cusDraw();return}
   if(t==='measure'){const p=cusPt(e);if(!CUS.measA){CUS.measA=p}else{(CUS.meas=CUS.meas||[]).push({a:CUS.measA,b:p});CUS.measA=null}cusDraw();return}
   if(t==='dmode'){const raw=cusRaw(e),o=fl.ops.find(o=>DOORT.includes(o.t)&&Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(o){const v=$('dmSel').value;cusPush();if(v)o.m=v;else delete o.m;cusSave();$('pInfo').textContent='Door is now: '+(v||'normal');cusDraw()}else $('pInfo').textContent='Click on a door';return}
   if(t==='cyc'){const raw=cusRaw(e),oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){const o=fl.ops[oi],ring=['door','dbl','leaf','arch','bars'],ring2=['win','big','glass'],R=ring.includes(o.t)?ring:ring2,nx=R[(R.indexOf(o.t)+1)%R.length];cusPush();o.t=nx;cusSave();$('pInfo').textContent='Opening is now: '+nx;cusDraw()}return}
@@ -1370,6 +1422,7 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
     const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){fl.items.splice(ii,1);cusSave();cusDraw();return}
     const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
+    const li=(fl.lows||[]).findIndex(L=>{const hor=L[1]===L[3],u=hor?raw[0]:raw[1],v=hor?raw[1]:raw[0],a=hor?L[0]:L[1],b=hor?L[2]:L[3],line=hor?L[1]:L[0];return u>=a-.2&&u<=b+.2&&Math.abs(v-line)<.5});if(li>=0){fl.lows.splice(li,1);cusSave();cusDraw();return}
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
     const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
 pc.addEventListener('pointermove',e=>{if(CUS.slot==='layout'&&!CUS.pan){layMove(e);return}if(CUS.sd){cusSelMove(e);return}
@@ -1379,10 +1432,26 @@ pc.addEventListener('pointerup',e=>{if(CUS.slot==='layout'&&!CUS.pan){layUp(e);r
     for(const q of thin(tp.pts).slice(1))CUS.tubeP.push([+q[0].toFixed(2),+q[1].toFixed(2)]);CUS.tAt=-1e9}cusDraw();return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
   if(CUS.tool==='plat'){if(Math.abs(p[0]-d[0])>=1&&Math.abs(p[1]-d[1])>=1){cusPush();(fl.plats=fl.plats||[]).push({x0:Math.min(p[0],d[0]),y0:Math.min(p[1],d[1]),x1:Math.max(p[0],d[0]),y1:Math.max(p[1],d[1]),h:+$('pPlatH').value});cusSave()}}
   else if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
+  else if(CUS.tool==='low'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=.5){cusPush();(fl.lows=fl.lows||[]).push([Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey),$('pLowK').value]);cusSave()}}
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
 pc.addEventListener('contextmenu',e=>e.preventDefault());
 pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
 document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{if(CUS.tubeP&&b.dataset.t!=='tube')cusTubeDone();CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
+// the toolbar as a ribbon: a row of tabs, the chosen group's tools under it; floors, snap and the main buttons always in view
+(function(){const bar=$('ptb'),groups=[...bar.querySelectorAll(':scope>.g')],label=g=>{const b=g.querySelector(':scope>b');return b?b.textContent.trim():''};
+  const pinned=g=>!label(g)||['Snap','Floor'].includes(label(g)),top=document.createElement('div'),tabs=document.createElement('div'),pins=document.createElement('div'),body=document.createElement('div');
+  top.id='prTop';tabs.id='prTabs';pins.id='prPins';body.id='prBody';top.append(tabs,pins);bar.prepend(top);bar.append(body);
+  const tabOf=new Map();let cur=localStorage.getItem('studioPlanTab')||'Draw';
+  for(const g of groups){if(pinned(g)){pins.append(g);continue}body.append(g);const lb=g.querySelector(':scope>b');if(lb)lb.style.display='none';
+    const t=document.createElement('button');t.textContent=label(g);t.className='prTab '+[...g.classList].filter(c=>c==='po'||c==='lo').join(' ');t.onclick=()=>{cur=label(g);try{localStorage.setItem('studioPlanTab',cur)}catch(e){}ribbonSync()};tabs.append(t);tabOf.set(g,t)}
+  window.ribbonSync=()=>{let shown=null;const vis=g=>g.style.display!=='none'&&getComputedStyle(tabOf.get(g)).display!=='none';
+    for(const[g,t]of tabOf){t.style.display=g.style.display==='none'?'none':'';}
+    for(const[g]of tabOf)if(label(g)===cur&&vis(g))shown=g;if(!shown)for(const[g]of tabOf)if(vis(g)){shown=g;break}
+    for(const[g,t]of tabOf){g.classList.toggle('prOff',g!==shown);t.classList.toggle('on',g===shown)}};
+  const sync0=cusSyncBar;cusSyncBar=function(){sync0.apply(this,arguments);ribbonSync()};ribbonSync();
+  // piece/layout mode and the interior theme group switch groups on and off: keep the tabs in step
+  const mo=new MutationObserver(()=>ribbonSync());mo.observe($('plan'),{attributes:true,attributeFilter:['class']});for(const g of groups)mo.observe(g,{attributes:true,attributeFilter:['style']})})();
+
 $('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
@@ -1469,13 +1538,20 @@ function bakeForTerrain(it,cap){
     if(p.x-hx<x0)x0=p.x-hx;if(p.x+hx>x1)x1=p.x+hx;if(p.y-hy<y0)y0=p.y-hy;if(p.y+hy>y1)y1=p.y+hy;if(p.z<z0)z0=p.z;if(p.z+p.height>z1)z1=p.z+p.height}
   if(!list.length)return null;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,r2=v=>Math.round(v*100)/100;
-  return{w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
+  return{origin:[cx,cy,z0],w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
 }
+// the full-detail mesh goes along too (IndexedDB, it can be large): the terrain tool's exports use it for this building
+function blSaveFull(n,it,[cx,cy,z0],ver){try{
+  const text=fbxPack('SM_TT_Bld_lib'+n.replace(/[^A-Za-z0-9]+/g,''),it.pieces.map(p=>({...p,x:p.x-cx,y:p.y-cy,z:p.z-z0})));
+  const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
+  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,ver},n);tx.oncomplete=()=>db.close()}}
+  catch(e){console.error('full mesh for the terrain library not saved',e)}}
 $('toTerrain').onclick=()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
   const n=(prompt('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,''))||'').trim().slice(0,40);if(!n)return;
   const b=bakeForTerrain(it,1500);if(!b){toast('That building has nothing the terrain tools can draw');return}
-  const L=blGet(),old=L[n];L[n]={name:n,...b,ver:((old&&old.ver)||0)+1,date:Date.now()};
+  const{origin,...keep}=b,L=blGet(),old=L[n],ver=((old&&old.ver)||0)+1;L[n]={name:n,...keep,ver,date:Date.now()};
   try{localStorage.setItem(BL_KEY,JSON.stringify(L))}catch(e){toast('Could not save: browser storage is full');return}
+  blSaveFull(n,it,origin,ver);
   toast(`Saved "${n}" for the terrain tools (${b.parts.length} parts, ${b.w} x ${b.d} x ${b.h} m)`)};
 pfFill();
 $('pPref').onclick=()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=(prompt('Name for this prefab:','Room 1')||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};

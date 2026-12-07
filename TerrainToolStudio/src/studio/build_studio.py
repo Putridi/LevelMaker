@@ -162,7 +162,11 @@ def between(a, b):
 
 
 lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'), between('function crc32(d){', 'function staticMeshActors(')])
-page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
+# the Unreal import script in the export zip gives the meshes the same shared colour materials as the plugin
+_py = read(os.path.join(HERE, '..', '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'))
+_col = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
+assert '`' not in _col and '${' not in _col and chr(92) not in _col
+page = read(HERE + '/maker.html').replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))

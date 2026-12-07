@@ -37,6 +37,11 @@
 #include "IAssetTools.h"
 #include "AssetImportTask.h"
 #include "ObjectTools.h"
+#if __has_include("AssetRegistry/AssetRegistryModule.h")
+#include "AssetRegistry/AssetRegistryModule.h"
+#else
+#include "AssetRegistryModule.h"
+#endif
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "MaterialEditingLibrary.h"
@@ -730,7 +735,8 @@ public:
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped.")).Text(LOCTEXT("Pack", "Import block-out folder...")).OnClicked(this, &STerrainMeshPanel::OnImportFolder)]
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("RecolourT", "For meshes already in the folder above (imported by hand, or before this button existed) that came in grey: every material named M_TT_rrggbb becomes an instance of M_TT_Master with that colour.")).Text(LOCTEXT("Recolour", "Give colours to meshes in this folder")).OnClicked(this, &STerrainMeshPanel::OnRecolour)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 				[
@@ -896,70 +902,96 @@ private:
 			UMaterialEditingLibrary::RecompileMaterial(Master);
 			Master->MarkPackageDirty();
 		}
-		int32 Made = 0;
+		// every slot whose slot name or material name holds M_TT_rrggbb gets the instance for that colour, so this works
+		// whatever the importer called (or returned) the materials
+		auto HexIn = [](const FString& Text) -> FString
+		{
+			const int32 At = Text.Find(TEXT("M_TT_"));
+			if (At == INDEX_NONE || Text.Len() < At + 11)
+			{
+				return FString();
+			}
+			const FString Hex = Text.Mid(At + 5, 6).ToLower();
+			for (TCHAR C : Hex)
+			{
+				if (!FChar::IsHexDigit(C))
+				{
+					return FString();
+				}
+			}
+			return Hex;
+		};
+		TMap<FString, UMaterialInstanceConstant*> Made;
+		TSet<UMaterialInterface*> Replaced;
+		for (UStaticMesh* SM : Meshes)
+		{
+#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
+			const TArray<FStaticMaterial>& Slots = SM->GetStaticMaterials();
+#else
+			const TArray<FStaticMaterial>& Slots = SM->StaticMaterials;
+#endif
+			for (int32 i = 0; i < Slots.Num(); i++)
+			{
+				UMaterialInterface* Cur = SM->GetMaterial(i);
+				FString Hex = HexIn(Slots[i].MaterialSlotName.ToString());
+				if (Hex.IsEmpty() && Cur)
+				{
+					Hex = HexIn(Cur->GetName());
+				}
+				if (Hex.IsEmpty())
+				{
+					continue;
+				}
+				UMaterialInstanceConstant** Have = Made.Find(Hex);
+				UMaterialInstanceConstant* Inst = Have ? *Have : nullptr;
+				if (!Inst)
+				{
+					const FString InstName = TEXT("MI_TT_") + Hex;
+					const FString InstPath = MatDir + TEXT("/") + InstName;
+					if (FPackageName::DoesPackageExist(InstPath))
+					{
+						Inst = LoadObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
+					}
+					if (!Inst)
+					{
+						UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
+						Factory->InitialParent = Master;
+						Inst = Cast<UMaterialInstanceConstant>(Tools.Get().CreateAsset(InstName, MatDir, UMaterialInstanceConstant::StaticClass(), Factory));
+						if (!Inst)
+						{
+							continue;
+						}
+						UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Inst, TEXT("Colour"), FLinearColor(FColor::FromHex(Hex)));
+						UMaterialEditingLibrary::UpdateMaterialInstance(Inst);
+						Inst->MarkPackageDirty();
+					}
+					Made.Add(Hex, Inst);
+				}
+				if (Cur != Inst)
+				{
+					if (Cur)
+					{
+						Replaced.Add(Cur);
+					}
+					SM->SetMaterial(i, Inst);
+					SM->MarkPackageDirty();
+				}
+			}
+		}
+		// the importer's own copies of these colours are no longer used: remove the ones this import made
 		TArray<UObject*> Old;
 		for (const TPair<FString, UMaterialInterface*>& It : Canon)
 		{
-			// only the tool's flat colours: M_TT_ followed by six hex digits
-			const FString& Name = It.Key;
-			if (!Name.StartsWith(TEXT("M_TT_")) || Name.Len() != 11)
+			if (Replaced.Contains(It.Value) && !HexIn(It.Key).IsEmpty())
 			{
-				continue;
+				Old.Add(It.Value);
 			}
-			const FString Hex = Name.Mid(5);
-			bool bHex = true;
-			for (TCHAR C : Hex)
-			{
-				bHex &= FChar::IsHexDigit(C);
-			}
-			if (!bHex)
-			{
-				continue;
-			}
-			const FString InstName = TEXT("MI_TT_") + Hex;
-			const FString InstPath = MatDir + TEXT("/") + InstName;
-			UMaterialInstanceConstant* Inst = nullptr;
-			if (FPackageName::DoesPackageExist(InstPath))
-			{
-				Inst = LoadObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
-			}
-			if (!Inst)
-			{
-				UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
-				Factory->InitialParent = Master;
-				Inst = Cast<UMaterialInstanceConstant>(Tools.Get().CreateAsset(InstName, MatDir, UMaterialInstanceConstant::StaticClass(), Factory));
-			}
-			if (!Inst)
-			{
-				continue;
-			}
-			UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Inst, TEXT("Colour"), FLinearColor(FColor::FromHex(Hex)));
-			UMaterialEditingLibrary::UpdateMaterialInstance(Inst);
-			Inst->MarkPackageDirty();
-			for (UStaticMesh* SM : Meshes)
-			{
-#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
-				const int32 Slots = SM->GetStaticMaterials().Num();
-#else
-				const int32 Slots = SM->StaticMaterials.Num();
-#endif
-				for (int32 i = 0; i < Slots; i++)
-				{
-					if (SM->GetMaterial(i) == It.Value)
-					{
-						SM->SetMaterial(i, Inst);
-						SM->MarkPackageDirty();
-					}
-				}
-			}
-			Old.Add(It.Value);
-			Made++;
 		}
 		if (Old.Num() > 0)
 		{
 			ObjectTools::DeleteObjects(Old, false);
 		}
-		return Made;
+		return Made.Num();
 	}
 
 	// Files and their destination folders; imports them without dialogs and reports what came in.
@@ -1080,6 +1112,29 @@ private:
 		Import(Files, Folders);
 		return FReply::Handled();
 	}
+
+	FReply OnRecolour()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		FAssetRegistryModule& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
+		TArray<FAssetData> Assets;
+		Registry.Get().GetAssetsByPath(FName(*Dest), Assets, true);
+		TArray<UStaticMesh*> Meshes;
+		for (const FAssetData& A : Assets)
+		{
+			if (UStaticMesh* SM = Cast<UStaticMesh>(A.GetAsset()))
+			{
+				Meshes.Add(SM);
+			}
+		}
+		const TMap<FString, UMaterialInterface*> None;
+		const int32 Colours = MakeInstances(None, Meshes);
+		Status = FString::Printf(TEXT("%d meshes in %s checked; %d colours are instances of M_TT_Master in %s/Materials. Save All to keep it."), Meshes.Num(), *Dest, Colours, *Dest);
+		return FReply::Handled();
+	}
 };
 
 
@@ -1117,7 +1172,8 @@ public:
 						"3. Accept: fills the Foliage tool and places the plants.\n\n"
 						"MESHES TAB\n"
 						"1. Pick the Content Browser folder the meshes should be saved in (or type a /Game/... path). Right-click a folder to make a new one. It is remembered per project.\n"
-						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n\n"
+						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n"
+						"3. Colours come across as one master material (M_TT_Master) with an instance per colour (MI_TT_rrggbb) in <folder>/Materials. Meshes that came in grey before: 'Give colours to meshes in this folder'. Edit M_TT_Master once (for example add a texture) to change every block-out.\n\n"
 						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
 						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
 				]

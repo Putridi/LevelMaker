@@ -117,4 +117,27 @@ Positions assume the landscape was imported with the Location and Scale from the
 terrain tool (map centred on the world origin, height 0 at Z = 0).
 """ + s[b:]
 
+# the level script gives the block-outs their colours too: one master material and an instance per colour
+import os
+_py = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'), encoding='utf-8').read()
+_blk = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
+assert '"' not in _blk and '\\' not in _blk, 'keep the colours block free of double quotes and backslashes'
+rep('\\n\\n\\ndef import_blocks():', '\\n\\n\\n' + _blk.rstrip('\n').replace('\n', '\\n') + '\\n\\n\\ndef import_blocks():')
+rep("import_asset_tasks(tasks)\\n    return len(tasks)", "import_asset_tasks(tasks)\\n    colour_meshes([FOLDER + '/' + i['name'] for i in data['library'] if not i.get('ref') and i['name'] not in swaps], FOLDER + '/Materials')\\n    return len(tasks)")
+
+# Building Maker buildings mixed into the procedural tools (libMix / libFields in sites.js)
+rep("pickType=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};\n  const house=", "pickType=libMix(f,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});\n  const house=")
+rep("const pickType=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};", "const pickType=libMix(cfg,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});")
+rep("pickType=()=>{let k=r()*total;for(const[t,w]of Object.entries(style.mix))if((k-=w)<=0)return t;return Object.keys(style.mix)[0]};", "pickType=libMix(v,r,()=>{let k=r()*total;for(const[t,w]of Object.entries(style.mix))if((k-=w)<=0)return t;return Object.keys(style.mix)[0]});")
+rep("range('Garages',0,1,.05,c,'garage'),", "range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),")
+rep("range('How built-up',.1,1,.05,v,'density'),", "range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),")
+rep("range('Village clusters',0,12,1,f,'clusters'),", "range('Village clusters',0,12,1,f,'clusters'),...libFields(range,choose,f),")
+
+rep("seed:v.seed,first,", "seed:v.seed,first,lib:v.lib,libPick:v.libPick,", 2)
+# library buildings go out as their full-detail Building Maker mesh when one was saved with them
+rep("const{g:model,b:size}=list[list.length>>1];", "let{g:model,b:size}=list[list.length>>1];const full=libFull(type);if(full)size=full.size;")
+rep("size:[size.w*100,size.d*100,size.h*100],parts:model.parts}", "size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx}:{})}")
+rep('map(i=>[`${dir}/Meshes/${i.name}.fbx`,fbx(i.name,i.parts)])', 'map(i=>[`${dir}/Meshes/${i.name}.fbx`,i.fbx||fbx(i.name,i.parts)])')
+rep("library:level.library.map(({parts,...i})=>i)", "library:level.library.map(({parts,fbx:_full,...i})=>i)")
+
 open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)

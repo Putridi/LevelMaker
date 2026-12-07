@@ -12,12 +12,29 @@ function syncLib(f){
   STYLES.library={...STYLES.europe,label:'Your buildings (from the Building Maker)',mix:Object.keys(mix).length?mix:{house:1},first:undefined,out:undefined,wall:'none'};
 }
 const libNames=()=>Object.keys(BUILD).filter(k=>k.startsWith('lib:')).map(k=>[k.slice(4),'★ '+k.slice(4)]);
+// The full-detail mesh of each library building, as the Building Maker exported it (IndexedDB "studioBuildMeshes",
+// name -> {fbx,ver}). Exports use it in place of the simplified parts when its version matches the building's.
+const LIBFULL=new Map();
+function loadLibFull(){try{const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
+  q.onsuccess=()=>{const db=q.result;const c=db.transaction('m').objectStore('m').openCursor();c.onsuccess=()=>{const k=c.result;if(!k){db.close();return}LIBFULL.set(k.key,k.value);k.continue()}}}catch(e){}}
+function libFull(type){if(typeof type!=='string'||!type.startsWith('lib:'))return null;const n=type.slice(4),e=LIBFULL.get(n),L=(features.libs&&features.libs[n])||(BUILD[type]&&BUILD[type].lib);
+  if(!e||!L||e.ver!==L.ver)return null;return{fbx:e.fbx,size:{w:L.w,d:L.d,h:L.h}}}
+loadLibFull();
+// the procedural tools (houses along roads, villages, farm fields, cities) can mix in library buildings:
+// owner.lib is the share (0..1) and owner.libPick one name, or '' for any of them. With no share the
+// random sequence is untouched, so existing layouts come out the same.
+function libMix(owner,r,pick){const share=+(owner&&owner.lib)||0;if(!(share>0))return pick;
+  const keys=Object.keys(BUILD).filter(k=>k.startsWith('lib:')&&(!owner.libPick||k==='lib:'+owner.libPick));if(!keys.length)return pick;
+  return()=>r()<share?keys[Math.floor(r()*keys.length)]:pick()}
+function libFields(range,choose,o){o.lib??=0;const L=libNames();
+  if(!L.length)return[el('p',{textContent:'Your own buildings: send some from the Building Maker (Send to terrain library) and they can be mixed in here.'})];
+  return[range('Your buildings mixed in',0,1,.05,o,'lib'),choose('Which of your buildings',[['','Any of them'],...L],o.libPick||'',v=>o.libPick=v)]}
 // copies the library data of every placed library building into the project
 function adoptLibs(){
   features.libs=features.libs||{};
   for(const b of features.buildings)if(typeof b.type==='string'&&b.type.startsWith('lib:')){const n=b.type.slice(4);if(!features.libs[n]&&BUILD[b.type])features.libs[n]=BUILD[b.type].lib}
 }
-function refreshLibs(){const st=libStore();change(()=>{features.libs=features.libs||{};for(const n of Object.keys(features.libs))if(st[n])features.libs[n]=st[n];syncLib()})}
+function refreshLibs(){loadLibFull();const st=libStore();change(()=>{features.libs=features.libs||{};for(const n of Object.keys(features.libs))if(st[n])features.libs[n]=st[n];syncLib()})}
 // a library building is a list of parts, each [shape,x,y,z,len,depth,height,yaw,colour]; they follow the building's size sliders
 function customKit(b,t,put){
   const L=(features.libs&&features.libs[t.custom])||t.lib;if(!L||!L.parts)return;
@@ -468,6 +485,7 @@ function exportBuildingFbx(o){
   const n=features.buildings.indexOf(o);if(n<0)return;
   const key=`SM_TT_B${String(n).padStart(4,'0')}_`,g=unrealMeshes().find(m=>m.name.startsWith(key));
   if(!g){alert('This building has no shape to export yet.');return}
-  const name=g.name.replace(/[^A-Za-z0-9_]+/g,'_');
-  download(new Blob([fbx(name,g.parts)],{type:'application/octet-stream'}),name+'.fbx');
+  const name=g.name.replace(/[^A-Za-z0-9_]+/g,'_'),full=libFull(o.type);
+  // a Building Maker building goes out as its full-detail mesh (at its own size; scale it in the engine if you resized it here)
+  download(new Blob([full?full.fbx:fbx(name,g.parts)],{type:'application/octet-stream'}),name+'.fbx');
 }
