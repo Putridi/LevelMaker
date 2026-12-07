@@ -61,5 +61,16 @@ rep("range('Layout seed',0,99,1,v,'seed')", "range('Damaged buildings',0,1,.05,v
 rep("change(()=>village(u,v,radiusM()))", "change(()=>{const n0=features.buildings.length;village(u,v,radiusM());ruinFrom(n0,opt.village.ruin,opt.village.seed)})")
 rep("const v=opt.village,main=villageAlong(d.pts);", "const v=opt.village,n0=features.buildings.length,main=villageAlong(d.pts);ruinFrom(n0,v.ruin,v.seed);")
 
+# the Garages tool: draw an area like farmland
+rep("const isRegion=t=>t==='fwall'||t==='ffield'||", "const isRegion=t=>t==='fwall'||t==='fgarage'||t==='ffield'||")
+rep("const NEEDS={fcity:3,", "const NEEDS={fgarage:3,fcity:3,")
+rep("'fvillage','fsite',", "'fvillage','fsite','fgarage',")
+rep('<button data-t="fsite">Site</button>', '<button data-t="fsite">Site</button><button data-t="fgarage">Garages</button>')
+rep("fsite:'Click the map to place a site", "fgarage:'Click corners round an area, or drag to paint its edge. Right-click to finish: it fills with rows of lock-up garages.',fsite:'Click the map to place a site")
+rep("if(tool==='froad'||tool==='fwall'||tool==='ffield'||", "if(tool==='froad'||tool==='fwall'||tool==='fgarage'||tool==='ffield'||")
+rep("    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}", "    else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}\n    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}")
+rep("  else if(tool==='ffield'){rows.push(head('New farmland')", "  else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));\n  else if(tool==='ffield'){rows.push(head('New farmland')")
+rep("site:{kind:'dock',", "garage:{align:true,angle:0,bays:10,lane:6,passage:4,density:.95,heightVar:.3,damage:0,paved:true,wall:'concrete',seed:5},site:{kind:'dock',")
+
 open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)
 print('ok', len(s))

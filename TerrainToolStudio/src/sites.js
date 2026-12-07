@@ -120,6 +120,16 @@ function siteKit(b,t,colour,put){
   if(k==='logbarn'){const rise=Math.min(5,w*.55),roofC=t.roofColour||'#8a8d86',dark='#4a3a2c';
     put(0,0,{len:w,depth:d,height:h,colour});for(let i=1;i<Math.floor(h/.4);i++){for(const s2 of[-1,1])put(s2*(w/2+.02),0,{len:.05,depth:d+.1,height:.08,lift:i*.4,colour:dark});put(0,d/2+.02,{len:w+.1,depth:.05,height:.08,lift:i*.4,colour:dark})}
     put(0,0,{shape:'gable',len:d+1.2,depth:w+1.6,height:rise,lift:h,colour:roofC,yaw:b.rot+Math.PI/2});put(0,d/2+.05,{len:w*.42,depth:.1,height:h*.85,colour:'#5a4632'});for(let i=0;i<5;i++)put(0,d/2+.03,{len:w*(1-(i+.6)/5.2)+.1,depth:.06,height:rise/5+.02,lift:h+i*rise/5,colour:'#6a553f'});return}
+  if(k==='garagerow'){   // one row of lock-up garages; the doors face +y (the lane)
+    const bays=Math.max(1,Math.round(w/3.2)),bw=w/bays,DOORS=['#9b2f2a','#b34a3a','#3f5f8a','#4a6fa0','#6a7d86','#4f6b4a','#8a8a86','#7a3b3b','#c9a02b','#6a4f3a','#a8a8a2'];
+    put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{len:w+.2,depth:d+.2,height:.25,colour:'#8a857b'});
+    put(0,0,{shape:'gable',len:w+.4,depth:d+.8,height:.55,lift:h,colour:'#44464a'});
+    put(0,d/2+.4,{len:w+.2,depth:.8,height:.12,lift:h-.1,colour:'#3a3c40'});
+    for(let i=0;i<bays;i++){const x=(i+.5)*bw-w/2,k2=((tone*131+i*17)%100);
+      put(x,d/2+.03,{len:bw*.94,depth:.06,height:2.55,colour:'#8d887e'});
+      put(x,d/2+.06,{len:bw*.8,depth:.08,height:2.3,lift:.05,colour:k2%13===0?'#1f1f1f':DOORS[(tone+i*3+k2)%DOORS.length]});
+      if(k2%7===0)put(x+bw*.2,d/2+.12,{len:.2,depth:.06,height:.3,lift:.9,colour:'#3a3a38'})}
+    return}
   if(k==='shop'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.9,depth:.1,height:2.4,lift:.3,colour:'#2d3d46'});
     put(0,d/2+.9,{len:w*.94,depth:1.8,height:.15,lift:2.9,colour:['#a33a2c','#2f5f87','#3d7a4a','#b58a2a'][tone%4]});
     if(h>5)for(const i of[-1,1])put(i*w*.25,d/2+.03,{len:w*.18,depth:.1,height:1.2,lift:4.2,colour:'#2d3d46'});
@@ -157,6 +167,8 @@ Object.assign(BUILD,{
   izbalog:{label:'Russian log house (gable to the street)',w:[7,9],d:[9,12],h:2.8,roof:'gable',colour:'#7c5b3f',colours:['#7c5b3f','#6d5640','#8a6a48','#76593f'],roofColour:'#6a665f',site:'izba'},
   izbaboard:{label:'Russian clapboard house (painted)',w:[7,9],d:[9,13],h:2.7,roof:'gable',colour:'#5f8a54',colours:['#5f8a54','#c9b46a','#7a9a8a','#8fa6b8','#b9a46a'],roofColour:'#6b5a52',board:true,site:'izba'},
   logbarn:{label:'Log barn / outbuilding',w:[8,11],d:[11,16],h:3.4,roof:'gable',colour:'#7a6045',roofColour:'#8a8d86',site:'logbarn'},
+  garagerow:{label:'Garage row (brick lock-ups)',w:[26,40],d:[6,6],h:2.8,roof:'gable',colour:'#c9b79a',colours:['#c9b79a','#b99a78','#d4c8ae','#a9a294','#b0705a'],site:'garagerow'},
+  garageslab:{label:'Garage lane paving',w:[30,40],d:[20,20],h:.1,roof:'flat',colour:'#6f7176',site:'slab'},
   shop:{label:'Shop with awning',w:[6,10],d:[8,12],h:7,roof:'gable',colour:'#d8c9ae',colours:['#d8c9ae','#c9b79a','#e0d6c0','#bfae96'],site:'shop'}});
 // towns with shops along the street (Village tool)
 STYLES.sovietrural.mix={izba:4,izbalog:4,izbaboard:4,logbarn:1,shed:3};
@@ -361,3 +373,49 @@ function importAsset(){
 function exportLib(){const L=libStore();if(!Object.keys(L).length)return alert('The library is empty. Send buildings from the Building Maker, or import some first.');
   download(new Blob([JSON.stringify({app:'terrain-buildlib',buildings:L})],{type:'application/json'}),'my-building-library.json')}
 const libButtons=button=>el('div',{className:'row'},button('Import asset (.obj / .json)…',importAsset),button('Export library…',exportLib));
+
+/* --- garage blocks: the big mazes of lock-up garages found in Russian and eastern European towns --- */
+// Draw an area like farmland. It fills with back-to-back rows of garages (doors facing the lanes), with cross passages.
+function addGarages(pts,o){
+  const m=mapM(),id=newId(),r=rng(o.seed*131+7),P=pts.map(q=>[q[0]*m,q[1]*m]);
+  const cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
+  let ang=o.angle/57.2958;
+  if(o.align){let best=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);if(l>best){best=l;ang=Math.atan2(q[1]-p[1],q[0]-p[0])}})}
+  const co=Math.cos(ang),si=Math.sin(ang),W=(a,b)=>[cx+a*co-b*si,cy+a*si+b*co];
+  const A=P.map(p=>(p[0]-cx)*co+(p[1]-cy)*si),Bq=P.map(p=>-(p[0]-cx)*si+(p[1]-cy)*co);
+  const a0=Math.min(...A),a1=Math.max(...A),b0=Math.min(...Bq),b1=Math.max(...Bq),rowD=6,bay=3.2,rowL=Math.max(3,Math.round(o.bays))*bay,lane=o.lane,pitch=rowD*2+lane,passage=o.passage;
+  const inside=(a,b)=>{const q=W(a,b);return inPoly(q,P)&&q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6};
+  const fit=(a,b,L)=>{for(const da of[-L/2,L/2])for(const db of[-rowD/2,rowD/2])if(!inside(a+da,b+db))return false;return true};
+  let made=0;
+  const add=(a,b,L,flip,slab)=>{
+    const q=W(a,b),t=BUILD[slab?'garageslab':'garagerow'];
+    if(features.buildings.length>=3000)return false;
+    features.buildings.push({type:slab?'garageslab':'garagerow',u:q[0]/m,v:q[1]/m,rot:ang+(flip?Math.PI:0),w:+L.toFixed(1),d:slab?+(pitch).toFixed(1):rowD,h:slab?.1:+(2.6+r()*.5*o.heightVar*2).toFixed(2),roof:t.roof,blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0});made++;return true};
+  for(let b=b0+lane/2+rowD;b+rowD+lane/2<=b1+rowD;b+=pitch){
+    // one block: two rows back to back, the lower row's doors face the lane below it
+    for(let a=a0;a<a1;a+=rowL+passage){
+      let L=Math.min(rowL,a1-a);if(L<bay*3)continue;
+      const ac=a+L/2;
+      let ok1=fit(ac,b-rowD/2,L),ok2=fit(ac,b+rowD/2,L);
+      // trim a row that sticks out of the area down to the bays that fit
+      if(!ok1&&!ok2){const k=Math.floor(L/bay)-2;if(k<3)continue;L=k*bay;const a2=a+L/2;ok1=fit(a2,b-rowD/2,L);ok2=fit(a2,b+rowD/2,L);if(!ok1&&!ok2)continue}
+      const ac2=a+L/2;
+      if(o.paved&&(ok1||ok2))add(ac2,b,L,false,true);
+      if(ok1&&r()<o.density)add(ac2,b-rowD/2,L,true);
+      if(ok2&&r()<o.density)add(ac2,b+rowD/2,L,false);
+    }
+  }
+  if(o.wall&&o.wall!=='none'){const ring=P.concat([P[0]]).map(p=>[clamp(p[0],6,m-6)/m,clamp(p[1],6,m-6)/m]);features.walls.push({kind:o.wall,height:WALLS[o.wall].height,pts:ring,closed:true,site:id})}
+  ruinFrom(features.buildings.length-made,o.damage,o.seed);
+  lastSite=id;return id;
+}
+function garageFields(range,choose,button,head,tick){
+  const o=opt.garage;
+  return[head('New garage blocks'),el('p',{textContent:'Click corners round the area (or drag to paint its edge), then right-click or press the button. It fills with rows of lock-up garages with lanes between them.'}),
+    tick('Line the rows up with the longest edge',o,'align'),...(o.align?[]:[range('Row direction',0,179,1,o,'angle','°')]),
+    range('Garages per row',4,24,1,o,'bays'),range('Lane width',3,12,.5,o,'lane',' m'),range('Cross passage',2,10,.5,o,'passage',' m'),
+    range('Fill (how many rows are built)',.3,1,.05,o,'density'),range('Height variety',0,1,.05,o,'heightVar'),range('Damaged / ruined',0,1,.05,o,'damage'),
+    tick('Paved lanes',o,'paved'),choose('Fence round the area',[['none','None'],['concrete','Concrete panel wall'],['wire','Barbed wire'],['fence','Fence']],o.wall,v=>o.wall=v),
+    range('Layout seed',0,99,1,o,'seed'),el('div',{className:'row'},button('Create garage blocks',finishDraft)),
+    el('div',{className:'row'},button('Remove last garages',()=>{if(lastSite)removeSite(lastSite);lastSite=null}))]
+}

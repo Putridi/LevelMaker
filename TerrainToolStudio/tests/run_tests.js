@@ -262,6 +262,8 @@ const suites = {
       });
       ok(`${ed}: nine site kinds, all build`, r.kinds === 9 && r.bad.length === 0, r);
       ok(`${ed}: Russian houses have carved frames and log courses`, r.izba.every(n => n >= 20) && /izbalog/.test(r.mix) && /izbaboard/.test(r.mix), r.izba);
+      const g = await p.evaluate(async () => { features = emptyFeatures(); featVersion++; const pts = [[.45, .45], [.56, .45], [.56, .55], [.45, .55]]; change(() => { addGarages(pts, opt.garage); }); await new Promise(r => setTimeout(r, 250)); const rows = features.buildings.filter(b => b.type === 'garagerow'), P = pieces().length; const inside = rows.every(b => b.u > .44 && b.u < .57 && b.v > .44 && b.v < .56); return { rows: rows.length, slabs: features.buildings.filter(b => b.type === 'garageslab').length, walls: features.walls.length, P, inside, tool: !!document.querySelector('[data-t="fgarage"]') }; });
+      ok(`${ed}: garage blocks fill a drawn area`, g.rows >= 6 && g.inside && g.walls === 1 && g.P > 100 && g.tool, g);
       ok(`${ed}: Site tool, import, containers and dam wall exist`, r.tool);
       ok(`${ed}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
       await p.close();
