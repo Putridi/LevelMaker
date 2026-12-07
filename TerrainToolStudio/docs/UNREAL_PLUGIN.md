@@ -9,6 +9,8 @@
 - **UE 5.8 (`F:\UE_5.8`)**: built and loads in the editor on the user's PC (toolbar button seen; panel features not yet tested hands-on). The **Meshes tab** (Content Browser folder picker, import block-out export folder, import custom .fbx/.obj/.glb/.gltf via `UAssetImportTask`, folder remembered in the project's editor ini) was added afterwards and has NOT been compiled yet. `BUILD_NATIVE.bat` compiles. First run gave real errors, now fixed in source with `ENGINE_MAJOR_VERSION` branches (foliage `AddInstance/RemoveInstances/Refresh`, `EditorLayerSettings` is UE4-only, `#include "Selection.h"`, `const void*` window handle, `OnPaint` renamed `OnPaintClicked`). **Not recompiled since**: do that first.
 - Remaining warnings are deprecations (`GetLayersFromMaterial`, `FLandscapeEditorLayerSettings`, `SetAlphaData` args). They may become errors in a later engine; migrate to `UE::Landscape::RetrieveTargetLayerNamesFromMaterial` and target-layer settings when needed.
 
+Note: `BUILD_NATIVE.bat` copies `desktop/plugin/TerrainToolStudio/Content/Python/terraintool.py` into the built plugin's `Content/Python`, so the native plugin alone is enough (the window's buttons call that script); the separate Python plugin is only needed for its Tools-menu entries. The window now shows Python errors in its status line.
+
 ## How to build (Windows)
 1. Install Visual Studio with the "Game development with C++" workload (VS 2022 or newer for UE 5.x).
 2. Open PowerShell in `TerrainToolStudio\desktop\plugin_native\TerrainToolStudioNative` and run `.\BUILD_NATIVE.bat "F:\UE_5.8"` (or double-click it and type the engine folder). The engine folder is the one that contains `Engine\Build\BatchFiles\RunUAT.bat`.

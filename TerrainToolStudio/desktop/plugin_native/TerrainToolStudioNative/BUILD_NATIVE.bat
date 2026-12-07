@@ -36,6 +36,14 @@ rem fresh short-path copy, without any earlier build output
 if exist "%WORK%" rmdir /S /Q "%WORK%"
 mkdir "%WORK%\Plugin" >nul 2>&1
 robocopy "%SRC%." "%WORK%\Plugin" /E /XD Built Intermediate Binaries Saved /XF build_log.txt /NFL /NDL /NJH /NJS /NP >nul
+rem bundle the Python half (terraintool.py) so this one plugin is all a project needs
+mkdir "%WORK%\Plugin\Content\Python" >nul 2>&1
+copy /Y "%~dp0..\plugin\TerrainToolStudio\Content\Python\terraintool.py" "%WORK%\Plugin\Content\Python\" >nul
+if not exist "%WORK%\Plugin\Content\Python\terraintool.py" (
+  echo Could not find ..\plugin\TerrainToolStudio\Content\Python\terraintool.py next to this folder. Keep the whole desktop folder together.
+  pause
+  exit /b 1
+)
 if not exist "%WORK%\Plugin\TerrainToolStudioNative.uplugin" (
   echo Could not copy the plugin to %WORK%. Is the drive writable?
   pause
