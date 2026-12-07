@@ -46,6 +46,30 @@ typedef TSharedPtr<FString> FStrPtr;
 
 namespace
 {
+	// Runs a Python statement and says what went wrong (for example the Python plugin is not installed) instead of failing silently.
+	static bool RunTerrainPython(const FString& Command, FString& Error)
+	{
+		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
+		if (!Python)
+		{
+			Error = TEXT("The Python Editor Script plugin is not running (turn it on under Edit > Plugins and restart).");
+			return false;
+		}
+		FPythonCommandEx Ex;
+		Ex.Command = Command;
+		Ex.ExecutionMode = EPythonCommandExecutionMode::ExecuteStatement;
+		if (Python->ExecPythonCommandEx(Ex))
+		{
+			return true;
+		}
+		Error = Ex.CommandResult;
+		if (Error.Contains(TEXT("terraintool")) && Error.Contains(TEXT("No module")))
+		{
+			Error = TEXT("The Terrain Tool Studio Python plugin is not installed. Copy desktop/plugin/TerrainToolStudio into YourProject/Plugins/ and restart Unreal. This window needs both plugins.");
+		}
+		return false;
+	}
+
 	// which words in a Terrain Tool layer name point at which words in an engine layer name (first match wins); the same table the Python plugin uses
 	struct FWords { const TCHAR* Mine[8]; const TCHAR* Theirs[5]; };
 	static const FWords GWords[] = {
@@ -409,7 +433,12 @@ private:
 		}
 		else if (Python)
 		{
-			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder));
+			FString Err;
+			if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder), Err))
+			{
+				Status = TEXT("Could not show the albedo: ") + Err;
+				return FReply::Handled();
+			}
 			Status = TEXT("The albedo is now the landscape's material, so you can see the layout, layers and colours. Use the other button to paint your material's own layers.");
 		}
 		return FReply::Handled();
@@ -458,7 +487,12 @@ private:
 			IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
 			if (Python)
 			{
-				Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint_from_file(r'%s')"), *Temp));
+				FString Err;
+				if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.paint_from_file(r'%s')"), *Temp), Err))
+				{
+					Status = TEXT("Painting failed: ") + Err;
+					return FReply::Handled();
+				}
 				Status = TEXT("Painted. Details are in the Output Log (filter on LogPython). Save the level to keep it.");
 			}
 			else
@@ -635,7 +669,12 @@ private:
 		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
 		if (Python)
 		{
-			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.place_foliage_from_file(r'%s')"), *Temp));
+			FString Err;
+			if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.place_foliage_from_file(r'%s')"), *Temp), Err))
+			{
+				Status = TEXT("Placing failed: ") + Err;
+				return FReply::Handled();
+			}
 			Status = TEXT("Done. The Foliage tool now has these meshes and the plants are placed. Details are in the Output Log (LogPython). Save the level to keep it.");
 		}
 		else
