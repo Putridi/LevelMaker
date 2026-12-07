@@ -31,6 +31,13 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "IPythonScriptPlugin.h"
+#include "ContentBrowserModule.h"
+#include "IContentBrowserSingleton.h"
+#include "AssetToolsModule.h"
+#include "IAssetTools.h"
+#include "AssetImportTask.h"
+#include "HAL/FileManager.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Runtime/Launch/Resources/Version.h"
 
 #define LOCTEXT_NAMESPACE "TerrainToolPanel"
@@ -640,6 +647,200 @@ private:
 };
 
 
+class STerrainMeshPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainMeshPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		if (!GConfig || !GConfig->GetString(TEXT("TerrainToolStudio"), TEXT("MeshFolder"), Dest, GEditorPerProjectIni) || Dest.IsEmpty())
+		{
+			Dest = TEXT("/Game/TerrainToolBlockout");
+		}
+		Status = TEXT("Choose where the meshes should be saved, then import.");
+		FPathPickerConfig Config;
+		Config.DefaultPath = Dest;
+		Config.bAllowContextMenu = true;
+		Config.OnPathSelected = FOnPathSelected::CreateSP(this, &STerrainMeshPanel::OnPath);
+		FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+		ChildSlot
+		[
+			SNew(SBorder).Padding(12)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M1", "1. Where to save the meshes (Content Browser folder)  (?)")).ToolTipText(LOCTEXT("M1T", "Pick a folder in the tree below, or right-click a folder to make a new one. For an SDK mod this must be inside your mod's own content folder, because the SDK only packages that."))]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 6)[SNew(SBorder)[CB.Get().CreatePathPicker(Config)]]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SAssignNew(DestBox, SEditableTextBox).Text(FText::FromString(Dest)).OnTextCommitted(this, &STerrainMeshPanel::OnDestCommitted)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M2", "2. What to import"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped.")).Text(LOCTEXT("Pack", "Import block-out folder...")).OnClicked(this, &STerrainMeshPanel::OnImportFolder)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+				]
+			]
+		];
+	}
+
+private:
+	FString Dest, Status;
+	TSharedPtr<SEditableTextBox> DestBox;
+
+	void OnPath(const FString& Path)
+	{
+		SetDest(Path);
+	}
+
+	void OnDestCommitted(const FText& Text, ETextCommit::Type)
+	{
+		SetDest(Text.ToString());
+	}
+
+	void SetDest(FString Path)
+	{
+		Path.TrimStartAndEndInline();
+		while (Path.Len() > 1 && Path.EndsWith(TEXT("/")))
+		{
+			Path.LeftChopInline(1);
+		}
+		Dest = Path;
+		if (DestBox.IsValid())
+		{
+			DestBox->SetText(FText::FromString(Dest));
+		}
+		if (GConfig)
+		{
+			GConfig->SetString(TEXT("TerrainToolStudio"), TEXT("MeshFolder"), *Dest, GEditorPerProjectIni);
+			GConfig->Flush(false, GEditorPerProjectIni);
+		}
+	}
+
+	bool DestOk()
+	{
+		if (!(Dest == TEXT("/Game") || Dest.StartsWith(TEXT("/Game/"))))
+		{
+			Status = TEXT("Pick a folder under Content (a path that starts with /Game) first.");
+			return false;
+		}
+		return true;
+	}
+
+	// Files and their destination folders; imports them without dialogs and reports what came in.
+	void Import(const TArray<FString>& Files, const TArray<FString>& Folders)
+	{
+		TArray<UAssetImportTask*> Tasks;
+		for (int32 i = 0; i < Files.Num(); i++)
+		{
+			UAssetImportTask* Task = NewObject<UAssetImportTask>();
+			Task->Filename = Files[i];
+			Task->DestinationPath = Folders[i];
+			Task->bAutomated = true;
+			Task->bReplaceExisting = true;
+			Task->bSave = true;
+			Tasks.Add(Task);
+		}
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		Tools.Get().ImportAssetTasks(Tasks);
+		int32 Meshes = 0, Failed = 0;
+		TArray<UObject*> Imported;
+		for (UAssetImportTask* Task : Tasks)
+		{
+			const TArray<UObject*> Objs = Task->GetObjects();
+			if (Objs.Num() == 0)
+			{
+				Failed++;
+			}
+			for (UObject* O : Objs)
+			{
+				Imported.Add(O);
+				if (Cast<UStaticMesh>(O))
+				{
+					Meshes++;
+				}
+			}
+		}
+		Status = FString::Printf(TEXT("Imported %d static meshes (%d assets) into %s."), Meshes, Imported.Num(), *Dest);
+		if (Failed > 0)
+		{
+			Status += FString::Printf(TEXT(" %d file(s) could not be imported; see the Output Log (LogAssetTools, LogFbx, LogInterchange)."), Failed);
+		}
+		if (Imported.Num() > 0)
+		{
+			FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+			CB.Get().SyncBrowserToAssets(Imported);
+		}
+	}
+
+	FReply OnImportFolder()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		FString Folder;
+		const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (!Platform || !Platform->OpenDirectoryDialog(Parent, TEXT("Choose the export folder with the block-out .fbx files"), FString(), Folder))
+		{
+			return FReply::Handled();
+		}
+		TArray<FString> Found, Files, Folders;
+		IFileManager::Get().FindFilesRecursive(Found, *Folder, TEXT("*.fbx"), true, false);
+		for (const FString& F : Found)
+		{
+			FString Norm = F;
+			FPaths::NormalizeFilename(Norm);
+			if (Norm.Contains(TEXT("/LODs/")))
+			{
+				continue;
+			}
+			Files.Add(Norm);
+			// the foliage colour-materials file goes in its own subfolder, like the Python plugin does
+			Folders.Add(FPaths::GetCleanFilename(Norm).ToLower().Contains(TEXT("foliage_materials")) ? Dest + TEXT("/Foliage") : Dest);
+		}
+		if (Files.Num() == 0)
+		{
+			Status = TEXT("No .fbx files were found in that folder.");
+			return FReply::Handled();
+		}
+		Import(Files, Folders);
+		return FReply::Handled();
+	}
+
+	FReply OnImportFiles()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		TArray<FString> Files;
+		const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (!Platform || !Platform->OpenFileDialog(Parent, TEXT("Choose meshes to import"), FString(), TEXT(""), TEXT("Meshes|*.fbx;*.obj;*.glb;*.gltf"), EFileDialogFlags::Multiple, Files) || Files.Num() == 0)
+		{
+			return FReply::Handled();
+		}
+		TArray<FString> Folders;
+		for (FString& F : Files)
+		{
+			FPaths::NormalizeFilename(F);
+			Folders.Add(Dest);
+		}
+		Import(Files, Folders);
+		return FReply::Handled();
+	}
+};
+
+
 class STerrainHelpPanel : public SCompoundWidget
 {
 public:
@@ -672,6 +873,9 @@ public:
 						"1. Browse to foliage_instances.json from the pack.\n"
 						"2. Pick a static mesh per plant type, or leave empty for the block-out mesh. For your own meshes, import them into your mod folder first.\n"
 						"3. Accept: fills the Foliage tool and places the plants.\n\n"
+						"MESHES TAB\n"
+						"1. Pick the Content Browser folder the meshes should be saved in (or type a /Game/... path). Right-click a folder to make a new one. It is remembered per project.\n"
+						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n\n"
 						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
 						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
 				]
@@ -692,7 +896,8 @@ void TerrainToolOpenWindow()
 	TSharedRef<SWidgetSwitcher> Tabs = SNew(SWidgetSwitcher).WidgetIndex(0)
 		+ SWidgetSwitcher::Slot()[SNew(STerrainToolPanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)]
-		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)];
+		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)]
+		+ SWidgetSwitcher::Slot()[SNew(STerrainMeshPanel)];
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("Title", "Terrain Tool"))
 		.ClientSize(FVector2D(580, 660))
@@ -705,6 +910,7 @@ void TerrainToolOpenWindow()
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabPaint", "Landscape layers")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(0); return FReply::Handled(); })]
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("TabMeshesT", "Import block-out and custom meshes into a Content Browser folder you choose")).Text(LOCTEXT("TabMeshes", "Meshes")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(3); return FReply::Handled(); })]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("TabHelpT", "How to set everything up and use this window")).Text(LOCTEXT("TabHelp", "? Help")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(2); return FReply::Handled(); })]
 			]
 			+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]
