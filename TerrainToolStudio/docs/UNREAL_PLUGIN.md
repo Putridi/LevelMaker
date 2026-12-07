@@ -11,11 +11,10 @@
 
 ## How to build (Windows)
 1. Install Visual Studio with the "Game development with C++" workload (VS 2022 or newer for UE 5.x).
-2. Copy `TerrainToolStudioNative` to a **short path with no brackets**, e.g. `C:\TTSN\TerrainToolStudioNative` (long or bracketed paths break UnrealBuildTool).
-3. In PowerShell inside that folder: `Remove-Item -Recurse -Force .\Built -ErrorAction SilentlyContinue` then `.\BUILD_NATIVE.bat "F:\UE_5.8"` (the engine folder that contains `Engine\Build\BatchFiles\RunUAT.bat`).
-4. The script's last step copies the result into `<Engine>\Engine\Plugins\TerrainToolStudioNative`; if that is denied, copy `Built` by hand into a project's `Plugins\TerrainToolStudioNative`.
-5. Restart the editor, enable the plugin (Edit > Plugins). The Terrain Tool button appears in the toolbar (or in the Window menu).
-If `-Rocket` is rejected by a newer engine, delete it from `BUILD_NATIVE.bat`.
+2. Open PowerShell in `TerrainToolStudio\desktop\plugin_native\TerrainToolStudioNative` and run `.\BUILD_NATIVE.bat "F:\UE_5.8"` (or double-click it and type the engine folder). The engine folder is the one that contains `Engine\Build\BatchFiles\RunUAT.bat`.
+3. The script checks the path, copies the plugin to `C:\TTSN_build` (a short path, because long or bracketed paths break UnrealBuildTool), builds there while printing progress, writes everything to `build_log.txt` next to the script, and at the end lists only the error lines. It always pauses so the window stays open.
+4. On success the finished plugin is in `Built\` beside the script. Copy the contents of `Built` into `YourProject\Plugins\TerrainToolStudioNative\` (or the engine's `Engine\Plugins\`), restart the editor, and enable it under Edit > Plugins. The Terrain Tool button appears in the toolbar (or the Window menu).
+5. If it fails, send back the error lines it prints (or `build_log.txt`).
 Alternative: put the folder in a C++ project's `Plugins`, generate project files, build `Development Editor | Win64` in Visual Studio. `BUILD_NOTES.md` lists the API calls most likely to need adjusting per engine version.
 
 ## Rolling out to the team (source control)
