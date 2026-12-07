@@ -68,7 +68,7 @@ exit /b 0
 echo BUILD FAILED  (code %RESULT%).
 echo.
 echo The error lines were:
-findstr /I /C:"error C" /C:"error LNK" /C:"error :" /C:"Error:" /C:"ERROR:" /C:"fatal error" "%LOG%"
+powershell -NoProfile -Command "Get-Content -LiteralPath '%LOG%' | Select-String -Pattern 'error C','error LNK','error :','Error:','fatal error' | ForEach-Object { $_.Line }"
 echo.
 echo The whole output is saved in:  %LOG%
 echo Send me the lines above (or that file) and I will fix them.

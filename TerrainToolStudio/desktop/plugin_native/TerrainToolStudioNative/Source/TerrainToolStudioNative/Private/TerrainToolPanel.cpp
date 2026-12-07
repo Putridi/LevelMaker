@@ -224,7 +224,7 @@ private:
 		SelectedLandscape = LandscapeNames.Num() ? LandscapeNames[0] : nullptr;
 		if (GEditor)
 		{
-			for (FSelectionIterator Sel(GEditor->GetSelectedActors()); Sel; ++Sel)
+			for (FSelectionIterator Sel(*GEditor->GetSelectedActors()); Sel; ++Sel)
 			{
 				if (ALandscapeProxy* L = Cast<ALandscapeProxy>(*Sel))
 				{
