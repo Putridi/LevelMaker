@@ -3839,6 +3839,16 @@ function siteKit(b,t,colour,put){
       put(x,d/2+.06,{len:bw*.8,depth:.08,height:2.3,lift:.05,colour:k2%13===0?'#1f1f1f':DOORS[(tone+i*3+k2)%DOORS.length]});
       if(k2%7===0)put(x+bw*.2,d/2+.12,{len:.2,depth:.06,height:.3,lift:.9,colour:'#3a3a38'})}
     return}
+  if(k==='kiosk'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.7,depth:.08,height:1,lift:1,colour:'#2d3d46'});put(0,d/2+.5,{len:w*.9,depth:1.1,height:.12,lift:2.2,colour:['#a33a2c','#2f5f87','#3d7a4a','#c9a02b'][tone%4]});put(0,0,{len:w+.3,depth:d+.3,height:.15,lift:h,colour:'#55585a'});return}
+  if(k==='busstop'){for(const i of[-1,1])put(i*(w/2-.1),-d/2+.1,{len:.12,depth:.12,height:2.5,colour:'#5a5e62'});put(0,0,{len:w,depth:d,height:.12,lift:2.5,colour:'#7a8a8f'});put(0,-d/2+.1,{len:w,depth:.06,height:1.4,lift:.9,colour:'#7f9aa6'});put(0,-d/2+.5,{len:w*.6,depth:.4,height:.08,lift:.5,colour:'#6a5238'});return}
+  if(k==='substation'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{shape:'gable',len:w+.3,depth:d+.3,height:.5,lift:h,colour:'#4a4d50'});put(0,d/2+.03,{len:w*.4,depth:.06,height:h*.8,colour:'#3a3d40'});for(const x of[-.3,.3])put(x*w,d/2+.03,{len:.5,depth:.05,height:.4,lift:h*.7,colour:'#555'});return}
+  if(k==='watertower'){const lh=h*.6;for(const i of[-1,1])for(const j of[-1,1])put(i*w*.3,j*w*.3,{len:.35,depth:.35,height:lh,colour:'#8a8d90'});put(0,0,{len:w*.9,depth:w*.9,height:.4,lift:lh,colour:'#7a7d80'});put(0,0,S({len:w,depth:w,height:h*.32,lift:lh+.4,colour}));put(0,0,{shape:'cone',len:w*1.05,depth:w*1.05,height:h*.08,lift:lh+.4+h*.32,colour:'#5a6a6e'});return}
+  if(k==='boiler'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{len:w+.3,depth:d+.3,height:.4,lift:h,colour:'#8a8478'});for(let i=0;i<4;i++)put(-w/2+(i+.6)*w/4.2,d/2+.03,{len:w*.14,depth:.08,height:1.6,lift:2,colour:'#38505c'});put(w*.3,-d*.15,S({len:2.2,depth:2.2,height:h*2.1,lift:h,colour:'#8a4f3e'}));put(w*.3,-d*.15,S({len:1.7,depth:1.7,height:.5,lift:h*3.1,colour:'#d9d5c8'}));return}
+  if(k==='banya'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{shape:'gable',len:w+.6,depth:d+.8,height:d*.45,lift:h,colour:'#5b5f5d'});put(w*.2,0,S({len:.35,depth:.35,height:h*.9+d*.2,lift:h,colour:'#44464a'}));put(0,d/2+.03,{len:.8,depth:.06,height:1.8,colour:'#3a2c20'});put(-w*.3,d/2+.03,{len:.5,depth:.06,height:.5,lift:1.2,colour:'#2b343c'});return}
+  if(k==='well'){put(0,0,S({len:w,depth:w,height:.9,colour:'#8d8a82'}));for(const i of[-1,1])put(i*w*.45,0,{len:.15,depth:.15,height:2,colour:'#5a4632'});put(0,0,{len:w*1.2,depth:.15,height:.15,lift:1.8,colour:'#5a4632'});put(0,0,{shape:'gable',len:w*1.3,depth:w*1.1,height:.5,lift:2,colour:'#6a5238'});return}
+  if(k==='fuel'){const hh=4.6;for(const i of[-1,1])for(const j of[-1,1])put(i*(w/2-.5),j*(d/2-.5),{len:.4,depth:.4,height:hh,colour:'#d8d8d2'});put(0,0,{len:w,depth:d,height:.6,lift:hh,colour:'#c8362c'});put(0,0,{len:w+.2,depth:d+.2,height:.12,lift:hh+.6,colour:'#e8e6e0'});for(const i of[-1,0,1]){put(i*w*.28,0,{len:.7,depth:.5,height:1.5,colour:'#c8362c'})}put(0,0,{len:w,depth:d,height:.06,colour:'#4a4c50'});return}
+  if(k==='windmill'){put(0,0,S({len:w,depth:w,height:h*.55,colour}));put(0,0,S({len:w*.78,depth:w*.78,height:h*.35,lift:h*.55,colour}));put(0,0,{shape:'cone',len:w*.9,depth:w*.9,height:h*.18,lift:h*.9,colour:'#6a4a3a'});for(const[a,l]of[[0,1],[1.5708,1]]){put(0,w*.45,{len:a?.25:h*.8,depth:.12,height:a?h*.8:.25,lift:a?h*.9-h*.4:h*.9,colour:'#cfc8b4',yaw:b.rot})}return}
+  if(k==='pub'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{shape:'gable',len:w+.6,depth:d+.8,height:d*.3,lift:h,colour:'#5b3f35',yaw:b.rot});put(w*.3,-d*.2,{len:.8,depth:.8,height:d*.3+1,lift:h,colour:'#7d5043'});put(0,d/2+.03,{len:w*.9,depth:.08,height:1.4,lift:.4,colour:'#2d3d46'});put(w*.3,d/2+.5,{len:.08,depth:.9,height:.8,lift:h-1.3,colour:'#6a4a2a'});return}
   if(k==='shop'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.9,depth:.1,height:2.4,lift:.3,colour:'#2d3d46'});
     put(0,d/2+.9,{len:w*.94,depth:1.8,height:.15,lift:2.9,colour:['#a33a2c','#2f5f87','#3d7a4a','#b58a2a'][tone%4]});
     if(h>5)for(const i of[-1,1])put(i*w*.25,d/2+.03,{len:w*.18,depth:.1,height:1.2,lift:4.2,colour:'#2d3d46'});
@@ -3878,9 +3888,26 @@ Object.assign(BUILD,{
   logbarn:{label:'Log barn / outbuilding',w:[8,11],d:[11,16],h:3.4,roof:'gable',colour:'#7a6045',roofColour:'#8a8d86',site:'logbarn'},
   garagerow:{label:'Garage row (brick lock-ups)',w:[26,40],d:[6,6],h:2.8,roof:'gable',colour:'#c9b79a',colours:['#c9b79a','#b99a78','#d4c8ae','#a9a294','#b0705a'],site:'garagerow'},
   garageslab:{label:'Garage lane paving',w:[30,40],d:[20,20],h:.1,roof:'flat',colour:'#6f7176',site:'slab'},
+  kiosk:{label:'Kiosk',w:[3,5],d:[2.5,3.5],h:2.7,roof:'flat',colour:'#9aa8a0',colours:['#9aa8a0','#c9b58a','#a9a9a4','#8fa6b8'],site:'kiosk'},
+  busstop:{label:'Bus shelter',w:[3.5,5],d:[1.8,2.2],h:2.6,roof:'flat',colour:'#7a8a8f',site:'busstop'},
+  substation:{label:'Transformer booth',w:[3.5,5],d:[3,4],h:3.2,roof:'gable',colour:'#8a8d86',colours:['#8a8d86','#a9987a','#b8907a'],site:'substation'},
+  watertower:{label:'Water tower',w:[6,8],d:[6,8],h:22,roof:'flat',colour:'#9aa3a6',site:'watertower',round:true},
+  boilerhouse:{label:'Boiler house with chimney',w:[14,20],d:[10,14],h:6,roof:'flat',colour:'#a6674f',colours:['#a6674f','#b08a6a','#9a9a92'],site:'boiler'},
+  banya:{label:'Banya (bathhouse)',w:[3.5,5],d:[3.5,5],h:2.4,roof:'gable',colour:'#7c5b3f',site:'banya'},
+  well:{label:'Village well',w:[1.6,2],d:[1.6,2],h:.9,roof:'flat',colour:'#8d8a82',site:'well',round:true},
+  fuelcanopy:{label:'Fuel station canopy',w:[14,18],d:[8,10],h:4.6,roof:'flat',colour:'#c8362c',site:'fuel'},
+  windmill:{label:'Windmill',w:[7,9],d:[7,9],h:14,roof:'cone',colour:'#d8cfb8',site:'windmill',round:true},
+  pub:{label:'Pub / inn',w:[11,15],d:[8,10],h:6,roof:'gable',colour:'#b08a6a',colours:['#b08a6a','#a9604a','#c9b79a'],site:'pub'},
+  pitch:{label:'Sports pitch',w:[40,60],d:[24,36],h:.1,roof:'flat',colour:'#4f7a3f',site:'slab'},
   shop:{label:'Shop with awning',w:[6,10],d:[8,12],h:7,roof:'gable',colour:'#d8c9ae',colours:['#d8c9ae','#c9b79a','#e0d6c0','#bfae96'],site:'shop'}});
 // towns with shops along the street (Village tool)
 STYLES.sovietrural.mix={izba:4,izbalog:4,izbaboard:4,logbarn:1,shed:3};
+Object.assign(STYLES.soviet,{mix:{apartment:14,highrise:2,block:2,school:1,kiosk:2,substation:1,busstop:1,garagerow:1}});
+Object.assign(STYLES.depot,{mix:{warehouse:4,shed:3,factory:2,boilerhouse:1,watertower:1,substation:1,garagerow:1}});
+Object.assign(STYLES.sovietrural.mix,{banya:1,well:1});
+Object.assign(STYLES.europe,{mix:{house:6,cottage:4,barn:1,shed:2,pub:1,kiosk:.4,windmill:.2}});
+Object.assign(STYLES.usarural,{mix:{ranch:3,colonial:2,redbarn:3,shed:2,fuelcanopy:.4,windmill:.2}});
+Object.assign(STYLES.town,{mix:{block:6,house:3,shop:2,kiosk:1,pub:1,busstop:.5}});
 STYLES.shops={label:'Market town (shops and houses)',mix:{shop:6,block:2,house:3,cottage:1},first:'church',street:'road',wall:'none',tight:true,plots:{pave:1.5,front:0}};
 
 /* --- dams: a very thick wall whose top is level, drawn with the Wall tool --- */
@@ -3971,11 +3998,27 @@ const SITES={
       for(let i=0;i<silos;i++)B('tank',-30+i*7,-22,0,6,6,14);
       B('shed',-18,-8,0,5,4,2.6);B('shed',36,22,0,6,4,2.6);B('baleheap',6,-26,0,10,6,3);B('baleheap',-2,-34,0,10,6,3);
       Wl('fence',1.4,[[-44,-44],[56,-44],[56,34],[-44,34],[-44,-44]]);
-      Wl('fence',1.2,[[56,-44],[110,-44],[110,34],[56,34]])}}
+      Wl('fence',1.2,[[56,-44],[110,-44],[110,34],[56,34]])}},
+  market:{label:'Market square',note:'Rows of stalls round a fountain, shops along the sides and a few kiosks.',
+    gen(S){const{B,M,Rd,Wl,s,r}=S,n=Math.round(3+s*2);
+      B('carpark',0,0,0,70,50,.1);M('fountain',0,0,0,9,9,1);
+      for(let i=0;i<n;i++)for(const j of[-1,1])B('stall',(i-(n-1)/2)*9,j*14,0,4,3,2.3);
+      for(let i=0;i<4;i++){B('shop',-27+i*18,-34,0,9,10,7);B('shop',-27+i*18,34,3.1416,9,10,7)}
+      B('kiosk',-38,0,0,4,3,2.7);B('kiosk',38,0,3.1416,4,3,2.7);B('busstop',0,-27,0,4,2,2.6)}},
+  fuel:{label:'Fuel station',note:'A canopy with pumps, a shop, a forecourt and a small tank farm behind it, beside a road.',
+    gen(S){const{B,M,Rd,Wl,s,r}=S;
+      Rd('road',[[-60,40],[60,40]]);
+      B('carpark',0,15,0,50,40,.1);M('fuelcanopy',0,16,0,16,9,4.6);B('kiosk',-16,-2,0,10,6,3);B('tank',22,-8,0,7,7,3);B('tank',33,-8,0,7,7,3);B('busstop',-22,32,0,4,2,2.6);
+      Wl('fence',1.4,[[-30,-14],[44,-14]])}},
+  school:{label:'School campus',note:'A school, a kindergarten, a playground, a sports pitch and a fence.',
+    gen(S){const{B,M,Rd,Wl,s,r}=S;
+      Rd('road',[[-70,50],[70,50]]);
+      M('school',0,0,0,46,22,10);B('kindergarten',-52,12,0,28,14,6.4);B('playground',-52,-12,0,18,14,3);B('pitch',34,-28,0,50,30,.1);B('substation',-24,-24,0,4,3.5,3.2);B('kiosk',40,30,0,4,3,2.7);
+      Wl('fence',2,[[-72,-46],[72,-46],[72,40],[-72,40],[-72,-46]])}}
 };
 let lastSite=null;
 // parts that can be thinned out by Density and nudged by Jitter
-const SITE_FILLER=new Set(['container','logpile','timberstack','plane','baleheap','pylon','transformer','stockpile','coalpile','house','shed','garage','hangar','tank','openshed','shop']);
+const SITE_FILLER=new Set(['stall','kiosk','busstop','container','logpile','timberstack','plane','baleheap','pylon','transformer','stockpile','coalpile','house','shed','garage','hangar','tank','openshed','shop']);
 // digs a terraced pit: stepped benches on the way down, with the floor eased towards the middle height
 function digPit(S,R,depth){
   strip();
