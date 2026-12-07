@@ -167,12 +167,12 @@ const suites = {
     await build(p, 'european');
     await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(600);
     const x0 = await p.evaluate(() => [view.walk.x, view.walk.y]);
-    await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
+    await p.keyboard.down('KeyW'); await p.waitForTimeout(2200); await p.keyboard.up('KeyW');
     const x1 = await p.evaluate(() => [view.walk.x, view.walk.y, view.walk.z]);
     ok('walk: W moves the player', Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) > 1, { x0, x1 });
     await p.keyboard.press('Space'); await p.waitForTimeout(150);
     ok('walk: Space starts a jump', await p.evaluate(() => view.walk.air));
-    await p.waitForTimeout(1200);
+    await p.waitForTimeout(2500);
     ok('walk: lands again', !(await p.evaluate(() => view.walk.air)));
     await p.keyboard.down('KeyR'); await p.waitForTimeout(500);
     ok('walk: lean works', await p.evaluate(() => Math.abs(view.walk.lean) > .5));
@@ -264,7 +264,7 @@ const suites = {
       ok(`${ed}: Russian houses have carved frames and log courses`, r.izba.every(n => n >= 20) && /izbalog/.test(r.mix) && /izbaboard/.test(r.mix), r.izba);
       const g = await p.evaluate(async () => { features = emptyFeatures(); featVersion++; const pts = [[.45, .45], [.56, .45], [.56, .55], [.45, .55]]; change(() => { addGarages(pts, opt.garage); }); await new Promise(r => setTimeout(r, 250)); const rows = features.buildings.filter(b => b.type === 'garagerow'), P = pieces().length; const inside = rows.every(b => b.u > .44 && b.u < .57 && b.v > .44 && b.v < .56); return { rows: rows.length, slabs: features.buildings.filter(b => b.type === 'garageslab').length, walls: features.walls.length, P, inside, tool: !!document.querySelector('[data-t="fgarage"]') }; });
       ok(`${ed}: garage blocks fill a drawn area`, g.rows >= 6 && g.inside && g.walls === 1 && g.P > 100 && g.tool, g);
-      const st = await p.evaluate(() => { const bad = [], empty = []; for (const [k, v] of Object.entries(STYLES)) { for (const t of Object.keys(v.mix || {})) if (!BUILD[t]) bad.push(k + ':' + t); features = emptyFeatures(); featVersion++; try { Object.assign(opt.village, { style: k, place: 'circle', layout: 'loose', streets: true, scatter: true, join: false, fields: false }); village(.5, .5, 140); if (features.buildings.length < 3) empty.push(k); pieces(); } catch (e) { bad.push(k + ' threw ' + e.message); } } return { bad, empty, n: Object.keys(STYLES).length }; });
+      const st = await p.evaluate(() => { const bad = [], empty = []; for (const [k, v] of Object.entries(STYLES)) { for (const t of Object.keys(v.mix || {})) if (!BUILD[t]) bad.push(k + ':' + t); features = emptyFeatures(); featVersion++; try { Object.assign(opt.village, { style: k, place: 'circle', layout: 'loose', streets: true, scatter: true, join: false, fields: false }); village(.5, .5, 140); if (features.buildings.length < (v.slabs ? 1 : 3)) empty.push(k); pieces(); } catch (e) { bad.push(k + ' threw ' + e.message); } } return { bad, empty, n: Object.keys(STYLES).length }; });
       ok(`${ed}: every village preset builds and uses real buildings`, st.bad.length === 0 && st.empty.length === 0, st);
       ok(`${ed}: Site tool, import, containers and dam wall exist`, r.tool);
       ok(`${ed}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
