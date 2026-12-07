@@ -156,3 +156,6 @@ label b:empty{display:none}
 .drop button:hover .d{color:#e6f1ff}
 .menu.right>.drop,.menu:has(.dhead)>.drop{min-width:360px;max-width:420px}
 .drop .dhead:first-child{padding-top:4px}
+.drop button{height:auto;min-height:26px;flex:none;overflow:visible}
+.drop{max-height:calc(100vh - 60px);overflow-y:auto}
+#toolbar .drop button{height:auto;min-height:26px;padding:6px 10px;align-items:flex-start;flex:none}
