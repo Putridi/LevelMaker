@@ -72,5 +72,49 @@ rep("    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.fiel
 rep("  else if(tool==='ffield'){rows.push(head('New farmland')", "  else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));\n  else if(tool==='ffield'){rows.push(head('New farmland')")
 rep("site:{kind:'dock',", "garage:{align:true,angle:0,bays:10,lane:6,passage:4,density:.95,heightVar:.3,damage:0,paved:true,wall:'concrete',seed:5},site:{kind:'dock',")
 
-open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)
 print('ok', len(s))
+
+
+# ---- smaller exports -------------------------------------------------------------------------------------
+# 1. zip files are deflated (they were stored uncompressed; FBX text shrinks about tenfold). The Building Maker borrows this writer too.
+rep("""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
+    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
+    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,data.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
+    parts.push(local.buffer,label,data);dir.push(central.buffer,label);offset+=30+label.length+data.length;""",
+"""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
+    let body=data,method=0;
+    if(data.length>64&&typeof CompressionStream!=='undefined'){try{const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<data.length){body=packed;method=8}}catch(e){}}
+    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
+    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
+    parts.push(local.buffer,label,body);dir.push(central.buffer,label);offset+=30+label.length+body.length;""")
+rep("// an uncompressed zip", "// a zip file (deflated when the browser can)")
+
+# 2. the Unreal kit ships one shared mesh per kind of thing only; the old copy with a separate mesh for every building and every wall square is gone
+rep("""  const meshes=unrealMeshes(),folder=contentFolder();
+  const files=meshes.map(g=>[`Meshes/${g.name}.fbx`,fbx(g.name,g.parts)]);
+  const trees=treeMeshes(),plants=treeActors();
+  for(const t of trees)files.push([`Meshes/${t.name}.fbx`,fbx(t.name,t.parts)]);
+  if(meshes.length)files.push(['place_in_level.t3d.txt',staticMeshActors(meshes,folder)]);
+  if(plants.length)files.push(['place_trees.t3d.txt',staticMeshActors(plants,folder)]);
+  files.push(...unrealScriptFiles(meshes,folder,'Swappable level'),...markerFiles('Swappable level/'));""",
+"""  const meshes=unrealMeshes(),folder=contentFolder(),files=[],trees=[],plants=[];
+  files.push(...unrealScriptFiles(meshes,folder,'Swappable level'),...markerFiles('Swappable level/'));""")
+
+# the how-to text: one shared mesh per kind of thing
+a = s.index("files.push(['HOW TO IMPORT.txt',`") + len("files.push(['HOW TO IMPORT.txt',`")
+b = s.index("`.replace(/\\n/g,'\\r\\n')]);", a)
+s = s[:a] + """BLOCK-OUT KIT FOR UNREAL ENGINE 4 AND 5
+This kit has one shared mesh for each kind of thing (every house of a type, every wall section,
+every kind of tree is one mesh placed many times), so it stays small and a swap changes them all.
+
+Open the folder "Swappable level" and read "READ ME.txt" there. It has paste files that need no
+plugins, and a script.
+
+The folder name in Unreal must match exactly: ${folder}
+Positions assume the landscape was imported with the Location and Scale from the
+terrain tool (map centred on the world origin, height 0 at Z = 0).
+""" + s[b:]
+
+open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)

@@ -248,6 +248,21 @@ const suites = {
     await m.close();
   },
 
+  async 'exports: compressed zip and shared-mesh Unreal kit'(b) {
+    const p = await page(b, 'unreal.html', { wait: 1800 });
+    const r = await p.evaluate(async () => {
+      const big = 'v 1.00 2.00 3.00\n'.repeat(5000), z = await zip([['a.txt', big]]), n = z.size;
+      features = emptyFeatures();
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .2 + i * .1, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++;
+      const kit = await unrealKit(), t = await kit.text();
+      return { n, raw: big.length, perBuilding: /SM_TT_B0000_house/.test(t) && /Meshes\/SM_TT_B0000/.test(t), shared: /Swappable level\/Meshes\/SM_TT_Bld_/.test(t) };
+    });
+    ok('zip files are deflated', r.n < r.raw / 5, r);
+    ok('Unreal kit has shared meshes, not one mesh per building', !r.perBuilding, r);
+    await p.close();
+  },
+
   async 'terrain editions: sites, library and Russian houses'(b) {
     for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
       const p = await page(b, ed, { wait: 1800 });
