@@ -190,7 +190,9 @@ function create(pieces,opts){
     for(const b of st){let best=1e9;const x0=b.bb[0],y0=b.bb[1],x1=b.bb[3],y1=b.bb[4],zb=b.bb[2]+.6;
       for(const a of base){if(a===b||a.bb[5]>zb||a.bb[5]<b.bb[2]-1.2||a.carry===false)continue;const dx=Math.max(a.bb[0]-x1,x0-a.bb[3],0),dy=Math.max(a.bb[1]-y1,y0-a.bb[4],0),g=dx*dx+dy*dy;if(g<best){best=g;if(g<=REACH*REACH)break}}
       if(best>REACH*REACH)F.add(b)}
-    const q=[...F];while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.gf&&!F.has(n)&&n.bb[2]>=x.bb[5]-.3){F.add(n);q.push(n)}}
+    // spread only to what sits ON a failing part and has nothing else under it (never sideways along a roof or floor)
+    const q=[...F];while(q.length){const x=q.pop();for(const n of x.nb){if(!n.static||n.gf||F.has(n)||n.bb[2]<x.bb[5]-.3||n.bb[2]<x.bb[2]+.1)continue;
+      if(n.nb.some(m=>m.static&&!F.has(m)&&m.bb[5]<=n.bb[2]+.3&&m.bb[2]<n.bb[2]-.05))continue;F.add(n);q.push(n)}}
     return[...F]};
   for(const b of overhangs())b.oh=true;
   sim.capScale=1;
@@ -276,19 +278,21 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // cut off from the ground?
     const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gf));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
     while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
-    const fall=struct.filter(b=>b.static&&!b.seen&&!b.pend);
+    const fall=struct.filter(b=>b.static&&!b.seen&&!b.pend);const why=sim.why;if(why)for(const b of fall)why.set(b,'cut off');
     // storeys that can no longer carry what is above
     const {hor,sup}=updateCarry();const list=comps(),fail=[],crush=[];
-    for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){for(const b of mem)if(b.static&&!b.pend){if(b.tier===t.tier)crush.push(b);else if(b.tier>t.tier)fail.push(b)}break}}}
+    for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){for(const b of mem)if(b.static&&!b.pend){if(b.tier===t.tier)crush.push(b);else if(b.tier>t.tier)fail.push(b);if(why)why.set(b,'storey '+t.tier+' overloaded')}break}}}
     // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
-    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);if(hang.length)fail.push(...hang);
-    for(const b of overhangs())if(!b.pend)fail.push(b);
+    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);if(hang.length)fail.push(...hang);if(why)for(const b of hang)why.set(b,'floor unsupported');
+    for(const b of overhangs())if(!b.pend){fail.push(b);if(why)why.set(b,'overhang')}
     // a wall or column whose support is gone and that nothing beside it holds up comes down
-    for(const b of struct)if(b.static&&!b.pend&&!b.gone&&!b.tool&&!b.decor&&!b.gf&&b.carry===false&&!b.held&&(b.kind==='wall'||b.kind==='col'))fail.push(b);
+    for(const b of struct)if(b.static&&!b.pend&&!b.gone&&!b.tool&&!b.decor&&!b.gf&&b.carry===false&&!b.held&&(b.kind==='wall'||b.kind==='col')){fail.push(b);if(why)why.set(b,'wall without support')}
     // loose parts that were never welded to anything (chimneys, roof sections, balcony details) hang on whatever touches them
-    for(const b of struct){if(!b.static||b.pend||b.nb.length||b.tool||b.gone)continue;let ok=false;
+    for(const b of struct){if(!b.static||b.pend||b.nb.length||b.tool||b.gone)continue;
+      // on the ground, or hanging there since the start and never hit: it stays (a blast elsewhere must not drop it)
+      if(b.bb[2]<.3||(b.gf&&!(b.dmg>0)))continue;let ok=false;
       for(const a of struct){if(a===b||!a.static||a.pend||a.gone)continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
-      if(!ok)fail.push(b)}
+      if(!ok){fail.push(b);if(why)why.set(b,'loose')}}
     const solid=[...new Set([...fall,...fail])],cr=[...new Set(crush)].filter(b=>!solid.includes(b));if(!solid.length&&!cr.length){if(sim.tint)sim.stress();return}
     const t0=sim.t+(fail.length||cr.length?.35+Math.random()*.25:.05);for(const b of solid)b.pend=true;for(const b of cr)b.pend=true;
     if(solid.length<=8)sim.pend.push({t:t0,solid});
