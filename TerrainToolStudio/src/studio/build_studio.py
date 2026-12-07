@@ -162,7 +162,7 @@ def between(a, b):
 
 
 lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'), between('function crc32(d){', 'function staticMeshActors(')])
-page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js'))
+page = read(HERE + '/maker.html').replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))

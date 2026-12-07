@@ -92,12 +92,15 @@ function makeBuilding(P,seed){
     if(v.z0===0&&P.detail>=2)put('box',v.x,v.y,0,v.w+.14,v.d+.14,.55,S.trim,{collide:false})});
 
   // roofs
+  const trimDark='#'+[1,3,5].map(i=>Math.round(parseInt(S.trim.slice(i,i+2),16)*.8).toString(16).padStart(2,'0')).join('');
   const style=P.roof==='auto'?S.roof:P.roof,oh=S.overhang||.4;
   for(const v of vols){
     const top=v.top,ridgeAlongX=v.w>=v.d,L=ridgeAlongX?v.w:v.d,Sd=ridgeAlongX?v.d:v.w,yaw=ridgeAlongX?0:Math.PI/2;
     if(style==='flat'){put('box',v.x,v.y,top,v.w+.2,v.d+.2,.25,roofColour,{collide:true,kind:'roof'});
-      const pa=S.parapet||.6;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25,v.w+.2,.22,pa,S.trim);put('box',v.x+s*(v.w/2),v.y,top+.25,.22,v.d-.1,pa,S.trim)}}
-    else if(style==='gable'||style==='irimoya'&&false){const rise=Math.min(5.5,Sd*({european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
+      const pa=S.parapet||.6;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25,v.w+.2,.22,pa,S.trim);put('box',v.x+s*(v.w/2),v.y,top+.25,.22,v.d-.1,pa,S.trim)}
+      if(P.detail>=2){const cp=trimDark;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25+pa,v.w+.34,.36,.07,cp,{collide:false});put('box',v.x+s*(v.w/2),v.y,top+.25+pa,.36,v.d+.1,.07,cp,{collide:false})}}}
+    else if(style==='gable'||style==='irimoya'&&false){if(P.detail>=2){for(const s of[-1,1])put('box',v.x+(ridgeAlongX?0:s*(Sd/2+oh)),v.y+(ridgeAlongX?s*(Sd/2+oh):0),top-.05,ridgeAlongX?L+oh*2:.14,ridgeAlongX?.14:L+oh*2,.24,trimDark,{collide:false})}
+      const rise=Math.min(5.5,Sd*({european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='hip'){const rise=Math.min(4.5,Sd*.3);put(Math.abs(L-Sd)<1.5?'pyr':'hip',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='mono'){put('mono',v.x,v.y,top,v.w+oh*2,v.d+oh*2,Math.min(1.6,v.d*.18),roofColour,{collide:true,yaw:Math.PI})}
     else if(style==='irimoya'){put('hip',v.x,v.y,top,L+oh*2,Sd+oh*2,Math.min(2.2,Sd*.25),roofColour,{collide:true,yaw});put('hip',v.x,v.y,top+Math.min(2.2,Sd*.25)*.55,L*.5,Sd*.5,Math.min(1.6,Sd*.2),roofColour,{collide:false,yaw});
@@ -114,16 +117,18 @@ function makeBuilding(P,seed){
   const ground=vols.filter(v=>v.z0===0),front=ground.reduce((a,v)=>v.y+v.d/2>a.y+a.d/2?v:a,ground[0]),fy=front.y+front.d/2;
   const dw=S.door[0],dh=S.door[1];const formal=['italian','european','american','soviet','british','mexican','vietnamese'].includes(P.style);const sovN=P.style==='soviet'?Math.max(1,Math.round(front.w/14)):1;
   let doorX=P.style==='soviet'?front.x+(.5/sovN-.5)*front.w:front.x+(formal?0:Math.round((r()-.5)*(front.w*.3)));
-  put('box',doorX,fy,.0,dw,.2,dh,'#3a2c20');ops.push({v:front,side:0,u:doorX-front.x,w:dw,z0:0,z1:dh});
-  if(P.detail>=2)put('box',doorX,fy,dh,dw+.5,.3,.18,S.trim);
+  // the threshold sits on whatever the entrance steps lead up to, and the opening is raised to match so a person standing on it clears the lintel
   const porch=S.porch&&!P.downtown?S.porch:null;
-  if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2,0,pw,pd,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
+  const thr=porch==='porch'?.3:porch==='veranda'?.55:stairKind==='stoop'?.4:.36;
+  put('box',doorX,fy,thr,dw,.2,dh,'#3a2c20');ops.push({v:front,side:0,u:doorX-front.x,w:dw,z0:0,z1:thr+dh});
+  if(P.detail>=2)put('box',doorX,fy,thr+dh,dw+.5,.3,.18,S.trim);
+  if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2-.15,0,pw,pd+.3,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
     for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour);
-    for(let k=0;k<3;k++)put('box',doorX,fy+pd+.15+k*.3,0,dw+.6,.3,.38-k*.13,'#a8a69f',{collide:true})}
-  else if(porch==='veranda'){put('box',front.x,fy+.7,0,front.w+.4,1.4,.55,'#8b6b4a',{collide:true});for(let k=-2;k<=2;k++)put('box',front.x+k*(front.w/4.4),fy+1.3,.55,.18,.18,front.top-.55,S.trim);
+    for(let k=0;k<2;k++)put('box',doorX,fy+pd+.15+k*.3,0,dw+.6,.3,.2-k*.1,'#a8a69f',{collide:true})}
+  else if(porch==='veranda'){put('box',front.x,fy+.55,0,front.w+.4,1.7,.55,'#8b6b4a',{collide:true});for(let k=-2;k<=2;k++)put('box',front.x+k*(front.w/4.4),fy+1.3,.55,.18,.18,front.top-.55,S.trim);
     for(let k=0;k<2;k++)put('box',doorX,fy+1.55+k*.28,0,dw+1,.28,.3-k*.12,'#a8a69f',{collide:true})}
-  else if(stairKind==='stoop'){for(let k=0;k<3;k++)put('box',doorX,fy+.2+k*.3,0,dw+.8,.32,.4-k*.13,'#a8a69f',{collide:true})}
-  else for(let k=0;k<2;k++)put('box',doorX,fy+.25+k*.3,0,dw+.8,.32,.36-k*.17,'#8f8a7d',{collide:true});
+  else if(stairKind==='stoop'){put('box',doorX,fy-.15,0,dw,.3,thr,'#8f8a7d',{collide:true});for(let k=0;k<3;k++)put('box',doorX,fy+.2+k*.3,0,dw+.8,.32,.4-k*.13,'#a8a69f',{collide:true})}
+  else{put('box',doorX,fy-.15,0,dw,.3,thr,'#8f8a7d',{collide:true});for(let k=0;k<2;k++)put('box',doorX,fy+.25+k*.3,0,dw+.8,.32,.36-k*.17,'#8f8a7d',{collide:true})}
 
   // steps climbing along a wall, from the ground up to a given height
   const flight=(x,y,dx,dy,width,height,colour,mass=true,z0=0)=>{
@@ -218,6 +223,23 @@ function makeBuilding(P,seed){
       for(let i=0;i<secs;i++){const sx0=secs>1?front.x+(i/secs-.5)*front.w+(i?.1:t):X0,sx1=secs>1?front.x+((i+1)/secs-.5)*front.w-(i<secs-1?.1:t):X1;sections.push({x0:sx0,x1:sx1});
         if(front.floors<2)continue;const cxm=secs>1?(sx0+sx1)/2:doorX,cx=clamp(cxm,sx0+1.5,sx1-1.5),yL=Y1-1.3,yB=yL-sn1*tread-1.1,yH=yB+1.1+sn2*tread;
         if(sx1-sx0>=5.8&&yB>Y0+.2)cores.push({cx,x0:cx-1.4,x1:cx+1.4,yL,yB,yH,Y1,Y0,sx0,sx1})}}
+    // a stair hall for wings too small for a switchback core (L, U, T and courtyard wings, narrow terrace houses): a straight flight along one wall of a room at the end of a wing
+    let hall=null;
+    {const vz=vols.filter(v=>v.z0===0),mf=Math.max(...vz.map(v=>v.floors));
+      if(mf>=2&&!(front.floors===mf&&cores.length)){
+        const sn=Math.ceil(storey/.19),riser=storey/sn,cand=vz.filter(v=>v.floors===mf).sort((a,b)=>(b===front)-(a===front)||b.w*b.d-a.w*a.d);
+        for(const v of cand){
+          const X0=v.x-v.w/2+t,X1=v.x+v.w/2-t,Y0=v.y-v.d/2+t,Y1=v.y+v.d/2-t,Wi=X1-X0,Di=Y1-Y0,opts=[];
+          for(const ax of['y','x']){const L=ax==='y'?Di:Wi,A=ax==='y'?Wi:Di;if(A<1.9||L<sn*.22+1.6)continue;opts.push({ax,L,A,pref:(v===front&&ax==='y'?100:0)+L})}
+          if(!opts.length)continue;opts.sort((a,b)=>b.pref-a.pref);const O=opts[0];
+          let tread=.26,run=sn*tread;if(run+1.6>O.L){tread=Math.max(.22,(O.L-1.6)/sn);run=sn*tread}
+          let Lh=run+1.6;if(O.L-Lh<2.2)Lh=O.L;
+          const alo=O.ax==='y'?Y0:X0,ahi=O.ax==='y'?Y1:X1,ulo=O.ax==='y'?X0:Y0,uhi=O.ax==='y'?X1:Y1,cen=O.ax==='y'?v.y:v.x,landOuter=v===front&&O.ax==='y',e=landOuter?1:(cen>=0?1:-1);
+          const outer=e>0?ahi:alo,bd=outer-e*Lh,strip=1,two=(uhi-ulo)>=2.5,side=landOuter?(doorX>(ulo+uhi)/2?-1:1):(r()<.5?-1:1);
+          const sa=side<0?[ulo+.12,ulo+.12+strip]:[uhi-.12-strip,uhi-.12],sb=side<0?[sa[1]+.12,sa[1]+.12+strip]:[sa[0]-.12-strip,sa[0]-.12];
+          hall={v,ax:O.ax,e,outer,bd,s0:landOuter?outer:bd,dirS:landOuter?-e:e,Lh,run,tread,riser,sn,strips:[sa,two?sb:sa],ulo,uhi,alo,ahi,X0,X1,Y0,Y1,rest:O.L-Lh>.01,dpos:side<0?uhi-.7:ulo+.7};break}}}
+    const hallXY=(s,u)=>hall.ax==='y'?[u,hall.s0+hall.dirS*s]:[hall.s0+hall.dirS*s,u];
+    if(typeof window!=='undefined'&&window.__DBG)window.__DBG.push({shape,style:P.style,floors,fv:front.floors,fw:+front.w.toFixed(1),fd:+front.d.toFixed(1),cores:cores.length,hall:!!hall,vols:vols.map(v=>[+v.w.toFixed(1),+v.d.toFixed(1),v.floors,+v.z0.toFixed(1)]),sov:sovN});
     // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
     const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall'})};
       let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
@@ -228,13 +250,19 @@ function makeBuilding(P,seed){
       for(let f=0;f<=v.floors;f++){const zb=v.z0+f*storey;
         const slab=(x0,x1,y0,y1,z,h)=>{if(x1-x0>.05&&y1-y0>.05)put('box',(x0+x1)/2,(y0+y1)/2,z,x1-x0,y1-y0,h,'#8f8a7d',{kind:'slab',collide:true})};
         const X0=v.x-v.w/2+t,X1=v.x+v.w/2-t,Y0=v.y-v.d/2+t,Y1=v.y+v.d/2-t,vc=v===front?cores:[];
+        const slabHoles=(x0,x1,y0,y1,z,h,holes)=>{const xs=[...new Set([x0,x1,...holes.flatMap(q=>[q.x0,q.x1]).filter(x=>x>x0&&x<x1)])].sort((p,q)=>p-q);
+          for(let i=0;i+1<xs.length;i++){const a=xs[i],b=xs[i+1],hs=holes.filter(q=>q.x0<b-1e-6&&q.x1>a+1e-6).sort((p,q)=>p.y0-q.y0);let c=y0;for(const q of hs){slab(a,b,c,Math.max(c,q.y0),z,h);c=Math.max(c,q.y1)}slab(a,b,c,y1,z,h)}};
+        const hv=hall&&hall.v===v&&f>=1&&f<v.floors;
         if(f===0){if(v.z0===0)slab(X0,X1,Y0,Y1,0,.15)}
         else if(f<v.floors&&vc.length){const z=zb-.2;let cur=X0;for(const c of vc.slice().sort((a,b)=>a.cx-b.cx)){slab(cur,c.cx-1.33,Y0,Y1,z,.2);slab(c.cx-1.33,c.cx+1.33,Y0,c.yB,z,.2);slab(c.cx-1.33,c.cx+1.33,c.yH,Y1,z,.2);cur=c.cx+1.33}slab(cur,X1,Y0,Y1,z,.2)}
+        else if(hv){const st=hall.strips[(f-1)%2],p1=hallXY(.8,st[0]),p2=hallXY(.8+hall.run,st[1]);slabHoles(X0,X1,Y0,Y1,zb-.2,.2,[{x0:Math.min(p1[0],p2[0]),x1:Math.max(p1[0],p2[0]),y0:Math.min(p1[1],p2[1]),y1:Math.max(p1[1],p2[1])}])}
         else slab(X0,X1,Y0,Y1,f===v.floors?v.top-.2:zb-.2,.2);
         if(f>=1&&f<v.floors)for(const c of vc){const lower=v.z0+(f-1)*storey,S2='#8f8a7d';
           for(let k=0;k<sn1;k++)put('box',c.cx-.7,c.yL-(k+.5)*tread,lower,1.2,tread,(k+1)*riser,S2,{kind:'stair',collide:true});
           put('box',c.cx,c.yB+.55,lower,2.6,1.1,sn1*riser,S2,{kind:'stair',collide:true});
           for(let k=0;k<sn2;k++)put('box',c.cx+.7,c.yB+1.1+(k+.5)*tread,lower,1.2,tread,(sn1+k+1)*riser,S2,{kind:'stair',collide:true})}
+        if(hv){const k=f-1,st=hall.strips[k%2],odd=k%2===1,lower=v.z0+k*storey,uc=(st[0]+st[1])/2;
+          for(let i=0;i<hall.sn;i++){const sc=.8+(odd?hall.run-(i+.5)*hall.tread:(i+.5)*hall.tread),p=hallXY(sc,uc);put('box',p[0],p[1],lower,hall.ax==='y'?st[1]-st[0]:hall.tread,hall.ax==='y'?hall.tread:st[1]-st[0],(i+1)*hall.riser,'#8f8a7d',{kind:'stair',collide:true})}}
         if(f===v.floors)break;
         // walls
         for(let side=0;side<4;side++){
@@ -254,6 +282,9 @@ function makeBuilding(P,seed){
             if(c.yB-.075-c.Y0>2.2)rooms(zb,c.x0,c.x1,c.Y0,c.yB-.075,null,1)}
           for(let i=1;i<sections.length;i++)pwall(zb,true,sections[i].x0-.1,Y0,Y1,[],.2)}
         else if(v===front){for(let i=1;i<sections.length;i++)pwall(zb,true,sections[i].x0-.1,Y0,Y1,[],.2);for(const s of sections)rooms(zb,s.x0,s.x1,Y0,Y1,null,1)}
+        else if(hall&&v===hall.v){
+          if(hall.rest){const al=hall.ax==='y';pwall(zb,!al,hall.bd,hall.ulo,hall.uhi,[{c:hall.dpos,w:1.1}]);
+            if(al)rooms(zb,X0,X1,hall.e>0?Y0:hall.bd,hall.e>0?hall.bd:Y1,'y',1);else rooms(zb,hall.e>0?X0:hall.bd,hall.e>0?hall.bd:X1,Y0,Y1,'x',1)}}
         else{const j=ops.find(o=>o.v===v&&!o.isWin&&o.w===1.3),ax=j?(j.side<2?'y':'x'):null;rooms(zb,X0,X1,Y0,Y1,ax,j?1:0)}
       }}
 
@@ -501,9 +532,9 @@ function wallIsExt(fl,w){const hor=w[1]===w[3],mx=(w[0]+w[2])/2,my=(w[1]+w[3])/2
 // geometry of a stair in its own frame (a across, b along, metres): landing at b=0, treads from there; returns steps, hole and footprint
 function stairGeom(kind,storey){if(kind==='H')return{kind,sn:3,riser:.3,tread:.3,w:.9,len:1,hole:[-.55,-.05,.55,.95],foot:[-.55,-.05,.55,.95]};
   if(kind==='L')return{kind,sn:3,riser:.3,tread:.3,w:.7,len:.9,hole:[-.45,0,.45,.9],foot:[-.45,0,.45,.9]};
-  const tread=.27,sn=Math.ceil(storey/.18),n1=Math.ceil(sn/2),n2=sn-n1,riser=storey/sn;
+  const tread=.27,sn=Math.ceil(storey/.18),n1=Math.floor((sn-1)/2),n2=sn-n1,riser=storey/sn;   // the second flight is longer, so the landing above is reached with head room under the floor edge
   if(kind==='S')return{kind,sn,riser,tread,w:1.2,len:sn*tread,hole:[-.65,0,.65,sn*tread],foot:[-.65,0,.65,sn*tread]};
-  const bL=1.3,bB=bL+n1*tread+1.1;return{kind,sn,n1,n2,riser,tread,w:2.8,len:bB,hole:[-1.33,bL+(n1-n2)*tread,1.33,bB],foot:[-1.4,0,1.4,bB]}}
+  const bL=1.3,bB=bL+n1*tread+1.1;return{kind,sn,n1,n2,riser,tread,w:2.8,len:bB,hole:[-1.33,bL+1.1+(n1-n2)*tread,1.33,bB+.4],foot:[-1.4,0,1.4,bB]}}   // the well runs past the turn so there is head room on the half landing
 function stairXf(s){const k=((s.dir||0)%4+4)%4;return(a,b)=>{const[p,q]=k===0?[a,b]:k===1?[-b,a]:k===2?[-a,-b]:[b,-a];return[s.x*CG+p,s.y*CG+q]}}
 function customHoles(fl,storey){const out=[];for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),c=[T(g.hole[0],g.hole[1]),T(g.hole[2],g.hole[3])];out.push({x0:Math.min(c[0][0],c[1][0]),y0:Math.min(c[0][1],c[1][1]),x1:Math.max(c[0][0],c[1][0]),y1:Math.max(c[0][1],c[1][1])})}return out}
 /* ----- interior level themes ----- */
@@ -891,7 +922,7 @@ function cullHidden(parts){
       let polys=[f.map(k=>p.points[k])];
       if(own)for(const j of near[i]){if(!polys.length)break;const next=[];for(const q of polys)for(const r of outside(q,own,i,j))next.push(r);polys=next}
       for(const q of polys){if(q.length<3||area(q)<.05)continue;const base=pts.length;for(const v of q)pts.push(v);faces.push(q.map((_,k)=>base+k));after+=tri(q)}});
-    if(faces.length)render.push({points:pts,faces,colour:p.colour,collide:false})});
+    if(faces.length)render.push({points:pts,faces,colour:p.colour,grp:groupPart(p),collide:false})});
   const merged=mergeFlat(render);let afterM=0;for(const p of merged)for(const f of p.faces)afterM+=Math.max(1,f.length-2);
   const all=merged.concat(hulls);all.stats={before,after:afterM};
   return all}
@@ -903,18 +934,18 @@ function mergeFlat(parts){
     if(Math.hypot(...cr)<=1e-3*(Math.hypot(...u)*Math.hypot(...v)||1)){out.splice(i,1);again=true;break}}}return out};
   const groups=new Map(),others=[];
   for(const p of parts)for(const f of p.faces){const poly=f.map(k=>p.points[k]);
-    if(poly.length!==4){others.push({colour:p.colour,poly});continue}
-    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
-    if(!groups.has(key))groups.set(key,{colour:p.colour,list:[]});groups.get(key).list.push(poly)}
-  const byColour=new Map(),push=(colour,poly)=>{if(!byColour.has(colour))byColour.set(colour,{points:[],faces:[],colour,collide:false,ix:new Map()});const t=byColour.get(colour);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
+    if(poly.length!==4){others.push({colour:p.colour,poly,grp:p.grp});continue}
+    const n=norm(poly),d=n[0]*poly[0][0]+n[1]*poly[0][1]+n[2]*poly[0][2],key=`${p.colour}|${p.grp||''}|${n.map(v=>Math.round(v*500)).join(',')}|${Math.round(d*5)}`;
+    if(!groups.has(key))groups.set(key,{colour:p.colour,grp:p.grp,list:[]});groups.get(key).list.push(poly)}
+  const byColour=new Map(),push=(colour,poly,grp)=>{const bk=colour+'|'+(grp||'');if(!byColour.has(bk))byColour.set(bk,{points:[],faces:[],colour,grp,collide:false,ix:new Map()});const t=byColour.get(bk);t.faces.push(poly.map(v=>{const k=pk(v);let i=t.ix.get(k);if(i===undefined){i=t.points.length;t.points.push(v);t.ix.set(k,i)}return i}))};
   for(const g of groups.values()){let list=g.list,go=list.length>1;
     while(go){go=false;const edge=new Map();list.forEach((f,i)=>{for(let k=0;k<4;k++)edge.set(key2(f[k],f[(k+1)%4]),[i,k])});
       outer:for(let a=0;a<list.length;a++){const A=list[a];for(let k=0;k<4;k++){const hit=edge.get(key2(A[(k+1)%4],A[k]));if(!hit||hit[0]===a)continue;const B=list[hit[0]],j=hit[1];
         const aa=[A[k],A[(k+1)%4],A[(k+2)%4],A[(k+3)%4]],bb=[B[j],B[(j+1)%4],B[(j+2)%4],B[(j+3)%4]],m=clean([aa[1],aa[2],aa[3],aa[0],bb[2],bb[3]]);
         if(m.length!==4)continue;list[a]=m;list.splice(hit[0],1);go=true;break outer}}}
-    for(const poly of list)push(g.colour,poly)}
+    for(const poly of list)push(g.colour,poly,g.grp)}
   function key2(a,b){return key(a,b)}
-  for(const o of others)push(o.colour,o.poly);
+  for(const o of others)push(o.colour,o.poly,o.grp);
   return[...byColour.values()].map(({ix,...rest})=>rest)}
 
 const OPTSTAT={b:0,a:0};
@@ -1020,3 +1051,38 @@ function layoutStreet(items,seed,roadW=9){
   const info={style:'street',shape:'street',floors:0,width:+(len+6).toFixed(1),depth:+(roadW+2*(pad+maxD)).toFixed(1),height:+Math.max(...items.map(it=>it.info.height)).toFixed(1),volumes:items.length,pieces:out.length,colour:'#3b3d40'};
   return{pieces:out,info,place:place.map(q=>({name:q.it.name,x:q.x,y:q.y,rot:Math.round(q.rot*180/Math.PI)}))};
 }
+
+/* ----- compiled export: a few key meshes instead of hundreds of pieces -----
+   Render faces are grouped by what they are (shell, floors, roof, glass, details, props), each group one mesh with a material per colour.
+   Collision boxes that touch and line up are merged into bigger boxes, and each hull is named after the mesh it belongs to. */
+const MESH_GROUPS=[['Shell',['wall','col']],['Floors',['slab','stair','hatch','street']],['Roof',['roof']],['Glass',['glass']],['Details',['trim','rail','beam','pipe','bars','door','ladder','decal','']]];
+const groupOf=k=>{for(const [n,l] of MESH_GROUPS)if(l.includes(k||''))return n;return 'Props'};
+// most structural pieces carry no kind, so the box that holds them decides: tall = shell, flat and wide = floor, the rest = details
+function groupPart(p){if(p.grp)return p.grp;if(p.kind)return groupOf(p.kind);let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const q of p.points)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+  const dx=hi[0]-lo[0],dy=hi[1]-lo[1],dz=hi[2]-lo[2];if(dz<=45&&Math.max(dx,dy)>=120)return 'Floors';if(dz>=140&&Math.min(dx,dy)<=100&&Math.max(dx,dy)>=60)return 'Shell';if(dz>=140&&Math.min(dx,dy)>100)return 'Shell';return 'Details'}
+function mergeBoxes(parts){
+  const box=[],other=[];
+  for(const p of parts){const P=p.points;let ok=P.length===8;let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+    if(ok){for(const q of P)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
+      for(const q of P)for(let i=0;i<3;i++)if(Math.abs(q[i]-lo[i])>.6&&Math.abs(q[i]-hi[i])>.6)ok=false}
+    if(ok)box.push({p,lo,hi,g:groupPart(p)});else other.push(p)}
+  const R=v=>Math.round(v/1.5);
+  for(let pass=0;pass<3;pass++){let changed=false;
+    for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3,M=new Map();
+      for(const x of box){const k=x.g+'|'+R(x.lo[b])+'|'+R(x.hi[b])+'|'+R(x.lo[c])+'|'+R(x.hi[c]);let l=M.get(k);if(!l)M.set(k,l=[]);l.push(x)}
+      const out=[];
+      for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let cur=null;
+        for(const x of l){if(cur&&x.lo[a]<=cur.hi[a]+1){if(x.hi[a]>cur.hi[a])cur.hi[a]=x.hi[a];cur.n=(cur.n||1)+1;changed=true}else{cur=x;out.push(x)}}}
+      box.length=0;box.push(...out)}
+    if(!changed)break}
+  const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
+  for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
+  return res}
+function compileExport(pieces,on){
+  const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
+  const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
+  const order=[...MESH_GROUPS.map(g=>g[0]),'Props'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
+  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
+  const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
+  compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
+  return{parts:render,opts:{groups,hulls}}}

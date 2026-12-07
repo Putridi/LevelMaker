@@ -6,6 +6,7 @@
 
 class UFoliageType;
 class ALandscapeProxy;
+class ULandscapeLayerInfoObject;
 
 /** Callable from the editor's Python as unreal.TerrainToolNative.<function> */
 UCLASS()

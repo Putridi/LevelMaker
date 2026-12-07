@@ -129,7 +129,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
 <details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
 <button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
-<label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
+<label title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit." style="margin-right:8px;color:#c8c8c8">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label><label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -281,7 +281,9 @@ function projectOne(p,pi){
     if(n0*(cx-pcx)+n1*(cy-pcy)+n2*(cz-pcz)<0){n0=-n0;n1=-n1;n2=-n2}
     const lit=Math.max(0,n0*SUN[0]+n1*SUN[1]+n2*SUN[2]);
     let r=0;for(let k=1;k<n;k++){const e=Math.abs(P[k][0]-a[0])+Math.abs(P[k][1]-a[1])+Math.abs(P[k][2]-a[2]);if(e>r)r=e}
-    polys.push({pi,pts:P,colour:p.colour,shade:.42+.66*lit+.1*Math.max(0,n2),r})}
+    // sky light from above, a cool bounce from the shadow side, and a faint per-piece variation so plaster and brick do not look printed
+    const fill=.1*Math.max(0,-(n0*SUN[0]+n1*SUN[1]))*(1-Math.abs(n2)),hv=Math.sin(p.x*12.9898+p.y*78.233+p.z*37.719)*43758.5453,vr=1+((hv-Math.floor(hv))-.5)*.07;
+    polys.push({pi,pts:P,colour:p.colour,shade:(.36+.14*(n2*.5+.5)+.62*lit+fill)*vr,r})}
   if(p.collide||p.height>.9||p.len>3){const g=w.map(([x,y,z])=>[x-SUN[0]/SUN[2]*z,y-SUN[1]/SUN[2]*z]);sh=hull(g)}
   return{polys,sh}}
 /* a full rebuild reuses the projection of any piece that is unchanged since last time, so editing one piece only re-projects that piece */
@@ -331,8 +333,8 @@ function raster(item,pj,view,W,H,dpr){
   const put3=a=>{const s=nv/3;for(const p of a){const q=tr(p);V[nv]=q[0];V[nv+1]=q[1];V[nv+2]=q[2];nv+=3}return s};
   const bx=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
-  if(!pj.hasGround)fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([46,52,58]),50,-1);
-  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([30,34,39]),0,-1)}
+  if(!pj.hasGround)fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([58,64,56]),50,-1);
+  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([40,45,38]),0,-1)}
   const LF=item.litFn;for(let i=0;i<polys.length;i++){if(off[i]<0)continue;const pl=polys[i];let col=shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
     fan(off[i],cntA[i],pack(col),0,pl.pi)}
   return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
@@ -356,8 +358,8 @@ function rasterFly(item,pj,view,W,H,dpr){
   const hz=h/2+Math.tan(F.pitch)*Fl;for(let y=0;y<h;y++){const t=Math.max(0,Math.min(1,y/Math.max(1,hz))),c=y<hz?[28+30*t,38+34*t,52+40*t]:[40,46,52],cc=pack(c.map(v=>v|0));buf.fill(cc,y*w,(y+1)*w)}
   const bb=item.bx||(item.bx=(()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const pl of item.proj.polys)for(const p of pl.pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}return[a,b,c,d]})());
   const gx=(bb[0]+bb[1])/2,gy=(bb[2]+bb[3])/2,gr=Math.max(bb[1]-bb[0],bb[3]-bb[2])*.62+60;
-  if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([46,52,58]),.004,-1);
-  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([30,34,39]),.0005,-1)}
+  if(!pj.hasGround)fan([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02]),pack([58,64,56]),.004,-1);
+  for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;fan(sh.map(p=>[p[0],p[1],0]),pack([40,45,38]),.0005,-1)}
   const lamp=[F.x,F.y,F.z];
   const SX=new Float64Array(64),SY=new Float64Array(64),SZ=new Float64Array(64),hw=w/2,hh=h/2,big=polys.length>6000,fx=F.x,fy=F.y,fz=F.z;
   for(let i=0;i<polys.length;i++){const pl=polys[i],pts=pl.pts,n=pts.length,isSel=sel&&sel.has(pl.pi);
@@ -414,7 +416,7 @@ async function groundLoad(){const id=$('cTer').value;$('cTerOpts').style.display
     const rock=Math.min(1,Math.hypot(nx,ny)*1.4),g=[84,112,66],r2=[126,118,104],col='#'+[0,1,2].map(k=>Math.round(g[k]*(1-rock)+r2[k]*rock).toString(16).padStart(2,'0')).join('');
     polys.push({pi:-1,pts:[a,d,c,b],colour:col,shade:.45+.7*lit,r:99})}
   GROUND.polys=polys;GROUND.key=id+'/'+fx+'/'+fy+'/'+span+'/'+(it&&it.ver||0);if(it)it.cache=null;show()}
-addEventListener('DOMContentLoaded',()=>{$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
+addEventListener('DOMContentLoaded',()=>{const om=$('optMesh');om.value=localStorage.getItem('studioMesh')||'compiled';om.onchange=()=>localStorage.setItem('studioMesh',om.value);$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
 /* lit preview: each face is brightened by the lights near it, so rooms darken away from them */
 function litFn(item){if(!item.P||!item.P.interior||!$('cLit').checked)return null;
   if(!item.litL||item.litV!==item.pieces){item.litV=item.pieces;item.litStamp=(item.litStamp||0)+1;item.litL=item.pieces.filter(q=>q.kind==='light').map(q=>[q.x,q.y,q.z]);const g=new Map();item.litL.forEach(l=>{const k=Math.floor(l[0]/8)+','+Math.floor(l[1]/8);(g.get(k)||g.set(k,[]).get(k)).push(l)});item.litG=g;
@@ -437,20 +439,22 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const fl2=isBig&&view.fly,key=[W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const useGL=isBig&&glWanted(item,view),fl2=isBig&&view.fly,key=[useGL?'g':'s',W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
   if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
     const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));if(view.walk)q*=WQ.q;
-    C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
+    if(useGL){try{C=glFrame(item,pj,view,W,H,fg)}catch(e){console.warn('GPU view failed, using the software renderer',e);GLR.disabled=true;C=null}}
+    if(!C)C=(fl2?rasterFly:raster)(item,pj,view,Math.max(1,Math.round(W*q)),Math.max(1,Math.round(H*q)),dpr);if(isBig){C.key=key;item.cache=C}}
   let buf=C.buf;
-  if(isBig){buf=new Uint32Array(C.buf);item.pk=C;
+  if(isBig&&C.gl)item.pk=C;
+  if(isBig&&!C.gl){buf=new Uint32Array(C.buf);item.pk=C;
     if(showTrail&&item.key&&trail[item.key])for(const d of trail[item.key])splat(buf,C,d,[255,106,34],.3);
     if(!PHY.on&&item.P&&item.P.interior&&$('cLight').checked&&$('cLightRow').style.display!=='none'){if(!item.lights)item.lights=item.pieces.filter(q=>q.kind==='light');for(const q of item.lights)for(const rr of[2.8,1.9,1])splat(buf,C,{x:q.x,y:q.y,z:q.z,r:rr},[255,226,150],.07)}
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.dust){const k=f.t/f.life;if(f.smoke)splat(buf,C,{x:f.x,y:f.y,z:f.z+f.rise*f.t,r:f.r*(1+k*2.2)},f.c,f.a*(k<.15?k/.15:1-(k-.15)/.85));else if(f.fire)splat(buf,C,{x:f.x,y:f.y,z:f.z+.3*Math.sin(f.t*9),r:f.r*(1-k*.5)*(.8+.3*Math.sin(f.t*23))},f.c,f.a*(1-k));else splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.5+k)},f.c,.3*(1-k))}
     if(PHY.on&&PHY.sim)for(const f of PHY.sim.fx)splat(buf,C,{x:f.x,y:f.y,z:f.z,r:f.r*(.35+f.t*1.6)},[255,210,80],.75*(1-f.t/.5));
     if(item.hover&&(tool==='paint'||PHY.on))splat(buf,C,item.hover,item.hover.erase?[255,70,70]:[90,200,255],.45)}
-  const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);
-  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(off,0,0,W,H);
+  const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
+  if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
   if(isBig&&!view.fly&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')){const gz=gizmoGeom(item,C);item.gz=gz;g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
@@ -552,7 +556,11 @@ function walkStep(vol,low){if(wMute)return;try{if(!wAudio)wAudio=new(window.Audi
   const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=(low?380:620)*(.85+Math.random()*.3);const g=a.createGain();g.gain.value=vol;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}catch(e){}}
 function walkBuild(it){const g=new Map(),cell=WALK.cell;
   for(const p of it.pieces){if(p.hide||p.kind==='marker'||(!p.collide&&p.kind!=='glass'&&!(p.dm&&!(p.open>.6))))continue;if(p.dm&&p.open>.6)continue;
-    const hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0:p.z,z1:p.z+p.height,hl,hd,c,s};
+    let hl=p.len/2,hd=p.depth/2,c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),z0=p.z,z1=p.z+p.height;
+    if(p.rot){// a piece that has been knocked about by physics: use the box that holds it, wherever it lies now
+      const R=p.rot,A=Math.abs;hl=(A(R[0])*p.len+A(R[1])*p.depth+A(R[2])*p.height)/2;hd=(A(R[3])*p.len+A(R[4])*p.depth+A(R[5])*p.height)/2;const hz=(A(R[6])*p.len+A(R[7])*p.depth+A(R[8])*p.height)/2;c=1;s=0;z0=p.z-hz;z1=p.z+hz;
+      if(p.deb&&hl*hd*(z1-z0)<.002)continue}
+    const ex=Math.abs(c)*hl+Math.abs(s)*hd,ey=Math.abs(s)*hl+Math.abs(c)*hd,b={x:p.x,y:p.y,z0,z1,hl,hd,c,s};
     for(let gx=Math.floor((p.x-ex)/cell);gx<=Math.floor((p.x+ex)/cell);gx++)for(let gy=Math.floor((p.y-ey)/cell);gy<=Math.floor((p.y+ey)/cell);gy++){const k=gx+','+gy;let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(b)}}
   WALK.grid=g;WALK.pcs=it.pieces}
 function walkNear(x,y,r){const out=new Set(),c=WALK.cell;for(let gx=Math.floor((x-r)/c);gx<=Math.floor((x+r)/c);gx++)for(let gy=Math.floor((y-r)/c);gy<=Math.floor((y+r)/c);gy++){const l=WALK.grid.get(gx+','+gy);if(l)for(const b of l)out.add(b)}return out}
@@ -615,7 +623,9 @@ function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind===
 function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  const it2=items[selected];walkBuild(it2);const sp=walkSpawn(it2);
+  const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=walkSpawn(it2);
+  {// a destroyed scene can have rubble on the start point: take the nearest free spot instead
+    const gz0=Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02;if(walkPush(sp.x,sp.y,gz0,STANCE[0].h)[2]){let ok=false;for(let r=.6;r<=8&&!ok;r+=.6)for(let a=0;a<12&&!ok;a++){const x=sp.x+Math.cos(a/12*6.283)*r,y=sp.y+Math.sin(a/12*6.283)*r,g=walkGround(x,y,gz0+.5);if(!walkPush(x,y,g+.02,STANCE[0].h)[2]){sp.x=x;sp.y=y;sp.z=g;ok=true}}}}
   // the lit marker is where a player would stand; find the floor under it
   const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
   view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
@@ -989,7 +999,12 @@ for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
 unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
 const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
-function fbxOf(it){return fbx(it.name,exportParts(it.pieces,optOn()))}
+const meshMode=()=>($('optMesh')&&$('optMesh').value)||'compiled';
+function fbxPack(name,pieces){const m=meshMode();
+  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,c.opts)}
+  if(m==='raw')return fbx(name,toParts(pieces),null,{raw:true});
+  return fbx(name,exportParts(pieces,optOn()))}
+function fbxOf(it){return fbxPack(it.name,it.pieces)}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -1007,7 +1022,7 @@ async function exportAll(){
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbx(`${n}_LOD${lv}`,exportParts(ps,optOn()))])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps)])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -1038,7 +1053,7 @@ $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
-  download(await zip([['Street/'+street.name+'.fbx',fbx(street.name,exportParts(street.pieces,optOn()))],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
+  download(await zip([['Street/'+street.name+'.fbx',fbxPack(street.name,street.pieces)],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
 $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings
@@ -1095,45 +1110,106 @@ function cusExample(kind){const p=cusNew();
     p.floors[0].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[1].stairs.push({kind:'U',x:30,y:23,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===30&&o.y===24))}
   else if(THEMES[kind]){const th=kind;p.interior=true;p.theme=th;p.roof='none';p.storey=THEMES[th].storey;p.name='Interior_'+th[0].toUpperCase()+th.slice(1);
     const R=(fl,...a)=>cusAddRoom(fl,...a),nf=()=>({walls:[],rooms:[],ops:[],stairs:[]});
-    if(th==='ship'){const a=p.floors[0],b=nf();p.floors.push(b);
-      R(a,0,8,48,14);R(a,36,0,60,8);R(a,0,14,24,30);R(a,24,14,48,30);R(a,48,8,60,22);
-      a.ops.push({t:'door',x:42,y:8},{t:'door',x:12,y:14},{t:'door',x:36,y:14},{t:'door',x:48,y:11},{t:'big',x:42,y:0},{t:'big',x:54,y:0},{t:'win',x:60,y:15});
-      a.stairs.push({kind:'S',x:6,y:15,dir:0});
-      R(b,0,14,24,30);R(b,24,14,48,30);b.ops.push({t:'door',x:24,y:22},{t:'win',x:36,y:30},{t:'win',x:12,y:30})}
-    else if(th==='office'){const a=p.floors[0],b=nf();p.floors.push(b);
-      for(const f of[a,b]){R(f,0,12,50,18);R(f,0,0,16,12);R(f,16,0,34,12);R(f,34,0,50,12);R(f,0,18,16,30);R(f,16,18,34,30);R(f,34,18,50,30);
-        f.ops.push({t:'door',x:8,y:12},{t:'door',x:25,y:12},{t:'door',x:42,y:12},{t:'door',x:8,y:18},{t:'door',x:25,y:18});
-        for(const x of[4,12,20,30,38,46]){f.ops.push({t:'win',x,y:0});f.ops.push({t:'win',x,y:30})}}
-      a.ops.push({t:'door',x:50,y:15});a.stairs.push({kind:'U',x:42,y:19,dir:0});b.ops.push({t:'door',x:42,y:18})}
-    else if(th==='sewer'){const a=p.floors[0];R(a,0,10,80,16);R(a,20,0,26,10);R(a,54,16,60,30);R(a,30,16,54,28);R(a,60,16,80,28);
-      a.ops.push({t:'big',x:23,y:10},{t:'big',x:57,y:16},{t:'big',x:42,y:16},{t:'big',x:60,y:22},{t:'door',x:0,y:13},{t:'door',x:80,y:13})}
-    else if(th==='bunker'){const a=p.floors[0];R(a,14,10,34,24);R(a,0,10,14,24);R(a,34,10,48,24);R(a,14,0,34,10);R(a,14,24,34,34);
-      a.ops.push({t:'door',x:14,y:17},{t:'door',x:34,y:17},{t:'door',x:24,y:10},{t:'door',x:24,y:24},{t:'win',x:8,y:10},{t:'win',x:41,y:24})}
-    else if(th==='hospital'){const a=p.floors[0];R(a,0,10,60,16);R(a,0,0,20,10);R(a,20,0,40,10);R(a,40,0,60,10);R(a,0,16,30,28);R(a,30,16,60,28);
-      a.ops.push({t:'leaf',x:10,y:10},{t:'leaf',x:30,y:10},{t:'leaf',x:50,y:10},{t:'leaf',x:15,y:16},{t:'leaf',x:45,y:16},{t:'dbl',x:0,y:13},{t:'win',x:6,y:0},{t:'win',x:14,y:0},{t:'win',x:26,y:0},{t:'win',x:34,y:0},{t:'win',x:46,y:0},{t:'win',x:54,y:0},{t:'win',x:8,y:28},{t:'win',x:22,y:28},{t:'win',x:38,y:28},{t:'win',x:52,y:28})}
-    else if(th==='prison'){const a=p.floors[0];R(a,0,12,48,20);for(let i=0;i<8;i++){R(a,i*6,0,i*6+6,12);a.ops.push({t:'bars',x:i*6+3,y:12})}R(a,0,20,24,30);R(a,24,20,48,30);a.ops.push({t:'leaf',x:12,y:20},{t:'leaf',x:36,y:20},{t:'leaf',x:0,y:16})}
-    else if(th==='subway'){const a=p.floors[0],b=nf();p.floors.push(b);R(a,0,0,60,6);R(a,0,6,60,18);a.ops.push({t:'arch',x:8,y:6},{t:'arch',x:22,y:6},{t:'arch',x:38,y:6},{t:'arch',x:52,y:6});a.stairs.push({kind:'U',x:56,y:8,dir:0});
-      R(b,36,6,60,18);b.ops.push({t:'dbl',x:36,y:12},{t:'big',x:48,y:18})}
-    else if(th==='warehouse'){const a=p.floors[0];R(a,0,0,80,44,'warehouse');R(a,80,0,104,22,'office');R(a,80,22,104,44,'bath');
-      a.ops.push({t:'big',x:0,y:22},{t:'big',x:40,y:44},{t:'big',x:40,y:0},{t:'door',x:80,y:11},{t:'door',x:80,y:33},{t:'win',x:92,y:0},{t:'win',x:100,y:0})}
-    else if(th==='factory'){const a=p.floors[0];R(a,0,0,70,44,'workshop');R(a,70,0,100,44,'engine');R(a,0,44,36,64,'office');R(a,36,44,70,64,'storage');
-      a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:70,y:22},{t:'door',x:18,y:44},{t:'door',x:53,y:44},{t:'big',x:100,y:22})}
-    else if(th==='school'){const a=p.floors[0];R(a,0,14,64,20);for(let i=0;i<4;i++){R(a,i*16,0,i*16+16,14,'classroom');a.ops.push({t:'door',x:i*16+8,y:14},{t:'win',x:i*16+8,y:0})}
-      R(a,0,20,22,34,'library');R(a,22,20,44,34,'gym');R(a,44,20,64,34,'canteen');a.ops.push({t:'door',x:11,y:20},{t:'dbl',x:33,y:20},{t:'door',x:54,y:20},{t:'dbl',x:0,y:17})}
-    else if(th==='hotel'){const a=p.floors[0],b=nf();p.floors.push(b);
-      for(const f of[a,b]){R(f,0,12,50,18);for(let i=0;i<4;i++){R(f,i*12,0,i*12+12,12,'bedroom');f.ops.push({t:'door',x:i*12+6,y:12},{t:'win',x:i*12+6,y:0})}
-        R(f,0,18,16,30,f===a?'reception':'bedroom');R(f,16,18,34,30,f===a?'canteen':'bath');R(f,34,18,50,30);f.ops.push({t:'door',x:8,y:18},{t:'door',x:25,y:18})}
-      a.ops.push({t:'dbl',x:0,y:15});a.stairs.push({kind:'U',x:42,y:19,dir:0});b.ops.push({t:'door',x:42,y:18})}
-    else if(th==='church'){const a=p.floors[0];R(a,0,10,50,26,'chapel');R(a,50,14,62,22,'chapel');R(a,0,0,20,10,'library');R(a,30,0,50,10,'storage');
-      a.ops.push({t:'dbl',x:0,y:18},{t:'arch',x:50,y:18},{t:'door',x:10,y:10},{t:'door',x:40,y:10},{t:'win',x:10,y:26},{t:'win',x:20,y:26},{t:'win',x:30,y:26},{t:'win',x:40,y:26})}
-    else if(th==='castle'){const a=p.floors[0];R(a,10,10,40,30,'throne');R(a,0,10,10,30,'armoury');R(a,40,10,50,30,'vault');R(a,10,0,40,10,'barracks');R(a,10,30,40,40,'kitchen');
-      a.ops.push({t:'door',x:10,y:20},{t:'door',x:40,y:20},{t:'arch',x:25,y:10},{t:'arch',x:25,y:30},{t:'dbl',x:25,y:40},{t:'win',x:0,y:20},{t:'win',x:50,y:20})}
-    else if(th==='laboratory'){const a=p.floors[0];R(a,0,10,60,16);R(a,0,0,20,10,'lab');R(a,20,0,40,10,'serverroom');R(a,40,0,60,10,'cryo');R(a,0,16,30,28,'lab');R(a,30,16,60,28,'airlock');
-      a.ops.push({t:'leaf',x:10,y:10},{t:'leaf',x:30,y:10},{t:'leaf',x:50,y:10},{t:'leaf',x:15,y:16},{t:'dbl',x:45,y:16},{t:'dbl',x:0,y:13},{t:'glass',x:5,y:0},{t:'glass',x:50,y:28})}
-    else if(th==='cave'){const a=p.floors[0];R(a,0,0,16,12);R(a,16,4,30,10);R(a,30,0,46,14);R(a,10,12,24,26);R(a,24,14,40,26);
-      a.ops.push({t:'arch',x:16,y:7},{t:'arch',x:30,y:7},{t:'arch',x:14,y:12},{t:'arch',x:24,y:20},{t:'arch',x:35,y:14})}
-    else{const a=p.floors[0];R(a,10,10,34,24);R(a,0,0,16,10);R(a,34,0,50,10);R(a,34,24,50,34);R(a,0,24,10,34);R(a,10,24,34,34);
-      a.ops.push({t:'door',x:20,y:10},{t:'door',x:34,y:5},{t:'door',x:20,y:24},{t:'door',x:34,y:29},{t:'door',x:10,y:29},{t:'door',x:22,y:34})}}
+    // every theme below is laid out like the real thing: a corridor or hall that every room opens onto, entrances that lead somewhere, and a stair hall on every floor of a multi-storey plan
+    const E=()=>emptyFloor(),W2=(fl,t)=>{const r=fl.rooms[fl.rooms.length-1];if(t)r[4]=t},Rt=(fl,x0,y0,x1,y1,t)=>{cusAddRoom(fl,x0,y0,x1,y1);W2(fl,t)};
+    // rows of rooms on both sides of a corridor; ['#stair'] entries hold a switchback stair, {ext:'dbl'} puts an entrance on the outside wall
+    const corr=(o)=>{const dn=o.dn,cw=o.cw,ds=o.ds,Wd=o.W,y1=dn+cw,D=y1+ds;p.floors=[];
+      o.rows.forEach((row,f)=>{const fl=E();p.floors.push(fl);Rt(fl,0,dn,Wd,y1,row.c);
+        for(const side of['n','s']){const L=row[side]||[];let x=0;
+          L.forEach((e,i)=>{const w=i===L.length-1?Wd-x:e[0],xe=x+w,mx=Math.floor((x+xe)/2),yA=side==='n'?0:y1,yB=side==='n'?dn:D,opt=e[2]||{},st=e[1]==='#stair';
+            Rt(fl,x,yA,xe,yB,st?undefined:e[1]);
+            fl.ops.push({t:opt.door||(e[1]==='cell'?'bars':'door'),x:mx,y:side==='n'?dn:y1});
+            const ey=side==='n'?0:D;
+            if(opt.ext)fl.ops.push({t:opt.ext,x:mx,y:ey});
+            else if(st||w<8)fl.ops.push({t:'win',x:mx,y:ey});
+            else if(w>=16){fl.ops.push({t:'win',x:x+Math.floor(w/4),y:ey},{t:'win',x:x+Math.floor(w*3/4),y:ey})}
+            else fl.ops.push({t:'win',x:mx,y:ey});
+            if(st&&f<o.rows.length-1)fl.stairs.push({kind:'U',x:mx,y:side==='n'?dn:y1,dir:side==='n'?2:0});
+            x=xe});}
+        fl.ops.push({t:'win',x:0,y:dn+Math.floor(cw/2)},{t:'win',x:Wd,y:dn+Math.floor(cw/2)})})};
+    if(th==='hospital'){p.storey=3;corr({W:64,dn:14,cw:8,ds:14,rows:[
+        {n:[[14,'reception',{ext:'dbl'}],[16,'medbay'],[10,'storage'],[12,'office'],[12,'toilet']],s:[[14,'medbay'],[14,'medbay'],[6,'#stair'],[14,'lab'],[16,'morgue']]},
+        {n:[[16,'medbay'],[16,'medbay'],[16,'medbay'],[16,'medbay']],s:[[14,'medbay'],[14,'medbay'],[6,'#stair'],[14,'medbay'],[16,'office']]}]})}
+    else if(th==='school'){corr({W:64,dn:14,cw:6,ds:14,rows:[
+        {n:[[16,'classroom'],[16,'classroom'],[16,'classroom'],[16,'classroom']],s:[[14,'reception',{ext:'dbl'}],[6,'#stair'],[8,'toilet'],[18,'library'],[18,'canteen']]},
+        {n:[[16,'classroom'],[16,'classroom'],[16,'classroom'],[16,'lab']],s:[[14,'office'],[6,'#stair'],[8,'toilet'],[18,'classroom'],[18,'classroom']]}]})}
+    else if(th==='hotel'){corr({W:60,dn:14,cw:6,ds:14,rows:[
+        {n:[[18,'reception',{ext:'dbl'}],[14,'canteen'],[14,'kitchen'],[14,'pub']],s:[[22,'living'],[6,'#stair'],[16,'storage'],[16,'office']]},
+        {n:[[15,'bedroom'],[15,'bedroom'],[15,'bedroom'],[15,'bedroom']],s:[[22,'bedroom'],[6,'#stair'],[16,'bedroom'],[16,'bedroom']]},
+        {n:[[15,'bedroom'],[15,'bedroom'],[15,'bedroom'],[15,'bedroom']],s:[[22,'bedroom'],[6,'#stair'],[16,'bedroom'],[16,'bedroom']]}]})}
+    else if(th==='office'){corr({W:64,dn:16,cw:6,ds:16,rows:[
+        {n:[[20,'reception',{ext:'dbl'}],[24,'office'],[20,'canteen']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[16,'serverroom'],[16,'storage']]},
+        {n:[[32,'office'],[32,'office']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[16,'office'],[16,'office']]},
+        {n:[[16,'office'],[16,'office'],[32,'office']],s:[[16,'office'],[6,'#stair'],[10,'toilet'],[32,'office']]}]})}
+    else if(th==='prison'){corr({W:64,dn:8,cw:8,ds:14,rows:[
+        {n:[[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell']],s:[[14,'office',{ext:'dbl',door:'leaf'}],[6,'#stair'],[14,'canteen'],[10,'kitchen'],[10,'toilet'],[10,'storage']]},
+        {n:[[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell'],[8,'cell']],s:[[14,'cell'],[6,'#stair'],[14,'cell'],[10,'cell'],[10,'cell'],[10,'cell']]}]})}
+    else if(th==='laboratory'){corr({W:60,dn:14,cw:6,ds:14,rows:[
+        {n:[[20,'lab',{door:'leaf'}],[20,'serverroom',{door:'leaf'}],[20,'cryo',{door:'leaf'}]],s:[[16,'airlock',{ext:'dbl',door:'dbl'}],[6,'#stair',{door:'leaf'}],[14,'lab',{door:'leaf'}],[24,'lab',{door:'leaf'}]]},
+        {n:[[20,'lab',{door:'leaf'}],[20,'lab',{door:'leaf'}],[20,'office',{door:'leaf'}]],s:[[16,'office',{door:'leaf'}],[6,'#stair',{door:'leaf'}],[14,'cryo',{door:'leaf'}],[24,'lab',{door:'leaf'}]]}]})}
+    else if(th==='ship'){const a=E(),b=E();p.floors=[a,b];
+      // lower deck: engineering aft, crew and mess along a spine corridor, airlock forward; the stair hall is amidships
+      Rt(a,0,12,52,18);Rt(a,0,0,22,12,'engine');Rt(a,22,0,36,12,'quarters');Rt(a,36,0,52,12,'quarters');Rt(a,0,18,12,30,'storage');Rt(a,12,18,18,30);Rt(a,18,18,36,30,'canteen');Rt(a,36,18,52,30,'medbay');Rt(a,52,8,60,22,'airlock');
+      a.ops.push({t:'leaf',x:11,y:12},{t:'leaf',x:29,y:12},{t:'leaf',x:44,y:12},{t:'leaf',x:6,y:18},{t:'leaf',x:15,y:18},{t:'leaf',x:27,y:18},{t:'leaf',x:44,y:18},{t:'dbl',x:52,y:15},{t:'door',x:60,y:15},{t:'big',x:11,y:0},{t:'big',x:42,y:0},{t:'big',x:27,y:30});
+      a.stairs.push({kind:'U',x:15,y:18,dir:0});
+      Rt(b,0,12,52,18);Rt(b,0,0,18,12,'quarters');Rt(b,18,0,36,12,'quarters');Rt(b,36,0,52,12,'office');Rt(b,0,18,12,30,'cryo');Rt(b,12,18,18,30);Rt(b,18,18,36,30,'office');Rt(b,36,18,52,30,'quarters');Rt(b,52,8,60,22,'bridge');
+      b.ops.push({t:'leaf',x:9,y:12},{t:'leaf',x:27,y:12},{t:'leaf',x:44,y:12},{t:'leaf',x:6,y:18},{t:'leaf',x:15,y:18},{t:'leaf',x:27,y:18},{t:'leaf',x:44,y:18},{t:'dbl',x:52,y:15},{t:'big',x:60,y:15},{t:'big',x:9,y:0},{t:'big',x:44,y:30})}
+    else if(th==='sewer'){const a=E();p.floors=[a];
+      // a main tunnel with side branches, a junction chamber, a pump room and a manhole shaft
+      Rt(a,0,12,80,20);Rt(a,20,0,28,12);Rt(a,50,20,58,34);Rt(a,32,20,50,32);Rt(a,58,20,80,32);Rt(a,66,0,80,12);
+      a.ops.push({t:'arch',x:24,y:12},{t:'arch',x:54,y:20},{t:'arch',x:41,y:20},{t:'arch',x:58,y:26},{t:'arch',x:72,y:12},{t:'door',x:0,y:16},{t:'door',x:80,y:16})}
+    else if(th==='bunker'){const a=E(),b=E();p.floors=[a,b];
+      // blast door and airlock, a central corridor with command, barracks, armoury, stores and a generator room, a stair to the upper tier
+      Rt(a,0,12,56,20);Rt(a,0,0,16,12,'storage');Rt(a,16,0,36,12,'barracks');Rt(a,36,0,56,12,'armoury');Rt(a,0,20,12,34,'airlock');Rt(a,12,20,18,34);Rt(a,18,20,36,34,'office');Rt(a,36,20,56,34,'engine');
+      a.ops.push({t:'dbl',x:0,y:27},{t:'leaf',x:12,y:27},{t:'leaf',x:8,y:12},{t:'leaf',x:26,y:12},{t:'leaf',x:46,y:12},{t:'leaf',x:6,y:20},{t:'leaf',x:15,y:20},{t:'leaf',x:27,y:20},{t:'leaf',x:46,y:20},{t:'win',x:26,y:0},{t:'win',x:46,y:0});
+      a.stairs.push({kind:'U',x:15,y:20,dir:0});
+      Rt(b,0,12,56,20);Rt(b,0,0,20,12,'office');Rt(b,20,0,40,12,'bridge');Rt(b,40,0,56,12,'quarters');Rt(b,0,20,12,34,'storage');Rt(b,12,20,18,34);Rt(b,18,20,36,34,'barracks');Rt(b,36,20,56,34,'storage');
+      b.ops.push({t:'leaf',x:10,y:12},{t:'leaf',x:30,y:12},{t:'leaf',x:48,y:12},{t:'leaf',x:6,y:20},{t:'leaf',x:15,y:20},{t:'leaf',x:27,y:20},{t:'leaf',x:46,y:20},{t:'win',x:30,y:0})}
+    else if(th==='subway'){const a=E(),b=E();p.floors=[a,b];
+      // platform level: a long platform hall with a stair up at each end; the concourse above has the ticket hall, gates, offices and the street entrances
+      Rt(a,0,0,72,16);Rt(a,0,16,6,28);Rt(a,66,16,72,28);
+      a.ops.push({t:'arch',x:3,y:16},{t:'arch',x:69,y:16},{t:'arch',x:0,y:8},{t:'arch',x:72,y:8});
+      a.stairs.push({kind:'U',x:3,y:16,dir:0},{kind:'U',x:69,y:16,dir:0});
+      Rt(b,0,0,72,16,'hall');Rt(b,0,16,6,28);Rt(b,66,16,72,28);Rt(b,6,16,26,28,'office');Rt(b,46,16,66,28,'shop');
+      b.ops.push({t:'arch',x:3,y:16},{t:'arch',x:69,y:16},{t:'leaf',x:16,y:16},{t:'leaf',x:56,y:16},{t:'dbl',x:36,y:0},{t:'win',x:3,y:28},{t:'win',x:69,y:28})}
+    else if(th==='warehouse'){const a=E(),b=E();p.floors=[a,b];
+      // a loading hall with dock doors, and a two-storey office and welfare block with its own stair
+      Rt(a,0,0,80,48,'warehouse');Rt(a,80,0,104,14,'office');Rt(a,80,14,86,28);Rt(a,86,14,104,28,'toilet');Rt(a,80,28,104,48,'storage');
+      a.ops.push({t:'big',x:0,y:12},{t:'big',x:0,y:36},{t:'big',x:30,y:48},{t:'big',x:60,y:48},{t:'door',x:80,y:7},{t:'door',x:80,y:21},{t:'door',x:83,y:14},{t:'door',x:95,y:14},{t:'door',x:95,y:28},{t:'door',x:80,y:38},{t:'door',x:40,y:0},{t:'win',x:92,y:0},{t:'win',x:104,y:7},{t:'win',x:104,y:38});
+      a.stairs.push({kind:'U',x:83,y:14,dir:0});
+      Rt(b,80,0,104,14,'office');Rt(b,80,14,86,28);Rt(b,86,14,104,28,'office');Rt(b,80,28,104,48,'office');
+      b.ops.push({t:'door',x:83,y:14},{t:'door',x:95,y:14},{t:'door',x:95,y:28},{t:'door',x:92,y:28},{t:'win',x:92,y:0},{t:'win',x:104,y:7},{t:'win',x:104,y:38},{t:'win',x:104,y:20})}
+    else if(th==='factory'){const a=E(),b=E();p.floors=[a,b];
+      // production floor with an engine hall, stores and a loading bay, and an office and control room on a mezzanine over the stair block
+      Rt(a,0,0,72,46,'workshop');Rt(a,72,0,104,24,'engine');Rt(a,72,24,104,46,'storage');Rt(a,0,46,26,66,'office');Rt(a,26,46,38,66);Rt(a,38,46,72,66,'storage');
+      a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:72,y:12},{t:'dbl',x:72,y:34},{t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'big',x:104,y:34},{t:'win',x:13,y:66},{t:'win',x:50,y:66},{t:'door',x:20,y:0});
+      a.stairs.push({kind:'U',x:32,y:46,dir:0});
+      Rt(b,0,46,26,66,'office');Rt(b,26,46,38,66);Rt(b,38,46,72,66,'office');
+      b.ops.push({t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'win',x:13,y:66},{t:'win',x:50,y:66})}
+    else if(th==='church'){const a=E(),b=E();p.floors=[a,b];
+      // porch and bell tower at the west end, a long nave with a chancel and apse at the east, a vestry and sacristy off the chancel
+      Rt(a,0,0,16,22);Rt(a,16,4,64,22,'chapel');Rt(a,64,6,76,20,'chapel');Rt(a,40,22,64,34,'office');Rt(a,16,22,40,34,'storage');
+      a.ops.push({t:'dbl',x:0,y:11},{t:'arch',x:16,y:11},{t:'arch',x:64,y:13},{t:'door',x:52,y:22},{t:'door',x:28,y:22},{t:'win',x:30,y:4},{t:'win',x:44,y:4},{t:'win',x:58,y:4},{t:'win',x:76,y:13},{t:'win',x:24,y:34},{t:'win',x:52,y:34});
+      a.stairs.push({kind:'U',x:8,y:0,dir:0});
+      Rt(b,0,0,16,22);b.ops.push({t:'win',x:8,y:0},{t:'win',x:0,y:11},{t:'win',x:16,y:11})}
+    else if(th==='castle'){const a=E(),b=E(),c=E();p.floors=[a,b,c];
+      // gatehouse into a great hall with kitchens behind, an armoury and stores either side; the stair tower leads to the lord's chambers and the barracks
+      Rt(a,10,10,44,32,'throne');Rt(a,0,10,10,32,'armoury');Rt(a,44,10,56,32,'vault');Rt(a,10,32,44,44,'kitchen');Rt(a,44,32,56,44);Rt(a,10,0,44,10,'barracks');Rt(a,44,0,56,10);
+      a.ops.push({t:'dbl',x:27,y:44},{t:'arch',x:10,y:21},{t:'arch',x:44,y:21},{t:'arch',x:27,y:32},{t:'arch',x:50,y:32},{t:'arch',x:50,y:10},{t:'arch',x:27,y:10},{t:'win',x:0,y:21},{t:'win',x:56,y:21},{t:'win',x:20,y:0},{t:'win',x:34,y:0});
+      a.stairs.push({kind:'U',x:47,y:32,dir:2});
+      Rt(b,10,10,44,32,'living');Rt(b,0,10,10,32,'bedroom');Rt(b,44,0,56,32);Rt(b,10,0,44,10,'barracks');Rt(b,10,32,44,44,'bedroom');Rt(b,44,32,56,44);
+      b.ops.push({t:'arch',x:44,y:21},{t:'arch',x:10,y:21},{t:'arch',x:27,y:10},{t:'arch',x:27,y:32},{t:'arch',x:50,y:32},{t:'arch',x:44,y:5},{t:'win',x:0,y:21},{t:'win',x:20,y:0},{t:'win',x:34,y:0});
+      b.stairs.push({kind:'U',x:47,y:32,dir:2});
+      Rt(c,44,0,56,32,'living');Rt(c,10,10,44,32,'throne');c.ops.push({t:'arch',x:44,y:21},{t:'win',x:50,y:0},{t:'win',x:56,y:16},{t:'win',x:20,y:10},{t:'win',x:34,y:10})}
+    else if(th==='cave'){const a=E();p.floors=[a];
+      Rt(a,0,0,22,16);Rt(a,22,4,36,12);Rt(a,36,0,60,18);Rt(a,12,16,28,34);Rt(a,28,18,48,34);Rt(a,48,18,60,30);
+      a.ops.push({t:'arch',x:22,y:8},{t:'arch',x:36,y:8},{t:'arch',x:20,y:16},{t:'arch',x:28,y:26},{t:'arch',x:42,y:18},{t:'arch',x:48,y:24})}
+    else{const a=E(),b=E();p.floors=[a,b];   // dungeon: a guardroom at the head of the stairs, cells and a torture chamber off a vaulted passage, a crypt at the end
+      Rt(a,0,10,52,18);Rt(a,0,0,16,10,'cell');Rt(a,16,0,32,10,'cell');Rt(a,32,0,52,10,'armoury');Rt(a,0,18,14,34,'barracks');Rt(a,14,18,20,34);Rt(a,20,18,52,34,'hall');
+      a.ops.push({t:'bars',x:8,y:10},{t:'bars',x:24,y:10},{t:'door',x:42,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'arch',x:36,y:18},{t:'dbl',x:0,y:14});
+      a.stairs.push({kind:'U',x:17,y:18,dir:0});
+      Rt(b,0,10,52,18);Rt(b,0,0,26,10,'hall');Rt(b,26,0,52,10,'living');Rt(b,0,18,14,34,'bedroom');Rt(b,14,18,20,34);Rt(b,20,18,52,34,'library');
+      b.ops.push({t:'door',x:13,y:10},{t:'door',x:39,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'door',x:36,y:18},{t:'win',x:13,y:0},{t:'win',x:39,y:0},{t:'win',x:7,y:34},{t:'win',x:36,y:34})}}
   return p}
 function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem(cusKey())||'null')}catch(e){}if(CUS.slot==='layout'){if(!CUS.plan||!CUS.plan.layout)CUS.plan=newLayout();return CUS.plan}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample(CUS.mode==='interior'?'ship':'house');if(CUS.mode==='interior'){CUS.plan.interior=true;CUS.plan.theme=CUS.plan.theme||'ship'}}return CUS.plan}
 const cusSave=()=>{try{localStorage.setItem(cusKey(),JSON.stringify(CUS.plan))}catch(e){}CUS.an&&(CUS.an.dirty=true);plSync()};
