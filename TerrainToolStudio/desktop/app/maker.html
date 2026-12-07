@@ -143,7 +143,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="g po"><b>Floor</b><span id="pFloors"></span><button id="pAddF">+ Floor</button><button id="pDup">Copy to next floor</button><button id="pDelF">Delete floor</button></span>
 <span class="g" id="pThemeG" style="display:none"><b>Theme</b><select id="pTheme"></select><select id="pCeilT" title="Ceiling style (needs Ceiling ticked)"><option value="flat">Flat ceiling</option><option value="lowered">Lowered corridors</option><option value="beams">Beams</option><option value="pipes">Overhead pipes</option><option value="vault">Stepped vault</option></select><button id="pDress" title="Add theme props, hazard stripes and grime to every room">Dress rooms</button></span>
 <span class="g po"><b>Levels</b><select id="pPlatH" title="Platform height"><option value="1">1 m</option><option value="1.5" selected>1.5 m</option><option value="2.5">2.5 m</option><option value="4">4 m</option></select><button data-t="plat" title="Drag a raised platform, catwalk or gantry">Platform / gantry</button></span>
-<span class="g po" id="pBldG"><b>Building</b><select id="pStyle"></select><label style="display:flex;gap:4px;align-items:center;margin:0">Storey m <input type="number" id="pStorey" min="2.4" max="5" step=".1" style="width:60px"></label><select id="pRoof"><option value="flat">Flat roof</option><option value="gable">Gable roof</option><option value="hip">Hipped roof</option><option value="mono">Single slope</option><option value="none">No roof</option></select><input id="pName" style="width:120px;background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:3px 6px"></span>
+<span class="g po" id="pBldG"><b>Building</b><select id="pStyle"></select><label style="display:flex;gap:4px;align-items:center;margin:0">Storey m <input type="number" id="pStorey" min="2.4" max="5" step=".1" style="width:60px"></label><select id="pRoof"><option value="flat">Flat roof</option><option value="gable">Gable roof</option><option value="hip">Hipped roof</option><option value="mono">Single slope</option><option value="none">No roof</option></select><label title="Roof steepness" style="display:flex;gap:4px;align-items:center;margin:0">Pitch <input type="range" id="pPitch" min=".2" max=".9" step=".05" style="width:70px"></label><label title="How far the roof overhangs the walls" style="display:flex;gap:4px;align-items:center;margin:0">Overhang <input type="range" id="pOh" min="0" max="1.5" step=".1" style="width:60px"></label><label title="Roof colour" style="display:flex;gap:4px;align-items:center;margin:0">Roof <input type="color" id="pRoofC" style="width:28px;height:22px;padding:0"></label><label title="Wall colour" style="display:flex;gap:4px;align-items:center;margin:0">Walls <input type="color" id="pWallC" style="width:28px;height:22px;padding:0"></label><select id="pWinLook" title="Window frames"><option value="">Window frames: style default</option><option value="plain">Plain frames</option><option value="carved">Carved frames</option></select><input id="pName" style="width:120px;background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:3px 6px"></span>
 <span class="g po"><b>Auto</b><select id="pAutoSz" title="Footprint of the generated layout"><option value="12,8">Small 12×8 m</option><option value="20,12" selected>Medium 20×12 m</option><option value="30,16">Large 30×16 m</option></select><select id="pAutoF" title="Floors"><option value="1">1 floor</option><option value="2">2 floors</option><option value="3">3 floors</option></select><button id="pAuto" title="Replace the plan with a generated layout: corridor, rooms, doors, windows and stairs">Auto layout</button></span>
 <span class="g"><button id="pUndo">Undo</button><button id="pClear">Clear floor</button><button id="pDone" class="main">Build in 3D</button><button id="pClose">Close</button></span>
 </div>
@@ -176,7 +176,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label class="chk" id="cLightRow" style="display:none"><input type="checkbox" id="cLight"> <span>Preview light glow</span></label>
 <label class="chk" id="cCeilRow" style="display:none"><input type="checkbox" id="cCeil"> <span>Ceiling on the top deck (leave off to look inside)</span></label>
 <button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
-<label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="blank">Blank</option></select></label>
+<label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="izba">Russian village house</option><option value="izbaL">Russian house with side extension</option><option value="blank">Blank</option></select></label>
 <label id="cExIRow" style="display:none"><span>Example level</span><select id="cExI"><option value="">Keep mine</option><option value="ship">Spaceship deck</option><option value="office">Office floors</option><option value="sewer">Sewer tunnels</option><option value="bunker">Bunker</option><option value="dungeon">Dungeon</option><option value="hospital">Hospital</option><option value="prison">Prison</option><option value="subway">Subway station</option><option value="cave">Cave / mine</option><option value="warehouse">Warehouse</option><option value="factory">Factory</option><option value="school">School</option><option value="hotel">Hotel (2 floors)</option><option value="church">Church</option><option value="castle">Castle keep</option><option value="laboratory">Sci-fi laboratory</option><option value="blank">Blank</option></select></label>
 </div>
 <div id="gB">
@@ -509,6 +509,8 @@ STYLES.chinese={label:'Chinese',walls:['#d9cdb0','#b8a98a','#cfc4a8'],roofs:['#4
   win:{w:1.1,h:1.5,sill:.9,gap:3.4,look:'tall'},roof:'hip',overhang:1.0,balcony:'wood',stairs:'none',door:[1.6,2.5],porch:'veranda',shapes:{rect:4,court:3,L:1,U:1}};
 STYLES.mexican={label:'Mexican',walls:['#d9a441','#c8553d','#4f8f9a','#d98aa0','#e8dcc0','#8fae6a'],roofs:['#b5593a','#a64a2e'],trim:'#f3ecd8',glass:'#2b343c',storey:3.2,floors:[1,2],width:[9,16],depth:[7,12],
   win:{w:.9,h:1.5,sill:.9,gap:3.2,look:'tall'},roof:'gable',overhang:.5,balcony:'iron',stairs:'none',door:[1.4,2.6],shutters:'#2f5d62',shapes:{rect:4,L:2,court:2}};
+STYLES.russian={label:'Russian village house',walls:['#7c5b3f','#6d5640','#8a6a48','#5f8a54','#c9b46a','#7a9a8a'],roofs:['#6a665f','#5b3f35','#4a4f52','#7a5a40'],trim:'#eeece4',glass:'#2b343c',storey:2.7,floors:[1,1],width:[7,9],depth:[9,13],
+  win:{w:.85,h:1.25,sill:.95,gap:2.8,look:'carved'},roof:'gable',overhang:.55,pitch:.62,balcony:'none',stairs:'none',door:[1,2],porch:'porch',chimney:1,shapes:{rect:5,L:3}};
 STYLES.vietnamese={label:'Vietnamese',walls:['#e6d9b8','#c8d6a8','#d9a8a0','#a9c6d1','#e0b858'],roofs:['#a4532f','#7a8a8d'],trim:'#f1efe8',glass:'#2b343c',storey:3.2,floors:[3,5],width:[4,6],depth:[12,18],
   win:{w:1.2,h:1.7,sill:.9,gap:2.6,look:'tall'},roof:'hip',overhang:.35,balcony:'iron',stairs:'none',door:[2.2,2.6],shapes:{rect:1}};
 const SHAPES=['any','rect','L','U','T','court','stepped','cross','H','tower','Z'];
@@ -556,7 +558,7 @@ function makeBuilding(P,seed){
       const pa=S.parapet||.6;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25,v.w+.2,.22,pa,S.trim);put('box',v.x+s*(v.w/2),v.y,top+.25,.22,v.d-.1,pa,S.trim)}
       if(P.detail>=2){const cp=trimDark;for(const s of[-1,1]){put('box',v.x,v.y+s*(v.d/2),top+.25+pa,v.w+.34,.36,.07,cp,{collide:false});put('box',v.x+s*(v.w/2),v.y,top+.25+pa,.36,v.d+.1,.07,cp,{collide:false})}}}
     else if(style==='gable'||style==='irimoya'&&false){if(P.detail>=2){for(const s of[-1,1])put('box',v.x+(ridgeAlongX?0:s*(Sd/2+oh)),v.y+(ridgeAlongX?s*(Sd/2+oh):0),top-.05,ridgeAlongX?L+oh*2:.14,ridgeAlongX?.14:L+oh*2,.24,trimDark,{collide:false})}
-      const rise=Math.min(5.5,Sd*({european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
+      const rise=Math.min(5.5,Sd*(S.pitch||{european:.5,scandinavian:.5,british:.42,mexican:.26}[P.style]||.36));put('gable',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='hip'){const rise=Math.min(4.5,Sd*.3);put(Math.abs(L-Sd)<1.5?'pyr':'hip',v.x,v.y,top,L+oh*2,Sd+oh*2,rise,roofColour,{collide:true,yaw})}
     else if(style==='mono'){put('mono',v.x,v.y,top,v.w+oh*2,v.d+oh*2,Math.min(1.6,v.d*.18),roofColour,{collide:true,yaw:Math.PI})}
     else if(style==='irimoya'){put('hip',v.x,v.y,top,L+oh*2,Sd+oh*2,Math.min(2.2,Sd*.25),roofColour,{collide:true,yaw});put('hip',v.x,v.y,top+Math.min(2.2,Sd*.25)*.55,L*.5,Sd*.5,Math.min(1.6,Sd*.2),roofColour,{collide:false,yaw});
@@ -634,6 +636,8 @@ function makeBuilding(P,seed){
     if(P.detail<2){put('box',x,y,z,ww,.14,wh,gl,{yaw,kind:'glass'});return}
     put('box',x,y,z-.06,ww+.2,.12,wh+.12,fr,{yaw});put('box',x+nx*.03,y+ny*.03,z,ww,.14,wh,gl,{yaw,kind:'glass'});
     put('box',x+nx*.12,y+ny*.12,z-.12,ww+.4,.3,.1,fr,{yaw});
+    if(look==='carved'){put('box',x+nx*.1,y+ny*.1,z+wh+.02,ww+.5,.24,.16,fr,{yaw});put('gable',x+nx*.1,y+ny*.1,z+wh+.18,ww+.5,.24,.3,fr,{yaw});put('box',x+nx*.1,y+ny*.1,z-.4,ww+.34,.24,.26,fr,{yaw});
+      for(const s of[-1,1]){const o=s*(ww/2+.1);put('box',x+(yaw?0:o)+nx*.08,y+(yaw?o:0)+ny*.08,z-.05,yaw?.12:.16,yaw?.16:.12,wh+.1,fr,{yaw:0})}}
     if(P.detail>=3){
       if(look==='shoji'||look==='wide'){const k=look==='shoji'?3:1;for(let m=1;m<=k;m++){const o=(m/(k+1)-.5)*ww;put('box',x+(yaw?0:o)+nx*.1,y+(yaw?o:0)+ny*.1,z,yaw?.14:.05,yaw?.05:.14,wh,fr,{yaw:0})}}
       if(S.shutters&&look!=='slit'){for(const s of[-1,1]){const o=s*(ww/2+ww*.27);put('box',x+(yaw?0:o)+nx*.06,y+(yaw?o:0)+ny*.06,z,yaw?.1:ww*.5,yaw?ww*.5:.1,wh,S.shutters,{yaw:0})}}
@@ -1125,7 +1129,7 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
     // floors
     for(const r of fl.rooms){const q=customRect(r);slab(q.x0*CG,q.y0*CG,q.x1*CG,q.y1*CG,f===0?0:zb-.2,f===0?.15:.2,holes)}
     // walls with their doorways and windows cut out
-    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(IN&&IN.wallT)||(ext?t0:t1),col=IN?IN.wall:ext?S.walls[0]:'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
+    for(const w of fl.walls){const hor=w[1]===w[3],ext=wallIsExt(fl,w),th=w[5]||(IN&&IN.wallT)||(ext?t0:t1),col=IN?IN.wall:ext?(plan.wallColour||S.walls[0]):'#c9c3b2',a0=(hor?w[0]:w[1])*CG-th/2,a1=(hor?w[2]:w[3])*CG+th/2,line=(hor?w[1]:w[0])*CG;
       const ops=fl.ops.filter(o=>hor?(o.y===w[1]&&o.x>=w[0]&&o.x<=w[2]):(o.x===w[0]&&o.y>=w[1]&&o.y<=w[3])).map(o=>({o,c:(hor?o.x:o.y)*CG,w:OPW[o.t]||1})).sort((p,q)=>p.c-q.c);
       const seg=(a,b,z0,z1)=>{if(b-a<.03||z1-z0<.03)return;put('box',hor?(a+b)/2-cx:line-cx,hor?line-cy:(a+b)/2-cy,zb+z0,hor?b-a:th,hor?th:b-a,z1-z0,col,{kind:'wall',collide:ext||!!IN});if(w[4]===1)pieces[pieces.length-1].destr=true;
         // cave: rough boulders along the walls
@@ -1138,7 +1142,9 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
       for(const q of ops){const lo=Math.max(c,q.c-q.w/2),hi=Math.min(a1,q.c+q.w/2);seg(c,lo,0,storey);
         if(q.o.t==='win'||q.o.t==='big'||q.o.t==='glass'){const gl=q.o.t==='glass',sill=gl?.05:q.o.t==='big'?.5:.9,hd=gl?storey-.25:head;seg(lo,hi,0,sill);seg(lo,hi,hd,storey);
           put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill,hor?hi-lo:.05,hor?.05:hi-lo,hd-sill,S.glass||'#2b343c',{kind:'glass'});
-          if(ext&&!IN)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim)}
+          if(ext&&!IN)put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb+sill-.06,hor?hi-lo+.2:th+.14,hor?th+.14:hi-lo+.2,.06,S.trim);
+          if(ext&&!IN&&!gl&&(plan.winLook==='carved'||(plan.winLook===undefined&&S.win&&S.win.look==='carved'))){const mx=(lo+hi)/2,wd=hi-lo,P2=(o,z,l,h,dp)=>put('box',hor?mx+o-cx:line-cx,hor?line-cy:mx+o-cy,zb+z,hor?l:dp,hor?dp:l,h,S.trim);
+            P2(0,hd+.02,wd+.4,.16,th+.16);P2(0,hd+.18,wd*.6,.14,th+.1);P2(0,sill-.3,wd+.3,.22,th+.2);P2(-(wd/2+.06),sill-.05,.12,hd-sill+.1,th+.1);P2(wd/2+.06,sill-.05,.12,hd-sill+.1,th+.1)}}
         else{const dh=q.o.t==='arch'?Math.min(2.5,storey-.3):Math.min(2.1,storey-.5);seg(lo,hi,dh,storey);
           if(q.o.m&&DOORT.includes(q.o.t)&&q.o.t!=='arch'&&q.o.t!=='bars'){const mid=(lo+hi)/2,wd=hi-lo-.2,cl={slide:'#6d7882',lock:'#7a3b3b',break:'#8a5a3a'}[q.o.m];if(q.o.m==='slide'){put('box',hor?mid-cx:line-cx+th/2+.05,hor?line-cy+th/2+.05:mid-cy,zb,hor?wd:.05,hor?.05:wd,dh-.05,cl,{kind:'door',dm:'slide',ax:hor?'x':'y'})}else{put('box',hor?mid-cx:line-cx,hor?line-cy:mid-cy,zb,hor?wd:.06,hor?.06:wd,dh-.05,cl,{kind:'door',collide:true,dm:q.o.m,ax:hor?'x':'y'});if(q.o.m==='lock')put('box',hor?mid+wd*.3-cx:line-cx+.05,hor?line-cy+.05:mid+wd*.3-cy,zb+1,.08,.08,.12,'#ffd24d',{kind:'light'})}}
           else if(q.o.t==='leaf'){put('box',hor?(lo+hi)/2-cx:line-cx,hor?line-cy:(lo+hi)/2-cy,zb,hor?hi-lo-.2:.06,hor?.06:hi-lo-.2,dh-.05,IN?'#7a6a55':'#3a2c20',{kind:'door',dm:'leaf',ax:hor?'x':'y'})}
@@ -1255,8 +1261,8 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
   // roof over the top floor
   const top=plan.floors[nf-1],zt=nf*storey,roof=IN?'none':plan.roof||'flat';
   if(top.rooms.length){let rx0=1e9,ry0=1e9,rx1=-1e9,ry1=-1e9;for(const r of top.rooms){const q=customRect(r);rx0=Math.min(rx0,q.x0*CG);ry0=Math.min(ry0,q.y0*CG);rx1=Math.max(rx1,q.x1*CG);ry1=Math.max(ry1,q.y1*CG)}
-    const L=rx1-rx0,D=ry1-ry0,ox=(rx0+rx1)/2-cx,oy=(ry0+ry1)/2-cy,rc=S.roofs[0],oh=S.overhang||.4;
-    if(roof==='gable'||roof==='hip'){const along=L>=D,span=along?D:L,rise=Math.min(5,span*.4);put(roof==='hip'?(Math.abs(L-D)<1.5?'pyr':'hip'):'gable',ox,oy,zt,(along?L:D)+oh*2,span+oh*2,rise,rc,{collide:true,yaw:along?0:Math.PI/2})}
+    const L=rx1-rx0,D=ry1-ry0,ox=(rx0+rx1)/2-cx,oy=(ry0+ry1)/2-cy,rc=plan.roofColour||S.roofs[0],oh=plan.overhang??(S.overhang||.4);
+    if(roof==='gable'||roof==='hip'){const along=L>=D,span=along?D:L,rise=Math.min(plan.pitch||S.pitch?8:5,span*(plan.pitch||S.pitch||.4));put(roof==='hip'?(Math.abs(L-D)<1.5?'pyr':'hip'):'gable',ox,oy,zt,(along?L:D)+oh*2,span+oh*2,rise,rc,{collide:true,yaw:along?0:Math.PI/2})}
     else if(roof==='mono')put('mono',ox,oy,zt,L+oh*2,D+oh*2,Math.min(1.6,D*.18),rc,{collide:true,yaw:Math.PI});
     else if(roof==='flat'){for(const r of top.rooms){const q=customRect(r);put('box',(q.x0+q.x1)*CG/2-cx,(q.y0+q.y1)*CG/2-cy,zt,(q.x1-q.x0)*CG+.2,(q.y1-q.y0)*CG+.2,.25,rc,{collide:true,kind:'roof'})}
       const pa=S.parapet||.5;for(const w of top.walls)if(wallIsExt(top,w)){const hor=w[1]===w[3];put('box',(w[0]+w[2])*CG/2-cx,(w[1]+w[3])*CG/2-cy,zt+.25,hor?(w[2]-w[0])*CG+.3:.24,hor?.24:(w[3]-w[1])*CG+.3,pa,S.trim)}}}
@@ -3140,6 +3146,10 @@ function cusExample(kind){const p=cusNew();
       fl.ops.push({t:'win',x:4,y:0},{t:'win',x:9,y:0},{t:'win',x:19,y:0},{t:'win',x:0,y:5},{t:'win',x:0,y:13},{t:'win',x:24,y:4},{t:'win',x:24,y:14},{t:'win',x:4,y:18},{t:'win',x:19,y:18},{t:'door',x:14,y:13},{t:'door',x:19,y:9});
       if(!f)fl.ops.push({t:'door',x:10,y:18});else fl.ops.push({t:'win',x:10,y:18})}
     p.floors[0].stairs.push({kind:'U',x:10,y:17,dir:2});p.floors[0].ops=p.floors[0].ops.filter(o=>!(o.t==='win'&&o.x===9&&o.y===0))}
+  else if(kind==='izba'||kind==='izbaL'){p.style='russian';p.roof='gable';p.pitch=.62;p.overhang=.55;p.winLook='carved';p.wallColour='#7c5b3f';p.roofColour='#6a665f';p.storey=2.7;p.name=kind==='izba'?'Custom_Izba':'Custom_Izba_Extension';
+    const fl=p.floors[0];cusAddRoom(fl,0,0,16,22);cusAddWall(fl,[0,12,16,12]);
+    fl.ops.push({t:'win',x:3,y:0},{t:'win',x:8,y:0},{t:'win',x:13,y:0},{t:'win',x:0,y:6},{t:'win',x:0,y:17},{t:'win',x:16,y:6},{t:'door',x:8,y:12},{t:'win',x:8,y:22});
+    if(kind==='izbaL'){cusAddRoom(fl,16,10,10,12);fl.ops.push({t:'door',x:16,y:16},{t:'win',x:21,y:10},{t:'door',x:26,y:16},{t:'win',x:21,y:22})}else fl.ops.push({t:'door',x:16,y:17})}
   else if(kind==='flat'){p.style='soviet';p.roof='flat';p.name='Custom_Flats';
     for(let f=0;f<3;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
       cusAddRoom(fl,0,0,60,24);cusAddRoom(fl,24,10,36,24);cusAddWall(fl,[24,0,24,10]);cusAddWall(fl,[36,0,36,10]);cusAddWall(fl,[12,0,12,24]);cusAddWall(fl,[48,0,48,24]);cusAddWall(fl,[24,5,36,5]);
@@ -3297,7 +3307,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
     else{g.fillStyle='#26a0ff';g.beginPath();g.arc(sx,sy,4,0,6.3);g.fill();$('pInfo').textContent=`x ${(hv[0]*CG).toFixed(1)} m · y ${(hv[1]*CG).toFixed(1)} m · floor ${CUS.f+1} of ${pl.floors.length}`}
     if(CUS.tool==='stairU'||CUS.tool==='stairS')drawStair({kind:CUS.tool==='stairU'?'U':'S',x:hv[0],y:hv[1],dir:CUS.dir},true)}}
 function cusFloors(){const box=$('pFloors');box.textContent='';cusPlan().floors.forEach((f,i)=>{const b=document.createElement('button');b.textContent=i+1;if(i===CUS.f)b.className='on';b.onclick=()=>{CUS.f=i;cusFloors();cusDraw()};box.append(b)})}
-function cusSyncBar(){const p=cusPlan();$('pCeilT').value=p.ceilT||'flat';$('pStyle').value=p.style;$('pTheme').value=p.theme||'ship';$('pStorey').value=p.storey;$('pRoof').value=p.roof;$('pName').value=p.name||'';document.querySelectorAll('#ptb [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===CUS.tool));cusFloors()}
+function cusSyncBar(){const p=cusPlan();$('pCeilT').value=p.ceilT||'flat';$('pStyle').value=p.style;$('pTheme').value=p.theme||'ship';$('pStorey').value=p.storey;$('pRoof').value=p.roof;$('pPitch').value=p.pitch||STYLES[p.style].pitch||.4;$('pOh').value=p.overhang??STYLES[p.style].overhang??.4;$('pRoofC').value=p.roofColour||STYLES[p.style].roofs[0];$('pWallC').value=p.wallColour||STYLES[p.style].walls[0];$('pWinLook').value=p.winLook||'';$('pName').value=p.name||'';document.querySelectorAll('#ptb [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===CUS.tool));cusFloors()}
 function cusOpen(){cusPlan();CUS.open=true;CUS.f=Math.min(CUS.f,CUS.plan.floors.length-1);$('plan').style.display='flex';CUS.hist=[];
   if(!$('pStyle').options.length)for(const k of Object.keys(STYLES)){const o=document.createElement('option');o.value=k;o.textContent=STYLES[k].label;$('pStyle').append(o)}
   // frame the existing plan
@@ -3374,7 +3384,7 @@ function cusDress(){const pl=cusPlan(),th=pl.theme||'ship',pack={ship:['console'
   cusSave();$('pInfo').textContent=n+' props added. Undo removes them.';cusDraw()}
 $('pDress').onclick=cusDress;
 $('pTheme').onchange=()=>{const p=cusPlan();p.theme=$('pTheme').value;cusSave();$('cTheme').value=p.theme};$('cLight').onchange=()=>show();$('cCeil').onchange=()=>{cusPlan().ceiling=$('cCeil').checked;cusSave();build()};$('cTheme').onchange=()=>{const p=cusPlan();p.theme=$('cTheme').value;if(!p.storeyCustom)p.storey=THEMES[p.theme].storey;cusSave();build()};
-$('pStyle').onchange=()=>{cusPlan().style=$('pStyle').value;cusSave()};$('pStorey').onchange=()=>{cusPlan().storey=Math.max(2.4,Math.min(5,+$('pStorey').value||3));cusPlan().storeyCustom=true;cusSave();cusDraw()};$('pRoof').onchange=()=>{cusPlan().roof=$('pRoof').value;cusSave()};$('pName').onchange=()=>{cusPlan().name=$('pName').value||'Custom';cusSave()};
+$('pStyle').onchange=()=>{cusPlan().style=$('pStyle').value;cusSave()};$('pStorey').onchange=()=>{cusPlan().storey=Math.max(2.4,Math.min(5,+$('pStorey').value||3));cusPlan().storeyCustom=true;cusSave();cusDraw()};$('pRoof').onchange=()=>{cusPlan().roof=$('pRoof').value;cusSave()};$('pPitch').onchange=()=>{cusPlan().pitch=+$('pPitch').value;cusSave()};$('pOh').onchange=()=>{cusPlan().overhang=+$('pOh').value;cusSave()};$('pRoofC').onchange=()=>{cusPlan().roofColour=$('pRoofC').value;cusSave()};$('pWallC').onchange=()=>{cusPlan().wallColour=$('pWallC').value;cusSave()};$('pWinLook').onchange=()=>{const v=$('pWinLook').value;if(v)cusPlan().winLook=v;else delete cusPlan().winLook;cusSave()};$('pName').onchange=()=>{cusPlan().name=$('pName').value||'Custom';cusSave()};
 $('pDone').onclick=()=>cusClose(true);$('pClose').onclick=()=>cusClose(false);
 $('cEdit').onclick=cusOpen;
 $('cExI').onchange=()=>{const v=$('cExI').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cExI').value='';$('cTheme').value=CUS.plan.theme||'ship';build()};

@@ -3577,6 +3577,24 @@ function siteKit(b,t,colour,put){
     put(0,d/2+3,{len:w*.5,depth:6,height:.4,lift:h*.65,colour:'#9a9d9e'});for(const i of[-1,0,1])put(i*w*.2,d/2+5.6,{len:.4,depth:.4,height:h*.65,colour:'#7a7d80'});return}
   if(k==='hangar'){put(0,0,{len:w,depth:d,height:h,colour});put(0,0,{shape:'gable',len:w+.6,depth:d+.6,height:d*.18,lift:h,colour:'#7a8084'});put(w/2,0,{len:.15,depth:d*.8,height:h*.85,colour:'#4a4f52'});return}
   if(k==='bale'){const n=Math.max(1,Math.round(w/1.6));for(let i=0;i<n;i++)for(let j=0;j<Math.max(1,Math.round(d/1.6));j++)put((i-(n-1)/2)*1.6,(j-(Math.max(1,Math.round(d/1.6))-1)/2)*1.6,S({len:1.45,depth:1.45,height:h*.4,colour:i%2?'#d2b25a':'#c9a850'}));return}
+  if(k==='izba'){   // Russian village house: front gable, log or board walls, carved white window frames, chimney, side porch
+    const dark=t.board?'#4f5a46':'#3f2e20',rise=Math.min(4.2,w*.55),trim=t.trim||'#efece4',roofC=t.roofColour||'#6a665f',front=d/2,yawG=b.rot+Math.PI/2;
+    put(0,0,{len:w+.3,depth:d+.3,height:.35,colour:'#5a5046'});put(0,0,{len:w,depth:d,height:h,lift:.3,colour});
+    if(!t.board){const n=Math.floor(h/.36);for(let i=1;i<n;i++){const z=.3+i*.36;for(const s2 of[-1,1])put(s2*(w/2+.02),0,{len:.05,depth:d+.1,height:.07,lift:z,colour:dark});put(0,front+.02,{len:w+.1,depth:.05,height:.07,lift:z,colour:dark})}}
+    put(0,0,{shape:'gable',len:d+1,depth:w+1.1,height:rise,lift:h+.3,colour:roofC,yaw:yawG});
+    for(let i=0;i<5;i++)put(0,front+.03,{len:w*(1-(i+.6)/5.2)+.1,depth:.06,height:rise/5+.02,lift:h+.3+i*rise/5,colour:t.board?colour:'#5b4a3a'});   // boarded gable end, stepped to follow the roof
+    put(0,front+.06,{len:.55,depth:.08,height:.7,lift:h+.3+rise*.22,colour:'#2b343c'});put(0,front+.04,{len:.8,depth:.06,height:1,lift:h+.3+rise*.2,colour:trim});
+    const win=(x,y,turn,nx,ny)=>{const ww=.95,wh=1.3,z=1.1;   // glass, frame, pediment, apron
+      put(x+nx*.02,y+ny*.02,{len:turn?.08:ww,depth:turn?ww:.08,height:wh,lift:z,colour:'#2b343c'});
+      put(x,y,{len:turn?.05:ww+.36,depth:turn?ww+.36:.05,height:wh+.3,lift:z-.15,colour:trim});put(x+nx*.04,y+ny*.04,{len:turn?.08:ww,depth:turn?ww:.08,height:wh,lift:z,colour:'#2b343c'});
+      put(x+nx*.05,y+ny*.05,{len:turn?.14:ww+.5,depth:turn?ww+.5:.14,height:.22,lift:z+wh+.15,colour:trim});put(x+nx*.05,y+ny*.05,{len:turn?.14:ww+.3,depth:turn?ww+.3:.14,height:.24,lift:z-.4,colour:trim})};
+    for(const i of[-1,0,1])win(i*w*.3,front,0,0,1);
+    const sides=Math.max(1,Math.round(d/4.2));for(let j=0;j<sides;j++)for(const s2 of[-1,1])win(s2*w/2,(-d/2)+(j+.5)*d/sides*.95+.4,1,s2,0);
+    put(w/2+1.1,-d*.12,{len:2.2,depth:2.4,height:.25,colour:'#6a5238'});put(w/2+1.1,-d*.12,{len:2.4,depth:2.6,height:.2,lift:2.3,colour:roofC});for(const j of[-1,1])put(w/2+2,-d*.12+j*1.1,{len:.14,depth:.14,height:2.3,colour:'#5a4632'});
+    put(w*.12,-d*.2,{len:.7,depth:.7,height:rise+1.2,lift:h+.3,colour:'#8a5a48'});return}
+  if(k==='logbarn'){const rise=Math.min(5,w*.55),roofC=t.roofColour||'#8a8d86',dark='#4a3a2c';
+    put(0,0,{len:w,depth:d,height:h,colour});for(let i=1;i<Math.floor(h/.4);i++){for(const s2 of[-1,1])put(s2*(w/2+.02),0,{len:.05,depth:d+.1,height:.08,lift:i*.4,colour:dark});put(0,d/2+.02,{len:w+.1,depth:.05,height:.08,lift:i*.4,colour:dark})}
+    put(0,0,{shape:'gable',len:d+1.2,depth:w+1.6,height:rise,lift:h,colour:roofC,yaw:b.rot+Math.PI/2});put(0,d/2+.05,{len:w*.42,depth:.1,height:h*.85,colour:'#5a4632'});for(let i=0;i<5;i++)put(0,d/2+.03,{len:w*(1-(i+.6)/5.2)+.1,depth:.06,height:rise/5+.02,lift:h+i*rise/5,colour:'#6a553f'});return}
   if(k==='shop'){put(0,0,{len:w,depth:d,height:h,colour});put(0,d/2+.03,{len:w*.9,depth:.1,height:2.4,lift:.3,colour:'#2d3d46'});
     put(0,d/2+.9,{len:w*.94,depth:1.8,height:.15,lift:2.9,colour:['#a33a2c','#2f5f87','#3d7a4a','#b58a2a'][tone%4]});
     if(h>5)for(const i of[-1,1])put(i*w*.25,d/2+.03,{len:w*.18,depth:.1,height:1.2,lift:4.2,colour:'#2d3d46'});
@@ -3611,8 +3629,12 @@ Object.assign(BUILD,{
   terminal:{label:'Airport terminal',w:[60,100],d:[22,30],h:10,roof:'flat',colour:'#c9ccc9',site:'terminal'},
   hangar:{label:'Aircraft hangar',w:[34,50],d:[30,40],h:12,roof:'gable',colour:'#a9aeb0',site:'hangar'},
   baleheap:{label:'Hay bales',w:[6,12],d:[4,8],h:3,roof:'flat',colour:'#d2b25a',site:'bale',round:false},
+  izbalog:{label:'Russian log house (gable to the street)',w:[7,9],d:[9,12],h:2.8,roof:'gable',colour:'#7c5b3f',colours:['#7c5b3f','#6d5640','#8a6a48','#76593f'],roofColour:'#6a665f',site:'izba'},
+  izbaboard:{label:'Russian clapboard house (painted)',w:[7,9],d:[9,13],h:2.7,roof:'gable',colour:'#5f8a54',colours:['#5f8a54','#c9b46a','#7a9a8a','#8fa6b8','#b9a46a'],roofColour:'#6b5a52',board:true,site:'izba'},
+  logbarn:{label:'Log barn / outbuilding',w:[8,11],d:[11,16],h:3.4,roof:'gable',colour:'#7a6045',roofColour:'#8a8d86',site:'logbarn'},
   shop:{label:'Shop with awning',w:[6,10],d:[8,12],h:7,roof:'gable',colour:'#d8c9ae',colours:['#d8c9ae','#c9b79a','#e0d6c0','#bfae96'],site:'shop'}});
 // towns with shops along the street (Village tool)
+STYLES.sovietrural.mix={izba:4,izbalog:4,izbaboard:4,logbarn:1,shed:3};
 STYLES.shops={label:'Market town (shops and houses)',mix:{shop:6,block:2,house:3,cottage:1},first:'church',street:'road',wall:'none',tight:true,plots:{pave:1.5,front:0}};
 
 /* --- dams: a very thick wall whose top is level, drawn with the Wall tool --- */

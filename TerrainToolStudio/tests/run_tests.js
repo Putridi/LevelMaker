@@ -248,6 +248,33 @@ const suites = {
     await m.close();
   },
 
+  async 'terrain editions: sites, library and Russian houses'(b) {
+    for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
+      const p = await page(b, ed, { wait: 1800 });
+      const r = await p.evaluate(async () => {
+        const out = { kinds: Object.keys(SITES).length, bad: [] };
+        for (const k of Object.keys(SITES)) { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, size: 1, seed: 3, angle: 10, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true }); change(() => placeSite(.5, .5)); await new Promise(r => setTimeout(r, 200)); if (features.buildings.filter(b => b.site).length < 5 || pieces().length < 10) out.bad.push(k); }
+        features = emptyFeatures(); featVersion++;
+        out.izba = ['izbalog', 'izbaboard', 'logbarn'].map(t => { features = emptyFeatures(); features.buildings.push(makeBuilding(t, () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; return pieces().filter(q => q.name.startsWith('Building0')).length; });
+        out.mix = Object.keys(STYLES.sovietrural.mix).join();
+        out.tool = !!document.querySelector('[data-t="fsite"]') && typeof importAsset === 'function' && !!BUILD.container && !!WALLS.dam;
+        return out;
+      });
+      ok(`${ed}: nine site kinds, all build`, r.kinds === 9 && r.bad.length === 0, r);
+      ok(`${ed}: Russian houses have carved frames and log courses`, r.izba.every(n => n >= 20) && /izbalog/.test(r.mix) && /izbaboard/.test(r.mix), r.izba);
+      ok(`${ed}: Site tool, import, containers and dam wall exist`, r.tool);
+      ok(`${ed}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+    const m = await page(b, 'maker.html');
+    const k = await m.evaluate(() => { const o = {}; for (const kind of ['izba', 'izbaL']) { CUS.plan = cusExample(kind); const r = makeCustom(CUS.plan); o[kind] = { n: r.pieces.length, carved: r.pieces.filter(q => q.colour === STYLES.russian.trim).length, gable: r.pieces.filter(q => q.shape === 'gable').length, bad: r.pieces.filter(q => !Number.isFinite(q.x + q.y + q.z + q.len + q.depth + q.height)).length }; }
+      const p = cusExample('izba'); p.pitch = .3; const lo = makeCustom(p).pieces.find(q => q.shape === 'gable' && q.kind === 'roof').height; p.pitch = .8; const hi = makeCustom(p).pieces.find(q => q.shape === 'gable' && q.kind === 'roof').height; o.pitch = [lo, hi]; return o; });
+    ok('Maker: Russian house example plans build with carved frames', k.izba.n > 60 && k.izba.carved > 10 && k.izba.bad === 0 && k.izbaL.n > k.izba.n, k);
+    ok('Maker: roof pitch slider changes the roof height', k.pitch[1] > k.pitch[0] * 1.5, k.pitch);
+    ok('Maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
+  },
+
   async 'terrain tool'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     ok('ohd edition loaded', await p.evaluate(() => typeof schedule === 'function'));
