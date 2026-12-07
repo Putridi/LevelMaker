@@ -75,3 +75,11 @@ Test status at last full run: 113 of 114 with one floaters threshold, then relax
 - Keep user-facing text plain, no jargon, British spelling.
 - Never claim something is tested if it was not run; say what was and was not verified.
 - Avoid `Math.max(...bigArray)` and `push(...bigArray)` in page code: large arrays overflow the call stack.
+
+
+## Usability pass (latest)
+- **Exports:** Building Maker "Export FBX pack" opens an export window (name, mesh layout, hidden faces, and *Everything* / *Selected only (zip)* / *Selected only (.fbx)*; last choices remembered). In the desktop program it uses the normal download (the File System Access picker hangs in Electron, so it is skipped there). Terrain tool: selecting a building shows "Export this building (.fbx)". Zips are deflated (CompressionStream); the Unreal kit ships only shared meshes (the per-building/per-wall copies caused ~300 MB packs).
+- **Diagnostics:** Help > "Copy diagnostics (for a problem report)" in the Studio shell and the Maker copies page, browser and the last 30 errors (captured in `window.__errs`).
+- **Desktop install of the native plugin:** Studio > "Install native Unreal plugin (builds it for you)..." (`installNative` in `desktop/main.js`) runs `BUILD_NATIVE.bat <engine> <project>`. The bat bundles `terraintool.py` from `../../plugin/TerrainToolStudio` (fixed: it previously looked one folder too high).
+- **Desktop smoke test:** `tests/electron_smoke.js` launches the real Electron app, exports the landscape pack and the Maker pack in all three scopes and checks the files (not in `run_tests.js` because it needs Electron; see the header of the file).
+- **Not done:** master material + colour instances in the native Meshes tab (needs C++ material editing; not compiled), Landscape API deprecation migration, wiring garage blocks into the Soviet city generator, shared Export window for the terrain tool.

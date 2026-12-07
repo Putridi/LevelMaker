@@ -1,5 +1,6 @@
 // Terrain Tool Studio as a desktop program: one window, no browser toolbars, saves and opens through the system's own dialogs.
 const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -62,6 +63,32 @@ function askPluginOnce() {
   if (r === 0) installPlugin();
 }
 
+// ----- native Unreal plugin: build it for the user's engine and install it into their project in one go (Windows) -----
+const nativeSource = () => [path.join(process.resourcesPath || '', 'plugin_native', 'TerrainToolStudioNative'), path.join(__dirname, 'plugin_native', 'TerrainToolStudioNative')].find(p => fs.existsSync(path.join(p, 'BUILD_NATIVE.bat')));
+async function installNative() {
+  if (process.platform !== 'win32') return dialog.showMessageBox(win, { type: 'info', message: 'The native Unreal plugin is built on Windows only.', detail: 'Use the Python plugin (Studio > Install Unreal plugin...) on other systems.' });
+  const src = nativeSource();
+  if (!src) return dialog.showMessageBox(win, { type: 'error', message: 'The native plugin files were not found in this install.' });
+  const st = loadSettings();
+  const isEngine = d => d && fs.existsSync(path.join(d, 'Engine', 'Build', 'BatchFiles', 'RunUAT.bat'));
+  let engine = st.engineDir;
+  if (!isEngine(engine)) {
+    const e = await dialog.showOpenDialog(win, { title: 'Choose your Unreal Engine folder (the one that contains the Engine folder)', properties: ['openDirectory'], defaultPath: engine || undefined });
+    if (e.canceled || !e.filePaths[0]) return;
+    engine = e.filePaths[0];
+    if (!isEngine(engine)) return dialog.showMessageBox(win, { type: 'error', message: 'That is not an engine folder.', detail: 'It must contain Engine\\Build\\BatchFiles\\RunUAT.bat. For a launcher install this is for example C:\\Program Files\\Epic Games\\UE_5.4' });
+  }
+  const pr = await dialog.showOpenDialog(win, { title: 'Choose your Unreal project (the .uproject file)', properties: ['openFile'], filters: [{ name: 'Unreal project', extensions: ['uproject'] }], defaultPath: st.projectFile || undefined });
+  if (pr.canceled || !pr.filePaths[0]) return;
+  const project = pr.filePaths[0];
+  saveSettings({ engineDir: engine, projectFile: project });
+  const go = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Build and install', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Install the Unreal plugin',
+    message: 'Build the plugin for ' + path.basename(engine) + ' and install it into ' + path.basename(project) + '?',
+    detail: 'A console window opens and shows the progress (a few minutes). Close Unreal first. When it says INSTALLED, open your project: the Terrain Tool button is in the toolbar.\n\nNeeds Visual Studio with the C++ game development workload. If it fails, the window lists the error lines.' });
+  if (go !== 0) return;
+  spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), engine, project], { detached: true, stdio: 'ignore' }).unref();
+}
+
 let win;
 function create() {
   const st = loadState();
@@ -96,9 +123,7 @@ function menu() {
       { label: 'Main menu (choose a tool)', accelerator: 'CmdOrCtrl+Shift+H', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
       { label: 'Unreal / SDK setup guide', click: () => win && win.loadFile(path.join(__dirname, 'app', 'setup.html')) },
-      { label: 'Open native Unreal plugin folder (needs Visual Studio)...', click: () => {
-        const n = [path.join(process.resourcesPath || '', 'plugin_native', 'TerrainToolStudioNative'), path.join(__dirname, 'plugin_native', 'TerrainToolStudioNative')].find(p => fs.existsSync(p));
-        if (n) { shell.showItemInFolder(path.join(n, 'BUILD_NATIVE.bat')); dialog.showMessageBox(win, { type: 'info', message: 'Native plugin (real Foliage-tool placement in Unreal 4.25)', detail: 'Copy this folder somewhere writable, open a Command Prompt in it and run:\n\nBUILD_NATIVE.bat "F:\\OHDcoreModKit\\HDEngine"\n\n(use your own engine folder). Restart Unreal afterwards. The Python plugin uses it automatically when present.' }); } } },
+      { label: 'Install native Unreal plugin (builds it for you)...', click: () => installNative() },
       { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit' } ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },

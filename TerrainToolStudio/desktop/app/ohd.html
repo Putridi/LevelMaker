@@ -5550,6 +5550,16 @@ start();
 <script>window.STUDIO={key:'ohd',label:'Operation: Harsh Doorstop',guide:'guide_ohd.html'}</script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
+window.__errs=window.__errs||[];
+(()=>{const add=m=>{__errs.push(new Date().toISOString().slice(11,19)+' '+String(m).slice(0,300));if(__errs.length>30)__errs.shift()};
+addEventListener('error',e=>add((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||'')));
+addEventListener('unhandledrejection',e=>add('promise: '+((e.reason&&e.reason.message)||e.reason)));
+const ce=console.error;console.error=function(...a){try{add('console: '+a.map(x=>x&&x.message||String(x)).join(' '))}catch(e){}return ce.apply(console,a)};
+window.copyDiagnostics=async()=>{const t=['Terrain Tool Studio diagnostics','Page: '+location.pathname.split('/').pop(),'Browser: '+navigator.userAgent,'Window: '+innerWidth+'x'+innerHeight,'Recent errors:'].concat(__errs.length?__errs:['(none)']).join('\n');
+  let done=false;try{await navigator.clipboard.writeText(t);done=true}catch(e){}
+  const say=window.toastMsg||window.toast,m=done?'Diagnostics copied. Paste them into your message.':'Could not copy automatically.';
+  if(typeof say==='function')say(m);
+  if(!done)prompt('Copy this text and send it with your problem report:',t)}})();
 (()=>{
 const S=window.STUDIO;
 const ICON={
@@ -5740,7 +5750,7 @@ menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('butto
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
   menu('Export',exportItems),
-  menu('Help',[['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)]]));
+  menu('Help',[['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
@@ -5900,6 +5910,7 @@ addEventListener('wheel',e=>{
   e.preventDefault();e.stopPropagation();$('radius').value=+$('radius').value+(e.deltaY>0?-25:25);labels();schedule();
 },{capture:true,passive:false});
 const toast=make('div',{id:'toast'});main.append(toast);let fading=0,before=0;
+window.toastMsg=m=>{toast.textContent=m;toast.classList.add('on');clearTimeout(fading);fading=setTimeout(()=>toast.classList.remove('on'),3500)};
 addEventListener('pointerdown',e=>{if(e.target.tagName==='CANVAS')before=foliage.plants.length},true);
 new MutationObserver(()=>{const text=$('plantNote').textContent;if(!text||mode!=='foliage')return;
   // while a stroke is going, count the whole stroke and not just the last dab of it

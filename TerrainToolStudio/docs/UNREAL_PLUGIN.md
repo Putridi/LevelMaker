@@ -12,6 +12,7 @@
 Note: `BUILD_NATIVE.bat` copies `desktop/plugin/TerrainToolStudio/Content/Python/terraintool.py` into the built plugin's `Content/Python`, so the native plugin alone is enough (the window's buttons call that script); the separate Python plugin is only needed for its Tools-menu entries. The window now shows Python errors in its status line.
 
 ## How to build (Windows)
+**Easiest:** in the desktop program use Studio > Install native Unreal plugin... It asks for the engine folder and the .uproject once (remembered), then opens a console window that runs `BUILD_NATIVE.bat` and installs into the project. Settings and the build log are kept in `%LOCALAPPDATA%\TerrainToolStudio\` (`ttsn_settings.txt`, `build_log.txt`). Not tested on a Windows machine yet (written and syntax-checked on Linux).
 **Quick way:** double-click `BUILD_NATIVE.bat`. It asks for the engine folder and the project folder (or `.uproject`) once, remembers them in `ttsn_settings.txt`, builds, and installs straight into `<project>\Plugins\TerrainToolStudioNative` (old copy replaced). After that, just press Enter at both questions. Written without a Windows machine to test the new prompts/install step; if it misbehaves send the output.
 
 Details:

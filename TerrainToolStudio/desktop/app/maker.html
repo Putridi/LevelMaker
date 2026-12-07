@@ -127,7 +127,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
 <details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain" title="Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites">Send to terrain library…</button></div></details>
-<details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
+<details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button><button type="button" onclick="copyDiagnostics();this.closest('details').open=false">Copy diagnostics (for a problem report)</button></div></details>
 <button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
 <label title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit." style="margin-right:8px;color:#c8c8c8">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label><label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
 <div id="plan" style="display:none">
@@ -262,6 +262,17 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 </section>
 </main>
 <script>
+/* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
+window.__errs=window.__errs||[];
+(()=>{const add=m=>{__errs.push(new Date().toISOString().slice(11,19)+' '+String(m).slice(0,300));if(__errs.length>30)__errs.shift()};
+addEventListener('error',e=>add((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||'')));
+addEventListener('unhandledrejection',e=>add('promise: '+((e.reason&&e.reason.message)||e.reason)));
+const ce=console.error;console.error=function(...a){try{add('console: '+a.map(x=>x&&x.message||String(x)).join(' '))}catch(e){}return ce.apply(console,a)};
+window.copyDiagnostics=async()=>{const t=['Terrain Tool Studio diagnostics','Page: '+location.pathname.split('/').pop(),'Browser: '+navigator.userAgent,'Window: '+innerWidth+'x'+innerHeight,'Recent errors:'].concat(__errs.length?__errs:['(none)']).join('\n');
+  let done=false;try{await navigator.clipboard.writeText(t);done=true}catch(e){}
+  const say=window.toastMsg||window.toast,m=done?'Diagnostics copied. Paste them into your message.':'Could not copy automatically.';
+  if(typeof say==='function')say(m);
+  if(!done)prompt('Copy this text and send it with your problem report:',t)}})();
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 const CRC=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
@@ -3074,12 +3085,13 @@ function exportAll(){
   <div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdSave" class="main">Save as…</button></div></div>`;
   document.body.append(d);
-  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;{const sc=$d('pdScope'),has=!!items[selected];sc.value=has&&items.length===1?'one':'all';const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=sync;sync()}$d('pdGeo').checked=$('optGeo').checked;
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=sync;sync()}$d('pdGeo').checked=$('optGeo').checked;
   const close=()=>d.remove();$d('pdCancel').onclick=close;d.addEventListener('pointerdown',e=>{if(e.target===d)close()});
   $d('pdSave').onclick=async()=>{
     const scope=$d('pdScope').value,one=items[selected];if(scope!=='all'&&!one){$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='Select a building in the list first.';return}
     const ext=scope==='fbx'?'.fbx':'.zip',name=($d('pdName').value.trim()||packFileName()).replace(/\.(zip|fbx)$/i,'')+ext,types=scope==='fbx'?[{description:'FBX model',accept:{'model/fbx':['.fbx']}}]:[{description:'Zip file',accept:{'application/zip':['.zip']}}];
     for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}
+    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked}))}catch(e){}
     let handle=null;
     if(window.showSaveFilePicker&&!/Electron/i.test(navigator.userAgent)){try{handle=await showSaveFilePicker({suggestedName:name,types})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
     $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));

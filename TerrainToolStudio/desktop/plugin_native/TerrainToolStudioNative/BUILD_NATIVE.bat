@@ -1,11 +1,18 @@
 @echo off
 rem Builds the Terrain Tool Studio native plugin and installs it into your Unreal project.
-rem Double-click it. The first time it asks for the engine folder and your project; after that it remembers
-rem both (ttsn_settings.txt) and you just press Enter. You can also run:  BUILD_NATIVE.bat "F:\UE_5.8" "H:\Projects\test"
+rem Double-click it (or use Studio > Install into Unreal in the desktop app). The first time it asks for the engine
+rem folder and your project; after that it remembers both and you just press Enter.
+rem Or run:  BUILD_NATIVE.bat "F:\UE_5.8" "H:\Projects\test"
 rem The engine folder contains Engine\Build\BatchFiles\RunUAT.bat. The project is its folder or its .uproject file.
 setlocal EnableExtensions EnableDelayedExpansion
 
-set "SET=%~dp0ttsn_settings.txt"
+set "STORE=%LOCALAPPDATA%\TerrainToolStudio"
+if not exist "%STORE%" mkdir "%STORE%" >nul 2>&1
+set "SET=%STORE%\ttsn_settings.txt"
+set "LOG=%STORE%\build_log.txt"
+set "WAIT=pause"
+if "%TTSN_NOPAUSE%"=="1" set "WAIT=rem"
+
 set "ENGINE=" & set "PROJECT="
 if exist "%SET%" (
   for /f "usebackq tokens=1,* delims==" %%a in ("%SET%") do (
@@ -32,7 +39,7 @@ if not exist "%UAT%" (
   echo.
   echo CANNOT FIND  %UAT%
   echo The engine folder must contain Engine\Build\BatchFiles\RunUAT.bat
-  pause
+  %WAIT%
   exit /b 1
 )
 
@@ -47,7 +54,7 @@ if not "%PROJECT%"=="" (
   if exist "%PROJECT%\" (set "PROJDIR=%PROJECT%") else if exist "%PROJECT%" (for %%p in ("%PROJECT%") do set "PROJDIR=%%~dpp")
   if "!PROJDIR!"=="" (
     echo Could not find that project: %PROJECT%
-    pause
+    %WAIT%
     exit /b 1
   )
   if "!PROJDIR:~-1!"=="\" set "PROJDIR=!PROJDIR:~0,-1!"
@@ -59,7 +66,8 @@ if not "%PROJECT%"=="" (
 
 set "SRC=%~dp0"
 set "WORK=%SystemDrive%\TTSN_build"
-set "LOG=%~dp0build_log.txt"
+rem the Python half lives next to this folder in the repository and in the installed program
+set "PYSRC=%~dp0..\..\plugin\TerrainToolStudio\Content\Python\terraintool.py"
 echo.
 echo Engine  : %ENGINE%
 echo Project : %PROJDIR%
@@ -72,15 +80,16 @@ mkdir "%WORK%\Plugin" >nul 2>&1
 robocopy "%SRC%." "%WORK%\Plugin" /E /XD Built Intermediate Binaries Saved /XF build_log.txt ttsn_settings.txt /NFL /NDL /NJH /NJS /NP >nul
 rem bundle the Python half (terraintool.py) so this one plugin is all a project needs
 mkdir "%WORK%\Plugin\Content\Python" >nul 2>&1
-copy /Y "%~dp0..\plugin\TerrainToolStudio\Content\Python\terraintool.py" "%WORK%\Plugin\Content\Python\" >nul
+copy /Y "%PYSRC%" "%WORK%\Plugin\Content\Python\" >nul
 if not exist "%WORK%\Plugin\Content\Python\terraintool.py" (
-  echo Could not find ..\plugin\TerrainToolStudio\Content\Python\terraintool.py next to this folder. Keep the whole desktop folder together.
-  pause
+  echo Could not find terraintool.py at %PYSRC%
+  echo Keep the whole desktop folder together ^(plugin and plugin_native side by side^).
+  %WAIT%
   exit /b 1
 )
 if not exist "%WORK%\Plugin\TerrainToolStudioNative.uplugin" (
   echo Could not copy the plugin to %WORK%. Is the drive writable?
-  pause
+  %WAIT%
   exit /b 1
 )
 
@@ -88,7 +97,7 @@ rem the editor locks the plugin's dll while it runs
 tasklist /FI "IMAGENAME eq UnrealEditor.exe" 2>nul | find /I "UnrealEditor.exe" >nul
 if not errorlevel 1 (
   echo Unreal Editor is running. Close it now so the new plugin can be installed, then
-  pause
+  %WAIT%
 )
 
 echo Building. This takes a few minutes and prints a lot. Please wait...
@@ -101,28 +110,26 @@ echo ------------------------------------------------------------
 if not "%RESULT%"=="0" goto :failed
 if not exist "%WORK%\Built\Binaries" goto :failed
 
-if exist "%~dp0Built" rmdir /S /Q "%~dp0Built"
-robocopy "%WORK%\Built" "%~dp0Built" /E /NFL /NDL /NJH /NJS /NP >nul
 echo BUILD SUCCEEDED.
 if "%PROJDIR%"=="" (
-  echo The finished plugin is in:  %~dp0Built
-  echo Run this again with a project to install it, or copy the CONTENTS of Built into
+  echo The finished plugin is in:  %WORK%\Built
+  echo Run this again with a project to install it, or copy the CONTENTS of that folder into
   echo   YourProject\Plugins\TerrainToolStudioNative\
-  pause
+  %WAIT%
   exit /b 0
 )
 set "DEST=%PROJDIR%\Plugins\TerrainToolStudioNative"
 if exist "%DEST%" rmdir /S /Q "%DEST%"
 mkdir "%DEST%" >nul 2>&1
-robocopy "%~dp0Built" "%DEST%" /E /XD Intermediate /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%WORK%\Built" "%DEST%" /E /XD Intermediate /NFL /NDL /NJH /NJS /NP >nul
 if not exist "%DEST%\TerrainToolStudioNative.uplugin" (
-  echo Built, but copying into %DEST% failed. Copy the CONTENTS of %~dp0Built there yourself.
-  pause
+  echo Built, but copying into %DEST% failed. Copy the CONTENTS of %WORK%\Built there yourself.
+  %WAIT%
   exit /b 1
 )
 echo INSTALLED into %DEST%
 echo Open your project in Unreal. The Terrain Tool button is in the toolbar.
-pause
+%WAIT%
 exit /b 0
 
 :failed
@@ -133,5 +140,5 @@ powershell -NoProfile -Command "Get-Content -LiteralPath '%LOG%' | Select-String
 echo.
 echo The whole output is saved in:  %LOG%
 echo Send me the lines above (or that file) and I will fix them.
-pause
+%WAIT%
 exit /b 1
