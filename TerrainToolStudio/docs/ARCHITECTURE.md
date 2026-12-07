@@ -1,0 +1,38 @@
+# Architecture notes
+
+## Build pipeline
+- `build.py` runs the `src/build_*.py` scripts and the patch scripts (`patch_*.py`), which assemble the editions' HTML from a base file plus patches, then `src/studio/build_studio.py` builds the Studio pages (`index`, `maker`, editions) into `desktop/app/`.
+- Source of truth for the Building Maker is `src/studio/maker.html` + `maker.js` + `physics.js` + `glview.js` + `shell.js/css`. Never edit `desktop/app/*.html` by hand; they are generated (but committed).
+
+## Building Maker
+**Procedural generator**: `maker.js` `makeBuilding(P)`.
+- `STYLES` table per style (windows, roof type, overhang, balcony, stairs, porch, chimney, shapes).
+- Volumes (`vols`, with a `front` volume), `cores` (switchback stair core for the front volume) and a **stair hall** for other floors (`hall`), `ops` (openings), `slab` and `slabHoles` (holes cut for stairs), `thr` (entrance threshold height).
+- Roofs: `gable`, `hip`, `pyr`, `mono` solids. `put(shape,x,y,z,len,depth,height,colour,opts)` appends a piece. Piece kinds: `wall`, `slab`, `roof`, `col`, `rubble`, and detail kinds.
+
+**Custom / interior buildings**: `maker.html` `cusExample(kind)` builds plans for the 16 interior themes (`THEMES`, `RTYPES`): rooms placed in 0.5 m cells (`CG`), openings `{t,x,y}` (`DOORT` = walkable door types; windows are `win`, `big`, `glass`), stairs `{kind:'U'|'S'|'L'|'H',x,y,dir}`. `makeCustom` turns a plan into pieces (`stairGeom`, `stairXf`, `customHoles`).
+- Themes using the `corr({...})` helper: hospital, school, hotel, office, prison, laboratory. Others are hand-authored.
+- Rule learned the hard way: furniture, ribs, pillars and glass "walls" must stay clear of doors and stairs (guards in the per-room loop).
+
+**Walk mode**: `walkBuild` builds a collision grid from pieces that have `collide` (glass always, doors unless open > 0.6); `walkPush/walkGround/walkCeil`; player radius 0.3, step height 0.45, head 1.8. Boxes whose top is within a step of the feet are steppable.
+
+**Reachability test**: BFS over (x,y,z) using the walk functions, union of grid sizes 0.3/0.22/0.12, doors forced open, bounding box, loop-based max/min. Lives in `tests/run_tests.js` (suite `maker walkable interiors`) and `tools/dev/reach.js`.
+
+## Physics (`src/studio/physics.js`, `PHYS.create(pieces, opts)`)
+Pipeline inside `create`:
+1. **Cut** big boxes into cells (default 1.8 m). Roof solids (`gable/hip/pyr/mono` ≥ 3 m) become **shells** via `roofShell`: each slope is a thin slab (0.24 m), cut on a 2.2 m plan grid; gable ends are thin plates. Panels carry `rf` data (slope id, normal, mass) and are light (480 kg/m³).
+2. One **body** per structural/loose piece; details (frames, trim, glass) ride on the nearest body.
+3. **Welds** between touching bodies (`nb`), storeys (`tier`), and a stress model: `stressOf` (per storey strength / load; `capScale` makes the weakest storey equal the "Structure strength" slider).
+4. `updateCarry`: what is really supported. Slabs: wall/column under them or a short cantilever chain (2 cells). Roof panels: Dijkstra over neighbours, cost 1 along the slope or across the ridge, 2 sideways, max 3. Walls: need something under them (`holds`: overlap in plan, top near bottom, itself carrying) or hang from neighbours for two pieces (`held`). `gf` = unsupported from the start, stays until damaged.
+5. `settleStress` (every 0.25 s while dirty): cut off from ground, crushed storeys (ratio < 1), unsupported slabs/roofs (`hang`), overhangs, unsupported walls. Failing groups are scheduled in `sim.pend` (spreading outward, upper floors after lower ones), then `groupChunks` + `chunkify` turn them into rigid compound bodies. Roof panels are chunked separately in 4.6 m bins.
+6. Chunks tip and slump, then `splitChunk`/`shed` on hard impacts; walls crumble into bricks (`brickify`), concrete shows rebar; `frag`/`fragNow` fracture on impact into Voronoi convex cells (with hulls).
+7. Collision: boxes, balls, compound `sub` boxes, **convex hulls** (`hullOf`, `hullTest` SAT on face normals). Contacts solved by sequential impulses with friction.
+8. Tools: explode, collapse (one side of the ground floor), quake, wrecking ball, dropped objects.
+
+Debug hooks: `sim.supportInfo()` returns unsupported slabs/roofs and the support map; `PHYS.roofShell` is exported for testing.
+
+## Rendering
+`projectOne` in `maker.html` projects pieces to polygons with simple sun shading; the WebGL2 viewport is in `glview.js`. For `mesh` pieces the outward direction of each face is judged from the middle of the mesh's corners (the box centre lies on the surface of thin slanted slabs).
+
+## Tests (`tests/run_tests.js`)
+Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interiors, exports, walkable interiors, physics (4 styles collapse, idle stability, no NaN, floaters, hulls), walk and camera, terrain tool. `seed()` makes `Math.random` deterministic.
