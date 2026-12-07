@@ -3057,10 +3057,37 @@ const THEME_MAT={warehouse:'concrete',factory:'metal',school:'drywall',hotel:'dr
 const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]||'brick');
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
-async function exportAll(){
+const packFileName=()=>`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+((items[0]&&items[0].info&&items[0].info.style)||'pack')}_seed${$('seed').value}.zip`;
+// the export window: name, mesh layout and hidden faces, then a Save dialog so you choose where the zip goes
+function exportAll(){
   if(!items.length){toast('Nothing to export yet: choose what to make and press Randomise first');return}
-  toast('Building the FBX pack…');await new Promise(r=>setTimeout(r,30));
-  try{await exportAllRun()}catch(e){console.error(e);alert('The FBX pack could not be made: '+((e&&e.message)||e))}
+  const old=document.getElementById('packDlg');if(old)old.remove();
+  const d=document.createElement('div');d.id='packDlg';d.style.cssText='position:fixed;inset:0;background:#000b;z-index:100000;display:flex;align-items:center;justify-content:center';
+  const pieces=items.reduce((n,it)=>n+it.pieces.length,0);
+  d.innerHTML=`<div style="background:#1c1c1c;border:1px solid #444;border-radius:6px;padding:18px 20px;width:480px;color:#ddd;box-shadow:0 12px 40px #000">
+  <h2 style="margin:0 0 4px;font-size:16px;color:#fff">Export FBX pack</h2>
+  <div style="color:#999;margin-bottom:12px">${items.length} ${items.length===1?'item':'items'}, ${pieces.toLocaleString()} pieces. One zip: an FBX for each, simpler LOD copies, collision, room, door and nav lists, and an Unreal import script.</div>
+  <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
+  <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
+  <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
+  <div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdSave" class="main">Save as…</button></div></div>`;
+  document.body.append(d);
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;
+  const close=()=>d.remove();$d('pdCancel').onclick=close;d.addEventListener('pointerdown',e=>{if(e.target===d)close()});
+  $d('pdSave').onclick=async()=>{
+    const name=($d('pdName').value.trim()||packFileName()).replace(/(\.zip)?$/i,'.zip');
+    for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}
+    let handle=null;
+    if(window.showSaveFilePicker){try{handle=await showSaveFilePicker({suggestedName:name,types:[{description:'Zip file',accept:{'application/zip':['.zip']}}]})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
+    $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));
+    try{
+      const blob=await exportAllRun();
+      if(handle){const w=await handle.createWritable();await w.write(blob);await w.close();toast(`Saved ${handle.name} (${(blob.size/1048576).toFixed(1)} MB)`)}
+      else{download(blob,name);toast(`Saved ${name} (${(blob.size/1048576).toFixed(1)} MB) to your Downloads folder`)}
+      close();
+    }catch(e){console.error(e);$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='The FBX pack could not be made: '+((e&&e.message)||e);$d('pdSave').disabled=false}
+  };
 }
 async function exportAllRun(){
   OPTSTAT.b=OPTSTAT.a=0;
@@ -3087,8 +3114,7 @@ async function exportAllRun(){
     if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(ps,optOn()))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
-  const packName=`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`,packBlob=await zip(files);
-  download(packBlob,packName);toast(`Saved ${packName} (${(packBlob.size/1048576).toFixed(1)} MB) to your Downloads folder`);
+  return await zip(files);
 }
 $('all').onclick=exportAll;
 /* ----- save / open the whole project ----- */

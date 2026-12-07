@@ -263,6 +263,16 @@ const suites = {
     await p.close();
   },
 
+  async 'maker: export window'(b) {
+    const p = await page(b, 'maker.html', { wait: 2000 });
+    await p.evaluate(() => { window.showSaveFilePicker = undefined; });
+    await p.click('#all'); await p.waitForTimeout(300);
+    ok('Export FBX pack opens an export window', !!(await p.$('#packDlg')));
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 40000 }).catch(() => null), p.click('#pdSave')]);
+    ok('the export window saves a zip', !!dl && /\.zip$/.test(dl.suggestedFilename()));
+    await p.close();
+  },
+
   async 'terrain editions: sites, library and Russian houses'(b) {
     for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
       const p = await page(b, ed, { wait: 1800 });
