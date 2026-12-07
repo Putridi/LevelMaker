@@ -48,7 +48,11 @@ void UTerrainToolNative::ClearFoliage(UObject* WorldContext, UFoliageType* Folia
 		{
 			All.Add(i);
 		}
+#if ENGINE_MAJOR_VERSION >= 5
+		Info->RemoveInstances(All, true);
+#else
 		Info->RemoveInstances(IFA, All, true);
+#endif
 	}
 }
 
@@ -71,10 +75,18 @@ int32 UTerrainToolNative::AddFoliageInstances(UObject* WorldContext, UFoliageTyp
 		Instance.Location = T.GetLocation();
 		Instance.Rotation = T.Rotator();
 		Instance.DrawScale3D = decltype(Instance.DrawScale3D)(T.GetScale3D());   // FVector or FVector3f, depending on the engine version
+#if ENGINE_MAJOR_VERSION >= 5
+		Info->AddInstance(FoliageType, Instance, nullptr);
+#else
 		Info->AddInstance(IFA, FoliageType, Instance);
+#endif
 		Added++;
 	}
+#if ENGINE_MAJOR_VERSION >= 5
+	Info->Refresh(true, true);
+#else
 	Info->Refresh(IFA, true, true);
+#endif
 	return Added;
 }
 
@@ -122,6 +134,7 @@ bool UTerrainToolNative::EnsureLayerInfo(ALandscapeProxy* Landscape, FName Layer
 	{
 		Info->Layers[Index].LayerInfoObj = LayerInfo;
 	}
+#if ENGINE_MAJOR_VERSION < 5
 	bool bHave = false;
 	for (FLandscapeEditorLayerSettings& Settings : Landscape->EditorLayerSettings)
 	{
@@ -134,6 +147,7 @@ bool UTerrainToolNative::EnsureLayerInfo(ALandscapeProxy* Landscape, FName Layer
 	{
 		Landscape->EditorLayerSettings.Add(FLandscapeEditorLayerSettings(LayerInfo));
 	}
+#endif   // UE5 keeps the layer settings on the landscape's target layers; the LayerInfoObj set above is enough
 	return true;
 }
 

@@ -1,6 +1,7 @@
 #include "TerrainToolPanel.h"
 #include "CoreMinimal.h"
 #include "Editor.h"
+#include "Selection.h"
 #include "EngineUtils.h"
 #include "Landscape.h"
 #include "LandscapeProxy.h"
@@ -191,7 +192,7 @@ public:
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use your real landscape material.")).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards.")).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaint)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards.")).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaintClicked)]
 				]
 			]
 		];
@@ -245,7 +246,7 @@ private:
 		if (Platform)
 		{
 			TArray<FString> Files;
-			void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+			const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
 			if (Platform->OpenFileDialog(Parent, TEXT("Choose albedo.png from the Terrain Studio export"), AlbedoPath.IsEmpty() ? FString() : FPaths::GetPath(AlbedoPath), TEXT(""), TEXT("Albedo picture|*.png"), 0, Files) && Files.Num())
 			{
 				SetAlbedo(Files[0]);
@@ -407,7 +408,7 @@ private:
 		return FReply::Handled();
 	}
 
-	FReply OnPaint()
+	FReply OnPaintClicked()
 	{
 		int32 LandIndex = INDEX_NONE;
 		for (int32 i = 0; i < LandscapeNames.Num(); i++)
@@ -522,7 +523,7 @@ private:
 		if (Platform)
 		{
 			TArray<FString> Files;
-			void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+			const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
 			if (Platform->OpenFileDialog(Parent, TEXT("Choose foliage_instances.json from the Terrain Studio export"), FilePath.IsEmpty() ? FString() : FPaths::GetPath(FilePath), TEXT(""), TEXT("Foliage layout|*.json"), 0, Files) && Files.Num())
 			{
 				SetFile(Files[0]);
