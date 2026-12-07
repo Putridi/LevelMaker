@@ -39,6 +39,13 @@
 #include "ObjectTools.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "MaterialEditingLibrary.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Factories/MaterialFactoryNew.h"
+#include "Factories/MaterialInstanceConstantFactoryNew.h"
 #include "HAL/FileManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Runtime/Launch/Resources/Version.h"
@@ -734,6 +741,16 @@ public:
 						SNew(STextBlock).Text(LOCTEXT("Share", "Share materials: one copy of each in a 'Materials' subfolder, reused by every mesh"))
 					]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(16, 0, 0, 8)
+				[
+					SNew(SCheckBox).IsChecked_Lambda([this]() { return bMasterMaterial ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState S) { bMasterMaterial = (S == ECheckBoxState::Checked); })
+					.IsEnabled_Lambda([this]() { return bShareMaterials; })
+					.ToolTipText(LOCTEXT("MasterT", "Turns every flat colour (M_TT_rrggbb) into an instance of one master material, M_TT_Master, with the colour as a parameter. Change the master once (for example to a real texture set) and every block-out changes; instances of one parent are also cheaper for the renderer than many separate materials."))
+					[
+						SNew(STextBlock).Text(LOCTEXT("Master", "One master material (M_TT_Master) with a colour instance per colour"))
+					]
+				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
@@ -745,6 +762,7 @@ public:
 private:
 	FString Dest, Status;
 	bool bShareMaterials = true;
+	bool bMasterMaterial = true;
 	TSharedPtr<SEditableTextBox> DestBox;
 
 	void OnPath(const FString& Path)
@@ -787,10 +805,9 @@ private:
 	}
 
 	// Gathers the materials of the imported meshes into Dest/Materials, one asset per name, and points every mesh at that copy.
-	int32 ShareMaterials(const TArray<UObject*>& Imported, int32& Merged)
+	int32 ShareMaterials(const TArray<UObject*>& Imported, int32& Merged, TMap<FString, UMaterialInterface*>& Canon, TArray<UStaticMesh*>& Meshes)
 	{
 		const FString MatDir = Dest + TEXT("/Materials");
-		TArray<UStaticMesh*> Meshes;
 		TArray<UMaterialInterface*> Mats;
 		for (UObject* O : Imported)
 		{
@@ -798,7 +815,6 @@ private:
 			else if (UMaterialInterface* M = Cast<UMaterialInterface>(O)) { Mats.AddUnique(M); }
 		}
 		// materials a mesh uses that came from elsewhere in the project are left alone; only ones this import made are moved
-		TMap<FString, UMaterialInterface*> Canon;
 		TArray<FAssetRenameData> Renames;
 		TArray<UObject*> Dupes;
 		for (UMaterialInterface* M : Mats)
@@ -852,6 +868,100 @@ private:
 		return Canon.Num();
 	}
 
+	// The flat colours become instances of one master material: M_TT_Master has a Colour parameter, MI_TT_rrggbb sets it.
+	int32 MakeInstances(const TMap<FString, UMaterialInterface*>& Canon, const TArray<UStaticMesh*>& Meshes)
+	{
+		const FString MatDir = Dest + TEXT("/Materials");
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		UMaterial* Master = nullptr;
+		const FString MasterPath = MatDir + TEXT("/M_TT_Master");
+		if (FPackageName::DoesPackageExist(MasterPath))
+		{
+			Master = LoadObject<UMaterial>(nullptr, *(MasterPath + TEXT(".M_TT_Master")));
+		}
+		if (!Master)
+		{
+			Master = Cast<UMaterial>(Tools.Get().CreateAsset(TEXT("M_TT_Master"), MatDir, UMaterial::StaticClass(), NewObject<UMaterialFactoryNew>()));
+			if (!Master)
+			{
+				return 0;
+			}
+			UMaterialExpressionVectorParameter* Colour = Cast<UMaterialExpressionVectorParameter>(UMaterialEditingLibrary::CreateMaterialExpression(Master, UMaterialExpressionVectorParameter::StaticClass(), -400, 0));
+			Colour->ParameterName = TEXT("Colour");
+			Colour->DefaultValue = FLinearColor(0.5f, 0.5f, 0.5f);
+			UMaterialEditingLibrary::ConnectMaterialProperty(Colour, TEXT(""), MP_BaseColor);
+			UMaterialExpressionConstant* Rough = Cast<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(Master, UMaterialExpressionConstant::StaticClass(), -400, 200));
+			Rough->R = 0.9f;
+			UMaterialEditingLibrary::ConnectMaterialProperty(Rough, TEXT(""), MP_Roughness);
+			UMaterialEditingLibrary::RecompileMaterial(Master);
+			Master->MarkPackageDirty();
+		}
+		int32 Made = 0;
+		TArray<UObject*> Old;
+		for (const TPair<FString, UMaterialInterface*>& It : Canon)
+		{
+			// only the tool's flat colours: M_TT_ followed by six hex digits
+			const FString& Name = It.Key;
+			if (!Name.StartsWith(TEXT("M_TT_")) || Name.Len() != 11)
+			{
+				continue;
+			}
+			const FString Hex = Name.Mid(5);
+			bool bHex = true;
+			for (TCHAR C : Hex)
+			{
+				bHex &= FChar::IsHexDigit(C);
+			}
+			if (!bHex)
+			{
+				continue;
+			}
+			const FString InstName = TEXT("MI_TT_") + Hex;
+			const FString InstPath = MatDir + TEXT("/") + InstName;
+			UMaterialInstanceConstant* Inst = nullptr;
+			if (FPackageName::DoesPackageExist(InstPath))
+			{
+				Inst = LoadObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
+			}
+			if (!Inst)
+			{
+				UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
+				Factory->InitialParent = Master;
+				Inst = Cast<UMaterialInstanceConstant>(Tools.Get().CreateAsset(InstName, MatDir, UMaterialInstanceConstant::StaticClass(), Factory));
+			}
+			if (!Inst)
+			{
+				continue;
+			}
+			UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Inst, TEXT("Colour"), FLinearColor(FColor::FromHex(Hex)));
+			UMaterialEditingLibrary::UpdateMaterialInstance(Inst);
+			Inst->MarkPackageDirty();
+			for (UStaticMesh* SM : Meshes)
+			{
+#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
+				const int32 Slots = SM->GetStaticMaterials().Num();
+#else
+				const int32 Slots = SM->StaticMaterials.Num();
+#endif
+				for (int32 i = 0; i < Slots; i++)
+				{
+					if (SM->GetMaterial(i) == It.Value)
+					{
+						SM->SetMaterial(i, Inst);
+						SM->MarkPackageDirty();
+					}
+				}
+			}
+			Old.Add(It.Value);
+			Made++;
+		}
+		if (Old.Num() > 0)
+		{
+			ObjectTools::DeleteObjects(Old, false);
+		}
+		return Made;
+	}
+
 	// Files and their destination folders; imports them without dialogs and reports what came in.
 	void Import(const TArray<FString>& Files, const TArray<FString>& Folders)
 	{
@@ -890,8 +1000,16 @@ private:
 		if (bShareMaterials && Imported.Num() > 0)
 		{
 			int32 Merged = 0;
-			const int32 Unique = ShareMaterials(Imported, Merged);
-			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged). Press Save All to keep the changes."), Unique, *Dest, Merged);
+			TMap<FString, UMaterialInterface*> Canon;
+			TArray<UStaticMesh*> MeshList;
+			const int32 Unique = ShareMaterials(Imported, Merged, Canon, MeshList);
+			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged)."), Unique, *Dest, Merged);
+			if (bMasterMaterial)
+			{
+				const int32 Inst = MakeInstances(Canon, MeshList);
+				Status += FString::Printf(TEXT(" %d colours are now instances of M_TT_Master."), Inst);
+			}
+			Status += TEXT(" Press Save All to keep the changes.");
 		}
 		if (Failed > 0)
 		{
