@@ -36,6 +36,9 @@
 #include "AssetToolsModule.h"
 #include "IAssetTools.h"
 #include "AssetImportTask.h"
+#include "ObjectTools.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "HAL/FileManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Runtime/Launch/Resources/Version.h"
@@ -722,6 +725,15 @@ public:
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped.")).Text(LOCTEXT("Pack", "Import block-out folder...")).OnClicked(this, &STerrainMeshPanel::OnImportFolder)]
 					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SCheckBox).IsChecked_Lambda([this]() { return bShareMaterials ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState S) { bShareMaterials = (S == ECheckBoxState::Checked); })
+					.ToolTipText(LOCTEXT("ShareT", "Moves every material the meshes brought into one 'Materials' folder and merges copies with the same name, so a colour used by a hundred meshes is one material. Fewer materials means fewer draw calls and one place to swap in your real art."))
+					[
+						SNew(STextBlock).Text(LOCTEXT("Share", "Share materials: one copy of each in a 'Materials' subfolder, reused by every mesh"))
+					]
+				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
@@ -732,6 +744,7 @@ public:
 
 private:
 	FString Dest, Status;
+	bool bShareMaterials = true;
 	TSharedPtr<SEditableTextBox> DestBox;
 
 	void OnPath(const FString& Path)
@@ -773,6 +786,72 @@ private:
 		return true;
 	}
 
+	// Gathers the materials of the imported meshes into Dest/Materials, one asset per name, and points every mesh at that copy.
+	int32 ShareMaterials(const TArray<UObject*>& Imported, int32& Merged)
+	{
+		const FString MatDir = Dest + TEXT("/Materials");
+		TArray<UStaticMesh*> Meshes;
+		TArray<UMaterialInterface*> Mats;
+		for (UObject* O : Imported)
+		{
+			if (UStaticMesh* SM = Cast<UStaticMesh>(O)) { Meshes.AddUnique(SM); }
+			else if (UMaterialInterface* M = Cast<UMaterialInterface>(O)) { Mats.AddUnique(M); }
+		}
+		// materials a mesh uses that came from elsewhere in the project are left alone; only ones this import made are moved
+		TMap<FString, UMaterialInterface*> Canon;
+		TArray<FAssetRenameData> Renames;
+		TArray<UObject*> Dupes;
+		for (UMaterialInterface* M : Mats)
+		{
+			const FString Name = M->GetName();
+			UMaterialInterface** Have = Canon.Find(Name);
+			UMaterialInterface* Existing = Have ? *Have : nullptr;
+			if (!Existing && FPackageName::DoesPackageExist(MatDir + TEXT("/") + Name))
+			{
+				Existing = LoadObject<UMaterialInterface>(nullptr, *(MatDir + TEXT("/") + Name + TEXT(".") + Name));
+			}
+			if (Existing && Existing != M)
+			{
+				for (UStaticMesh* SM : Meshes)
+				{
+					#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
+					const int32 Slots = SM->GetStaticMaterials().Num();
+#else
+					const int32 Slots = SM->StaticMaterials.Num();
+#endif
+					for (int32 i = 0; i < Slots; i++)
+					{
+						if (SM->GetMaterial(i) == M)
+						{
+							SM->SetMaterial(i, Existing);
+							SM->MarkPackageDirty();
+						}
+					}
+				}
+				Dupes.Add(M);
+				Merged++;
+			}
+			else
+			{
+				Canon.Add(Name, M);
+				if (FPackageName::GetLongPackagePath(M->GetOutermost()->GetName()) != MatDir)
+				{
+					Renames.Add(FAssetRenameData(M, MatDir, Name));
+				}
+			}
+		}
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		if (Renames.Num() > 0)
+		{
+			Tools.Get().RenameAssets(Renames);
+		}
+		if (Dupes.Num() > 0)
+		{
+			ObjectTools::DeleteObjects(Dupes, false);
+		}
+		return Canon.Num();
+	}
+
 	// Files and their destination folders; imports them without dialogs and reports what came in.
 	void Import(const TArray<FString>& Files, const TArray<FString>& Folders)
 	{
@@ -808,6 +887,12 @@ private:
 			}
 		}
 		Status = FString::Printf(TEXT("Imported %d static meshes (%d assets) into %s."), Meshes, Imported.Num(), *Dest);
+		if (bShareMaterials && Imported.Num() > 0)
+		{
+			int32 Merged = 0;
+			const int32 Unique = ShareMaterials(Imported, Merged);
+			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged). Press Save All to keep the changes."), Unique, *Dest, Merged);
+		}
 		if (Failed > 0)
 		{
 			Status += FString::Printf(TEXT(" %d file(s) could not be imported; see the Output Log (LogAssetTools, LogFbx, LogInterchange)."), Failed);
