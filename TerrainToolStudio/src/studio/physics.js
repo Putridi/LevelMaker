@@ -21,10 +21,62 @@ function eulerR(yaw,pitch,roll){const c=Math.cos(yaw||0),n=Math.sin(yaw||0),cp=M
   const f=(lx,ly,lz)=>{const x1=lx*cp+lz*sp,z1=-lx*sp+lz*cp,y2=ly*cr-z1*sr,z2=ly*sr+z1*cr;return[x1*c-y2*n,x1*n+y2*c,z2]};
   const a=f(1,0,0),b=f(0,1,0),d=f(0,0,1);return[a[0],b[0],d[0],a[1],b[1],d[1],a[2],b[2],d[2]]}
 function pieceR(p){if(p.rot){const R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw||0);return[c*R[0]-n*R[3],c*R[1]-n*R[4],c*R[2]-n*R[5],n*R[0]+c*R[3],n*R[1]+c*R[4],n*R[2]+c*R[5],R[6],R[7],R[8]]}return eulerR(p.yaw,p.pitch,p.roll)}
-const DENS={wall:1900,slab:2400,roof:1100,col:2500,rubble:2200,rebar:7800,glass:2500,tool:2400,def:1500};
+const DENS={wall:1900,slab:2400,roof:520,col:2500,rubble:2200,rebar:7800,glass:2500,tool:2400,def:1500};
 const BREAK={wall:1.6,slab:2.2,col:3.6,roof:1.4,def:.9,rubble:3,tool:1e9};              // impact speed (m/s) a part survives
 const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                                         // strength per kg it can hold up
 const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
+
+// geometry helpers shared by the roof builder and the fracture code
+const clipPoly=(faces,n,d)=>{const out=[],cut=[],E=1e-7;
+  for(const f of faces){const res=[];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length],da=dot(n,a)-d,db=dot(n,b)-d;
+    if(da<=E)res.push(a);if(Math.abs(da)<=E)cut.push(a);
+    else if((da<-E&&db>E)||(da>E&&db<-E)){const t=da/(da-db),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];res.push(p);cut.push(p)}}
+    if(res.length>=3)out.push(res)}
+  const u=[];for(const p of cut)if(!u.some(q=>Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])+Math.abs(q[2]-p[2])<1e-6))u.push(p);
+  if(u.length>=3&&out.length){const c=u.reduce((s,p)=>[s[0]+p[0]/u.length,s[1]+p[1]/u.length,s[2]+p[2]/u.length],[0,0,0]);
+    const e1=Math.abs(n[0])<.8?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(e1),ex=mul(e1,1/l1),ey=cross(n,ex);
+    u.sort((p,q)=>Math.atan2(dot(sub(p,c),ey),dot(sub(p,c),ex))-Math.atan2(dot(sub(q,c),ey),dot(sub(q,c),ex)));out.push(u)}
+  return out};
+const orient=faces=>{let c=[0,0,0],n=0;for(const f of faces)for(const p of f){c=add(c,p);n++}c=mul(c,1/n);
+  return faces.map(f=>{let nn=[0,0,0],fc=[0,0,0];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fc=add(fc,a)}
+    fc=mul(fc,1/f.length);return dot(nn,sub(fc,c))<0?f.slice().reverse():f})};
+const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
+
+// convex hull of a piece's own solid, in the body frame (x, y, up from the centre), for anything that is not a plain box
+const hullOf=p=>{const sol=p.mesh||(p.shape==='box'||p.shape==='ball'?null:solidM(p.shape));if(!sol)return null;
+  const hv=new Map(),hs=.97,H=p.height;
+  for(const v of sol.v){const q=[v[0]*p.len*hs,v[2]*p.depth*hs,(v[1]-.5)*H*hs];hv.set(q.map(t=>Math.round(t*1e3)).join(),q)}
+  const ns=[];for(const f of sol.f){if(f.length<3)continue;const a=sol.v[f[0]],b=sol.v[f[1]],c=sol.v[f[2]],
+    u=[(b[0]-a[0])*p.len,(b[2]-a[2])*p.depth,(b[1]-a[1])*H],w=[(c[0]-a[0])*p.len,(c[2]-a[2])*p.depth,(c[1]-a[1])*H],n=cross(u,w),l=len(n);if(l<1e-9)continue;
+    const q=mul(n,1/l);if(!ns.some(m=>Math.abs(dot(m,q))>.985))ns.push(q)}
+  return hv.size>=4&&hv.size<=48?{v:[...hv.values()],n:ns.slice(0,14)}:null};
+// a convex cell (faces in x, up, depth) as a piece of its own: size, offset of its box and a unit mesh
+function cellPiece(f){let a=[1e9,1e9,1e9],z=[-1e9,-1e9,-1e9];for(const q of f)for(const pt of q)for(let i=0;i<3;i++){a[i]=Math.min(a[i],pt[i]);z[i]=Math.max(z[i],pt[i])}
+  const L=Math.max(.03,z[0]-a[0]),Hh=Math.max(.03,z[1]-a[1]),D=Math.max(.03,z[2]-a[2]),cx=(a[0]+z[0])/2,cz=(a[2]+z[2])/2,map=new Map(),vv=[],ff=[];
+  for(const q of f){const ids=[];for(const pt of q){const key=Math.round(pt[0]*1e4)+','+Math.round(pt[1]*1e4)+','+Math.round(pt[2]*1e4);let id=map.get(key);if(id===undefined){id=vv.length;map.set(key,id);vv.push([(pt[0]-cx)/L,(pt[1]-a[1])/Hh,(pt[2]-cz)/D])}if(ids[ids.length-1]!==id)ids.push(id)}
+    if(ids.length>1&&ids[0]===ids[ids.length-1])ids.pop();if(new Set(ids).size>=3)ff.push(ids)}
+  return{L,Hh,D,cx,cz,a1:a[1],mesh:{v:vv,f:ff}}}
+// a roof is a shell, not a solid block: every slope of the solid becomes a thin slab (rafters, battens, tiles), cut into panels on a plan grid
+// so a slope can sag, break along a line and slide, and the gable ends are thin plates
+const ROOF_SHAPES=['gable','hip','pyr','mono'],ROOF_KG=480;
+function roofShell(p,R,cellSz){const sol=solidM(p.shape);if(!sol)return null;const Hp=p.height;
+  const full=orient(sol.f.map(f=>f.map(k=>{const v=sol.v[k];return[v[0]*p.len,v[1]*Hp,v[2]*p.depth]})));
+  let c=[0,0,0],cn=0;for(const f of full)for(const q of f){c=add(c,q);cn++}c=mul(c,1/cn);
+  const nx=Math.max(1,Math.round(p.len/cellSz)),nz=Math.max(1,Math.round(p.depth/cellSz)),out=[],base=[p.x,p.y,p.z];let sid=0;
+  full.forEach(f=>{let nn=[0,0,0],fc=[0,0,0];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fc=add(fc,a)}
+    fc=mul(fc,1/f.length);const l=len(nn);if(l<1e-9)return;let n=mul(nn,1/l);if(dot(n,sub(fc,c))<0)n=mul(n,-1);
+    if(n[1]<-.85)return;                                   // the underside: the ceiling below takes that part
+    const steep=Math.abs(n[1])<.3,T=steep?.2:.24,slab=clipPoly(full,mul(n,-1),-(dot(n,fc)-T));if(slab.length<4)return;
+    const s=sid++;
+    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){let g=slab;
+      const x0=-p.len/2+i*p.len/nx,x1=x0+p.len/nx,z0=-p.depth/2+j*p.depth/nz,z1=z0+p.depth/nz;
+      if(i<nx-1)g=clipPoly(g,[1,0,0],x1);if(i>0&&g.length)g=clipPoly(g,[-1,0,0],-x0);       // only the cuts between cells: a plane on the solid's own face would double that face
+      if(j<nz-1&&g.length)g=clipPoly(g,[0,0,1],z1);if(j>0&&g.length)g=clipPoly(g,[0,0,-1],-z0);
+      if(!g.length||g.length<4)continue;const og=orient(g),vo=volOf(og);if(vo<.012)continue;
+      const cp=cellPiece(og),w=mv(R,[cp.cx,cp.cz,cp.a1]);
+      out.push({...p,shape:'box',mesh:cp.mesh,len:cp.L,depth:cp.D,height:cp.Hh,x:base[0]+w[0],y:base[1]+w[1],z:base[2]+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0,
+        kind:'roof',collide:p.collide!==false,shell:true,rf:{s,n:[n[0],n[1],n[2]],m:Math.max(6,vo*ROOF_KG*(steep?3:1))}})}});
+  return out}
 
 function create(pieces,opts){
   const o={cell:1.8,storey:3,sf:2.2,maxBodies:1400,frac:.5,studs:false,brick:true,rebar:true,maxRebar:420,vscale:1,fine:false,...opts};
@@ -45,8 +97,9 @@ function create(pieces,opts){
       const R=pieceR(p),cap=(a,b)=>Math.min(a,b),nx=cap(p.len>o.cell*1.35?Math.round(p.len/o.cell):1,12),ny=cap(p.depth>o.cell*1.35?Math.round(p.depth/o.cell):1,12),nz=cap(p.height>o.cell*1.35?Math.round(p.height/o.cell):1,12);
       for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){const lx=-p.len/2+(i+.5)*p.len/nx,ly=-p.depth/2+(j+.5)*p.depth/ny,lz=k*p.height/nz,w=mv(R,[lx,ly,lz]);
         np.push({...p,len:p.len/nx,depth:p.depth/ny,height:p.height/nz,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('detail')}}
-    else if(r==='struct'&&!p.mesh&&(p.shape==='gable'||p.shape==='mono')&&p.len>o.cell*1.6){const R=pieceR(p),n=Math.round(p.len/o.cell);
-      for(let i=0;i<n;i++){const w=mv(R,[-p.len/2+(i+.5)*p.len/n,0,0]);np.push({...p,len:p.len/n,x:p.x+w[0],y:p.y+w[1],z:p.z+w[2],rot:R.slice(),yaw:0,pitch:0,roll:0});roles.push('struct')}}
+    else if(r==='struct'&&!p.mesh&&p.kind==='roof'&&ROOF_SHAPES.includes(p.shape)&&Math.max(p.len,p.depth)>=3&&o.roofShell!==false){
+      const sh=roofShell(p,pieceR(p),o.roofCell||2.2);
+      if(sh&&sh.length)for(const q of sh){np.push(q);roles.push('struct')}else{np.push(p);roles.push(r)}}
     else{np.push(p);roles.push(r)}}
   pcs=sim.pcs=np;
   const rawColour=pcs.map(p=>p.colour);sim.rawColour=rawColour;
@@ -55,6 +108,8 @@ function create(pieces,opts){
   const mk=(pi,extra)=>{const p=pcs[pi],R=pieceR(p),H=p.height,pos=add([p.x,p.y,p.z],mv(R,[0,0,H/2])),kd=extra&&extra.kind||kindOf(p);
     const b={id:nid++,shape:p.shape==='ball'?'ball':'box',h:[p.len/2,p.depth/2,H/2],r:p.len/2,pos,q:R2q(R),R,v:[0,0,0],w:[0,0,0],static:true,asleep:false,sleep:0,kind:kd,dens:(extra&&extra.dens)||DENS[kd]||DENS.def,
       nb:[],kids:[{pi,Rr:[1,0,0,0,1,0,0,0,1],cr:[0,0,-H/2]}],mp:pi,tool:!!(extra&&extra.tool),imp:0,tier:0,comp:0,decor:false};
+    if(p.rf){b.rf=p.rf;b.fixedMass=p.rf.m;const w=mv(R,[p.rf.n[0],p.rf.n[2],p.rf.n[1]]),hl=Math.hypot(w[0],w[1]);b.rfu=hl>.15&&p.rf.n[1]>.3?[-w[0]/hl,-w[1]/hl]:null}
+    if(p.shape!=='box'||p.mesh)b.hull=hullOf(p);
     b.wall=!extra&&!p.mesh&&p.shape==='box'&&(p.kind==='wall'||p.kind==='')&&p.height>=.5&&Math.min(p.len,p.depth)<=.75&&Math.max(p.len,p.depth)>=.5&&p.len*p.depth*p.height>.2;
     refit(b);bodies.push(b);byPiece[pi]=b;return b};
   const byPiece=sim.byPiece=[];
@@ -65,7 +120,7 @@ function create(pieces,opts){
     b.small=b.m<150&&b.kind!=='tool';b.im=1/b.m;b.brk=Math.min(b.m,4000)*(BREAK[b.kind]||BREAK.def);b.hpMax=b.brk*2.6;if(b.dmg===undefined)b.dmg=0;
     b.cap=b.m*(CAPF[b.kind]||CAPF.def)*(b.kind==='rubble'||b.kind==='rebar'?0:1);setW(b)}
   function setW(b){const R=b.R,d=b.ib;if(b.sub){const M=b.ibM;b.axs=[[R[0],R[3],R[6]],[R[1],R[4],R[7]],[R[2],R[5],R[8]]];b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++){let t=0;for(let k=0;k<3;k++)for(let l=0;l<3;l++)t+=R[i*3+k]*M[k*3+l]*R[j*3+l];b.iw[i*3+j]=t}
-    b.rad=b.rad0;b.sv=b.sub.map(q=>{const Rc=mm(R,q.Rr);return{shape:'box',R:Rc,axs:[[Rc[0],Rc[3],Rc[6]],[Rc[1],Rc[4],Rc[7]],[Rc[2],Rc[5],Rc[8]]],pos:add(b.pos,mv(R,q.cr)),h:q.h,rad:q.rad}});
+    b.rad=b.rad0;b.sv=b.sub.map(q=>{const Rc=mm(R,q.Rr);return{shape:'box',R:Rc,axs:[[Rc[0],Rc[3],Rc[6]],[Rc[1],Rc[4],Rc[7]],[Rc[2],Rc[5],Rc[8]]],pos:add(b.pos,mv(R,q.cr)),h:q.h,rad:q.rad,hull:q.hull}});
     const g=new Map();b.sv.forEach((q,i)=>{const R=q.R,h=q.h,e=[0,1,2].map(k=>Math.abs(R[k*3])*h[0]+Math.abs(R[k*3+1])*h[1]+Math.abs(R[k*3+2])*h[2]);q.bb=[q.pos[0]-e[0],q.pos[1]-e[1],q.pos[2]-e[2],q.pos[0]+e[0],q.pos[1]+e[1],q.pos[2]+e[2]];
       for(let x=Math.floor(q.bb[0]/2);x<=Math.floor(q.bb[3]/2);x++)for(let y=Math.floor(q.bb[1]/2);y<=Math.floor(q.bb[4]/2);y++)for(let z=Math.floor(q.bb[2]/2);z<=Math.floor(q.bb[5]/2);z++){const k=(x+512)*1048576+(y+512)*1024+(z+512);let l=g.get(k);if(!l)g.set(k,l=[]);l.push(i)}});b.sg=g;return}
   b.rad=b.shape==='ball'?b.r:Math.hypot(b.h[0],b.h[1],b.h[2]);b.axs=[[R[0],R[3],R[6]],[R[1],R[4],R[7]],[R[2],R[5],R[8]]];b.iw=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)b.iw[i*3+j]=R[i*3]*d[0]*R[j*3]+R[i*3+1]*d[1]*R[j*3+1]+R[i*3+2]*d[2]*R[j*3+2]}
@@ -104,24 +159,36 @@ function create(pieces,opts){
     const ts=[...T.values()].sort((a,b)=>a.tier-b.tier);let above=0;for(let i=ts.length-1;i>=0;i--){ts[i].load=above+ts[i].mass*.5;above+=ts[i].mass}
     for(const t of ts)t.ratio=t.load>0?t.cap*sim.capScale/t.load:Infinity;return ts};
   // does a part actually stand on something? Parts that no longer have support under them carry nothing.
+  const ovl=(a,b)=>Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>.1&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>.1;   // overlap in plan
+  const holds=(n,b,tol)=>n.static&&n.carry!==false&&ovl(n,b)&&n.bb[5]<=b.bb[2]+tol&&n.bb[5]>=b.bb[2]-tol&&n.bb[2]<b.bb[2]-.3;      // n really stands under b
   const updateCarry=()=>{const hor=struct.filter(b=>b.static&&(b.kind==='slab'||b.kind==='roof')),sup=new Map(),qq=[];
-    for(const b of hor)if(b.bb[2]<.3||b.nb.some(n=>n.static&&(n.kind==='wall'||n.kind==='col')&&n.bb[5]<=b.bb[2]+.45&&n.bb[2]<b.bb[2]-.4)){sup.set(b,0);qq.push(b)}
-    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
+    const direct=b=>b.bb[2]<.3||b.nb.some(n=>(n.kind==='wall'||n.kind==='col')&&!n.rf&&holds(n,b,.45))||(b.rf&&b.nb.some(n=>n.kind==='slab'&&holds(n,b,.45)));
+    for(const b of hor)if(!b.rf&&direct(b)){sup.set(b,0);qq.push(b)}
+    while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!n.rf&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
+    {// a roof is carried by the walls under its eaves: panels hold on up the slope (and over the ridge) for three panels, but only one panel sideways
+      const rs=hor.filter(b=>b.rf),cost=new Map(),pq=[];for(const b of rs)if(direct(b)){cost.set(b,0);pq.push(b)}
+      const along=(a,c)=>{const dx=c.pos[0]-a.pos[0],dy=c.pos[1]-a.pos[1];for(const q of[a,c])if(q.rfu&&Math.abs(dx*q.rfu[0]+dy*q.rfu[1])>=Math.abs(dx*q.rfu[1]-dy*q.rfu[0]))return true;return !a.rfu&&!c.rfu};
+      while(pq.length){const x=pq.shift(),cx=cost.get(x);for(const n of x.nb){if(!n.static||!n.rf||n.kind!=='roof')continue;const nc=cx+(along(x,n)?1:2);if(nc<=3&&(!cost.has(n)||cost.get(n)>nc)){cost.set(n,nc);pq.push(n)}}}
+      for(const [b,c] of cost)sup.set(b,c)}
     for(const b of hor)if(b.gf&&!sup.has(b)){sup.set(b,0);qq.push(b)}
     while(qq.length){const x=qq.shift(),d=sup.get(x);if(d>=2)continue;for(const n of x.nb)if(n.static&&(n.kind==='slab'||n.kind==='roof')&&!sup.has(n)){sup.set(n,d+1);qq.push(n)}}
     for(const b of struct){if(!b.static)continue;if(b.gf||b.fine){b.carry=true;continue}if(b.kind==='slab'||b.kind==='roof')b.carry=sup.has(b);
-      else b.carry=b.bb[2]<.3||b.nb.some(n=>n.static&&n.bb[5]>=b.bb[2]-.35&&n.bb[5]<=b.bb[2]+.35&&n.bb[2]<b.bb[2]-.3)}
+      else b.carry=b.bb[2]<.3||b.nb.some(n=>holds(n,b,.35))}
+    // a wall piece with nothing under it (a lintel over a door, wall above a gap) hangs from the pieces beside it, for two pieces at most
+    {const dep=new Map(),hq=[];for(const b of struct){b.held=false;if(b.static&&b.carry!==false&&(b.kind==='wall'||b.kind==='col')&&!b.rf){dep.set(b,0);hq.push(b)}}
+     while(hq.length){const x=hq.shift(),d=dep.get(x);if(d>=2)continue;for(const n of x.nb){if(!n.static||dep.has(n)||!(n.kind==='wall'||n.kind==='col')||n.rf)continue;if(n.bb[2]>=x.bb[5]-.1||n.bb[5]<=x.bb[2]+.1)continue;dep.set(n,d+1);hq.push(n)}}
+     for(const b of struct)if(b.static&&b.carry===false&&dep.has(b))b.held=true}
     return{hor,sup}};
   updateCarry();
   {// anything that is already unsupported when the physics starts (a building you cut in half, say) stays up until it is damaged
     const rt=struct.filter(b=>b.bb[2]<.2),seen0=new Set(rt),q0=[...rt];while(q0.length){const x=q0.pop();for(const n of x.nb)if(!seen0.has(n)){seen0.add(n);q0.push(n)}}
     for(const b of struct)if(!seen0.has(b))b.gf=true;
-    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false)b.gf=true;updateCarry()}
+    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false&&!b.held)b.gf=true;updateCarry()}
   // a part of the building that sticks out too far past anything holding it up breaks off where the reach is longest
   const REACH=2.6;
-  const overhangs=()=>{const st=struct.filter(b=>b.static&&!b.tool&&!b.gf&&!b.oh&&!b.decor&&b.bb[2]>=.5),base=struct.filter(b=>b.static&&!b.decor),F=new Set();
+  const overhangs=()=>{const st=struct.filter(b=>b.static&&!b.tool&&!b.gf&&!b.oh&&!b.decor&&!b.rf&&b.bb[2]>=.5),base=struct.filter(b=>b.static&&!b.decor),F=new Set();
     for(const b of st){let best=1e9;const x0=b.bb[0],y0=b.bb[1],x1=b.bb[3],y1=b.bb[4],zb=b.bb[2]+.6;
-      for(const a of base){if(a===b||a.bb[5]>zb)continue;const dx=Math.max(a.bb[0]-x1,x0-a.bb[3],0),dy=Math.max(a.bb[1]-y1,y0-a.bb[4],0),g=dx*dx+dy*dy;if(g<best){best=g;if(g<=REACH*REACH)break}}
+      for(const a of base){if(a===b||a.bb[5]>zb||a.bb[5]<b.bb[2]-1.2||a.carry===false)continue;const dx=Math.max(a.bb[0]-x1,x0-a.bb[3],0),dy=Math.max(a.bb[1]-y1,y0-a.bb[4],0),g=dx*dx+dy*dy;if(g<best){best=g;if(g<=REACH*REACH)break}}
       if(best>REACH*REACH)F.add(b)}
     const q=[...F];while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.gf&&!F.has(n)&&n.bb[2]>=x.bb[5]-.3){F.add(n);q.push(n)}}
     return[...F]};
@@ -216,6 +283,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
     const hang=hor.filter(b=>!sup.has(b)&&!b.pend);if(hang.length)fail.push(...hang);
     for(const b of overhangs())if(!b.pend)fail.push(b);
+    // a wall or column whose support is gone and that nothing beside it holds up comes down
+    for(const b of struct)if(b.static&&!b.pend&&!b.gone&&!b.tool&&!b.decor&&!b.gf&&b.carry===false&&!b.held&&(b.kind==='wall'||b.kind==='col'))fail.push(b);
     // loose parts that were never welded to anything (chimneys, roof sections, balcony details) hang on whatever touches them
     for(const b of struct){if(!b.static||b.pend||b.nb.length||b.tool||b.gone)continue;let ok=false;
       for(const a of struct){if(a===b||!a.static||a.pend||a.gone)continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
@@ -230,7 +299,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=Math.max(...ds,1);
       cr.forEach((b,i)=>sim.pend.push({t:t0+.1+ds[i]/dm*1.5+Math.random()*.25,bodies:[b]}))}
     sim.log.push(cr.length||fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
-  sim.free=free;
+  sim.free=free;sim.supportInfo=()=>{const r=updateCarry();return{hor:r.hor.length,unsup:r.hor.filter(b=>!r.sup.has(b)),sup:r.sup}};
   // 6b. big parts of a failing building stay together: they come loose as rigid chunks (compound bodies) that lean, tip and slump,
   //     and only the members that take a hard hit break off
   const CHUNK_TOUGH=5,MCAP=30000,I3=[1,0,0,0,1,0,0,0,1];
@@ -242,7 +311,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       for(let i=0;i<3;i++)for(let j=0;j<3;j++){let t=0;for(let k=0;k<3;k++)t+=R[i*3+k]*d[k]*R[j*3+k];T[i*3+j]+=t}
       const r=e.cr,r2=dot(r,r);for(let i=0;i<3;i++)for(let j=0;j<3;j++)T[i*3+j]+=m*((i===j?r2:0)-r[i]*r[j]);rad=Math.max(rad,len(r)+len(h))}
     const sc=Math.min(1,MCAP/M);C.m=M*sc;C.im=1/C.m;C.ibM=inv3(T.map(v=>v*sc));C.rad0=rad;C.rad=rad;
-    C.sub=C.mem.map(e=>{const h=e.b.h.map(v=>Math.max(v*.55,v-.09));return{cr:e.cr,Rr:e.R,h,rad:len(h)}});
+    C.sub=C.mem.map(e=>{const h=e.b.h.map(v=>Math.max(v*.55,v-.09));return{cr:e.cr,Rr:e.R,h,rad:len(h),hull:e.b.hull||null}});
     let hx=0,hy=0,hz=0;for(const e of C.mem){hx=Math.max(hx,Math.abs(e.cr[0])+e.b.h[0]);hy=Math.max(hy,Math.abs(e.cr[1])+e.b.h[1]);hz=Math.max(hz,Math.abs(e.cr[2])+e.b.h[2])}C.h=[hx,hy,hz];C.r=rad;
     setW(C);C.bb=aabb(C)}
   const chunkify=(list,grp)=>{const S=new Set(list),C={id:nid++,shape:'comp',kind:'chunk',dens:2000,static:false,asleep:false,sleep:0,tool:false,pos:list[0].pos.slice(),R:I3.slice(),q:[1,0,0,0],v:[0,0,0],w:[0,0,0],kids:[],nb:[],mem:[],imp:0,tier:0,comp:0,decor:false,grp,t0:sim.t,dmg:0,hpMax:1e12,brk:1e12,cap:0,small:false,wall:false,mp:list[0].mp,stp:0};
@@ -281,7 +350,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     C.kids=[];C.mem=[];C.gone=true;C.static=false;C.sub=null;C.sv=null;sim.splits=(sim.splits||0)+1;return true}
   sim.splitChunk=splitChunk;
   // which loose parts become which chunk: cut into 7 m columns, split where they are not joined
-  const groupChunks=list=>{const by=new Map(),out=[];for(const b of list){const k='all';let a=by.get(k);if(!a)by.set(k,a=[]);a.push(b)}
+  const groupChunks=list=>{const by=new Map(),out=[];for(const b of list){const k=b.rf?'r'+Math.floor(b.pos[0]/4.6)+','+Math.floor(b.pos[1]/4.6):'all';let a=by.get(k);if(!a)by.set(k,a=[]);a.push(b)}
     for(const g of by.values()){const G=new Set(g),seen=new Set();for(const b of g){if(seen.has(b))continue;const comp=[],q=[b];seen.add(b);
       while(q.length){const x=q.pop();comp.push(x);for(const n of x.nb)if(G.has(n)&&!seen.has(n)){seen.add(n);q.push(n)}}
       if(comp.length>700){const bt=new Map();for(const x of comp){let a=bt.get(x.tier);if(!a)bt.set(x.tier,a=[]);a.push(x)}for(const a of bt.values())out.push(a)}else out.push(comp)}}
@@ -324,20 +393,6 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   sim.knock=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
   sim.remove=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
   // fracture: shatter a part into irregular convex chunks (Voronoi cells, clustered round the hit)
-  const clipPoly=(faces,n,d)=>{const out=[],cut=[],E=1e-7;
-    for(const f of faces){const res=[];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length],da=dot(n,a)-d,db=dot(n,b)-d;
-      if(da<=E)res.push(a);if(Math.abs(da)<=E)cut.push(a);
-      else if((da<-E&&db>E)||(da>E&&db<-E)){const t=da/(da-db),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];res.push(p);cut.push(p)}}
-      if(res.length>=3)out.push(res)}
-    const u=[];for(const p of cut)if(!u.some(q=>Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])+Math.abs(q[2]-p[2])<1e-6))u.push(p);
-    if(u.length>=3&&out.length){const c=u.reduce((s,p)=>[s[0]+p[0]/u.length,s[1]+p[1]/u.length,s[2]+p[2]/u.length],[0,0,0]);
-      const e1=Math.abs(n[0])<.8?cross(n,[1,0,0]):cross(n,[0,1,0]),l1=len(e1),ex=mul(e1,1/l1),ey=cross(n,ex);
-      u.sort((p,q)=>Math.atan2(dot(sub(p,c),ey),dot(sub(p,c),ex))-Math.atan2(dot(sub(q,c),ey),dot(sub(q,c),ex)));out.push(u)}
-    return out};
-  const orient=faces=>{let c=[0,0,0],n=0;for(const f of faces)for(const p of f){c=add(c,p);n++}c=mul(c,1/n);
-    return faces.map(f=>{let nn=[0,0,0],fc=[0,0,0];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);fc=add(fc,a)}
-      fc=mul(fc,1/f.length);return dot(nn,sub(fc,c))<0?f.slice().reverse():f})};
-  const volOf=faces=>{let v=0;for(const f of faces)for(let k=1;k<f.length-1;k++)v+=dot(f[0],cross(f[k],f[k+1]));return Math.abs(v)/6};
   const fq=[];
   function frag(b,sev,pt){if(b.sub||b.tool||b.shape==='ball'||o.frac<.02||b.fq)return;b.fq=true;fq.push([b,sev,pt])}
   function fragNow(b,sev,pt){b.fq=false;if(b.gone||b.tool||bodies.length>=o.maxBodies*((b.kind==='slab'||b.kind==='roof')?1.25:1)||b.shape==='ball'||o.frac<.02)return;
@@ -442,7 +497,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     if(A.shape==='box'&&B.shape==='box')return boxBox(A,B);
     if(A.shape==='ball'){const c=ballBox(A,B);return c&&c.map(k=>({...k,n:mul(k.n,-1)}))}
     return ballBox(B,A)}
-  function groundContacts(b){const out=[];if(b.sv){b.sv.forEach((q,i)=>{if(q.pos[2]-q.rad>.01)return;{const R=q.R,P=q.pos,h=q.h;for(let m=0;m<8;m++){const sx=m&1?1:-1,sy=m&2?1:-1,sz=m&4?1:-1,a=sx*h[0],b2=sy*h[1],c=sz*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz,sa:i})}}});if(out.length>16){out.sort((x,y)=>y.d-x.d);out.length=16}return out}
+  function groundContacts(b){const out=[];if(b.sv){b.sv.forEach((q,i)=>{if(q.pos[2]-q.rad>.01)return;{const R=q.R,P=q.pos,h=q.h;if(q.hull){for(const v of q.hull.v){const w=add(P,mv(R,v));if(w[2]<.005)out.push({p:[w[0],w[1],0],n:[0,0,1],d:-w[2],sa:i})}return}for(let m=0;m<8;m++){const sx=m&1?1:-1,sy=m&2?1:-1,sz=m&4?1:-1,a=sx*h[0],b2=sy*h[1],c=sz*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz,sa:i})}}});if(out.length>16){out.sort((x,y)=>y.d-x.d);out.length=16}return out}
     if(b.shape==='ball'){if(b.pos[2]<b.r)out.push({p:[b.pos[0],b.pos[1],0],n:[0,0,1],d:b.r-b.pos[2]});return out}
     if(b.hull){for(const v of b.hull.v){const w=add(b.pos,mv(b.R,v));if(w[2]<.005)out.push({p:[w[0],w[1],0],n:[0,0,1],d:-w[2]})}return out}
     {const R=b.R,P=b.pos,h=b.h;for(let m=0;m<8;m++){const a=(m&1?1:-1)*h[0],b2=(m&2?1:-1)*h[1],c=(m&4?1:-1)*h[2],vz=P[2]+R[6]*a+R[7]*b2+R[8]*c;if(vz<.005)out.push({p:[P[0]+R[0]*a+R[1]*b2+R[2]*c,P[1]+R[3]*a+R[4]*b2+R[5]*c,0],n:[0,0,1],d:-vz})}}return out}
@@ -549,5 +604,5 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   sim.settleStart=()=>{};
   if(o.fine)for(const b of bodies.slice())if(b.wall)brickify(b);
   return sim}
-return{create}
+return{create,roofShell}
 })();
