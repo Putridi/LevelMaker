@@ -1185,7 +1185,7 @@ function cusExample(kind){const p=cusNew();
       a.ops.push({t:'big',x:0,y:22},{t:'dbl',x:72,y:12},{t:'dbl',x:72,y:34},{t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'big',x:104,y:34},{t:'win',x:13,y:66},{t:'win',x:50,y:66},{t:'door',x:20,y:0});
       a.stairs.push({kind:'U',x:32,y:46,dir:0});
       Rt(b,0,46,26,66,'office');Rt(b,26,46,38,66);Rt(b,38,46,72,66,'office');
-      b.ops.push({t:'door',x:13,y:46},{t:'door',x:32,y:46},{t:'door',x:50,y:46},{t:'win',x:13,y:66},{t:'win',x:50,y:66})}
+      b.ops.push({t:'door',x:26,y:56},{t:'door',x:38,y:56},{t:'win',x:13,y:66},{t:'win',x:50,y:66})}
     else if(th==='church'){const a=E(),b=E();p.floors=[a,b];
       // porch and bell tower at the west end, a long nave with a chancel and apse at the east, a vestry and sacristy off the chancel
       Rt(a,0,0,16,22);Rt(a,16,4,64,22,'chapel');Rt(a,64,6,76,20,'chapel');Rt(a,40,22,64,34,'office');Rt(a,16,22,40,34,'storage');
@@ -1205,11 +1205,11 @@ function cusExample(kind){const p=cusNew();
       Rt(a,0,0,22,16);Rt(a,22,4,36,12);Rt(a,36,0,60,18);Rt(a,12,16,28,34);Rt(a,28,18,48,34);Rt(a,48,18,60,30);
       a.ops.push({t:'arch',x:22,y:8},{t:'arch',x:36,y:8},{t:'arch',x:20,y:16},{t:'arch',x:28,y:26},{t:'arch',x:42,y:18},{t:'arch',x:48,y:24})}
     else{const a=E(),b=E();p.floors=[a,b];   // dungeon: a guardroom at the head of the stairs, cells and a torture chamber off a vaulted passage, a crypt at the end
-      Rt(a,0,10,52,18);Rt(a,0,0,16,10,'cell');Rt(a,16,0,32,10,'cell');Rt(a,32,0,52,10,'armoury');Rt(a,0,18,14,34,'barracks');Rt(a,14,18,20,34);Rt(a,20,18,52,34,'hall');
-      a.ops.push({t:'bars',x:8,y:10},{t:'bars',x:24,y:10},{t:'door',x:42,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'arch',x:36,y:18},{t:'dbl',x:0,y:14});
-      a.stairs.push({kind:'U',x:17,y:18,dir:0});
-      Rt(b,0,10,52,18);Rt(b,0,0,26,10,'hall');Rt(b,26,0,52,10,'living');Rt(b,0,18,14,34,'bedroom');Rt(b,14,18,20,34);Rt(b,20,18,52,34,'library');
-      b.ops.push({t:'door',x:13,y:10},{t:'door',x:39,y:10},{t:'door',x:7,y:18},{t:'door',x:17,y:18},{t:'door',x:36,y:18},{t:'win',x:13,y:0},{t:'win',x:39,y:0},{t:'win',x:7,y:34},{t:'win',x:36,y:34})}}
+      Rt(a,0,10,52,18);Rt(a,0,0,16,10,'cell');Rt(a,16,0,32,10,'cell');Rt(a,32,0,52,10,'armoury');Rt(a,0,18,14,34,'barracks');Rt(a,14,18,22,34);Rt(a,22,18,52,34,'hall');
+      a.ops.push({t:'bars',x:8,y:10},{t:'bars',x:24,y:10},{t:'door',x:42,y:10},{t:'door',x:7,y:18},{t:'door',x:18,y:18},{t:'arch',x:36,y:18},{t:'dbl',x:0,y:14});
+      a.stairs.push({kind:'U',x:18,y:18,dir:0});
+      Rt(b,0,10,52,18);Rt(b,0,0,26,10,'hall');Rt(b,26,0,52,10,'living');Rt(b,0,18,14,34,'bedroom');Rt(b,14,18,22,34);Rt(b,22,18,52,34,'library');
+      b.ops.push({t:'door',x:13,y:10},{t:'door',x:39,y:10},{t:'door',x:7,y:18},{t:'door',x:18,y:18},{t:'door',x:36,y:18},{t:'win',x:13,y:0},{t:'win',x:39,y:0},{t:'win',x:7,y:34},{t:'win',x:36,y:34})}}
   return p}
 function cusPlan(){if(!CUS.plan){try{CUS.plan=JSON.parse(localStorage.getItem(cusKey())||'null')}catch(e){}if(CUS.slot==='layout'){if(!CUS.plan||!CUS.plan.layout)CUS.plan=newLayout();return CUS.plan}if(!CUS.plan||!CUS.plan.floors||!CUS.plan.floors.length)CUS.plan=cusExample(CUS.mode==='interior'?'ship':'house');if(CUS.mode==='interior'){CUS.plan.interior=true;CUS.plan.theme=CUS.plan.theme||'ship'}}return CUS.plan}
 const cusSave=()=>{try{localStorage.setItem(cusKey(),JSON.stringify(CUS.plan))}catch(e){}CUS.an&&(CUS.an.dirty=true);plSync()};
