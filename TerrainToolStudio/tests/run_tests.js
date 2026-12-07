@@ -190,6 +190,48 @@ const suites = {
     await p.close();
   },
 
+  async 'terrain sites'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const wait = () => p.waitForTimeout(250);
+    ok('site tool exists', await p.evaluate(() => typeof placeSite === 'function' && !!document.querySelector('[data-t="fsite"]')));
+    const kinds = await p.evaluate(() => Object.keys(SITES));
+    ok('seven site kinds', kinds.length === 7, kinds);
+    for (const k of kinds) {
+      await p.evaluate((k) => { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, size: 1, seed: 3, angle: 20, lib: '' }); change(() => placeSite(.5, .5)); }, k);
+      await wait();
+      const r = await p.evaluate(() => { const n = features.buildings.filter(b => b.site).length; return { n, pcs: pieces().length, bad: features.buildings.filter(b => !BUILD[b.type] || !isFinite(b.u) || !isFinite(b.w) || !isFinite(b.h)).length }; });
+      ok(`site ${k}: buildings, pieces and no bad entries`, r.n >= 5 && r.pcs > r.n && r.bad === 0, r);
+    }
+    await p.evaluate(() => { features = emptyFeatures(); opt.site.kind = 'dock'; setTool('fsite'); showFields(); change(() => placeSite(.5, .5)); }); await wait();
+    const had = await p.evaluate(() => { const n = features.buildings.length; removeSite(features.buildings[0].site); return n; }); await wait();
+    const rm = await p.evaluate(() => [features.buildings.length, features.paths.length, features.walls.length]);
+    ok('remove the whole site', had > 20 && rm.every(v => v === 0), [had, rm]);
+    const before = await p.evaluate(() => { $('water').value = 0; features = emptyFeatures(); opt.site.kind = 'quarry'; window.__k = Math.round(N / 2) * N + Math.round(N / 2); window.__h0 = H[window.__k]; change(() => placeSite(.5, .5)); return H[window.__k]; }); await wait();
+    const dug = await p.evaluate(() => [window.__h0, H[window.__k]]);
+    ok('quarry digs a pit', dug[1] < dug[0] - .005, dug);
+    await p.evaluate(() => undo()); await wait();
+    ok('Undo fills the pit again', await p.evaluate(() => Math.abs(H[window.__k] - window.__h0) < 1e-4));
+    const dam = await p.evaluate(() => { features = emptyFeatures(); features.walls.push({ kind: 'dam', height: 3, pts: [[.3, .5], [.5, .52], [.7, .5]] }); featVersion++; const ps = pieces().filter(q => q.name.startsWith('Wall')); const tops = ps.map(q => Math.min(q.z0, q.z1) * maxH() + (q.lift || 0) + q.height); return { n: ps.length, spread: tops.reduce((a, v) => Math.max(a, v), -1e9) - tops.reduce((a, v) => Math.min(a, v), 1e9) }; });
+    ok('dam wall has a level top', dam.n > 5 && dam.spread < .6, dam);
+    await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Test: { name: 'Test', w: 10, d: 8, h: 6, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#aa8866'], ['gable', 0, 0, 5, 10.4, 8.4, 1.5, 0, '#663322']] } })); features = emptyFeatures(); syncLib(); change(() => { features.buildings.push(makeBuilding('lib:Test', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); }); }); await wait();
+    const lib = await p.evaluate(() => { featVersion++; const has = !!BUILD['lib:Test'], n = pieces().filter(q => q.name.startsWith('Building0')).length, kept = !!(features.libs && features.libs.Test);
+      localStorage.removeItem('studioBuildLib'); syncLib(features); featVersion++;
+      return { has, n, kept, afterRemove: !!BUILD['lib:Test'], again: pieces().filter(q => q.name.startsWith('Building0')).length }; });
+    ok('library building places with its 2 parts and is copied into the project', lib.has && lib.n === 2 && lib.kept, lib);
+    ok('project keeps the building when the library is gone', lib.afterRemove && lib.again === 2, lib);
+    const vil = await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Test: { name: 'Test', w: 10, d: 8, h: 6, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#aa8866']] } })); syncLib(); return Object.keys(STYLES.library.mix).join() + '|' + !!STYLES.shops; });
+    ok('library village style and shop town style exist', vil === 'lib:Test|true', vil);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    // the Building Maker side: bake a building, save it, and the terrain page finds it
+    const m = await page(b, 'maker.html');
+    await build(m, 'european');
+    const baked = await m.evaluate(() => { document.getElementById('toTerrain').click ? 0 : 0; const r = bakeForTerrain(cur(), 1500); return r && { parts: r.parts.length, w: r.w, d: r.d, h: r.h, shapes: [...new Set(r.parts.map(q => q[0]))].join(), bad: r.parts.filter(q => q.some(v => v === null || (typeof v === 'number' && !isFinite(v)))).length }; });
+    ok('Building Maker bakes a building for the terrain tools', baked && baked.parts > 20 && baked.w > 4 && baked.h > 3 && baked.bad === 0, baked);
+    ok('no page errors in the Maker', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
+  },
+
   async 'terrain tool'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     ok('ohd edition loaded', await p.evaluate(() => typeof schedule === 'function'));

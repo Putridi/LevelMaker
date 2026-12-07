@@ -41,6 +41,15 @@ Done in the last sessions:
 4. **Physics pass**: roofs are thin shell panels with hull collision; roofs hold only over a few panels; walls with no support and nothing beside them fall, so collapse travels upward; roofs come loose as their own chunks. Mesh pieces are shaded from their own centre.
 5. **Native Unreal plugin**: written, never compiled until this week. UE 4.25 OHD SDK cannot build it (the SDK has no engine source). UE 5.8 build ran and produced real compile errors, which were fixed in the last commit but **not yet re-compiled**. See `UNREAL_PLUGIN.md`.
 
+6. **Sites and library buildings** (new): `src/sites.js` + `src/patch_sites.py`.
+   - Building Maker: *Export > Send to terrain library* bakes the selected building (procedural or custom plan) into `localStorage['studioBuildLib']` (parts `[shape,x,y,z,len,depth,height,yaw,colour]`, max 1500). Pitched/rolled boxes are dropped; hip/pyr/mono roofs become gables.
+   - Terrain tool: library buildings appear as "★ Name" in the Building tool, can be placed singly, used by the Village style "Your buildings (from the Building Maker)" and can replace the main building of a site. A copy goes into the project (`features.libs`) so projects open without the library. "Refresh library buildings" updates placed copies.
+   - New **Site** tool (`fsite`): dock with containers, quarry (digs a terraced pit; Undo restores it), timber yard with log piles, power plant, sewage works, hospital campus, radio mast. A site is ordinary buildings/walls/roads tagged `site:<id>`; "Remove the whole site" is on the selected building and in the Site panel.
+   - New building kits (`siteKit` in `sites.js`): container stacks, quay crane, log pile, timber stack, sawmill, open shed, crusher, conveyor, stockpiles, cooling tower, chimney, tanks, digester, settlement tank, basin, pylon, transformer, mast, hospital, shop. Village style "Market town (shops and houses)".
+   - **Dams**: Wall tool, kind "Dam wall": thick wall with a level top (height = how far the top stands above the highest ground under it).
+   - Tests: suite `terrain sites`. Not yet tried in Unreal/OHD; sites are plain blocks so exports should behave like other buildings.
+   - Known limits: library parts that are rotated off 90-degree steps scale only approximately; very detailed library buildings multiply piece counts in dense villages; the quarry raises its floor to the water level if the pit would sit below water; the dam has no reservoir (draw a lake) and no spillway.
+
 Test status at last full run: 113 of 114 with one floaters threshold, then relaxed; the physics suite passes 29 of 29. Run the full suite once at the start of the next session to confirm.
 
 ## Open items and known issues

@@ -36,3 +36,8 @@ Debug hooks: `sim.supportInfo()` returns unsupported slabs/roofs and the support
 
 ## Tests (`tests/run_tests.js`)
 Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interiors, exports, walkable interiors, physics (4 styles collapse, idle stability, no NaN, floaters, hulls), walk and camera, terrain tool. `seed()` makes `Math.random` deterministic.
+
+
+## Sites and library buildings (`src/sites.js`, `src/patch_sites.py`)
+
+`build.py` runs `patch_sites.py` after the biome patch. It injects `sites.js` before the military bases block and patches `emptyFeatures`/`upgrade` (`features.libs`), `change()` (calls `adoptLibs()`), `setTool` (re-reads the library), `buildingKit` (dispatches `t.custom` to `customKit` and `t.site` to `siteKit`), the wall pieces (dam walls) and the tool panel (`fsite`). `SITES[kind].gen(S)` receives helpers `B` (building), `M` (main building, may be a library building), `Rd` (road), `Wl` (wall) in the site's local frame; roads must be added before buildings because a new road clears buildings in its way. The Building Maker side is `bakeForTerrain` in `maker.html`.

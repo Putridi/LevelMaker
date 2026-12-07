@@ -126,7 +126,7 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <a href="index.html" style="background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;font-weight:600">◂ Main menu</a>
 <span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
 <details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
-<details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button></div></details>
+<details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain" title="Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites">Send to terrain library…</button></div></details>
 <details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
 <button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
 <label title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit." style="margin-right:8px;color:#c8c8c8">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label><label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
@@ -3429,6 +3429,29 @@ $('pMirX').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'x');cusS
 $('pMirY').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'y');cusSave();cusDraw()};
 const PF_KEY='studioPrefabs';const pfGet=()=>{try{return JSON.parse(localStorage.getItem(PF_KEY))||{}}catch(e){return{}}};
 function pfFill(){const sel=$('pPrefSel'),P=pfGet();sel.innerHTML='<option value="">Prefabs…</option>'+Object.keys(P).map(k=>`<option value="${k}">${k}</option>`).join('')}
+/* ----- send the selected building to the terrain tools ----- */
+// The terrain tools read localStorage "studioBuildLib": name -> {name,w,d,h,date,ver,parts}. Each part is
+// [shape,x,y,z,len,depth,height,yaw,colour] in metres, centred on the footprint, z measured up from the floor.
+const BL_KEY='studioBuildLib',BL_SHAPE={box:'box',gable:'gable',hip:'gable',pyr:'gable',mono:'gable',cyl:'cyl'};
+const blGet=()=>{try{return JSON.parse(localStorage.getItem(BL_KEY))||{}}catch(e){return{}}};
+function bakeForTerrain(it,cap){
+  let list=it.pieces.filter(p=>BL_SHAPE[p.shape]&&p.kind!=='marker'&&!(p.shape==='box'&&(Math.abs(p.pitch||0)>.05||Math.abs(p.roll||0)>.05)));
+  const size=p=>Math.max(p.len,p.depth,p.height);
+  for(let lim=0;list.length>cap&&lim<3;lim+=.25)list=list.filter(p=>size(p)>=lim);
+  if(list.length>cap)list=list.slice(0,cap);
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;
+  for(const p of list){const c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),hx=(Math.abs(c)*p.len+Math.abs(s)*p.depth)/2,hy=(Math.abs(s)*p.len+Math.abs(c)*p.depth)/2;
+    if(p.x-hx<x0)x0=p.x-hx;if(p.x+hx>x1)x1=p.x+hx;if(p.y-hy<y0)y0=p.y-hy;if(p.y+hy>y1)y1=p.y+hy;if(p.z<z0)z0=p.z;if(p.z+p.height>z1)z1=p.z+p.height}
+  if(!list.length)return null;
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,r2=v=>Math.round(v*100)/100;
+  return{w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
+}
+$('toTerrain').onclick=()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
+  const n=(prompt('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,''))||'').trim().slice(0,40);if(!n)return;
+  const b=bakeForTerrain(it,1500);if(!b){toast('That building has nothing the terrain tools can draw');return}
+  const L=blGet(),old=L[n];L[n]={name:n,...b,ver:((old&&old.ver)||0)+1,date:Date.now()};
+  try{localStorage.setItem(BL_KEY,JSON.stringify(L))}catch(e){toast('Could not save: browser storage is full');return}
+  toast(`Saved "${n}" for the terrain tools (${b.parts.length} parts, ${b.w} x ${b.d} x ${b.h} m)`)};
 pfFill();
 $('pPref').onclick=()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=(prompt('Name for this prefab:','Room 1')||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};
 $('pPrefSel').onchange=()=>{const n=$('pPrefSel').value;if(!n)return;const C=pfGet()[n];if(!C)return;cusPush();const at=CUS.hover||[2,2];CUS.sel=selPaste(cusFl(),C,at);cusSave();CUS.tool='sel';cusSyncBar();cusDraw();$('pPrefSel').value=''};
