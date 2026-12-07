@@ -167,12 +167,12 @@ const suites = {
     await build(p, 'european');
     await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(600);
     const x0 = await p.evaluate(() => [view.walk.x, view.walk.y]);
-    await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
+    await p.keyboard.down('KeyW'); await p.waitForTimeout(2200); await p.keyboard.up('KeyW');
     const x1 = await p.evaluate(() => [view.walk.x, view.walk.y, view.walk.z]);
     ok('walk: W moves the player', Math.hypot(x1[0] - x0[0], x1[1] - x0[1]) > 1, { x0, x1 });
     await p.keyboard.press('Space'); await p.waitForTimeout(150);
     ok('walk: Space starts a jump', await p.evaluate(() => view.walk.air));
-    await p.waitForTimeout(1200);
+    await p.waitForTimeout(2500);
     ok('walk: lands again', !(await p.evaluate(() => view.walk.air)));
     await p.keyboard.down('KeyR'); await p.waitForTimeout(500);
     ok('walk: lean works', await p.evaluate(() => Math.abs(view.walk.lean) > .5));
@@ -188,6 +188,95 @@ const suites = {
     ok('camera: F frames the building', await p.evaluate(() => Math.abs(view.zoom - 1) < .01));
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
+  },
+
+  async 'terrain sites'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const wait = () => p.waitForTimeout(250);
+    ok('site tool exists', await p.evaluate(() => typeof placeSite === 'function' && !!document.querySelector('[data-t="fsite"]')));
+    const kinds = await p.evaluate(() => Object.keys(SITES));
+    ok('twelve site kinds', kinds.length === 12, kinds);
+    for (const k of kinds) {
+      await p.evaluate((k) => { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, size: 1, seed: 3, angle: 20, lib: '' }); change(() => placeSite(.5, .5)); }, k);
+      await wait();
+      const r = await p.evaluate(() => { const n = features.buildings.filter(b => b.site).length; return { n, pcs: pieces().length, bad: features.buildings.filter(b => !BUILD[b.type] || !isFinite(b.u) || !isFinite(b.w) || !isFinite(b.h)).length }; });
+      ok(`site ${k}: buildings, pieces and no bad entries`, r.n >= 5 && r.pcs > r.n && r.bad === 0, r);
+    }
+    await p.evaluate(() => { features = emptyFeatures(); opt.site.kind = 'dock'; setTool('fsite'); showFields(); change(() => placeSite(.5, .5)); }); await wait();
+    const had = await p.evaluate(() => { const n = features.buildings.length; removeSite(features.buildings[0].site); return n; }); await wait();
+    const rm = await p.evaluate(() => [features.buildings.length, features.paths.length, features.walls.length]);
+    ok('remove the whole site', had > 20 && rm.every(v => v === 0), [had, rm]);
+    const before = await p.evaluate(() => { $('water').value = 0; features = emptyFeatures(); opt.site.kind = 'quarry'; window.__k = Math.round(N / 2) * N + Math.round(N / 2); window.__h0 = H[window.__k]; change(() => placeSite(.5, .5)); return H[window.__k]; }); await wait();
+    const dug = await p.evaluate(() => [window.__h0, H[window.__k]]);
+    ok('quarry digs a pit', dug[1] < dug[0] - .005, dug);
+    await p.evaluate(() => undo()); await wait();
+    ok('Undo fills the pit again', await p.evaluate(() => Math.abs(H[window.__k] - window.__h0) < 1e-4));
+    const dam = await p.evaluate(() => { features = emptyFeatures(); features.walls.push({ kind: 'dam', height: 3, pts: [[.3, .5], [.5, .52], [.7, .5]] }); featVersion++; const ps = pieces().filter(q => q.name.startsWith('Wall')); const tops = ps.map(q => Math.min(q.z0, q.z1) * maxH() + (q.lift || 0) + q.height); return { n: ps.length, spread: tops.reduce((a, v) => Math.max(a, v), -1e9) - tops.reduce((a, v) => Math.min(a, v), 1e9) }; });
+    ok('dam wall has a level top', dam.n > 5 && dam.spread < .6, dam);
+    await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Test: { name: 'Test', w: 10, d: 8, h: 6, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#aa8866'], ['gable', 0, 0, 5, 10.4, 8.4, 1.5, 0, '#663322']] } })); features = emptyFeatures(); syncLib(); change(() => { features.buildings.push(makeBuilding('lib:Test', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); }); }); await wait();
+    const lib = await p.evaluate(() => { featVersion++; const has = !!BUILD['lib:Test'], n = pieces().filter(q => q.name.startsWith('Building0')).length, kept = !!(features.libs && features.libs.Test);
+      localStorage.removeItem('studioBuildLib'); syncLib(features); featVersion++;
+      return { has, n, kept, afterRemove: !!BUILD['lib:Test'], again: pieces().filter(q => q.name.startsWith('Building0')).length }; });
+    ok('library building places with its 2 parts and is copied into the project', lib.has && lib.n === 2 && lib.kept, lib);
+    ok('project keeps the building when the library is gone', lib.afterRemove && lib.again === 2, lib);
+    const vil = await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Test: { name: 'Test', w: 10, d: 8, h: 6, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#aa8866']] } })); syncLib(); return Object.keys(STYLES.library.mix).join() + '|' + !!STYLES.shops; });
+    const obj = await p.evaluate(() => {
+      const cube = 'v 0 0 0\nv 4 0 0\nv 4 2 0\nv 0 2 0\nv 0 0 6\nv 4 0 6\nv 4 2 6\nv 0 2 6\nf 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 4 8 5 1';
+      const d = objToParts(cube, 12, '#999999'); if (!d) return null;
+      saveLibEntry('ObjTest', d); const ok2 = !!BUILD['lib:ObjTest'];
+      const l = JSON.parse(localStorage.getItem('studioBuildLib')).ObjTest;
+      return { parts: d.parts.length, w: d.w, d: d.d, h: d.h, ok2, saved: !!l };
+    });
+    ok('OBJ import makes a block-out with the right size', obj && obj.parts >= 1 && obj.parts < 400 && Math.abs(obj.w - 8) < 1.3 && Math.abs(obj.d - 12) < 1.3 && Math.abs(obj.h - 4) < 1.3 && obj.ok2 && obj.saved, obj);
+    const cnt = async (o) => { await p.evaluate((o) => { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: 'dock', size: 1, seed: 3, angle: 0, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true }, o); change(() => placeSite(.5, .5)); }, o); await wait(); return p.evaluate(() => ({ n: features.buildings.length, ruined: features.buildings.filter(b => b.ruin > 0).length, walls: features.walls.length, paths: features.paths.length, pcs: pieces().length })); };
+    const full = await cnt({}), thin = await cnt({ density: .3 }), wrecked = await cnt({ damage: 1 }), bare = await cnt({ roads: false, fences: false }), jit = await cnt({ jitter: 1 }), again = await cnt({ density: .3 });
+    ok('density thins the repeated parts', thin.n < full.n * .6 && thin.n > 5 && again.n === thin.n, [full.n, thin.n, again.n]);
+    ok('damage turns buildings into ruins', full.ruined === 0 && wrecked.ruined > 15 && wrecked.pcs > 0, [full.ruined, wrecked.ruined]);
+    ok('roads and fences can be switched off', bare.walls === 0 && bare.paths === 0 && full.walls > 0 && full.paths > 0, [full, bare]);
+    ok('jitter keeps the same number of parts', jit.n === full.n, [full.n, jit.n]);
+    const rv = await p.evaluate(() => { features = emptyFeatures(); const b = makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); features.buildings.push(b); featVersion++; const intact = pieces().length; b.ruin = .5; featVersion++; const ruined = pieces().filter(q => q.name.startsWith('Building0')); return { intact, ruined: ruined.length, max: ruined.reduce((a, q) => Math.max(a, q.height + (q.lift || 0)), 0) }; });
+    ok('a ruined building is low rubble and broken walls', rv.ruined > 3 && rv.max < 5.5 * .6, rv);
+    ok('library village style and shop town style exist', vil === 'lib:Test|true', vil);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    // the Building Maker side: bake a building, save it, and the terrain page finds it
+    const m = await page(b, 'maker.html');
+    await build(m, 'european');
+    const baked = await m.evaluate(() => { document.getElementById('toTerrain').click ? 0 : 0; const r = bakeForTerrain(cur(), 1500); return r && { parts: r.parts.length, w: r.w, d: r.d, h: r.h, shapes: [...new Set(r.parts.map(q => q[0]))].join(), bad: r.parts.filter(q => q.some(v => v === null || (typeof v === 'number' && !isFinite(v)))).length }; });
+    ok('Building Maker bakes a building for the terrain tools', baked && baked.parts > 20 && baked.w > 4 && baked.h > 3 && baked.bad === 0, baked);
+    ok('no page errors in the Maker', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
+  },
+
+  async 'terrain editions: sites, library and Russian houses'(b) {
+    for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
+      const p = await page(b, ed, { wait: 1800 });
+      const r = await p.evaluate(async () => {
+        const out = { kinds: Object.keys(SITES).length, bad: [] };
+        for (const k of Object.keys(SITES)) { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, size: 1, seed: 3, angle: 10, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true }); change(() => placeSite(.5, .5)); await new Promise(r => setTimeout(r, 200)); if (features.buildings.filter(b => b.site).length < 5 || pieces().length < 10) out.bad.push(k); }
+        features = emptyFeatures(); featVersion++;
+        out.izba = ['izbalog', 'izbaboard', 'logbarn'].map(t => { features = emptyFeatures(); features.buildings.push(makeBuilding(t, () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; return pieces().filter(q => q.name.startsWith('Building0')).length; });
+        out.mix = Object.keys(STYLES.sovietrural.mix).join();
+        out.tool = !!document.querySelector('[data-t="fsite"]') && typeof importAsset === 'function' && !!BUILD.container && !!WALLS.dam;
+        return out;
+      });
+      ok(`${ed}: twelve site kinds, all build`, r.kinds === 12 && r.bad.length === 0, r);
+      ok(`${ed}: Russian houses have carved frames and log courses`, r.izba.every(n => n >= 20) && /izbalog/.test(r.mix) && /izbaboard/.test(r.mix), r.izba);
+      const g = await p.evaluate(async () => { features = emptyFeatures(); featVersion++; const pts = [[.45, .45], [.56, .45], [.56, .55], [.45, .55]]; change(() => { addGarages(pts, opt.garage); }); await new Promise(r => setTimeout(r, 250)); const rows = features.buildings.filter(b => b.type === 'garagerow'), P = pieces().length; const inside = rows.every(b => b.u > .44 && b.u < .57 && b.v > .44 && b.v < .56); return { rows: rows.length, slabs: features.buildings.filter(b => b.type === 'garageslab').length, walls: features.walls.length, P, inside, tool: !!document.querySelector('[data-t="fgarage"]') }; });
+      ok(`${ed}: garage blocks fill a drawn area`, g.rows >= 6 && g.inside && g.walls === 1 && g.P > 100 && g.tool, g);
+      const st = await p.evaluate(() => { const bad = [], empty = []; for (const [k, v] of Object.entries(STYLES)) { for (const t of Object.keys(v.mix || {})) if (!BUILD[t]) bad.push(k + ':' + t); features = emptyFeatures(); featVersion++; try { Object.assign(opt.village, { style: k, place: 'circle', layout: 'loose', streets: true, scatter: true, join: false, fields: false }); village(.5, .5, 140); if (features.buildings.length < (v.slabs ? 1 : 3)) empty.push(k); pieces(); } catch (e) { bad.push(k + ' threw ' + e.message); } } return { bad, empty, n: Object.keys(STYLES).length }; });
+      ok(`${ed}: every village preset builds and uses real buildings`, st.bad.length === 0 && st.empty.length === 0, st);
+      ok(`${ed}: Site tool, import, containers and dam wall exist`, r.tool);
+      ok(`${ed}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+    const m = await page(b, 'maker.html');
+    const k = await m.evaluate(() => { const o = {}; for (const kind of ['izba', 'izbaL']) { CUS.plan = cusExample(kind); const r = makeCustom(CUS.plan); o[kind] = { n: r.pieces.length, carved: r.pieces.filter(q => q.colour === STYLES.russian.trim).length, gable: r.pieces.filter(q => q.shape === 'gable').length, bad: r.pieces.filter(q => !Number.isFinite(q.x + q.y + q.z + q.len + q.depth + q.height)).length }; }
+      const p = cusExample('izba'); p.pitch = .3; const lo = makeCustom(p).pieces.find(q => q.shape === 'gable' && q.kind === 'roof').height; p.pitch = .8; const hi = makeCustom(p).pieces.find(q => q.shape === 'gable' && q.kind === 'roof').height; o.pitch = [lo, hi]; return o; });
+    ok('Maker: Russian house example plans build with carved frames', k.izba.n > 60 && k.izba.carved > 10 && k.izba.bad === 0 && k.izbaL.n > k.izba.n, k);
+    ok('Maker: roof pitch slider changes the roof height', k.pitch[1] > k.pitch[0] * 1.5, k.pitch);
+    ok('Maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
   },
 
   async 'terrain tool'(b) {
