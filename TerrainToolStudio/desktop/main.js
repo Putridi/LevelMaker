@@ -26,9 +26,9 @@ function pluginTarget(dir) {
   const has = (d, test) => { try { return fs.readdirSync(d).some(test); } catch (e) { return false; } };
   if (path.basename(dir).toLowerCase() === 'plugins') return dir;
   if (has(dir, f => f.toLowerCase().endsWith('.uproject'))) return path.join(dir, 'Plugins');
-  if (fs.existsSync(path.join(dir, 'Engine', 'Plugins'))) return path.join(dir, 'Engine', 'Plugins');
+  if (fs.existsSync(path.join(dir, 'Engine', 'Plugins'))) return path.join(dir, 'Engine', 'Plugins', 'Marketplace');
+  if (path.basename(dir).toLowerCase() === 'engine' && fs.existsSync(path.join(dir, 'Plugins'))) return path.join(dir, 'Plugins', 'Marketplace');
   if (fs.existsSync(path.join(dir, 'Plugins'))) return path.join(dir, 'Plugins');
-  if (path.basename(dir).toLowerCase() === 'engine' && fs.existsSync(path.join(dir, 'Plugins'))) return path.join(dir, 'Plugins');
   return null;
 }
 async function installPlugin() {
@@ -47,14 +47,29 @@ async function installPlugin() {
     if (ok !== 0) return;
     target = path.join(pick.filePaths[0], 'Plugins');
   }
+  // inside an engine (Engine/Plugins/...) the plugin is for every project on it: mark it installed and on by default
+  const inEngine = /[\\/]engine[\\/]plugins([\\/]|$)/i.test(target);
+  const engPlugins = inEngine ? target.replace(/([\\/]engine[\\/]plugins).*$/i, '$1') : '';
+  if (inEngine && [engPlugins, path.join(engPlugins, 'Marketplace')].some(d => fs.existsSync(path.join(d, 'TerrainToolStudioNative', 'TerrainToolStudioNative.uplugin')))) {
+    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep the native plugin', 'Install the Python plugin as well'], defaultId: 0, cancelId: 0, title: 'Already installed',
+      message: 'This engine already has the native Terrain Tool Studio plugin, which includes the Python commands.',
+      detail: 'Installing the Python-only plugin as well would add the Tools menu entries twice. Use Unreal > Install native Unreal plugin... to update the native one.' });
+    if (r === 0) return;
+  }
   try {
     const dest = path.join(target, 'TerrainToolStudio');
     fs.mkdirSync(target, { recursive: true });
     fs.rmSync(dest, { recursive: true, force: true });
     fs.cpSync(src, dest, { recursive: true });
+    if (inEngine) {
+      const up = path.join(dest, 'TerrainToolStudio.uplugin');
+      const j = JSON.parse(fs.readFileSync(up, 'utf8'));
+      j.EnabledByDefault = true; j.Installed = true;
+      fs.writeFileSync(up, JSON.stringify(j, null, '\t'));
+    }
     saveSettings({ pluginDir: pick.filePaths[0], pluginAsked: true });
     dialog.showMessageBox(win, { type: 'info', title: 'Unreal plugin installed', message: 'Plugin copied to ' + dest,
-      detail: 'Restart the Unreal editor. In Edit > Plugins make sure Python Editor Script Plugin and Terrain Tool Studio are ticked (restart again if asked). Then look under Tools for the Terrain Tool Studio entries.' });
+      detail: (inEngine ? 'It is in the engine, so every project on this engine gets it. ' : '') + 'Restart the Unreal editor. In Edit > Plugins make sure Python Editor Script Plugin and Terrain Tool Studio are ticked (restart again if asked). Then look under Tools for the Terrain Tool Studio entries. If nothing appears, open Window > Output Log and search for "Terrain Tool Studio".' });
   } catch (e) {
     dialog.showMessageBox(win, { type: 'error', title: 'Could not install', message: String(e.message || e), detail: 'You may need to run this program as administrator for folders under Program Files.' });
   }
@@ -82,15 +97,24 @@ async function installNative() {
     engine = e.filePaths[0];
     if (!isEngine(engine)) return dialog.showMessageBox(win, { type: 'error', message: 'That is not an engine folder.', detail: 'It must contain Engine\\Build\\BatchFiles\\RunUAT.bat. For a launcher install this is for example C:\\Program Files\\Epic Games\\UE_5.4' });
   }
-  const pr = await dialog.showOpenDialog(win, { title: 'Choose your Unreal project (the .uproject file)', properties: ['openFile'], filters: [{ name: 'Unreal project', extensions: ['uproject'] }], defaultPath: st.projectFile || undefined });
-  if (pr.canceled || !pr.filePaths[0]) return;
-  const project = pr.filePaths[0];
-  saveSettings({ engineDir: engine, projectFile: project });
+  // the engine (every project on it) or one project
+  const where = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Into the engine (all projects)', 'Into one project...', 'Cancel'], defaultId: 0, cancelId: 2, title: 'Install the Unreal plugin',
+    message: 'Where should the plugin go?',
+    detail: 'Into the engine: every project on ' + path.basename(engine) + ' gets it, including new ones. It goes into Engine\\Plugins\\Marketplace; for an engine in Program Files, Windows asks for administrator rights.\n\nInto one project: only that project gets it.' });
+  if (where === 2) return;
+  let project = '';
+  if (where === 1) {
+    const pr = await dialog.showOpenDialog(win, { title: 'Choose your Unreal project (the .uproject file)', properties: ['openFile'], filters: [{ name: 'Unreal project', extensions: ['uproject'] }], defaultPath: st.projectFile || undefined });
+    if (pr.canceled || !pr.filePaths[0]) return;
+    project = pr.filePaths[0];
+  }
+  saveSettings(project ? { engineDir: engine, projectFile: project } : { engineDir: engine });
   const go = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Build and install', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Install the Unreal plugin',
-    message: 'Build the plugin for ' + path.basename(engine) + ' and install it into ' + path.basename(project) + '?',
-    detail: 'A console window opens and shows the progress (a few minutes). Close Unreal first. When it says INSTALLED, open your project: the Terrain Tool button is in the toolbar.\n\nNeeds Visual Studio with the C++ game development workload. If it fails, the window lists the error lines.' });
+    message: 'Build the plugin for ' + path.basename(engine) + ' and install it ' + (project ? 'into ' + path.basename(project) : 'into the engine for all projects') + '?',
+    detail: 'A console window opens and shows the progress (a few minutes). Close Unreal first. When it says INSTALLED, open ' + (project ? 'your project' : 'any project') + ': the Terrain Tool button is in the toolbar and the commands are under Tools.\n\nThe plugin includes the Python commands, so you do not need the Python-only plugin as well.\n\nNeeds Visual Studio with the C++ game development workload. If it fails, the window lists the error lines.' });
   if (go !== 0) return;
-  spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), engine, project], { detached: true, stdio: 'ignore' }).unref();
+  const args = project ? [engine, project] : [engine, '', 'engine'];
+  spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), ...args], { detached: true, stdio: 'ignore' }).unref();
 }
 
 let win, pageReady = false;
@@ -279,7 +303,7 @@ function menu() {
     { label: 'View', submenu: [{ label: 'Search commands and settings...', accelerator: 'CmdOrCtrl+K', click: cmd('palette') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
     { label: 'Unreal', submenu: [
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
-      { label: 'Install native Unreal plugin (builds it for you)...', click: () => installNative() },
+      { label: 'Install native Unreal plugin (builds it; engine or one project)...', click: () => installNative() },
       { label: 'Unreal / SDK setup guide', click: cmd('go', 'setup.html') } ] },
     { role: 'windowMenu' },
     { label: 'Help', submenu: [

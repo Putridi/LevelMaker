@@ -13,8 +13,7 @@
 	"Plugins": [
 		{
 			"Name": "PythonScriptPlugin",
-			"Enabled": true,
-			"Optional": true
+			"Enabled": true
 		},
 		{
 			"Name": "EditorScriptingUtilities",

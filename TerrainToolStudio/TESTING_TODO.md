@@ -8,6 +8,13 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Studio > Install Unreal plugin... and pick `F:\OHDcoreModKit\HDEngine`. Restart Unreal.
 - [ ] Open Studio > Unreal / SDK setup guide and check it matches what you see (note anything wrong).
 
+## 0. Engine-wide install (UE 5.8)
+- [ ] Delete any `Plugins\TerrainToolStudio*` folders in the test project. Run `BUILD_NATIVE.bat`, choose E. If the engine is in Program Files, Windows asks for administrator rights and a second window carries on.
+- [ ] It ends with INSTALLED into `<engine>\Engine\Plugins\Marketplace\TerrainToolStudioNative`.
+- [ ] Open the test project AND a brand-new project: both show the Terrain Tool toolbar button and Tools > Terrain Tool Studio entries, with no ticking in Edit > Plugins.
+- [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
+- [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).
