@@ -31,7 +31,8 @@ rep("opt.village=Object.assign(defaultOpt().village,opt.village);", "opt.village
 rep("`Wall${n}_${w.kind}`));\n  return out;", "`Wall${n}_${w.kind}`));\n  DET.lay(out);\n  return out;")
 
 # shapes
-rep("function solid(shape){\n", "function solid(shape){\n  if(DET.isShape(shape))return DET.solid(shape);\n")
+# the Building Maker copies solid() from this page but has no street details, hence the typeof
+rep("function solid(shape){\n", "function solid(shape){\n  if(typeof DET!=='undefined'&&DET.isShape(shape))return DET.solid(shape);\n")
 rep("  if(shape==='cyl'||shape==='cone'||shape==='dome'||shape==='bank'){const t=solid(shape);",
     "  if(DET.isShape(shape)||shape==='ball')DET.prism(solid(shape),tri);\n  else if(shape==='cyl'||shape==='cone'||shape==='dome'||shape==='bank'){const t=solid(shape);")
 rep("['box','gable','cyl','cone','dome','bank'].map(shape=>", "['box','gable','cyl','cone','dome','bank','ball',...DET.shapes].map(shape=>")

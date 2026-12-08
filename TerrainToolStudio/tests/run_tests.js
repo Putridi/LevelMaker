@@ -525,6 +525,10 @@ const suites = {
   async 'street details: themes, sliders, tool and exports'(b) {
     const m = await page(b, 'maker.html', { wait: 800 });
     ok('maker: props are gone from What to make', await m.evaluate(() => !document.querySelector('#kind option[value=props]') && !document.getElementById('propset')));
+    await build(m, 'european');
+    ok('maker: buildings still build', await m.evaluate(() => items.length === 1 && items[0].pieces.length > 100));
+    await m.evaluate(() => { localStorage.setItem('studioMaker', JSON.stringify({ ...read(), kind: 'props' })); }); await m.reload(); await m.waitForTimeout(800);
+    ok('maker: old saved settings with props open as buildings', await m.evaluate(() => $('kind').value === 'building' && items.length > 0));
     ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
     await m.close();
     const p = await page(b, 'unreal.html', { wait: 1500 });

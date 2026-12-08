@@ -5410,7 +5410,7 @@ async function zip(files){
 
 // the corners and faces of a box or gable roof, one unit in size, closed underneath
 function solid(shape){
-  if(DET.isShape(shape))return DET.solid(shape);
+  if(typeof DET!=='undefined'&&DET.isShape(shape))return DET.solid(shape);
   // boulders in three rows up a ramp that climbs from 0 at the near side to 1 at the far side
   if(shape==='bank'){const rock=solid('rock'),v=[],f=[];
     for(const[x,z,w,d,h,turn]of[[-.27,-.34,.58,.44,.62,.4],[.24,-.31,.54,.42,.54,2.1],[-.02,-.01,.58,.46,.62,4],[-.39,.03,.36,.42,.52,1.2],[.37,.02,.38,.44,.58,5.3],[-.24,.31,.56,.42,.54,3.1],[.23,.33,.58,.4,.48,.9]]){

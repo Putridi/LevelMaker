@@ -1230,7 +1230,7 @@ async function zip(files){
 
 // the corners and faces of a box or gable roof, one unit in size, closed underneath
 function solid(shape){
-  if(DET.isShape(shape))return DET.solid(shape);
+  if(typeof DET!=='undefined'&&DET.isShape(shape))return DET.solid(shape);
   // boulders in three rows up a ramp that climbs from 0 at the near side to 1 at the far side
   if(shape==='bank'){const rock=solid('rock'),v=[],f=[];
     for(const[x,z,w,d,h,turn]of[[-.27,-.34,.58,.44,.62,.4],[.24,-.31,.54,.42,.54,2.1],[-.02,-.01,.58,.46,.62,4],[-.39,.03,.36,.42,.52,1.2],[.37,.02,.38,.44,.58,5.3],[-.24,.31,.56,.42,.54,3.1],[.23,.33,.58,.4,.48,.9]]){
@@ -3570,7 +3570,7 @@ function build(){
   items=[];
   const PG=P,multi=P.kind==='building'&&P.count>1;
   if(!multi){gBase=null;for(const k in ovr)delete ovr[k]}else if(!skipBase&&(!gBase||gCount!==P.count)){gBase={detail:P.detail,level:P.level};gCount=P.count}
-  else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
   // tick boxes: open window holes without glass, and open doorways without door leaves
@@ -4308,6 +4308,7 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
+  if(old.kind==='props')old.kind='building';   // props moved to the terrain tools' Street details
   if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0');if(!$('kind').value)$('kind').value='building'}else fillSizes()}catch(e){fillSizes()}
 try{const ex=JSON.parse(localStorage.getItem('studioMakerExtra')||'null');if(ex){localStorage.removeItem('studioMakerExtra');Object.assign(ovr,ex.ovr);Object.assign(dmg,ex.dmg);if(ex.gBase){gBase=ex.gBase;gCount=ex.gCount}}}catch(e){}
 /* ----- custom building plan editor ----- */
