@@ -146,6 +146,47 @@ Test status at last full run: see the end of this file.
   - **Not tested:** the Windows installer, Windows file association, jump list, Windows auto-update, any signing, and the Mac build.
 
 
+## Street details: traffic, lamps, benches, bins and more (latest)
+- **What the user asked for:** props were removed from the Building Maker's *What to make* (they could not really be made there). Cars, lamps, benches, bins and so on got an art pass and now live in the terrain tools. They are placed procedurally along the roads, with a slider for each kind and themes that match the map.
+- **Code:** `src/details.js` (global `DET`), injected by `src/patch_details.py` (run by `build.py` after `patch_sites.py`) into every terrain edition (ER2, OHD, Squad, Unreal).
+- **Data:** `features.details` holds areas `{id,pts,theme,level,wear,parked,traffic,wrecks,lamps,benches,bins,stops,signs,poles,clutter,stalls,paths,seed,owner?}`. An area with `owner` belongs to a city: it copies that city's outline and goes when the city is removed. Defaults are in `DET.defaults()`, and the tool's settings are in `opt.detail`.
+- **Where to find it in the app:**
+  - **Street details tool** (`fdetail`, next to the other Build tools). Draw an area and right-click, or use *Cover the whole map*.
+  - **New cities** have a tick box "Add street details" (on by default). A selected city has an *Edit its street details* button.
+  - **Villages** have a tick box. A village placed with a circle gets an area of its radius plus 15 m; one placed along a line gets 45 m round the line.
+- **Sliders:**
+  - Theme (Match what is there, or one of 12), detail level (low, medium, high) and wear.
+  - Traffic: parked cars, moving traffic, wrecks.
+  - Street furniture: lamps, benches, bins, bus stops, signs (the label changes with the theme).
+  - Life and clutter: utility poles and wires, clutter (the label lists the theme's items), market stalls.
+  - Along footpaths too, and a layout seed.
+- **Themes (12):** european, oldtown, village, italy, soviet, sovietrural, mideast, africa, usa, usarural, industrial, military. *Match what is there* (`themeOf`) picks one by votes from the owning city's type, the cities, building types and village styles in the area, and bases.
+- **Assets:** about 80 kinds, built from parts in `ASSETS`:
+  - vehicles: hatchback, saloon, estate, old car, SUV, UAZ, pickup, van, minibus, bus, school bus, lorry, army truck, articulated truck, tractor, motorbike, scooter, donkey cart, jeep, plus burnt or rusted wrecks of any of them;
+  - 8 lamp kinds, 4 benches, 6 bins, 4 bus stops, signs, bollards, hydrants, post boxes, poles with sagging wires;
+  - crates, pallets, barrels, tyres, firewood, sacks, jerrycans, hay, planters, sandbags, barriers, ammo boxes, tanks, gas bottles;
+  - stalls and kiosks with goods.
+  New shapes help them look natural: `wheel`, `rod`, `wedge`, `cab` (glass cab with sloped sides), `bevel`, `taper`, `tri`. They are drawn in 3D, in the 2D map and in the exports. `build(theme,asset,variant,level,wear)` is deterministic and cached, and gives each kind a label such as `Europe_Saloon2_L2W1`.
+- **Placement** (`lay(out)`, called at the end of `pieces()`):
+  - An occupancy grid (cell at least 0.8 m) marks buildings and walls (bit 1), roads (2), water and dug paths (4) and details already placed (8).
+  - Each road is sampled with its tangent, its normal, its distance along and its distance to the nearest junction.
+  - Each kind is laid along the road from its own random stream, so changing one slider does not move everything else.
+  - Lamps and poles sit at the verge at a steady spacing. Parked cars go kerbside on wide roads and on the verge on narrow ones. Moving traffic keeps right. Stalls gather near junctions. Clutter walks out from the road to the first wall, or into alleys.
+  - `DET.stats(area)` gives counts and the reasons things did not fit, shown under the sliders.
+- **Exports:**
+  - Unreal level: one shared mesh per kind (`SM_TT_Det_<label>`, group `Details`), placed once for each copy. The building meshes skip detail parts.
+  - OHD/Squad block-out: every detail part goes in as a block.
+  - ER2/Unity and OBJ: every part as its own piece. Unity's script draws the new shapes as cubes. On a 2 km map with one European city, the Unity data grows from 1.8 to 3.0 MB and the OBJ from 5 to 23 MB.
+- **Speed:** a full European city with default sliders gives about 500 to 1300 items, laid in 20 to 60 ms. `pieces()` is cached by `featVersion`, and the 3D batch fill was rewritten as a single pass with a tint cache.
+- **Bug found by the full suite and fixed:** removing props took the first line of the `if/else` chain in `build()`, so the Building Maker made nothing. Also, the Maker copies `solid()` from the terrain page, so the details hook in `solid()` is guarded with `typeof DET`. Old saved Maker settings with `kind:'props'` now open as buildings.
+- **Tests:** suite `street details: themes, sliders, tool and exports` (19 checks). It checks every theme, the auto theme, the sliders, the detail levels, NaN parts, the new shapes, the Unreal shared meshes, old projects, removal with the city, the tool panel and its buttons, and the Maker (props gone, buildings still build, old settings).
+- **Not tested:**
+  - Importing `SM_TT_Det_` meshes and placements in Unreal;
+  - the OHD/Squad block-out with details;
+  - Unity/ER2 in the game;
+  - whether the assets look right on the user's PC. They were checked from screenshots in headless Chromium only.
+- **Ideas not done:** Unity cylinders for wheels; instancing details in the Unity script; a slider for parked cars on driveways; people and animals.
+
 Test status (latest): full suite 231 checks. The last full run had 228 passing; the 3 failures were checks that still expected the panel list from before the Problems panel was added. They were fixed and that suite (`dockable layout and help page`, 17 checks) passes. `tests/desktop_tests.js`: 32 of 32 under xvfb on Linux. Installer build #144 (version 1.1.144) succeeded on Windows, Mac and Linux on GitHub.
 
 Earlier:

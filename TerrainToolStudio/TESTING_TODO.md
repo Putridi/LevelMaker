@@ -130,3 +130,16 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Help page (new): the explanations that sat beside the buttons are now in Help (the ? on each panel's tab row, the round ? in the toolbar, Help menu). Check you can still find what you need, and tell me any text you miss next to a control.
 - [ ] Naming boxes in the desktop app (fixed): before, the desktop program could not show the browser's naming box, so Save as piece, New folder, Rename, Save prefab, Array, Send to terrain library, Save to content browser and the OBJ import did nothing. Try each one in the installed program: a dark dialog should ask for the name.
 - [ ] Building Maker Dock 3D (changed): in the plan editor press Dock 3D; the viewport should fill the right of the window. Close the editor and your own layout should come back.
+
+## 9. Street details (new: cars, lamps, benches, bins and more)
+- [ ] Building Maker: *What to make* no longer lists Props; Buildings, Modular kit, Custom building and Interior still work.
+- [ ] Terrain tool, Build > Street details (next to Garages): draw an area over some roads and right-click (or *Cover the whole map*). Cars, lamps, benches, bins, signs, poles and clutter appear along the roads.
+- [ ] Move each slider (Parked cars, Moving traffic, Wrecks, Street lamps, Benches, Bins, Bus stops, Signs, Utility poles and wires, Clutter, Market stalls) and check the amount changes. Try Detail level Low/High and Wear and dirt.
+- [ ] Theme: leave it on *Match what is there* in a European, Soviet, Middle East and American city, and in a Russian village. Does each street look like that place? Tell me which theme looks wrong and what is missing.
+- [ ] Art: look closely in 3D at a few cars, the bus, lorry, tractor, lamps, benches, bus stops and stalls. Tell me anything that still looks odd (proportions, colours, floating, sunk into the ground, facing the wrong way).
+- [ ] New city: the "Add street details" box is ticked; the selected city has *Edit its street details*; deleting the city removes its details.
+- [ ] Village: the "Add street details" tick box (on by default) adds details round a new village.
+- [ ] Speed: a big city with high detail still pans and orbits smoothly in 3D. Note the map size if it does not.
+- [ ] Unreal: export the level and run the level script. Check that `SM_TT_Det_` meshes appear once each in the content folder, the copies sit on the ground facing along the roads, and the colours are right.
+- [ ] OHD/Squad: the block-out paste includes the details as blocks. Check that the number of actors is still workable.
+- [ ] ER2/Unity: the details come in, but wheels and cabs are cubes there for now. Say if that is a problem.

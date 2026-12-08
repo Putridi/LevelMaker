@@ -51,3 +51,23 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `desktop/preload.js` exposes `window.studioDesk` through `contextBridge`, in the main page and every iframe (`nodeIntegrationInSubFrames`; the pages still get no Node). The calls are saveFile, openFile, readFile (project and picture files only), addRecent, setZoom, setSettings, chooseFolder, progress, checkUpdates, pluginInfo, installPlugin and onCommand.
 - Menu items in `main.js` send `studio-command` (id, arg) to the main page; the host handles or forwards them.
 - Updates come through `electron-updater`, using the generic provider pointed at the `studio-latest` release (see `RELEASES.md`).
+
+## Street details (`src/details.js`, `src/patch_details.py`)
+`DET` is an IIFE injected before the building kits block of the terrain page.
+- **Shapes:** `SHAPES` lists the extra solids (`wheel`, `rod`, `wedge`, `cab`, `bevel`, `taper`, `tri`). `shapeOf(shape)` returns `{v,f}` one unit in size with the base at 0, as the box does: x is the length, y the height, z the depth, and faces wind anticlockwise from outside. `prism()` shades them from their Newell normals. The page's `solid()` and `prism()` delegate to `DET` for these shapes and for `ball`, and the 3D view has one instanced batch per shape. The Building Maker copies `solid()`, so that hook checks `typeof DET` first.
+- **Assets:** `ASSETS[name](add,o,rng)` adds parts in the item's own frame, with z up:
+  - for street furniture, x points to the road; for vehicles, x is the driving direction;
+  - `o` carries the theme, detail level, wear and variant;
+  - `build()` bakes and caches `{label,parts,wires,vehicle,box,height}`, and the footprint box counts only parts below 2.2 m, so a lamp's arm over the road does not block it.
+- **Themes:** `THEMES[k]` lists which asset kinds and palettes a theme uses. `themeOf(area)` votes using `CITY_THEME`, `STYLE_THEME` and `TYPE_THEME`.
+- **Layout:** `lay(out)` runs at the end of `pieces()`, which is cached, so it runs once per change.
+  - It builds a grid over all detail areas. Obstacles grow by half a cell and roads by 0.15 of a cell; details mark only their own cells.
+  - It samples roads with `spline(pts,2)`.
+  - `put(asset,variant,x,y,yaw,mode)` tests the footprint against the grid. Mode 0 is off the road, 1 on the road, 2 either. A failed test is counted in `why`.
+  - Each kind uses its own stream `rr(c)`, seeded from the area seed and the road index.
+  - Parts become pieces with `det:1` and wires with `det:2`. `items` keeps `{mesh,x,y,z,yaw,pitch}` for the exports.
+- **Exports:**
+  - `DET.unreal(add)` registers one library entry per baked kind and one placement row per item;
+  - `unrealMeshes` skips `det` pieces;
+  - the 2D map skips detail parts smaller than a pixel.
+- **UI:** `DET.panel(kit,live,rows)` serves both the selected area (`sel.type==='details'`) and the `fdetail` tool. The `controls()` sliders call `apply`, which runs `change()`. Note that `change()` is asynchronous (it waits for `busy()`), so code that selects a new area does it inside the `change` callback.
