@@ -1,4 +1,7 @@
 #include "TerrainToolPanel.h"
+#include "TerrainToolStyle.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/SNullWidget.h"
 #include "CoreMinimal.h"
 #include "Editor.h"
 #include "Selection.h"
@@ -180,17 +183,17 @@ public:
 		RefreshLandscapes();
 		ChildSlot
 		[
-			SNew(SBorder).Padding(12)
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(14)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S1", "1. The albedo.png exported from Terrain Studio (Landscape pack)  (?)")).ToolTipText(LOCTEXT("S1T", "Export > Save landscape pack in Terrain Studio and unzip it. Pick albedo.png; the layers folder and layers.json must stay next to it. This also tells the plugin which export to read."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(1, LOCTEXT("S1", "The albedo.png exported from Terrain Studio (Landscape pack)"), LOCTEXT("S1T", "Export > Save landscape pack in Terrain Studio and unzip it. Pick albedo.png; the layers folder and layers.json must stay next to it. This also tells the plugin which export to read."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(AlbedoBox, SEditableTextBox).OnTextCommitted(this, &STerrainToolPanel::OnAlbedoCommitted)]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(SButton).Text(LOCTEXT("Browse", "Browse...")).OnClicked(this, &STerrainToolPanel::OnBrowse)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[FTerrainToolStyle::MakeButton("Folder", LOCTEXT("Browse", "Browse..."), FText::GetEmpty(), false, FOnClicked::CreateSP(this, &STerrainToolPanel::OnBrowse))]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S2", "2. The landscape to paint  (?)")).ToolTipText(LOCTEXT("S2T", "The landscape in the open level. It defaults to the one you have selected. Import the landscape first (heightmap from the same export)."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(2, LOCTEXT("S2", "The landscape to paint"), LOCTEXT("S2T", "The landscape in the open level. It defaults to the one you have selected. Import the landscape first (heightmap from the same export)."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SComboBox<FStrPtr>)
@@ -202,7 +205,7 @@ public:
 						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(SelectedLandscape.IsValid() ? *SelectedLandscape : FString(TEXT("No landscape in the open level"))); })
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S3", "3. The landscape material (or material instance)  (?)")).ToolTipText(LOCTEXT("S3T", "The landscape material whose layers you want painted, from your own game or an SDK (for example MI_Landscape_Carentan). It must contain Layer Blend or Layer Sample nodes. Each map can use a different material."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("S3", "The landscape material (or material instance)"), LOCTEXT("S3T", "The landscape material whose layers you want painted, from your own game or an SDK (for example MI_Landscape_Carentan). It must contain Layer Blend or Layer Sample nodes. Each map can use a different material."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SObjectPropertyEntryBox)
@@ -217,10 +220,10 @@ public:
 			 RebuildRows(); })
 					.DisplayThumbnail(true)
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("S4", "4. Which material layer each Terrain Tool layer paints  (?)")).ToolTipText(LOCTEXT("S4T", "Left: the layer in Terrain Studio with its colour from the albedo. Right: the material layer it paints. Pairings are guessed by name; change any of them, or choose (do not paint)."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(4, LOCTEXT("S4", "Which material layer each Terrain Tool layer paints"), LOCTEXT("S4T", "Left: the layer in Terrain Studio with its colour from the albedo. Right: the material layer it paints. Pairings are guessed by name; change any of them, or choose (do not paint)."))]
 				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 10)
 				[
-					SNew(SBorder)[SAssignNew(RowBox, SScrollBox)]
+					SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Card")).Padding(6)[SAssignNew(RowBox, SScrollBox)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
@@ -232,13 +235,13 @@ public:
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
-					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+					FTerrainToolStyle::MakeStatus(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda([this]() { return FText::FromString(Status); })))
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use your real landscape material.")).Text(LOCTEXT("Show", "Show albedo on landscape (blockout look)")).OnClicked(this, &STerrainToolPanel::OnShowAlbedo)]
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards.")).Text(LOCTEXT("Paint", "Paint with the material layers")).OnClicked(this, &STerrainToolPanel::OnPaintClicked)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[FTerrainToolStyle::MakeButton("Eye", LOCTEXT("Show", "Preview albedo (blockout look)"), LOCTEXT("ShowT", "Puts the albedo on the landscape as a plain colour material so you can see the layout, layers and style while blocking out. Does not use your real landscape material."), false, FOnClicked::CreateSP(this, &STerrainToolPanel::OnShowAlbedo))]
+					+ SHorizontalBox::Slot().AutoWidth()[FTerrainToolStyle::MakeButton("Paint", LOCTEXT("Paint", "Paint material layers"), LOCTEXT("PaintT", "Sets the chosen material on the landscape and paints its layers using the pairings above. Save the level afterwards."), true, FOnClicked::CreateSP(this, &STerrainToolPanel::OnPaintClicked))]
 				]
 			]
 		];
@@ -537,31 +540,33 @@ public:
 	{
 		ChildSlot
 		[
-			SNew(SBorder).Padding(12)
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(14)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("F1", "1. The foliage_instances.json exported from Terrain Studio (Landscape pack)  (?)")).ToolTipText(LOCTEXT("F1T", "It lists every plant type and where each plant goes, including trees in fields and orchards. It sits in the same folder as albedo.png."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(1, LOCTEXT("F1", "The foliage_instances.json exported from Terrain Studio (Landscape pack)"), LOCTEXT("F1T", "It lists every plant type and where each plant goes, including trees in fields and orchards. It sits in the same folder as albedo.png."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(FileBox, SEditableTextBox).OnTextCommitted(this, &STerrainFoliagePanel::OnCommitted)]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[SNew(SButton).Text(LOCTEXT("Browse2", "Browse...")).OnClicked(this, &STerrainFoliagePanel::OnBrowse)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[FTerrainToolStyle::MakeButton("Folder", LOCTEXT("Browse2", "Browse..."), FText::GetEmpty(), false, FOnClicked::CreateSP(this, &STerrainFoliagePanel::OnBrowse))]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
-					SNew(STextBlock).AutoWrapText(true).Text(LOCTEXT("F2", "2. The mesh for each plant type. Leave a slot empty to use the block-out mesh. To use your own meshes, import them into your mod's content folder first (for example Content/YourMod/Maps/Environment/Foliage), then pick them here."))
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[FTerrainToolStyle::MakeStep(2, LOCTEXT("F2", "The mesh for each plant type"), FText::GetEmpty())]
+					+ SVerticalBox::Slot().AutoHeight().Padding(28, 2, 0, 0)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("F2B", "Leave a slot empty to use the block-out mesh. To use your own meshes, import them into your mod's content folder first (for example Content/YourMod/Maps/Environment/Foliage), then pick them here."))]
 				]
 				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 10)
 				[
-					SNew(SBorder)[SAssignNew(RowBox, SScrollBox)]
+					SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Card")).Padding(6)[SAssignNew(RowBox, SScrollBox)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
-					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+					FTerrainToolStyle::MakeStatus(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda([this]() { return FText::FromString(Status); })))
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 				[
-					SNew(SButton).ToolTipText(LOCTEXT("AcceptT", "Imports the block-out meshes, fills the Foliage tool with the meshes chosen here and places every plant.")).Text(LOCTEXT("Accept", "Accept")).OnClicked(this, &STerrainFoliagePanel::OnAccept)
+					FTerrainToolStyle::MakeButton("Check", LOCTEXT("Accept", "Place foliage"), LOCTEXT("AcceptT", "Imports the block-out meshes, fills the Foliage tool with the meshes chosen here and places every plant."), true, FOnClicked::CreateSP(this, &STerrainFoliagePanel::OnAccept))
 				]
 			]
 		];
@@ -721,22 +726,22 @@ public:
 		FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
 		ChildSlot
 		[
-			SNew(SBorder).Padding(12)
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(14)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M1", "1. Where to save the meshes (Content Browser folder)  (?)")).ToolTipText(LOCTEXT("M1T", "Pick a folder in the tree below, or right-click a folder to make a new one. For an SDK mod this must be inside your mod's own content folder, because the SDK only packages that."))]
-				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 6)[SNew(SBorder)[CB.Get().CreatePathPicker(Config)]]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(1, LOCTEXT("M1", "Where to save the meshes (Content Browser folder)"), LOCTEXT("M1T", "Pick a folder in the tree below, or right-click a folder to make a new one. For an SDK mod this must be inside your mod's own content folder, because the SDK only packages that."))]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 6)[SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Card")).Padding(4)[CB.Get().CreatePathPicker(Config)]]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 				[
 					SAssignNew(DestBox, SEditableTextBox).Text(FText::FromString(Dest)).OnTextCommitted(this, &STerrainMeshPanel::OnDestCommitted)
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M2", "2. What to import"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(2, LOCTEXT("M2", "What to import"), FText::GetEmpty())]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped.")).Text(LOCTEXT("Pack", "Import block-out folder...")).OnClicked(this, &STerrainMeshPanel::OnImportFolder)]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("RecolourT", "For meshes already in the folder above (imported by hand, or before this button existed) that came in grey: every material named M_TT_rrggbb becomes an instance of M_TT_Master with that colour.")).Text(LOCTEXT("Recolour", "Give colours to meshes in this folder")).OnClicked(this, &STerrainMeshPanel::OnRecolour)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[FTerrainToolStyle::MakeButton("Import", LOCTEXT("Pack", "Import block-out folder..."), LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped."), true, FOnClicked::CreateSP(this, &STerrainMeshPanel::OnImportFolder))]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[FTerrainToolStyle::MakeButton("Import", LOCTEXT("Files", "Import custom meshes..."), LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog."), false, FOnClicked::CreateSP(this, &STerrainMeshPanel::OnImportFiles))]
+					+ SHorizontalBox::Slot().AutoWidth()[FTerrainToolStyle::MakeButton("Paint", LOCTEXT("Recolour", "Colour meshes in this folder"), LOCTEXT("RecolourT", "For meshes already in the folder above (imported by hand, or before this button existed) that came in grey: every material named M_TT_rrggbb becomes an instance of M_TT_Master with that colour."), false, FOnClicked::CreateSP(this, &STerrainMeshPanel::OnRecolour))]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 				[
@@ -759,7 +764,7 @@ public:
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+					FTerrainToolStyle::MakeStatus(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda([this]() { return FText::FromString(Status); })))
 				]
 			]
 		];
@@ -1148,7 +1153,7 @@ public:
 	{
 		ChildSlot
 		[
-			SNew(SBorder).Padding(12)
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(14)
 			[
 				SNew(SScrollBox)
 				+ SScrollBox::Slot()
@@ -1169,7 +1174,7 @@ public:
 						"FOLIAGE TAB\n"
 						"1. Browse to foliage_instances.json from the pack.\n"
 						"2. Pick a static mesh per plant type, or leave empty for the block-out mesh. For your own meshes, import them into your mod folder first.\n"
-						"3. Accept: fills the Foliage tool and places the plants.\n\n"
+						"3. Place foliage: fills the Foliage tool and places the plants.\n\n"
 						"MESHES TAB\n"
 						"1. Pick the Content Browser folder the meshes should be saved in (or type a /Game/... path). Right-click a folder to make a new one. It is remembered per project.\n"
 						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n"
@@ -1196,22 +1201,33 @@ void TerrainToolOpenWindow()
 		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainMeshPanel)];
+	TFunction<int32()> Active = [Tabs]() { return Tabs->GetActiveWidgetIndex(); };
+	TFunction<void(int32)> Select = [Tabs](int32 Index) { Tabs->SetActiveWidgetIndex(Index); };
 	TSharedRef<SWindow> Window = SNew(SWindow)
-		.Title(LOCTEXT("Title", "Terrain Tool"))
-		.ClientSize(FVector2D(580, 660))
+		.Title(LOCTEXT("Title", "Terrain Tool Studio"))
+		.ClientSize(FVector2D(620, 720))
 		.SupportsMinimize(true)
 		.SupportsMaximize(false)
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(12, 10, 12, 0)
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(0)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabPaint", "Landscape layers")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(0); return FReply::Handled(); })]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("TabMeshesT", "Import block-out and custom meshes into a Content Browser folder you choose")).Text(LOCTEXT("TabMeshes", "Meshes")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(3); return FReply::Handled(); })]
-				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("TabHelpT", "How to set everything up and use this window")).Text(LOCTEXT("TabHelp", "? Help")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(2); return FReply::Handled(); })]
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[FTerrainToolStyle::MakeHeader()]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Header")).Padding(FMargin(10.0f, 0.0f, 10.0f, 0.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Layers", LOCTEXT("TabPaint", "Landscape layers"), LOCTEXT("TabPaintT", "Paint your landscape material's layers from the export"), 0, Active, Select)]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Foliage", LOCTEXT("TabFoliage", "Foliage"), LOCTEXT("TabFoliageT", "Place every plant from the export with the Foliage tool"), 1, Active, Select)]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Meshes", LOCTEXT("TabMeshes", "Meshes"), LOCTEXT("TabMeshesT", "Import block-out and custom meshes into a Content Browser folder you choose"), 3, Active, Select)]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)[SNullWidget::NullWidget]
+						+ SHorizontalBox::Slot().AutoWidth()[FTerrainToolStyle::MakeTab("Help", LOCTEXT("TabHelp", "Help"), LOCTEXT("TabHelpT", "How to set everything up and use this window"), 2, Active, Select)]
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1)[SNew(SImage).Image(FTerrainToolStyle::Get().GetBrush("TT.Line"))]]
+				+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]
 			]
-			+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]
 		];
 	GWindow = Window;
 	FSlateApplication::Get().AddWindow(Window);

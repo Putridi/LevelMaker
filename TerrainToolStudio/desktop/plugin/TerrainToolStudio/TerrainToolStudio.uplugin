@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 1,
-	"VersionName": "1.0",
+	"Version": 2,
+	"VersionName": "1.1",
 	"FriendlyName": "Terrain Tool Studio",
-	"Description": "Menu commands that load a Terrain Tool Studio export into the open level: paint the landscape from the exported picture, and import the exported FBX files.",
+	"Description": "Load a Terrain Tool Studio export into the open level: paint the landscape and its material layers, place the foliage and import the block-out meshes. Commands are under Tools > Terrain Tool Studio.",
 	"Category": "Editor",
 	"CreatedBy": "Terrain Tool Studio",
 	"CanContainContent": true,

@@ -24,7 +24,9 @@ function pieceR(p){if(p.rot){const R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw
 const DENS={wall:1900,slab:2400,roof:520,col:2500,rubble:2200,rebar:7800,glass:2500,tool:2400,def:1500};
 const BREAK={wall:1.6,slab:2.2,col:3.6,roof:1.4,def:.9,rubble:3,tool:1e9};              // impact speed (m/s) a part survives
 const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                                         // strength per kg it can hold up
-const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
+// grip of each material against another (the geometric mean of the two): rubble and broken masonry bind, steel and glass slide
+const MU={wall:.74,slab:.7,col:.7,roof:.52,rubble:.85,rebar:.38,glass:.4,tool:.55,def:.6},muOf=b=>b.mu||(b.mu=b.brick?.8:MU[b.kind]||.65);
+const GROUND={mu:.8,id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 // geometry helpers shared by the roof builder and the fracture code
 const clipPoly=(faces,n,d)=>{const out=[],cut=[],E=1e-7;
@@ -382,17 +384,30 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   // 8. tools on the building
   sim.smokeOn=false;sim.setSmoke=v=>{sim.smokeOn=!!v};
   const plume=(x,y,z,k)=>{if(!sim.smokeOn||sim.dust.length>46)return;for(let i=0;i<k;i++){const ox=(Math.random()-.5)*2.4,oy=(Math.random()-.5)*2.4;sim.dust.push({x:x+ox,y:y+oy,z:Math.max(0,z),r:1+Math.random()*.8,t:0,life:7+Math.random()*4,c:[58,56,54],rise:.7+Math.random()*.5,smoke:true,a:.34});if(Math.random()<.45)sim.dust.push({x:x+ox*.6,y:y+oy*.6,z:Math.max(0,z),r:.5+Math.random()*.4,t:0,life:4+Math.random()*3,c:[255,140,40],fire:true,a:.55})}};
+  // does the line from the blast to a part pass through a solid part on the way? Each wall or floor in between takes most of the
+  // push (the blast still wraps round a little), so a room behind a wall survives a charge on the far side of it; a wall the
+  // blast has already broken lets it through
+  // only a crossing through a part's thin side counts (through a wall or a floor, not along it), so a charge still breaks the wall it is on
+  const segBox=(p0,p1,B)=>{if(!B.axs)return false;let t0=0,t1=1,ent=-1;for(let k=0;k<3;k++){const a=B.axs[k],o=(p0[0]-B.pos[0])*a[0]+(p0[1]-B.pos[1])*a[1]+(p0[2]-B.pos[2])*a[2],
+      d=(p1[0]-p0[0])*a[0]+(p1[1]-p0[1])*a[1]+(p1[2]-p0[2])*a[2],h=B.h[k];if(Math.abs(d)<1e-9){if(o<-h||o>h)return false;continue}
+      let u=(-h-o)/d,v=(h-o)/d;if(u>v){const w=u;u=v;v=w}if(u>t0){t0=u;ent=k}if(v<t1)t1=v;if(t0>t1)return false}
+    return t1-t0>1e-3&&ent>=0&&B.h[ent]<=Math.min(B.h[0],B.h[1],B.h[2])+1e-6};
+  const inside=(q,B)=>B.axs&&[0,1,2].every(k=>{const a=B.axs[k];return Math.abs((q[0]-B.pos[0])*a[0]+(q[1]-B.pos[1])*a[1]+(q[2]-B.pos[2])*a[2])<=B.h[k]+.15});
+  const shielding=(pt,R)=>{const near=bodies.filter(B=>B.static&&!B.tool&&!B.decor&&!B.gone&&!B.sub&&B.axs&&(B.kind==='wall'||B.kind==='slab'||B.kind==='col'||B.kind==='roof')&&len(sub(B.pos,pt))<R+B.rad&&!inside(pt,B));
+    return b=>{let f=1;for(const B of near){if(B===b||!B.static||B.gone||!segBox(pt,b.pos,B))continue;f*=B.kind==='roof'?.6:.3;if(f<=.15)return .15}return f}};
   sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();plume(pt[0],pt[1],pt[2],R>2.5?3:1);sim.dust.push({x:pt[0],y:pt[1],z:pt[2],r:R*.9,t:0,life:2.6,c:[70,66,62]});sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+    const shield=shielding(pt,R);
     const blast=b=>{if(b.tool&&!b.keep)return;
       if(b.sub){const near=b.mem.filter(e=>len(sub(add(b.pos,mv(b.R,e.cr)),pt))<R*.9);if(near.length){n+=near.length;for(const x of shed(b,near,true))blast(x)}return}
-      const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R);
+      const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R)*shield(b);
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
       if(b.static){dmgIn(b,load*2.9);shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x);const J=Math.min(5*o.vscale,power*f*f*1800/Math.max(300,x.m))*(parts.length?.5+Math.random()*.7:1);x.v=mul(dir,J);x.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3]}if(!parts.length&&b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}
         else if(b.wall&&o.brick&&!o.studs&&b.dmg>=b.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies){for(const nb of brickify(b))blast(nb)}}
       else{const J=Math.min(7*o.vscale,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}};
-    for(const b of bodies.slice())blast(b);
+    // nearest first, so a wall the blast has already broken no longer shields what is behind it
+    const order=bodies.slice().sort((x,y)=>len(sub(x.pos,pt))-len(sub(y.pos,pt)));for(const b of order)blast(b);
     sim.dirty=true;return n};
   // one click: the load-bearing walls on one side of the ground floor let go, and the storeys above follow
   sim.collapse=(dir)=>{const g=bodies.filter(b=>b.static&&!b.tool&&!b.decor&&b.bb[2]<.3&&(b.kind==='wall'||b.kind==='col'));if(!g.length)return 0;
@@ -415,7 +430,9 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // where the hit was, in the solid's own frame (x, up, depth)
     const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
     const hc=[0,1,2].map(i=>Math.max(mn[i],Math.min(mx[i],hit[i])));
-    const seeds=[hc.slice()];for(let i=1;i<N;i++){const t=Math.pow(Math.random(),1.5-fr*.5),r=[0,1,2].map(a=>mn[a]+Math.random()*(mx[a]-mn[a]));seeds.push([0,1,2].map(a=>hc[a]+(r[a]-hc[a])*t))}
+    // timber splits along the grain: the seeds are spread across the board and hardly along it, so the cells come out as long splinters
+    const ext=[0,1,2].map(a=>mx[a]-mn[a]),grain=timber(b)?ext.indexOf(Math.max(...ext)):-1;
+    const seeds=[hc.slice()];for(let i=1;i<N;i++){const t=Math.pow(Math.random(),1.5-fr*.5),r=[0,1,2].map(a=>mn[a]+Math.random()*(mx[a]-mn[a]));seeds.push([0,1,2].map(a=>hc[a]+(r[a]-hc[a])*t*(a===grain?.12:1)))}
     const cells=[];
     for(let i=0;i<N;i++){let f=faces0;const si=seeds[i];
       for(let j=0;j<N&&f.length;j++){if(j===i)continue;const sj=seeds[j],nn=sub(sj,si),l=len(nn);if(l<1e-4){f=[];break}f=clipPoly(f,mul(nn,1/l),(dot(sj,sj)-dot(si,si))/2/l)}
@@ -445,6 +462,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       best.kids.push({pi:k.pi,Rr:k.Rr,cr:sub(k.cr,best.cl)});byPiece[k.pi]=best}
     // a hit (pt) throws the pieces away from it; a part that breaks on landing just falls apart where it is
     const sp=pt?.5+fr*1.4:.15+fr*.35;
+    // a part that shatters throws out a puff of its own dust (pale for concrete and plaster, brown for timber)
+    if(sim.dust.length<40&&V0>.3){const tm=grain>=0;sim.dust.push({x:oldPos[0],y:oldPos[1],z:Math.max(0,oldPos[2]),r:Math.min(3.5,.8+Math.cbrt(V0)*.9),t:0,life:1.4+Math.random()*.8,c:tm?[120,98,72]:[178,172,162]})}
     for(const m of made){const out=sub(m.pos,pt||oldPos),l=len(out)||1,up=pt?out[2]/l+.2:0;m.v=add(m.v,mul([out[0]/l,out[1]/l,up],sp*(.3+Math.random()*.7)));m.w=add(m.w,[(Math.random()-.5)*sp,(Math.random()-.5)*sp,(Math.random()-.5)*sp]);m.static=false;m.asleep=false;m.sleep=0;m.rt=sim.t;
       refit(m);m.bb=aabb(m);sync(m)}
     sim.dirty=true;return made}
@@ -571,7 +590,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       const J=c.J,vn=(B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]+B.w[0]*J[6]+B.w[1]*J[7]+B.w[2]*J[8]-A.w[0]*J[3]-A.w[1]*J[4]-A.w[2]*J[5];
       // only a small push-out goes into the velocity (more makes parts jump off each other and off the ground); the rest of a
       // deep overlap is taken out by moving the parts apart after the solve, which adds no speed. Masonry barely bounces.
-      c.bias=Math.min(.5,.2*Math.max(0,c.d-(c.al||0)-.008)/h)+(vn<-3?Math.min(.5,-.05*vn):0);c.mu=.65}
+      c.bias=Math.min(.5,.2*Math.max(0,c.d-(c.al||0)-.008)/h)+(vn<-3?Math.min(.5,-.05*vn):0);c.mu=Math.sqrt(muOf(A)*muOf(B))}
         const NIT=Math.max(2,(contacts.length>900?3:contacts.length>450?4:6)-(sim.lv||0));for(let it=0;it<NIT;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
       for(let k=0;k<3;k++){const o=k*17,dx=J[o],dy=J[o+1],dz=J[o+2];
         const vr=(bv[0]-av[0])*dx+(bv[1]-av[1])*dy+(bv[2]-av[2])*dz+bw[0]*J[o+6]+bw[1]*J[o+7]+bw[2]*J[o+8]-aw[0]*J[o+3]-aw[1]*J[o+4]-aw[2]*J[o+5];

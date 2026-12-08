@@ -9,6 +9,7 @@
 #include "ToolMenus.h"
 #include "LevelEditor.h"
 #include "TerrainToolPanel.h"
+#include "TerrainToolStyle.h"
 
 #define LOCTEXT_NAMESPACE "TerrainToolStudio"
 
@@ -17,15 +18,7 @@ class FTerrainToolStudioNativeModule : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
-		TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("TerrainToolStudioNative"));
-		if (Plugin.IsValid())
-		{
-			Style = MakeShareable(new FSlateStyleSet("TerrainToolStudioStyle"));
-			Style->SetContentRoot(Plugin->GetBaseDir() / TEXT("Resources"));
-			Style->Set("TerrainTool.Icon", new FSlateImageBrush(Style->RootToContentDir(TEXT("Icon40"), TEXT(".png")), FVector2D(40.0f, 40.0f)));
-			Style->Set("TerrainTool.Icon.Small", new FSlateImageBrush(Style->RootToContentDir(TEXT("Icon40"), TEXT(".png")), FVector2D(20.0f, 20.0f)));
-			FSlateStyleRegistry::RegisterSlateStyle(*Style);
-		}
+		FTerrainToolStyle::Initialize();
 #if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FTerrainToolStudioNativeModule::RegisterMenus));
 #else
@@ -42,20 +35,14 @@ public:
 		UToolMenus::UnRegisterStartupCallback(this);
 		UToolMenus::UnregisterOwner(this);
 #endif
-		if (Style.IsValid())
-		{
-			FSlateStyleRegistry::UnRegisterSlateStyle(*Style);
-			Style.Reset();
-		}
+		FTerrainToolStyle::Shutdown();
 	}
 
 private:
-	TSharedPtr<FSlateStyleSet> Style;
-
 	void AddToolbarButton(FToolBarBuilder& Builder)
 	{
 		Builder.AddToolBarButton(FUIAction(FExecuteAction::CreateStatic(&TerrainToolOpenWindow)), NAME_None,
-			LOCTEXT("Label", "Terrain Tool"), LOCTEXT("Tip", "Paint a landscape's material layers from a Terrain Tool Studio export"),
+			LOCTEXT("Label", "Terrain Tool"), LOCTEXT("Tip", "Terrain Tool Studio: paint landscape layers, place foliage and import meshes from an export"),
 			FSlateIcon("TerrainToolStudioStyle", "TerrainTool.Icon", "TerrainTool.Icon.Small"));
 	}
 
@@ -74,8 +61,19 @@ private:
 		FToolMenuSection& Section = Menu->FindOrAddSection("TerrainToolStudio");
 		Section.AddEntry(FToolMenuEntry::InitToolBarButton("TerrainToolStudioButton",
 			FUIAction(FExecuteAction::CreateStatic(&TerrainToolOpenWindow)),
-			LOCTEXT("Label", "Terrain Tool"), LOCTEXT("Tip", "Paint a landscape's material layers from a Terrain Tool Studio export"),
+			LOCTEXT("Label", "Terrain Tool"), LOCTEXT("Tip", "Terrain Tool Studio: paint landscape layers, place foliage and import meshes from an export"),
 			FSlateIcon("TerrainToolStudioStyle", "TerrainTool.Icon", "TerrainTool.Icon.Small")));
+
+		// and under Tools, for people who hide the toolbar
+		if (UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools"))
+		{
+			FToolMenuSection& ToolsSection = Tools->FindOrAddSection("TerrainToolStudio");
+			ToolsSection.Label = LOCTEXT("Section", "Terrain Tool Studio");
+			ToolsSection.AddMenuEntry("TerrainToolStudioWindow", LOCTEXT("MenuLabel", "Terrain Tool Studio..."),
+				LOCTEXT("Tip2", "Opens the Terrain Tool Studio window"),
+				FSlateIcon("TerrainToolStudioStyle", "TerrainTool.Icon.16"),
+				FUIAction(FExecuteAction::CreateStatic(&TerrainToolOpenWindow)));
+		}
 	}
 #endif
 };
