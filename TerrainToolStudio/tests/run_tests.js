@@ -59,6 +59,13 @@ const suites = {
 
   async 'maker exports'(b) {
     const p = await page(b, 'maker.html');
+    {await p.evaluate(() => { $('interior').value = '1'; }); await build(p, 'soviet', [4, 4]);
+      const c = await p.evaluate(() => { const it = items[selected], r = compileExport(it.pieces, true), st = r.opts.hulls.filter(h => h.kind === 'stair'), z = h => { const v = h.points.map(q => q[2]); return Math.max(...v) - Math.min(...v) };
+        return { ...compileExport.stat, flights: st.filter(h => z(h) > 100).length, stairHulls: st.length, steps: it.pieces.filter(q => q.kind === 'stair').length, py: /CTF_USE_SIMPLE_AS_COMPLEX/.test(UE_PY) } });
+      ok(`collision: each stair flight is one sloped hull (${c.steps} steps -> ${c.stairHulls} hulls)`, c.flights >= 6 && c.stairHulls < c.steps / 3, c);
+      ok(`collision: far fewer hulls than pieces (${c.hullsBefore} -> ${c.hullsAfter})`, c.hullsAfter < c.hullsBefore * .75, c);
+      ok('collision: the Unreal script makes simple collision count as complex', c.py);
+      await p.evaluate(() => { $('interior').value = '0'; });}
     await build(p, 'european');
     const modes = {};
     for (const m of ['compiled', 'single', 'raw']) {

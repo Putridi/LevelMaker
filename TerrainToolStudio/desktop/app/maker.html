@@ -2544,6 +2544,19 @@ function mergeBoxes(parts){
     if(ok){for(const q of P)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
       for(const q of P)for(let i=0;i<3;i++)if(Math.abs(q[i]-lo[i])>.6&&Math.abs(q[i]-hi[i])>.6)ok=false}
     if(ok)box.push({p,lo,hi,g:groupPart(p)});else other.push(p)}
+  // each straight stair flight becomes one sloped slab: smooth to walk up in the engine and one hull instead of a dozen
+  const ramps=[];{const st=box.filter(x=>x.p.kind==='stair'),used=new Set();
+    for(const a of[0,1]){const o=1-a,M=new Map();for(const x of st){if(used.has(x))continue;const k=Math.round(x.lo[o]/2)+'|'+Math.round(x.hi[o]/2);let l=M.get(k);if(!l)M.set(k,l=[]);l.push(x)}
+      for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let ch=[];
+        const flush=()=>{if(ch.length>=3){const n=ch.length,t0=ch[0].hi[2],t1=ch[n-1].hi[2],r=(t1-t0)/(n-1),A0=ch[0].lo[a],A1=ch[n-1].hi[a];
+            const top0=r>0?t0-r:t0,top1=r>0?t1:t1+r,lo=[0,0,0],hi=[0,0,0];lo[o]=Math.min(...ch.map(c=>c.lo[o]));hi[o]=Math.max(...ch.map(c=>c.hi[o]));lo[a]=A0;hi[a]=A1;
+            const P=ch[0].p.points,pl=[0,1,2].map(i=>Math.min(...P.map(q=>q[i]))),q=P.map(pt=>{const out=[0,0,0],sA=Math.abs(pt[a]-pl[a])<.6?0:1,sO=Math.abs(pt[o]-pl[o])<.6?0:1,up=Math.abs(pt[2]-pl[2])>=.6,tz=sA?top1:top0;
+              out[a]=sA?A1:A0;out[o]=sO?hi[o]:lo[o];out[2]=up?tz:tz-45;return out});
+            ramps.push({kind:'stair',faces:ch[0].p.faces,colour:ch[0].p.colour,collide:true,points:q,group:ch[0].g,hullOnly:true});for(const c of ch)used.add(c)}ch=[]};
+        // link each step to the one right after it along the run (steps of other floors stack at the same place, so match by height too)
+        const nxt=new Map(),hasPrev=new Set();for(const x of l)for(const y of l){if(y===x||hasPrev.has(y)||nxt.has(x))continue;const dz=y.hi[2]-x.hi[2];if(Math.abs(y.lo[a]-x.hi[a])<=2&&Math.abs(dz)>=8&&Math.abs(dz)<=30){nxt.set(x,y);hasPrev.add(y)}}
+        for(const x of l){if(hasPrev.has(x))continue;ch=[x];let c=x;while(nxt.has(c)){const y=nxt.get(c),dz=y.hi[2]-c.hi[2],d0=ch.length>1?ch[1].hi[2]-ch[0].hi[2]:dz;if(Math.abs(dz-d0)>3){flush();ch=[y]}else ch.push(y);c=y}flush()}}}
+    for(let i=box.length-1;i>=0;i--)if(used.has(box[i]))box.splice(i,1)}
   const R=v=>Math.round(v/1.5);
   for(let pass=0;pass<3;pass++){let changed=false;
     for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3,M=new Map();
@@ -2555,6 +2568,7 @@ function mergeBoxes(parts){
     if(!changed)break}
   const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
   for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
+  for(const r of ramps)res.push(r);
   return res}
 /* ----- fewer materials: colours close to each other become one, the most-used colour of the group wins -----
    Every colour is a material in the engine and every material on a mesh is a draw call. Damage shading, brick courses and
@@ -2584,7 +2598,8 @@ function compileExport(pieces,on){
   const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
   const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
   const order=[...MESH_GROUPS.map(g=>g[0]),'Props','Debris'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
-  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
+  const bigEnough=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
+  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&bigEnough(p)));
   const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
   compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
   return{parts:render,opts:{groups,hulls}}}
@@ -4061,8 +4076,10 @@ function csvRow(it){const f=it.info,c=triCount(it.pieces);return[it.name,f.style
 const HOW=`BUILDING PACK (FBX)
 
 Each .fbx is one block-out building: units are centimetres, the floor is at Z 0 and the building is centred on the origin.
-Flat colours come in as simple materials (M_TT_xxxxxx). Collision comes as UCX_ boxes for the walls and roofs; windows,
-balconies and trims have none.
+Flat colours come in as simple materials (M_TT_xxxxxx). Collision comes as UCX_ shapes: walls (with real door and window
+gaps), floors, roofs, one sloped ramp per stair flight and big furniture. Frames, windows, trims, door leaves and small props
+have none. unreal_import.py sets every mesh to "Use Simple Collision as Complex", so the engine never uses the render
+triangles for collision; set that yourself in the Static Mesh editor (Collision Complexity) if you import by hand.
 
 UNREAL ENGINE (4, 5, Squad SDK, Operation: Harsh Doorstop)
  1. Content Browser > Import, pick all the .fbx files in the Buildings folder.
@@ -4185,6 +4202,18 @@ for d, _, fs in os.walk(ROOT):
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 # every mesh, LODs included, then uses instances of one master material: one colour, one shared material
 imported = [p for t in tasks for p in t.imported_object_paths]
+# one light collision per building: the UCX_ shapes (walls, floors, roofs, a ramp per stair flight) are used for movement AND
+# traces, so the engine never has to use the render triangles (frames, trims, windows) as complex collision
+for p in imported:
+    try:
+        m = unreal.EditorAssetLibrary.load_asset(p)
+        if isinstance(m, unreal.StaticMesh):
+            bs = m.get_editor_property("body_setup")
+            if bs:
+                bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
+                unreal.EditorAssetLibrary.save_loaded_asset(m)
+    except Exception as error:
+        unreal.log_warning("Collision setting not applied to %s: %s" % (p, error))
 try:
     colour_meshes(imported, DEST + "/Materials")
 except Exception as error:
