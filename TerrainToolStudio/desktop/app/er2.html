@@ -1560,7 +1560,7 @@ function crowded(u,v,back){
   const m=mapM(),x=u*m,y=v*m,taken=(X,Y)=>occ[cellAt(X,Y)];
   if(taken(x,y))return true;
   for(let d=back;d>0;d-=Math.max(1,cellM()))for(let k=0;k<12;k++)if(taken(x+Math.cos(k*.5236)*d,y+Math.sin(k*.5236)*d))return true;
-  return features.walls.some(w=>w.pts.some((q,i)=>{if(!i)return false;const a=w.pts[i-1],ex=(q[0]-a[0])*m,ey=(q[1]-a[1])*m,t=clamp(((x-a[0]*m)*ex+(y-a[1]*m)*ey)/(ex*ex+ey*ey||1));return Math.hypot(x-a[0]*m-ex*t,y-a[1]*m-ey*t)<back}));
+  return features.walls.some(w=>w.kind!=='power'&&w.pts.some((q,i)=>{if(!i)return false;const a=w.pts[i-1],ex=(q[0]-a[0])*m,ey=(q[1]-a[1])*m,t=clamp(((x-a[0]*m)*ex+(y-a[1]*m)*ey)/(ex*ex+ey*ey||1));return Math.hypot(x-a[0]*m-ex*t,y-a[1]*m-ey*t)<back}));
 }
 $('brushReset').onclick=()=>{for(const[id,v]of[['pden',100],['eden',100],['pfade',0],['pspace',100],['psize',100],['pvary',100],['pback',0]])$(id).value=v;labels();touch()};
 function densityNote(){
@@ -1904,11 +1904,15 @@ const PATHS={road:{label:'Road',width:7,shoulder:6,grade:10,smooth:30,surface:'A
   track:{label:'Dirt track',width:3.5,shoulder:3,grade:18,smooth:14,surface:'Dirt',shape:true},
   path:{label:'Footpath',width:1.6,shoulder:2,grade:30,smooth:6,surface:'Gravel',shape:true},
   river:{label:'River',width:24,shoulder:12,depth:2.5,grade:100,smooth:60,surface:'River water',shape:true,meander:.3,flood:14},
+  rail:{label:'Railway',width:4.2,shoulder:5,grade:2.5,smooth:90,surface:'Gravel',shape:true},
   lake:{label:'Lake',width:90,shoulder:14,depth:3.5,grade:100,smooth:60,surface:'River water',shape:true}};
 const WALLS={wall:{label:'Wall',height:2.2,thick:.35,colour:'#b7aa94'},fence:{label:'Fence',height:1.2,thick:.12,colour:'#8a6a45'},hedge:{label:'Hedge',height:1.5,thick:1,colour:'#33541f'},wire:{label:'Barbed wire',height:1,thick:.08,colour:'#4b4a45'},
   mud:{label:'Mud-brick wall',height:2.4,thick:.6,colour:'#b58f68'},lowmud:{label:'Low mud field wall',height:.9,thick:.5,colour:'#bd9a6e'},stone:{label:'Dry-stone wall',height:.9,thick:.55,colour:'#a89f8e'},bund:{label:'Earth bank',height:.4,thick:.9,colour:'#a08a62'},
   picket:{label:'Picket fence',height:1,thick:.1,colour:'#e9e7df'},concrete:{label:'Concrete panel wall',height:2.2,thick:.2,colour:'#9fa19d'},thorn:{label:'Thorn fence',height:1.5,thick:.9,colour:'#7b6a45'},
-  hesco:{label:'HESCO barrier',height:2.1,thick:1.2,colour:'#a99c79'},sandbag:{label:'Sandbag wall',height:1.1,thick:.7,colour:'#b8a982'},dam:{label:'Dam wall (concrete, level top)',height:3,thick:7,colour:'#a9aba6'}};
+  hesco:{label:'HESCO barrier',height:2.1,thick:1.2,colour:'#a99c79'},sandbag:{label:'Sandbag wall',height:1.1,thick:.7,colour:'#b8a982'},dam:{label:'Dam wall (concrete, level top)',height:3,thick:7,colour:'#a9aba6'},
+  power:{label:'Power line (poles and wires)',height:9,thick:.3,colour:'#6b5a46'},quay:{label:'Harbour wall / quay edge',height:2.5,thick:3,colour:'#8e908b'},breakwater:{label:'Breakwater (rock)',height:3,thick:7,colour:'#77736a'}};
+// these are drawn as lines only: never offered as yard, plot or field walls
+const LINE_ONLY=new Set(['power','quay','breakwater']);
 /* --- street details: traffic, lamps, benches, bins, signs, poles, clutter and stalls along the roads --- */
 // A detail area is an outline with sliders. The roads, tracks and footpaths inside it fill with things
 // that suit the theme. Each thing is a few parts in its own frame (x forward, y across, z up, metres);
@@ -2271,6 +2275,7 @@ function lay(out){
     const pickW=(r,w)=>{let t=0;for(const k in w)t+=w[k];let u=r()*t;for(const k in w){u-=w[k];if(u<=0)return k}return Object.keys(w)[0]};
     const small=T.bins.find(b=>b==='postbin'||b==='urn'||b==='drum'),homeBin=T.bins.find(b=>b==='wheelie'),bigBin=T.bins.find(b=>b==='skip'||b==='dumpster');
     const lerp2=(a2,b2,t)=>a2+(b2-a2)*t;
+    if(a.lot){parkLot(a,P,put,out,name,T,pickW,zi);stats.set(a,{theme:th,count,parts,full:count>=most,why});return}
     for(const R of roads){
       const N=R.S.length,inside=new Uint8Array(N);let any=false;for(let k=0;k<N;k++)if(inPoly(R.S[k],P)){inside[k]=1;any=true}if(!any)continue;
       const kind=R.p.kind,road=kind==='road',track=kind==='track',foot=kind==='path';if(foot&&!a.paths)continue;
@@ -2344,6 +2349,38 @@ function lay(out){
   });
 }
 
+/* ---- car parks: marked bays in rows with aisles, parked cars and lamps ---- */
+// the area is a rectangle turned by a.yaw; rows of 2.5 x 5 m bays face aisles 6.5 m wide, with a drive lane at one end
+function parkLot(a,P,put,out,name,T,pickW,zi){
+  const r=rng((a.seed||1)*7919+zi*104729+17),c=Math.cos(a.yaw||0),s=Math.sin(a.yaw||0),cx=P.reduce((n,q)=>n+q[0],0)/P.length,cy=P.reduce((n,q)=>n+q[1],0)/P.length;
+  const loc=q=>[(q[0]-cx)*c+(q[1]-cy)*s,-(q[0]-cx)*s+(q[1]-cy)*c],W=(u,v)=>[cx+u*c-v*s,cy+u*s+v*c],L=P.map(loc);
+  const u0=Math.min(...L.map(q=>q[0]))+1,u1=Math.max(...L.map(q=>q[0]))-1,v0=Math.min(...L.map(q=>q[1]))+1,v1=Math.max(...L.map(q=>q[1]))-1;
+  const lift=.13,line=(u,v,len,dep)=>{const[x,y]=W(u,v),z=heightAtM(clamp(x,0,mapM()),clamp(y,0,mapM())),turn=dep>len;out.push({shape:'box',name:'Lot'+zi+'_Lines',x,y,z0:z,z1:z,len:turn?dep:len,depth:turn?len:dep,height:.02,lift,yaw:(a.yaw||0)+(turn?Math.PI/2:0),colour:'#e6e4da'})};
+  const rows=[];let v=v0;const BAY=5,AISLE=6.5;
+  while(v+BAY*2+AISLE<=v1+.01){rows.push([v,1],[v+BAY+AISLE,-1]);v+=BAY*2+AISLE+1}
+  if(v+BAY+AISLE<=v1+.01)rows.push([v,1]);
+  const lane=u1-u0>30?6.5:0,ub=u0+lane,nb=Math.floor((u1-ub)/2.5);if(nb<1||!rows.length)return;
+  const fill=a.parked??.6,cars=T.cars||{hatch:1},lamp=T.park||T.lamp;
+  for(const[rv,face]of rows){const vm=rv+BAY/2;
+    for(let i=0;i<=nb;i++)line(ub+i*2.5,vm,.1,BAY-.2);line(ub+nb*1.25,face>0?rv+BAY:rv,nb*2.5,.1);
+    for(let i=0;i<nb;i++){if(r()>fill)continue;const u=ub+(i+.5)*2.5,[x,y]=W(u,vm+(r()-.5)*.25),yaw=(a.yaw||0)+(face>0?-Math.PI/2:Math.PI/2)+(r()<.5?Math.PI:0)+(r()-.5)*.05;
+      put(pickW(r,cars),(r()*4)|0,x,y,yaw,0)}}
+  // lamps along the long edges and between back-to-back rows
+  if(lamp&&(a.lamps??.6)>0){const gap=lerp(60,18,a.lamps??.6);for(const lv of[v0-.4,...rows.filter(q=>q[1]<0).map(q=>q[0]+BAY+.5),v1+.4])for(let u=ub+gap/2;u<u1;u+=gap){const[x,y]=W(u,lv);put(lamp,0,x,y,(a.yaw||0)+Math.PI/2,0)}}
+}
+// a car park from a drawn outline: the smallest turned rectangle round it, a flat asphalt slab and the bays
+function addLot(pts,settings){
+  const m=mapM(),H=hull(pts.map(q=>[q[0]*m,q[1]*m]));if(H.length<3)return null;let best=null;
+  for(let k=0;k<H.length;k++){const A=H[k],B=H[(k+1)%H.length],yaw=Math.atan2(B[1]-A[1],B[0]-A[0]),c=Math.cos(yaw),s=Math.sin(yaw);
+    const U=H.map(q=>q[0]*c+q[1]*s),V=H.map(q=>-q[0]*s+q[1]*c),u0=Math.min(...U),u1=Math.max(...U),v0=Math.min(...V),v1=Math.max(...V),area=(u1-u0)*(v1-v0);
+    if(!best||area<best.area)best={area,yaw:(u1-u0)>=(v1-v0)?yaw:yaw+Math.PI/2,u0,u1,v0,v1,c,s}}
+  const{u0,u1,v0,v1,c,s}=best,mu=(u0+u1)/2,mv=(v0+v1)/2,cx=mu*c-mv*s,cy=mu*s+mv*c,long=(u1-u0)>=(v1-v0),len=long?u1-u0:v1-v0,dep=long?v1-v0:u1-u0;
+  const cos=Math.cos(best.yaw),sin=Math.sin(best.yaw),corner=(a2,b2)=>[(cx+a2*len/2*cos-b2*dep/2*sin)/m,(cy+a2*len/2*sin+b2*dep/2*cos)/m];
+  const area=add([corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)],settings,{lot:true,yaw:+best.yaw.toFixed(4)});
+  const b=makeBuilding('carpark',()=>.5,cx/m,cy/m,best.yaw,{blend:3,yard:'none',margin:0,yardH:1});Object.assign(b,{w:+len.toFixed(1),d:+dep.toFixed(1),h:.12,lot:area.id});features.buildings.push(b);
+  return area}
+function removeLot(a){features.details=features.details.filter(d=>d!==a);features.buildings=features.buildings.filter(b=>b.lot!==a.id)}
+
 /* ---- the Unreal level: one shared mesh for each detail ---- */
 function meshParts(k){return k.parts.map(p=>{const t=solid(p.shape),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
   return{faces:t.f,colour:p.colour,collide:true,points:t.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth;return[(p.x+lx*c-ly*s)*100,(p.y+lx*s+ly*c)*100,(p.z+y*p.height)*100]})}})}
@@ -2373,6 +2410,9 @@ function controls(o,apply){
   const choose=(text,list,value,set)=>{const s=el2('select');for(const[v,n]of list)s.add(new Option(n,v));s.value=value;s.onchange=()=>apply(()=>set(s.value));return el2('label',{},el2('span',{textContent:text}),s)};
   const tick=(text,k)=>{const i=el2('input',{type:'checkbox',checked:!!o[k]});i.onchange=()=>apply(()=>o[k]=i.checked);return el2('label',{},el2('span',{textContent:text}),i)};
   const head=t=>el2('h3',{textContent:t}),clutter=(T.clutter||[]).map(c=>NAMES[c]||c);
+  if(o.lot)return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
+    choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),range('Wear and dirt',0,1,.05,'wear'),
+    range('Bays with a car in',0,1,.05,'parked'),range('Lamps',0,1,.05,'lamps'),range('Layout seed',1,99,1,'seed')];
   return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
     choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),
     range('Wear and dirt',0,1,.05,'wear'),
@@ -2382,23 +2422,27 @@ function controls(o,apply){
     head('Life and clutter'),...(T.pole?[range('Utility poles and wires',0,1,.05,'poles')]:[]),...(clutter.length?[range('Clutter: '+clutter.join(', '),0,1,.05,'clutter')]:[]),...(T.stall?[range('Market stalls',0,1,.05,'stalls')]:[]),
     tick('Along footpaths too','paths'),range('Layout seed',1,99,1,'seed')];
 }
-function note(a){pieces();const s=stats.get(a);if(!s)return'Nothing placed yet: draw the area over some roads or tracks.';
+function note(a){pieces();const s=stats.get(a);if(a.lot)return s?`Car park: ${s.count} cars and lamps placed, styled as: ${THEMES[s.theme].label}.`:'Car park.';if(!s)return'Nothing placed yet: draw the area over some roads or tracks.';
   return`${s.count} details (${s.parts} parts) along the roads, styled as: ${THEMES[s.theme].label}.`+(s.full?' This area is full: use a smaller area or lower sliders.':'')+(s.count?'':' Nothing fits yet: the details follow the roads and tracks inside the area.')}
 function panel(kit,live,rows){
   const{button,head,apply}=kit,para=t=>el('p',{textContent:t});
   if(live){if(sel.type!=='details')return false;const o=sel.o;
+    if(o.lot){rows.push(head('Selected car park'),para(note(o)),...controls(o,apply),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed%99)+1)),button('Remove the car park',()=>change(()=>{removeLot(o);sel=null}))),
+      para('To change its outline, remove it and draw it again.'));return true}
     rows.push(head(o.owner?'Street details of the city':'Selected street details'),para(note(o)),...controls(o,apply),
       el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed%99)+1))),
       para(o.owner?'These follow the city: reshape the city and they move with it. Delete them here.':'Drag the corners to reshape the area. Everything is laid again when a slider changes.'));return true}
   if(tool!=='fdetail')return false;
   const list=features.details||[];
-  rows.push(head('New street details'),para('Cars, lamps, benches, bins, signs, poles, clutter and stalls along the roads, tracks and footpaths inside an area. Draw round the area and right-click, or cover the whole map.'),
+  const lot=opt.detail.fill==='lot',pick=el('label',{},el('span',{textContent:'Fill the area with'}),(()=>{const s2=el('select');s2.add(new Option('Street details along the roads','streets'));s2.add(new Option('A car park with marked bays','lot'));s2.value=lot?'lot':'streets';s2.onchange=()=>{opt.detail.fill=s2.value;showFields()};return s2})());
+  if(lot){const L=opt.lot||(opt.lot={...defaults(),lot:true,parked:.6});rows.push(head('New car park'),pick,para('Draw round the area and right-click. It becomes a flat asphalt rectangle with rows of marked bays, aisles, a drive lane, parked cars and lamps.'),...controls(L,apply),el('div',{className:'row'},button('Make the car park',finishDraft)))}
+  else rows.push(head('New street details'),pick,para('Cars, lamps, benches, bins, signs, poles, clutter and stalls along the roads, tracks and footpaths inside an area. Draw round the area and right-click, or cover the whole map.'),
     ...controls(opt.detail,apply),el('div',{className:'row'},button('Fill the drawn area',finishDraft),button('Cover the whole map',wholeMap)));
   if(list.length){rows.push(head('Areas on this map'));list.forEach((d,i)=>rows.push(el('div',{className:'row'},button(`${d.owner?'City details':'Area'} ${i+1}: ${THEMES[themeOf(d)].label}`,()=>{sel={type:'details',o:d};showFields();schedule()}))))}
   return true;
 }
 
-return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
+return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
 })();
 
 /* --- building kits and village styles by region --- */
@@ -2540,6 +2584,7 @@ const FORESTS={
 const forestType=key=>{const p=FORESTS[key];return{preset:key,density:p.density,under:p.under,grass:p.grass}};
 const defaultForest=()=>({...forestType('mixed'),size:1,edge:15,clearings:3,clearing:16,tracks:1,track:'track',floor:true,seed:11});
 const MARKS={spawn1:{label:'Team 1 spawn',colour:'#3d7dd8',letter:'1',radius:25},spawn2:{label:'Team 2 spawn',colour:'#d8483d',letter:'2',radius:25},
+  main1:{label:'Team 1 main base',colour:'#3d7dd8',letter:'M',radius:90},main2:{label:'Team 2 main base',colour:'#d8483d',letter:'M',radius:90},
   objective:{label:'Objective',colour:'#e8b923',letter:'★',radius:40},vehicle:{label:'Vehicle spawn',colour:'#2bb3a3',letter:'V',radius:6},point:{label:'Note / point of interest',colour:'#e6e6e6',letter:'•',radius:0}};
 const defaultMark=()=>({kind:'objective',radius:40,show:true,foot:3.5,drive:12});
 const defaultBalance=()=>({mode:'foot',measure:'route',tolerance:10});
@@ -2997,7 +3042,7 @@ function shapeRivers(){
 }
 
 const defaultOpt=()=>({road:{...PATHS.road},track:{...PATHS.track},path:{...PATHS.path},
-  wall:{...WALLS.wall},fence:{...WALLS.fence},hedge:{...WALLS.hedge},wire:{...WALLS.wire},hesco:{...WALLS.hesco},sandbag:{...WALLS.sandbag},mud:{...WALLS.mud},lowmud:{...WALLS.lowmud},stone:{...WALLS.stone},bund:{...WALLS.bund},picket:{...WALLS.picket},concrete:{...WALLS.concrete},dam:{...WALLS.dam},thorn:{...WALLS.thorn},river:{...PATHS.river},lake:{...PATHS.lake},field:defaultField(),city:defaultCity(),base:defaultBase(),forest:defaultForest(),mark:defaultMark(),sight:defaultSight(),balance:defaultBalance(),overview:{size:4096,grid:0,contours:10,trees:true},wallKind:'wall',roadKind:'road',
+  wall:{...WALLS.wall},fence:{...WALLS.fence},hedge:{...WALLS.hedge},wire:{...WALLS.wire},hesco:{...WALLS.hesco},sandbag:{...WALLS.sandbag},mud:{...WALLS.mud},lowmud:{...WALLS.lowmud},stone:{...WALLS.stone},bund:{...WALLS.bund},picket:{...WALLS.picket},concrete:{...WALLS.concrete},dam:{...WALLS.dam},power:{...WALLS.power},quay:{...WALLS.quay},breakwater:{...WALLS.breakwater},rail:{...PATHS.rail},thorn:{...WALLS.thorn},river:{...PATHS.river},lake:{...PATHS.lake},field:defaultField(),city:defaultCity(),base:defaultBase(),forest:defaultForest(),mark:defaultMark(),sight:defaultSight(),balance:defaultBalance(),overview:{size:4096,grid:0,contours:10,trees:true},wallKind:'wall',roadKind:'road',
   house:{ruin:0,type:'house',w:9,d:8,h:5.5,roof:'gable',angle:0,face:true,blend:5,yard:'none',margin:4,yardH:1.8,gate:true},
   plots:defaultPlots(),newRoadHouses:'none',trench:defaultTrench(),bridge:{style:'stone',width:7,arch:.8,thick:.9,rail:'solid',piers:12,lift:0},
   detail:DET.defaults(),garage:{align:true,angle:0,bays:10,lane:6,passage:4,density:.95,heightVar:.3,damage:0,paved:true,wall:'concrete',seed:5},site:{kind:'dock',size:1,seed:3,angle:0,lib:'',density:1,jitter:0,damage:0,roads:true,fences:true},village:{ruin:0,fields:false,fieldReach:90,place:'line',branchLen:80,layout:'plots',branches:2,style:'europe',density:.7,setback:3,walls:'style',margin:4,yardH:1.6,streets:true,scatter:true,maxSlope:16,blend:5,seed:7,join:true}});
@@ -3542,7 +3587,8 @@ const plotDepth=p=>Math.hypot(p.d[0]-p.a[0],p.d[1]-p.a[1])*mapM();
 const BRIDGES={stone:{label:'Stone',width:7,arch:.8,thick:.9,rail:'solid',piers:12,colour:'#9a9488'},
   concrete:{label:'Concrete',width:9,arch:0,thick:.8,rail:'solid',piers:22,colour:'#a7a9ab'},
   wood:{label:'Timber',width:4,arch:0,thick:.4,rail:'rails',piers:7,colour:'#8a6a45'},
-  foot:{label:'Footbridge',width:2,arch:.5,thick:.25,rail:'rails',piers:0,colour:'#7b5e3e'}};
+  foot:{label:'Footbridge',width:2,arch:.5,thick:.25,rail:'rails',piers:0,colour:'#7b5e3e'},
+  pier:{label:'Pier / jetty (timber on piles)',width:3.5,arch:0,thick:.35,rail:'rails',piers:4,colour:'#7a5c3e'}};
 // the height of each bank end, taken from the ground before any shaping
 function bridgeEnds(b){
   const m=mapM(),mh=maxH(),dry=+$('water').value*mh+1.5;
@@ -3781,6 +3827,7 @@ function shell(p,r){
 // Each piece is a box (or gable roof) of length x depth x height in metres. z0 and z1 are the ground
 // heights (0 to 1) at its two ends, so walls follow slopes; lift raises it above that ground.
 function wallPieces(out,line,kind,height,name){
+  if(kind==='power')return powerPieces(out,line,height,name);
   const style=WALLS[kind],m=mapM(),crest=kind==='dam'?line.reduce((n,p)=>Math.max(n,heightAtM(...p)),0):0,step=kind==='fence'||kind==='picket'?2.5:kind==='hesco'?2.2:4;
   for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
     const n=Math.max(1,Math.ceil(len/step)),yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
@@ -3807,7 +3854,7 @@ function pieces(){
       wallPieces(out,run,b.yard,b.yardH,`Yard${n}_${b.yard}`)}
   });
   plotWalls().forEach((w,n)=>wallPieces(out,w.line,w.kind,w.height,`Plot${n}_${w.kind}`));
-  bridgePieces(out);trenchPieces(out);fieldPieces(out);kerbPieces(out);
+  bridgePieces(out);trenchPieces(out);fieldPieces(out);kerbPieces(out);railPieces(out);
   features.walls.forEach((w,n)=>wallPieces(out,w.pts.map(p=>[p[0]*mapM(),p[1]*mapM()]),w.kind,w.height,`Wall${n}_${w.kind}`));
   DET.lay(out);
   return out;
@@ -4366,6 +4413,48 @@ function polyInner(b,extra){
 /* --- kerbs, junction mouths and roundabouts --- */
 var placeRound=false;
 // low kerb blocks along both edges of roads that ask for them, left out where another road crosses
+// a railway: ballast and sleepers as one bed, two rails on top. Long straight runs share few pieces.
+function railPieces(out){
+  const m=mapM();
+  features.paths.forEach((p,n)=>{if(p.kind!=='rail'||!p.pts||p.pts.length<2)return;const S=spline(p.pts,3),name=`Rail${n}`;
+    for(let k=0;k<S.length-1;k+=2){const a=S[k],b=S[Math.min(S.length-1,k+2)],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
+      const yaw=Math.atan2(b[1]-a[1],b[0]-a[0]),nx=-Math.sin(yaw),ny=Math.cos(yaw),x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<0||y<0||x>m||y>m)continue;
+      const z0=heightAtM(...a),z1=heightAtM(...b);
+      out.push({shape:'box',name:name+'_Bed',x,y,z0,z1,len:len+.04,depth:2.6,height:.32,lift:-.12,yaw,colour:'#5d4b3b'});
+      for(const s2 of[-1,1])out.push({shape:'box',name:name+'_Rails',x:x+nx*.72*s2,y:y+ny*.72*s2,z0,z1,len:len+.04,depth:.08,height:.16,lift:.2,yaw,colour:'#7b7770'})}})}
+// poles about 35 m apart (never on a road), a cross-arm and three wires that sag between them
+function powerPieces(out,line,height,name){
+  const m=mapM(),mh=maxH(),L=[0];for(let k=1;k<line.length;k++)L.push(L[k-1]+Math.hypot(line[k][0]-line[k-1][0],line[k][1]-line[k-1][1]));
+  const total=L[L.length-1];if(total<2)return;
+  const at=d=>{let k=1;while(k<line.length-1&&L[k]<d)k++;const t=(d-L[k-1])/Math.max(1e-6,L[k]-L[k-1]);return[lerp(line[k-1][0],line[k][0],t),lerp(line[k-1][1],line[k][1],t),Math.atan2(line[k][1]-line[k-1][1],line[k][0]-line[k-1][0])]};
+  const n=Math.max(1,Math.round(total/35)),poles=[];
+  for(let i=0;i<=n;i++){let d=total*i/n,q=at(d);for(let t=0;t<6&&onRoad(cellAt(q[0],q[1]));t++){d=clamp(d+(i===n?-3:3),0,total);q=at(d)}
+    if(q[0]<0||q[1]<0||q[0]>m||q[1]>m)continue;poles.push({x:q[0],y:q[1],yaw:q[2],z:heightAtM(q[0],q[1])})}
+  for(let i=0;i<poles.length;i++){const P=poles[i],prev=poles[i-1],next=poles[i+1],yaw=prev&&next?Math.atan2(next.y-prev.y,next.x-prev.x):P.yaw;P.yaw=yaw;
+    out.push({shape:'box',name:name+'_Pole',x:P.x,y:P.y,z0:P.z,z1:P.z,len:.28,depth:.28,height:height+.6,lift:-.6,yaw,colour:'#6b5a46'});
+    out.push({shape:'box',name:name+'_Pole',x:P.x,y:P.y,z0:P.z,z1:P.z,len:.14,depth:2.3,height:.14,lift:height-.45,yaw,colour:'#5a4a3a'})}
+  for(let i=1;i<poles.length;i++){const A=poles[i-1],B=poles[i],span=Math.hypot(B.x-A.x,B.y-A.y);if(span<1)continue;const sag=Math.min(2.2,span*.025),seg=4;
+    for(const off of[-1,0,1]){const ax=A.x-Math.sin(A.yaw)*off,ay=A.y+Math.cos(A.yaw)*off,bx=B.x-Math.sin(B.yaw)*off,by=B.y+Math.cos(B.yaw)*off,top=height-.3+(off?0:.25);
+      for(let s2=0;s2<seg;s2++){const t0=s2/seg,t1=(s2+1)/seg,h=t=>(lerp(A.z,B.z,t)*mh+top-4*sag*t*(1-t))/mh,p0=[lerp(ax,bx,t0),lerp(ay,by,t0)],p1=[lerp(ax,bx,t1),lerp(ay,by,t1)],len=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]);
+        out.push({shape:'box',name:name+'_Wire',x:(p0[0]+p1[0])/2,y:(p0[1]+p1[1])/2,z0:h(t0),z1:h(t1),len:len+.02,depth:.04,height:.04,lift:0,yaw:Math.atan2(p1[1]-p0[1],p1[0]-p0[0]),colour:'#222222'})}}}}
+// the middle of every village, town, site and base, joined by the shortest set of power lines
+function powerNetwork(){
+  const m=mapM(),nodes=[],near=(u,v)=>nodes.some(q=>Math.hypot((q[0]-u)*m,(q[1]-v)*m)<120);
+  const addNode=(u,v)=>{if(u>.01&&v>.01&&u<.99&&v<.99&&!near(u,v))nodes.push([u,v])};
+  for(const c of features.cities){const n=c.pts.length;addNode(c.pts.reduce((a,q)=>a+q[0],0)/n,c.pts.reduce((a,q)=>a+q[1],0)/n)}
+  for(const p of features.paths)if(p.houses&&p.pts.length){const q=p.pts[Math.floor(p.pts.length/2)];addNode(q[0],q[1])}
+  for(const b of features.bases)addNode(b.u,b.v);
+  const groups=new Map();for(const b of features.buildings){const k=b.site||(b.row?null:null);if(!k)continue;const g=groups.get(k)||groups.set(k,[0,0,0]).get(k);g[0]+=b.u;g[1]+=b.v;g[2]++}
+  for(const g of groups.values())addNode(g[0]/g[2],g[1]/g[2]);
+  // loose villages: clusters of buildings
+  const left=features.buildings.filter(b=>!b.site&&!b.city&&!b.base);
+  for(const b of left)if(!near(b.u,b.v)&&left.filter(o=>Math.hypot((o.u-b.u)*m,(o.v-b.v)*m)<80).length>=5)addNode(b.u,b.v);
+  if(nodes.length<2)return 0;
+  const inTree=[0],lines=[],rest=new Set(nodes.map((_,i)=>i).slice(1));
+  while(rest.size){let best=null,bd=1e18;for(const i of inTree)for(const j of rest){const d=Math.hypot(nodes[i][0]-nodes[j][0],nodes[i][1]-nodes[j][1]);if(d<bd){bd=d;best=[i,j]}}rest.delete(best[1]);inTree.push(best[1]);lines.push(best)}
+  features.walls=features.walls.filter(w=>w.auto!=='power');
+  for(const[i,j]of lines)features.walls.push({kind:'power',height:opt.power.height||9,pts:[nodes[i].slice(),nodes[j].slice()],auto:'power'});
+  return lines.length}
 function kerbPieces(out){
   const roads=features.paths.filter(p=>!isDug(p)&&p.kerb&&p.width>=3);if(!roads.length)return;
   const m=mapM(),B=16,key=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B),grid=new Map();
@@ -5331,13 +5420,41 @@ function markerT3D(){
   return`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`;
 }
 const hasMarkers=()=>features.markers.length||features.areas.length;
-const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()]]:[];
+const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()],[dir+'gameplay.json',gameplayJSON()]]:[];
+// objectives with a capture order, in that order
+const playLine=()=>features.markers.filter(k=>k.kind==='objective'&&k.order>0).sort((a,b)=>a.order-b.order);
+function objectiveHint(){const L=playLine();return L.length?'Line of play: '+L.map(k=>k.order+'. '+k.name).join(' → '):'Give objectives a capture order to draw the line of play between them.'}
+// does a marker's zone cover a point (metres)?
+function inMarkZone(k,x,y){const m=mapM(),dx=x-k.u*m,dy=y-k.v*m;if(k.zone==='box'){const c=Math.cos(-(k.rot||0)),s2=Math.sin(-(k.rot||0)),lx=dx*c-dy*s2,ly=dx*s2+dy*c;return Math.abs(lx)<=k.zw/2&&Math.abs(ly)<=k.zd/2}return Math.hypot(dx,dy)<=k.radius}
+const zoneReach=k=>k.zone==='box'?Math.hypot(k.zw,k.zd)/2:k.radius;
+// things that make a map play badly, as plain sentences
+function gameplayChecks(){const out=[],m=mapM(),mh=maxH(),water=+$('water').value*mh,M=features.markers,goals=M.filter(k=>k.kind==='objective');
+  for(let i=0;i<goals.length;i++)for(let j=i+1;j<goals.length;j++){const a=goals[i],b=goals[j];if(zoneReach(a)>0&&zoneReach(b)>0&&Math.hypot((a.u-b.u)*m,(a.v-b.v)*m)<zoneReach(a)+zoneReach(b))out.push(`${a.name} and ${b.name} overlap: players could hold both at once.`)}
+  for(const g of goals)if(heightAtM(g.u*m,g.v*m)*mh<water)out.push(`${g.name} is under water.`);
+  for(const n of[1,2]){const enemy=M.filter(k=>k.kind==='main'+(3-n));for(const sp of M.filter(k=>k.kind==='spawn'+n))for(const e of enemy)if(inMarkZone(e,sp.u*m,sp.v*m))out.push(`${sp.name} is inside the Team ${3-n} main base.`);
+    for(const g of goals)for(const e of M.filter(k=>k.kind==='main'+n))if(inMarkZone(e,g.u*m,g.v*m))out.push(`${g.name} is inside the Team ${n} main base.`)}
+  const ordered=goals.filter(k=>k.order>0),seen=new Set();if(ordered.length&&ordered.length<goals.length)out.push(`${goals.length-ordered.length} objective${goals.length-ordered.length===1?' has':'s have'} no capture order while others do.`);
+  for(const k of ordered){if(seen.has(k.order))out.push(`Two objectives share capture order ${k.order}.`);seen.add(k.order)}
+  if(features.areas.length){const A=features.areas[0].pts;for(const k of M)if(!inPoly([k.u,k.v],A))out.push(`${k.name} is outside the play area.`)}
+  return out}
+// everything a game needs to set the match up, in Unreal centimetres from the middle of the map
+function gameplayJSON(){const m=mapM(),mh=maxH(),cm=v=>+((v-m/2)*100).toFixed(1),z=k=>+(heightAtM(k.u*m,k.v*m)*mh*100).toFixed(1),deg=r=>+((r||0)*57.29578).toFixed(1);
+  const zone=k=>k.zone==='box'?{shape:'box',size_cm:[+(k.zw*100).toFixed(1),+(k.zd*100).toFixed(1)],yaw_deg:deg(k.rot)}:{shape:'circle',radius_cm:+(k.radius*100).toFixed(1)};
+  const pt=k=>({name:k.name,x_cm:cm(k.u*m),y_cm:cm(k.v*m),z_cm:z(k),yaw_deg:deg(k.rot),zone:zone(k)});
+  const B=(()=>{try{return balance().rows.map(r=>({objective:r.goal.name,team1_s:r.one?Math.round(r.one.time):null,team2_s:r.two?Math.round(r.two.time):null,fair:r.even}))}catch(e){return[]}})();
+  return JSON.stringify({map_size_m:m,origin:'middle of the map',teams:[1,2].map(n=>({team:n,spawns:features.markers.filter(k=>k.kind==='spawn'+n).map(pt),main_bases:features.markers.filter(k=>k.kind==='main'+n).map(pt)})),
+    vehicles:features.markers.filter(k=>k.kind==='vehicle').map(pt),objectives:features.markers.filter(k=>k.kind==='objective').map(k=>({...pt(k),order:k.order||0})),
+    play_area:features.areas.map(a=>a.pts.map(q=>[cm(q[0]*m),cm(q[1]*m)])),balance:B,checks:gameplayChecks()},null,1)+'\n'}
 // marker flags and boundary lines, drawn over the top view and the overview map
 function paintMarks(c,at,px,perMetre){
+  {const L=playLine();if(L.length>1){c.save();c.setLineDash([12*px,6*px]);c.beginPath();L.forEach((k,i)=>c[i?'lineTo':'moveTo'](...at([k.u*mapM(),k.v*mapM()])));c.lineWidth=5*px;c.strokeStyle='#000a';c.stroke();c.lineWidth=2.5*px;c.strokeStyle='#e8b923';c.stroke();c.restore();
+    c.font=`bold ${10*px}px sans-serif`;c.textAlign='center';c.textBaseline='middle';L.forEach(k=>{const[x,y]=at([k.u*mapM(),k.v*mapM()]);c.fillStyle='#111';c.fillRect(x+10*px,y-20*px,16*px,14*px);c.fillStyle='#e8b923';c.fillText(String(k.order),x+18*px,y-13*px)})}}
   for(const a of features.areas){c.beginPath();a.pts.forEach((q,k)=>c[k?'lineTo':'moveTo'](...at([q[0]*mapM(),q[1]*mapM()])));c.closePath();
     c.setLineDash([9*px,5*px]);c.lineWidth=4*px;c.strokeStyle='#000a';c.stroke();c.lineWidth=2.2*px;c.strokeStyle='#ff5a3c';c.stroke();c.setLineDash([])}
   for(const k of features.markers){const t=MARKS[k.kind],[x,y]=at([k.u*mapM(),k.v*mapM()]),s=9*px;
-    if(k.radius>0){c.beginPath();c.arc(x,y,k.radius*perMetre,0,7);c.fillStyle=t.colour+'26';c.fill();c.lineWidth=1.5*px;c.strokeStyle=t.colour;c.stroke()}
+    if(k.zone==='box'){c.save();c.translate(x,y);c.rotate(k.rot||0);const w=k.zw*perMetre,d=k.zd*perMetre;c.fillStyle=t.colour+'26';c.fillRect(-w/2,-d/2,w,d);c.lineWidth=1.5*px;c.strokeStyle=t.colour;c.strokeRect(-w/2,-d/2,w,d);c.restore()}
+    else if(k.radius>0){c.beginPath();c.arc(x,y,k.radius*perMetre,0,7);c.fillStyle=t.colour+'26';c.fill();c.lineWidth=1.5*px;c.strokeStyle=t.colour;c.stroke()}
+    if(/^main/.test(k.kind)&&k.zone!=='box'&&k.radius>0){c.save();c.setLineDash([6*px,4*px]);c.beginPath();c.arc(x,y,k.radius*perMetre,0,7);c.lineWidth=2.5*px;c.strokeStyle=t.colour;c.stroke();c.restore()}
     if(k.kind==='vehicle'){const a=k.rot,dx=-Math.sin(a),dy=Math.cos(a);c.beginPath();c.moveTo(x,y);c.lineTo(x+dx*s*2.2,y+dy*s*2.2);c.lineWidth=3*px;c.strokeStyle=t.colour;c.stroke()}
     c.beginPath();c.arc(x,y,s,0,7);c.fillStyle=t.colour;c.fill();c.lineWidth=2*px;c.strokeStyle='#111';c.stroke();
     c.font=`bold ${11*px}px sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#111';c.fillText(t.letter,x,y+px*.5);
@@ -5347,7 +5464,8 @@ function markSolids(out){
   if(!opt.mark.show)return;
   const m=mapM(),size=Math.max(1,m/700),post=(x,y,h,w,colour,lift=0)=>out.push({shape:'box',x,y,z0:heightAtM(x,y),z1:heightAtM(x,y),len:w,depth:w,height:h,yaw:0,lift,colour});
   for(const k of features.markers){const t=MARKS[k.kind],x=k.u*m,y=k.v*m;post(x,y,size*8,size*.5,'#222222');post(x,y,size*2.4,size*2.4,t.colour,size*8);
-    if(k.radius>0)for(let i=0;i<32;i++){const a=i/32*6.2832;post(x+Math.cos(a)*k.radius,y+Math.sin(a)*k.radius,size*.9,size*.6,t.colour)}}
+    if(k.zone==='box'){const c=Math.cos(k.rot||0),s2=Math.sin(k.rot||0);for(let i=0;i<40;i++){const t2=i/40*4,e=Math.floor(t2),f=t2-e,cx=[[-1,-1],[1,-1],[1,1],[-1,1]],a=cx[e],b=cx[(e+1)%4],lx=lerp(a[0],b[0],f)*k.zw/2,ly=lerp(a[1],b[1],f)*k.zd/2;post(x+lx*c-ly*s2,y+lx*s2+ly*c,size*.9,size*.6,t.colour)}}
+    else if(k.radius>0)for(let i=0;i<32;i++){const a=i/32*6.2832;post(x+Math.cos(a)*k.radius,y+Math.sin(a)*k.radius,size*.9,size*.6,t.colour)}}
   for(const area of features.areas)area.pts.forEach((q,i)=>{const n=area.pts[(i+1)%area.pts.length],len=Math.hypot((n[0]-q[0])*m,(n[1]-q[1])*m),steps=Math.max(1,Math.ceil(len/Math.max(6,size*6)));
     for(let s=0;s<steps;s++)post(lerp(q[0],n[0],s/steps)*m,lerp(q[1],n[1],s/steps)*m,s?size*2:size*5,size*.7,'#ff5a3c')});
 }
@@ -5459,7 +5577,7 @@ function planPanel(kit,live,rows){
   const list=(title,lines)=>lines.length?[head(title),...lines.map(para)]:[];
   const baseFields=b=>{const take=v=>Object.assign(b,baseType(v));
     return[choose('Kind',names(BASES),b.kind,take),range('Width',16,320,2,b,'w',' m'),range('Depth',16,260,2,b,'d',' m'),
-      choose('Perimeter',[['none','None'],...names(WALLS)],b.wall,v=>{b.wall=v;if(v!=='none')b.height=WALLS[v].height}),range('Perimeter height',.6,4,.1,b,'height',' m'),tick('Watchtowers',b,'towers'),
+      choose('Perimeter',[['none','None'],...names(WALLS).filter(w=>!LINE_ONLY.has(w[0]))],b.wall,v=>{b.wall=v;if(v!=='none')b.height=WALLS[v].height}),range('Perimeter height',.6,4,.1,b,'height',' m'),tick('Watchtowers',b,'towers'),
       ...(b.kind==='checkpoint'?[range('Bunkers',0,2,1,b,'bunkers')]:[tick('Gate at the back too',b,'rear'),head('Inside'),range('Command posts',0,3,1,b,'hq'),range('Tents',0,40,1,b,'tents'),range('Mess tents',0,6,1,b,'mess'),range('Vehicle bays',0,16,1,b,'bays'),range('Helipads',0,4,1,b,'helipads'),range('Containers',0,40,1,b,'stores'),range('Fuel points',0,4,1,b,'fuel'),range('Gate bunkers',0,3,1,b,'bunkers')]),
       head('Ground'),choose('Surface',['Gravel','Dirt','Sand','Mud','Asphalt'].map(n=>[n,n]),b.ground,v=>b.ground=v),range('Blend into the land',0,40,1,b,'blend',' m'),range('Raise or sink',-5,8,.5,b,'raise',' m'),
       tick('Road to the gate',b,'road'),range('Look for a road within',50,2000,50,b,'roadReach',' m'),range('Layout seed',0,99,1,b,'seed')]};
@@ -5471,7 +5589,9 @@ function planPanel(kit,live,rows){
   if(live){
     if(sel.type==='bases')rows.push(head('Selected base'),...baseFields(o),para('Changing a base lays it out again. Drag it to move it, Q / E turns it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
     else if(sel.type==='forests')rows.push(head('Selected woodland'),...forestFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
-    else if(sel.type==='markers')rows.push(head('Selected marker'),choose('Kind',names(MARKS),o.kind,v=>{o.kind=v;o.radius=MARKS[v].radius;o.name=markName(v)}),nameBox(o),range('Zone radius',0,200,5,o,'radius',' m'),...(o.kind==='vehicle'?[para('Q / E turns the way the vehicle faces.')]:[]),...list('Distances',routeList(o)));
+    else if(sel.type==='markers')rows.push(head('Selected marker'),choose('Kind',names(MARKS),o.kind,v=>{o.kind=v;o.radius=MARKS[v].radius;o.name=markName(v)}),nameBox(o),choose('Zone shape',[['circle','Circle'],['box','Box (Q / E turns it)']],o.zone||'circle',v=>{o.zone=v;if(v==='box'){o.zw=o.zw||Math.max(10,o.radius*1.6);o.zd=o.zd||Math.max(10,o.radius*1.2)}}),
+      ...(o.zone==='box'?[range('Zone width',4,400,2,o,'zw',' m'),range('Zone depth',4,400,2,o,'zd',' m')]:[range('Zone radius',0,200,5,o,'radius',' m')]),
+      ...(o.kind==='objective'?[range('Capture order (0 = any)',0,20,1,(o.order??=0,o),'order'),para(objectiveHint())]:[]),...(o.kind==='vehicle'?[para('Q / E turns the way the vehicle faces.')]:[]),...list('Distances',routeList(o)));
     else if(sel.type==='areas')rows.push(head('Selected play boundary'),para(areaText(o)),para('Drag its corners to reshape it.'));
     else return false;
     return true;
@@ -5502,9 +5622,9 @@ function travelGrid(){
   for(let y=0;y<G;y++)for(let x=0;x<G;x++){const i=y*G+x;h[i]=heightAtM((x+.5)*cs,(y+.5)*cs)*maxH();wet[i]=h[i]<water?1:0}
   const types=new Map(foliage.types.map(t=>[t.id,t]));
   for(const p of allPlants()){const t=types.get(p[2]);if(!t||t.shape==='tuft'||t.shape==='bush')continue;const i=cell(p[0]*m,p[1]*m);if(wood[i]<9)wood[i]++}
-  for(const b of features.buildings){if(/helipad|barrier/.test(b.type))continue;const r=Math.hypot(b.w,b.d)/2;
+  for(const b of features.buildings){if(/helipad|barrier|carpark|quay|runway/.test(b.type))continue;const r=Math.hypot(b.w,b.d)/2;
     for(let y=Math.floor((b.v*m-r)/cs);y<=Math.floor((b.v*m+r)/cs);y++)for(let x=Math.floor((b.u*m-r)/cs);x<=Math.floor((b.u*m+r)/cs);x++){if(x<0||y<0||x>=G||y>=G)continue;const[lx,ly]=toLocal(b,(x+.5)*cs,(y+.5)*cs);if(Math.abs(lx)<b.w/2&&Math.abs(ly)<b.d/2)wall[y*G+x]=1}}
-  for(const o of features.paths.filter(p=>!isDug(p)).concat(features.bridges))for(const q of spline(o.pts,cs/2))road[cell(...q)]=1;
+  for(const o of features.paths.filter(p=>!isDug(p)&&p.kind!=='rail').concat(features.bridges))for(const q of spline(o.pts,cs/2))road[cell(...q)]=1;
   return travelCache={stamp,G,cs,m,h,road,wall,wet,wood,cell,fields:new Map()};
 }
 // seconds to go from one cell to a neighbour
@@ -5615,6 +5735,7 @@ function balancePanel(kit,rows){
     for(const[n,t]of[[1,r.one],[2,r.two]])if(t){const p=para(`Team ${n}: ${Math.round(t.dist)} m · ${timeText(t.time)} from ${t.spawn.name}${t.wet?' · wades through water':''}`);p.style.borderLeft=`3px solid ${MARKS['spawn'+n].colour}`;p.style.paddingLeft='6px';rows.push(p)}
     const v=para(verdict(r));v.style.fontWeight='bold';v.style.color=r.gap===null?'':r.even?'#7ee08a':'#ffb05c';rows.push(v);
     if(r.gap!==null&&!r.even)rows.push(el('div',{className:'row'},button('Move to a fair place',()=>moveToFair(r.goal))))}
+  {const C=gameplayChecks();rows.push(head('Gameplay checks'));if(!C.length)rows.push(para('No problems found: zones do not overlap, no spawn sits in an enemy main base, and the capture order is complete.'));else for(const t of C){const p=para(t);p.style.color='#ffb05c';rows.push(p)}}
   rows.push(para('Click an objective on the map to show only its routes. Drag spawns and objectives to try other places.'),el('div',{className:'row'},...(sel?[button('Show all routes',()=>{sel=null;redo()})]:[]),button('Save report (CSV)',()=>download(new Blob([balanceCSV()],{type:'text/plain'}),fileName()+'_balance.csv'))),
     para('Routes use roads and bridges, go round buildings and slow down for slopes, woods and water. Walls and hedges are not counted. Times are estimates: check them in game.'));
 }
@@ -5628,7 +5749,7 @@ function finishDraft(switching){
   change(()=>{if(d.tool==='froad'){const k=opt.roadKind,p={...opt[k],kind:k,pts:d.pts,id:newId()};if(opt.newRoadHouses!=='none')p.houses={...opt.plots,side:opt.newRoadHouses};strip();features.paths.push(p);relayout(p);sel=away?{type:'paths',o:p}:null}
     else if(d.tool==='ftrench'){sel={type:'paths',o:trenchSystem(d.pts)}}
     else if(d.tool==='fbridge'){sel={type:'bridges',o:addBridge(d.pts)}}
-    else if(d.tool==='fdetail'){sel={type:'details',o:DET.add(d.pts,opt.detail)}}
+    else if(d.tool==='fdetail'){const o=opt.detail.fill==='lot'?DET.addLot(d.pts,opt.lot||{}):DET.add(d.pts,opt.detail);sel=o?{type:'details',o}:null}
     else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}
     else if(d.tool==='fsite'){placeSiteArea(d.pts);sel=null}
     else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}
@@ -5813,7 +5934,7 @@ function showFields(){
   const choose=(text,list,value,set)=>{const s=el('select');for(const[v,n]of list)s.add(new Option(n,v));s.value=value;s.onchange=()=>apply(()=>set(s.value));return el('label',{},el('span',{textContent:text}),s)};
   const tick=(text,o,k)=>{const i=el('input',{type:'checkbox',checked:o[k]});i.onchange=()=>apply(()=>o[k]=i.checked);return el('label',{},el('span',{textContent:text}),i)};
   const button=(text,fn)=>{const b=el('button',{type:'button',textContent:text});b.onclick=fn;return b};
-  const names=o=>Object.entries(o).map(([k,v])=>[k,v.label]),yards=[['none','None'],...names(WALLS)],head=t=>el('h3',{textContent:t});
+  const names=o=>Object.entries(o).map(([k,v])=>[k,v.label]),yards=[['none','None'],...names(WALLS).filter(w=>!LINE_ONLY.has(w[0]))],head=t=>el('h3',{textContent:t});
   const pathFields=p=>[range('Width',1,16,.1,p,'width',' m'),range('Verge blend',0,20,.5,p,'shoulder',' m'),range('Steepest gradient',2,40,1,p,'grade','%'),range('Ironing out bumps',2,80,1,p,'smooth',' m'),
     choose('Surface',Object.keys(SURFACES).map(n=>[n,n]),p.surface,v=>p.surface=v),tick('Shape the terrain',p,'shape'),tick('Kerbs along both edges',p,'kerb')];
   const yardFields=o=>[choose('Around it',yards,o.yard,v=>o.yard=v),range('Gap from building',1,20,.5,o,'margin',' m'),range('Wall height',.6,4,.1,o,'yardH',' m'),tick('Gateway at the front',o,'gate')];
@@ -5832,7 +5953,7 @@ function showFields(){
   const riverFields=(p,lake)=>{const para=t=>el('p',{textContent:t});p.meander??=0;p.flood??=0;return[range('Width',4,lake?400:120,1,p,'width',' m'),range('Bed depth',.5,lake?15:10,.1,p,'depth',' m'),range('Bank slope width',2,40,1,p,'shoulder',' m'),
     ...(lake?[para(p.level!==undefined?`Water surface at ${p.level} m. Set your engine's water plane to this height. Draw the line through the middle of the lake; Width is how wide it is.`:'Draw a line through the middle of the lake; Width is how wide it is. The water surface is the low side of the ground it sits on.')]
       :[range('Meander',0,1,.05,p,'meander',''),range('Flood plain',0,60,1,p,'flood',' m'),para('Meander swings the channel to either side of the line you drew. The flood plain is flat damp ground beside the banks.')])]};
-  const fieldFields=f=>{const walls=names(WALLS),land=f.land||(FIELD_PRESETS[f.preset]||FIELD_PRESETS.valley).land,take=v=>{Object.assign(f,fieldType(v));if(f.sides)f.sides.length=0},inner=[['strip','Dirt strips (painted)'],['fence','Post and rail fences'],['thorn','Thorn fences'],['lowmud','Low mud field walls'],['bund','Earth banks'],['stone','Dry-stone walls'],['mud','Mud-brick walls'],['hedge','Hedges'],['none','Nothing']];
+  const fieldFields=f=>{const walls=names(WALLS).filter(w=>!LINE_ONLY.has(w[0])),land=f.land||(FIELD_PRESETS[f.preset]||FIELD_PRESETS.valley).land,take=v=>{Object.assign(f,fieldType(v));if(f.sides)f.sides.length=0},inner=[['strip','Dirt strips (painted)'],['fence','Post and rail fences'],['thorn','Thorn fences'],['lowmud','Low mud field walls'],['bund','Earth banks'],['stone','Dry-stone walls'],['mud','Mud-brick walls'],['hedge','Hedges'],['none','Nothing']];
     const mix=Object.entries(CROP_NAMES).map(([k,n])=>range(n,0,10,1,f.mix,k));
     return[choose('Region',Object.entries(LANDS),land,v=>take(Object.keys(FIELD_PRESETS).find(k=>FIELD_PRESETS[k].land===v))),choose('Field type',Object.entries(FIELD_PRESETS).filter(([,p])=>p.land===land).map(([k,p])=>[k,p.label]),f.preset,take),
     head('Outside edge'),choose('Walls on the outside',[['none','No wall'],...walls],f.edge,v=>{f.edge=v;if(v!=='none')f.edgeHeight=WALLS[v].height;if(f.sides)f.sides.length=0}),range('Outside wall height',.3,4,.1,f,'edgeHeight',' m'),
@@ -5876,6 +5997,9 @@ function showFields(){
     el('div',{className:'row'},button('Finish line',finishDraft)),el('div',{className:'row'},button('Add houses to all bare roads',lineAllRoads)))}
   else if(tool==='ftrench'){rows.push(head('New trench system'),...trenchFields(opt.trench,true),el('div',{className:'row'},button('Dig trenches',finishDraft)))}
   else if(tool==='fbridge'){rows.push(head('New bridge'),...bridgeFields(opt.bridge),el('div',{className:'row'},button('Build bridge',finishDraft)))}
+  else if(tool==='fwall'&&opt.wallKind==='power'){const o=opt.power;rows.push(head('New power line'),choose('Kind',names(WALLS),opt.wallKind,v=>opt.wallKind=v),range('Pole height',5,16,.5,o,'height',' m'),
+      el('p',{textContent:'Click points across the map, then right-click. Poles stand about 35 m apart, never on a road, with three sagging wires between them.'}),el('div',{className:'row'},button('Finish line',finishDraft)),
+      el('div',{className:'row'},button('Run power to every village and site',()=>change(()=>{const n=powerNetwork();$('fnote').textContent=n?`Added ${n} power line${n===1?'':'s'} joining the settlements. Doing it again replaces them.`:'Needs at least two villages, towns, sites or bases.'}))))}
   else if(tool==='fwall'){const o=opt[opt.wallKind];rows.push(head('New walls and fences'),choose('Kind',names(WALLS),opt.wallKind,v=>opt.wallKind=v),range('Height',.6,16,.1,o,'height',' m'),el('div',{className:'row'},button('Finish line',finishDraft)))}
   else if(tool==='fhouse'){const h=opt.house;rows.push(head('New building'),choose('Type',names(BUILD),h.type,v=>{const b=BUILD[v];Object.assign(h,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),head('Wall or fence around it'),...yardFields(h))}
   else if(tool==='fvillage'){const v=opt.village;vg(v);const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style';v.out=null;vg(v)}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),range('Distance from road',0,15,.5,v,'setback',' m'),
@@ -5888,8 +6012,19 @@ function showFields(){
       el('p',{textContent:`Brush across buildings: the middle of the brush hits hardest. Light damage breaks walls and roofs, full strength leaves rubble. Radius slider ([ and ]) sets the size. ${n} building${n===1?' is':'s are'} damaged now.`}),
       el('div',{className:'row'},button('Repair every building',()=>change(()=>{for(const b of features.buildings)if(b.ruin)b.ruin=0}))))}
   else if(tool==='fsel')rows.push(el('p',{textContent:'Nothing selected.'}));
+  {const T=presetTarget();if(T&&window.Studio&&Studio.presets){const at=rows.findIndex(r=>r&&r.tagName==='H3');rows.splice(at+1,0,Studio.presets(T.kind,{label:T.label,get:()=>T.o,set:d=>apply(()=>{for(const k of Object.keys(d))T.o[k]=d[k]})}))}}
   box.replaceChildren(...rows);
 }
+// which settings the Details panel shows, for the presets row
+function presetTarget(){
+  if(sel&&sel.type==='paths'&&sel.o.houses)return{kind:'plots',label:'Road plots',o:sel.o.houses};
+  if(sel&&sel.type==='cities')return{kind:'city',label:'Town',o:sel.o};
+  if(sel)return null;
+  if(tool==='fvillage')return{kind:'village',label:'Village',o:opt.village};
+  if(tool==='fsite'&&opt.site)return{kind:'site',label:'Site',o:opt.site};
+  if(tool==='fhouse')return{kind:'building',label:'Building',o:opt.house};
+  if(tool==='fcity'&&opt.city)return{kind:'city',label:'Town',o:opt.city};
+  return null}
 function yardAll(kind){
   if(!features.buildings.length)return alert('There are no buildings yet.');
   change(()=>{for(const b of features.buildings)if(!b.row){b.yard=kind;if(kind!=='none'){b.margin=b.margin||4;b.yardH=WALLS[kind].height}}
@@ -7339,10 +7474,61 @@ button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-wz-steplist .t{flex:1}.st-wz-steplist code{background:#111;border:1px solid #333;border-radius:3px;padding:0 5px;color:#9fd2ff;font:12px ui-monospace,Consolas,monospace}
 .st-wz-steplist label{display:flex;gap:5px;align-items:center;color:#9a9a9a;font-size:12px;cursor:pointer;white-space:nowrap}
 .st-wz-files{background:#161616;border:1px solid #2e2e2e;border-radius:4px;padding:8px 12px;margin:8px 0;font:12px ui-monospace,Consolas,monospace;color:#9fd2ff;white-space:pre-wrap}
+.st-ks{columns:3 260px;column-gap:22px}.st-ks section{break-inside:avoid;margin:0 0 12px}.st-ks h4{margin:0 0 4px;font-size:12px;color:#9cf}.st-ks td{padding:2px 8px 2px 0;vertical-align:top;font-size:12px}.st-ks td:first-child{width:46%}.st-ks kbd{white-space:nowrap}.st-ks-m{color:#cfd6dd;font-style:italic}
+.st-ks kbd,.st-tour kbd{display:inline-block;border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#2a2a2a;font:11px Consolas,monospace;color:#eee}
+.st-tour{position:fixed;z-index:400;width:330px;background:#1d242b;border:1px solid #2a6df4;border-radius:8px;padding:12px 14px;color:#dde;font:13px "Segoe UI",system-ui,sans-serif;box-shadow:0 8px 28px #000a}.st-tour>div{margin:6px 0 10px;line-height:1.4}.st-tour-n{opacity:.6;font-size:12px}
+.st-tour-row button{background:none;color:#9ab;border:0;cursor:pointer;padding:4px 8px}.st-tour-row button.main{background:#2a6df4;color:#fff;border-radius:4px;padding:4px 14px;margin-right:6px}
+.st-tour-hi{outline:3px solid #ffb04a!important;outline-offset:2px}
+.st-presets{display:flex;gap:4px;align-items:center}.st-presets select{flex:1;min-width:0}
 `;
 const style=document.createElement('style');style.textContent=css;document.head.append(style);
 
 /* ---------------- start ---------------- */
+/* ---------------- shortcuts sheet (? or F1) ---------------- */
+// every command that has a key, grouped by menu, plus the page's mouse and tool keys; printable
+function keySheet(){
+  const groups=new Map();for(const c of allCommands()){const k=keysOf(c);if(!k)continue;const g=c.group||'Other';if(!groups.has(g))groups.set(g,[]);if(!groups.get(g).some(x=>x[1]===c.label))groups.get(g).push([k,c.label])}
+  let extra=[];try{extra=hooks.sheet?hooks.sheet()||[]:[]}catch(e){}
+  for(const[g,rows]of extra){if(!groups.has(g))groups.set(g,[]);for(const r of rows)if(!groups.get(g).some(x=>x[1]===r[1]))groups.get(g).push(r)}
+  const body=el('div','st-ks');for(const[g,rows]of groups){if(!rows.length)continue;const t=el('table');for(const[k,l]of rows){const kk=el('td');for(const part of String(k).split(/ or /)){if(kk.childNodes.length)kk.append(' or ');kk.append(part.length>14&&/ [a-z]/.test(part)?el('span','st-ks-m',part):el('kbd','',part))}t.append(el('tr','',kk,el('td','',l)))}body.append(el('section','',el('h4','',g),t))}
+  const w=modal('Shortcuts',body,[['Print',()=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(f);const d=f.contentDocument;
+      d.open();d.write('<!doctype html><title>Shortcuts</title><style>body{font:11px sans-serif;columns:3;margin:12mm}section{break-inside:avoid;margin-bottom:8px}h4{margin:0 0 3px;font-size:12px}td{padding:1px 6px 1px 0;vertical-align:top}kbd{border:1px solid #999;border-radius:3px;padding:0 3px;font:10px monospace}</style>'+body.innerHTML);d.close();
+      setTimeout(()=>{try{f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),1000)},50);return false}],['Change shortcuts…',()=>{setTimeout(()=>openPrefs('keys'),0)}],['Close',null,true]],{wide:true});
+  return w}
+addEventListener('keydown',e=>{if(e.defaultPrevented||palOpen||document.querySelector('.st-modal')||typing(e.target))return;if(e.key==='F1'||e.key==='?'){e.preventDefault();e.stopImmediatePropagation();keySheet()}},true);
+
+/* ---------------- first-run tour ---------------- */
+// steps: [css selector, title, text]; shown once per name unless asked for again
+function tour(steps,name,force){const key='studioTour'+(name?':'+name:'');if(!force&&store.get(key,null)!=null)return;
+  const clear=()=>{const o=document.getElementById('st-tour');if(o)o.remove();document.querySelectorAll('.st-tour-hi').forEach(e=>e.classList.remove('st-tour-hi'))};
+  const go=i=>{clear();if(i>=steps.length){store.set(key,1);return}const[q,t,text]=steps[i];const e=typeof q==='function'?q():document.querySelector(q);if(!e||!e.offsetParent)return go(i+1);
+    e.classList.add('st-tour-hi');try{e.scrollIntoView({block:'nearest'})}catch(x){}const r=e.getBoundingClientRect(),o=el('div','st-tour');o.id='st-tour';
+    o.style.left=Math.max(12,Math.min(innerWidth-352,r.left))+'px';o.style.top=(r.bottom+180>innerHeight?Math.max(12,r.top-170):r.bottom+12)+'px';
+    const nx=el('button','main',i===steps.length-1?'Finish':'Next'),sk=el('button','','Skip tour');nx.type=sk.type='button';nx.onclick=()=>go(i+1);sk.onclick=()=>go(1e9);
+    o.append(el('b','',t),el('span','st-tour-n',` ${i+1} of ${steps.length}`),el('div','',text),el('div','st-tour-row',nx,sk));document.body.append(o);try{nx.focus({preventScroll:true})}catch(x){}};
+  go(0)}
+
+/* ---------------- saveable presets ---------------- */
+// a small row: pick a saved preset, save the current settings under a name, delete one. kind keeps villages, sites and so on apart
+const PRESETS='studioPresets',SKIP=new Set(['id','pts','u','v','sel']);
+function presetData(o){const d={};for(const[k,v]of Object.entries(o||{}))if(!SKIP.has(k)&&typeof v!=='function')d[k]=v;return JSON.parse(JSON.stringify(d))}
+function presetList(kind){return store.get(PRESETS,{})[kind]||{}}
+function presetSave(kind,name,data){const all=store.get(PRESETS,{});(all[kind]||(all[kind]={}))[name]=data;store.set(PRESETS,all)}
+function presetDelete(kind,name){const all=store.get(PRESETS,{});if(all[kind])delete all[kind][name];store.set(PRESETS,all)}
+function presets(kind,o){
+  const row=el('div','row st-presets'),s=el('select'),save=el('button','','Save…'),del=el('button','','Delete');save.type=del.type='button';s.title='Settings you saved before. Pick one to use it.';
+  save.title='Keep the settings above under a name, to use again on this or another map';del.title='Forget the chosen preset';
+  const fill=()=>{s.textContent='';s.add(new Option(o.label?'Presets: '+o.label:'Presets',''));for(const n of Object.keys(o.builtIn||{}))s.add(new Option(n+' (built in)','b:'+n));for(const n of Object.keys(presetList(kind)))s.add(new Option(n,'u:'+n));del.disabled=true};fill();
+  s.onchange=()=>{const v=s.value;del.disabled=!v.startsWith('u:');if(!v)return;const d=v.startsWith('b:')?o.builtIn[v.slice(2)]:presetList(kind)[v.slice(2)];if(d){o.set(JSON.parse(JSON.stringify(d)));say('Used the preset '+v.slice(2))}};
+  save.onclick=()=>{const cur=s.value.startsWith('u:')?s.value.slice(2):'',n=(prompt('Name for these settings',cur||'My '+(o.label||kind).toLowerCase())||'').trim();if(!n)return;presetSave(kind,n,presetData(o.get()));fill();s.value='u:'+n;del.disabled=false;say('Saved the preset '+n)};
+  del.onclick=()=>{const v=s.value;if(!v.startsWith('u:'))return;if(!confirm('Delete the preset '+v.slice(2)+'?'))return;presetDelete(kind,v.slice(2));fill()};
+  row.append(s,save,del);return row}
+function exportPresets(){const b=new Blob([JSON.stringify({studioPresets:store.get(PRESETS,{})},null,1)],{type:'application/json'}),a=el('a');a.href=URL.createObjectURL(b);a.download='studio_presets.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function importPresets(){const i=el('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).studioPresets;if(!d||typeof d!=='object')throw 0;const all=store.get(PRESETS,{});let n=0;for(const[k,L]of Object.entries(d)){all[k]=all[k]||{};for(const[name,v]of Object.entries(L)){all[k][name]=v;n++}}store.set(PRESETS,all);say(`Added ${n} preset${n===1?'':'s'}. Open the panel again to see them.`)}catch(e){alert('That file has no presets in it.')}};i.click()}
+command({id:'g:presetsOut',label:'Export presets to a file',group:'Program',icon:'save',run:exportPresets});
+command({id:'g:presetsIn',label:'Import presets from a file',group:'Program',icon:'open',run:importPresets});
+command({id:'g:sheet',label:'Shortcuts sheet',group:'Help',icon:'keyboard',keys:'?',run:keySheet});
+
 function init(o){
   hooks=o||{};
   if(hooks.menus)for(const[t,items]of hooks.menus)menuSource(t,items);
@@ -7353,7 +7539,7 @@ function init(o){
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
 return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
-  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
+  keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
@@ -7609,7 +7795,10 @@ const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
 sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
-const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
+const CONTROLS=[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo'],['W / E / R','Gizmo: move, turn, scale the selected thing'],['Shift+click','Add to or take from the selection'],['Drag a box (select tool, top view)','Pick everything inside'],['Ctrl+A / Ctrl+D','Pick all of a kind / copy the selection'],['Alt (held)','No snapping while moving'],['Ctrl+H','History list'],['? or F1','This shortcuts sheet']];
+const controls=()=>popup('Controls',CONTROLS);
+const TOUR=[['#modes','Modes','The editor works in modes, like Unreal: World, Landscape, Textures, Build, Foliage, Planning and Export. Shift+1 to Shift+7 switch between them.'],['#modePanel','Tools','Each mode has its tools here. Pick one, then click or drag in the viewport.'],['#viewport','Viewport','Right-drag to look round, the wheel zooms. Top, Front, 3D and Split views are at the top; F11 makes it full screen.'],['#details','Details','Settings for the tool in hand, or for what you picked. The blue box at the top says what the tool does. Save settings you like as presets.'],['#outliner','Outliner','Everything on the map, by kind. Click a line to pick it.'],['#menubar','Menus and search','Ctrl+K searches every command and setting. ? shows all the shortcuts. Help has this tour again.']];
+
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
@@ -7617,7 +7806,7 @@ menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('butto
   menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
-  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys'),'',null,'','keyboard'],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 // the search box and preferences, at the right of the menu bar as in an engine editor
 const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
@@ -8362,7 +8551,7 @@ const where=t=>{const pg=t.closest('.page');const cat=t.closest('details.cat');c
   if(pg){const k=ORDER.find(k=>pages[k]===pg);return MODES[k][0]+(c?' › '+c:'')}
   if(t.closest('#details'))return'Details'+(c?' › '+c:'');return''};
 Studio.decorate({'#newProj':'plus','#loadBtn':'open','#saveAs':'save','#rand':'dice','#scenGo':'wand','#yardAdd':'check','#fclearAll':'trash','#fue':'export','#fcsv':'list','#biomeGo':'paint','#biomeUndo':'undo','#biomeSave':'save','#biomeUpdate':'refresh','#biomeDelete':'trash','#biomeExport':'export','#biomeImport':'import','#addRule':'plus','#resetRules':'refresh','#brushReset':'refresh','#addType':'plus','#resetTypes':'refresh','#grow':'eye','#tidy':'hammer','#clearPlants':'trash','#layerDefaults':'wand','#layerNone':'clear','#t3d':'export','#csv':'list','#cmpSet':'keep','#cmpShow':'eye','#cmpForget':'trash','#ueHeight':'heightmap','#colorMap':'paint','#ueCopy':'file','#ovSave':'map','#exportGame':'heightmap','#png16':'heightmap','#export':'heightmap','#layerMap':'layers','#funity':'export','#fobj':'export','#fkit':'export','#uePack':'export','#raw':'heightmap'},modePanel);
-Studio.init({page:S.key,busy:$('busy'),
+Studio.init({page:S.key,busy:$('busy'),sheet:()=>[['Mouse and keys',CONTROLS]],
   title:()=>($('pname').value||'Untitled')+' · '+GAME,dirty:()=>unsaved,
   controls:()=>[modePanel,details],where,opens:p=>p===brushBox||p===plantBox,
   reveal:t=>{const pg=t.closest('.page');
@@ -8378,6 +8567,7 @@ Studio.init({page:S.key,busy:$('busy'),
     ...[...frame.querySelectorAll('button[data-t]')].filter((b,i,a)=>a.findIndex(x=>x.dataset.t===b.dataset.t)===i).map(b=>({id:'tool:'+b.dataset.t,label:TITLE[b.dataset.t]||b.textContent.trim(),group:'Tools · '+(MODES[toolMode(b.dataset.t)]||['Build'])[0],svg:svg(b.dataset.t),desc:hints[b.dataset.t]||'',run:()=>setTool(b.dataset.t)})),
     {id:'wizard',label:'Get it into '+GAME+' (guided export)',group:'Export',icon:'wand',run:exportWizard},
     {id:'problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}}]});
+setTimeout(()=>Studio.tour(TOUR,'terrain'),1500);
 })();
 </script>
 </body>

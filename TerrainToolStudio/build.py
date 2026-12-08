@@ -24,6 +24,9 @@ run('src/patch_options.py')   # garden range, outbuildings, buildings moved by h
 run('src/patch_select.py')    # pick several things, move them together, snap and line up
 run('src/patch_history.py')   # History list beside Undo / Redo
 run('src/patch_damage.py')    # Damage brush for buildings
+run('src/patch_presets.py')   # saveable presets for villages, sites, buildings and towns
+run('src/patch_infra.py')     # railways, power lines, harbour walls, breakwaters and piers
+run('src/patch_gameplay.py')  # capture zone shapes, capture order, main bases, gameplay checks and gameplay.json
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition

@@ -83,3 +83,9 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `makeBuilding.doorways` lists interior doorways; a post-pass cuts thin partitions in front of them.
 - `src/patch_options.py` (after `patch_gizmo.py`): garden range (`gardenOf`, `villageGarden`), `handMoved(b)`, site areas (`placeSiteArea` in `sites.js`), `mapContext`/`mapMenu` right-click menu on the map.
 - Plan editor: `TOOLHELP`, `drawBarSync` (grouped Draw row driving hidden `[data-t]` buttons), `cusPickAt`, `gizFrame`/`gizHit`/`gizDraw`, `selRotate`, `opLock`, `cusEraseAt(raw,dry)`, `cusCtx`.
+
+## Terrain patches added on 2026-12-08 (run in this order after patch_damage.py)
+- `patch_presets.py`: `presetTarget()` and a `Studio.presets` row in `showFields` (villages, sites, buildings, towns, road plots).
+- `patch_infra.py`: railway path kind and `railPieces`; power line wall kind, `powerPieces`, `powerNetwork`; harbour wall and breakwater wall kinds (`LINE_ONLY`); pier bridge style. Car parks live in `details.js` (`parkLot`, `addLot`).
+- `patch_gameplay.py`: marker zone shapes, capture order and line of play, main bases, `gameplayChecks`, `gameplayJSON` (written by `markerFiles`).
+- Shared Studio kit (`studio.js`): `keySheet` (? / F1), `tour`, `presets` with export/import commands.

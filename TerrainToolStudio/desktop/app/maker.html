@@ -1204,10 +1204,61 @@ button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-wz-steplist .t{flex:1}.st-wz-steplist code{background:#111;border:1px solid #333;border-radius:3px;padding:0 5px;color:#9fd2ff;font:12px ui-monospace,Consolas,monospace}
 .st-wz-steplist label{display:flex;gap:5px;align-items:center;color:#9a9a9a;font-size:12px;cursor:pointer;white-space:nowrap}
 .st-wz-files{background:#161616;border:1px solid #2e2e2e;border-radius:4px;padding:8px 12px;margin:8px 0;font:12px ui-monospace,Consolas,monospace;color:#9fd2ff;white-space:pre-wrap}
+.st-ks{columns:3 260px;column-gap:22px}.st-ks section{break-inside:avoid;margin:0 0 12px}.st-ks h4{margin:0 0 4px;font-size:12px;color:#9cf}.st-ks td{padding:2px 8px 2px 0;vertical-align:top;font-size:12px}.st-ks td:first-child{width:46%}.st-ks kbd{white-space:nowrap}.st-ks-m{color:#cfd6dd;font-style:italic}
+.st-ks kbd,.st-tour kbd{display:inline-block;border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#2a2a2a;font:11px Consolas,monospace;color:#eee}
+.st-tour{position:fixed;z-index:400;width:330px;background:#1d242b;border:1px solid #2a6df4;border-radius:8px;padding:12px 14px;color:#dde;font:13px "Segoe UI",system-ui,sans-serif;box-shadow:0 8px 28px #000a}.st-tour>div{margin:6px 0 10px;line-height:1.4}.st-tour-n{opacity:.6;font-size:12px}
+.st-tour-row button{background:none;color:#9ab;border:0;cursor:pointer;padding:4px 8px}.st-tour-row button.main{background:#2a6df4;color:#fff;border-radius:4px;padding:4px 14px;margin-right:6px}
+.st-tour-hi{outline:3px solid #ffb04a!important;outline-offset:2px}
+.st-presets{display:flex;gap:4px;align-items:center}.st-presets select{flex:1;min-width:0}
 `;
 const style=document.createElement('style');style.textContent=css;document.head.append(style);
 
 /* ---------------- start ---------------- */
+/* ---------------- shortcuts sheet (? or F1) ---------------- */
+// every command that has a key, grouped by menu, plus the page's mouse and tool keys; printable
+function keySheet(){
+  const groups=new Map();for(const c of allCommands()){const k=keysOf(c);if(!k)continue;const g=c.group||'Other';if(!groups.has(g))groups.set(g,[]);if(!groups.get(g).some(x=>x[1]===c.label))groups.get(g).push([k,c.label])}
+  let extra=[];try{extra=hooks.sheet?hooks.sheet()||[]:[]}catch(e){}
+  for(const[g,rows]of extra){if(!groups.has(g))groups.set(g,[]);for(const r of rows)if(!groups.get(g).some(x=>x[1]===r[1]))groups.get(g).push(r)}
+  const body=el('div','st-ks');for(const[g,rows]of groups){if(!rows.length)continue;const t=el('table');for(const[k,l]of rows){const kk=el('td');for(const part of String(k).split(/ or /)){if(kk.childNodes.length)kk.append(' or ');kk.append(part.length>14&&/ [a-z]/.test(part)?el('span','st-ks-m',part):el('kbd','',part))}t.append(el('tr','',kk,el('td','',l)))}body.append(el('section','',el('h4','',g),t))}
+  const w=modal('Shortcuts',body,[['Print',()=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(f);const d=f.contentDocument;
+      d.open();d.write('<!doctype html><title>Shortcuts</title><style>body{font:11px sans-serif;columns:3;margin:12mm}section{break-inside:avoid;margin-bottom:8px}h4{margin:0 0 3px;font-size:12px}td{padding:1px 6px 1px 0;vertical-align:top}kbd{border:1px solid #999;border-radius:3px;padding:0 3px;font:10px monospace}</style>'+body.innerHTML);d.close();
+      setTimeout(()=>{try{f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),1000)},50);return false}],['Change shortcuts…',()=>{setTimeout(()=>openPrefs('keys'),0)}],['Close',null,true]],{wide:true});
+  return w}
+addEventListener('keydown',e=>{if(e.defaultPrevented||palOpen||document.querySelector('.st-modal')||typing(e.target))return;if(e.key==='F1'||e.key==='?'){e.preventDefault();e.stopImmediatePropagation();keySheet()}},true);
+
+/* ---------------- first-run tour ---------------- */
+// steps: [css selector, title, text]; shown once per name unless asked for again
+function tour(steps,name,force){const key='studioTour'+(name?':'+name:'');if(!force&&store.get(key,null)!=null)return;
+  const clear=()=>{const o=document.getElementById('st-tour');if(o)o.remove();document.querySelectorAll('.st-tour-hi').forEach(e=>e.classList.remove('st-tour-hi'))};
+  const go=i=>{clear();if(i>=steps.length){store.set(key,1);return}const[q,t,text]=steps[i];const e=typeof q==='function'?q():document.querySelector(q);if(!e||!e.offsetParent)return go(i+1);
+    e.classList.add('st-tour-hi');try{e.scrollIntoView({block:'nearest'})}catch(x){}const r=e.getBoundingClientRect(),o=el('div','st-tour');o.id='st-tour';
+    o.style.left=Math.max(12,Math.min(innerWidth-352,r.left))+'px';o.style.top=(r.bottom+180>innerHeight?Math.max(12,r.top-170):r.bottom+12)+'px';
+    const nx=el('button','main',i===steps.length-1?'Finish':'Next'),sk=el('button','','Skip tour');nx.type=sk.type='button';nx.onclick=()=>go(i+1);sk.onclick=()=>go(1e9);
+    o.append(el('b','',t),el('span','st-tour-n',` ${i+1} of ${steps.length}`),el('div','',text),el('div','st-tour-row',nx,sk));document.body.append(o);try{nx.focus({preventScroll:true})}catch(x){}};
+  go(0)}
+
+/* ---------------- saveable presets ---------------- */
+// a small row: pick a saved preset, save the current settings under a name, delete one. kind keeps villages, sites and so on apart
+const PRESETS='studioPresets',SKIP=new Set(['id','pts','u','v','sel']);
+function presetData(o){const d={};for(const[k,v]of Object.entries(o||{}))if(!SKIP.has(k)&&typeof v!=='function')d[k]=v;return JSON.parse(JSON.stringify(d))}
+function presetList(kind){return store.get(PRESETS,{})[kind]||{}}
+function presetSave(kind,name,data){const all=store.get(PRESETS,{});(all[kind]||(all[kind]={}))[name]=data;store.set(PRESETS,all)}
+function presetDelete(kind,name){const all=store.get(PRESETS,{});if(all[kind])delete all[kind][name];store.set(PRESETS,all)}
+function presets(kind,o){
+  const row=el('div','row st-presets'),s=el('select'),save=el('button','','Save…'),del=el('button','','Delete');save.type=del.type='button';s.title='Settings you saved before. Pick one to use it.';
+  save.title='Keep the settings above under a name, to use again on this or another map';del.title='Forget the chosen preset';
+  const fill=()=>{s.textContent='';s.add(new Option(o.label?'Presets: '+o.label:'Presets',''));for(const n of Object.keys(o.builtIn||{}))s.add(new Option(n+' (built in)','b:'+n));for(const n of Object.keys(presetList(kind)))s.add(new Option(n,'u:'+n));del.disabled=true};fill();
+  s.onchange=()=>{const v=s.value;del.disabled=!v.startsWith('u:');if(!v)return;const d=v.startsWith('b:')?o.builtIn[v.slice(2)]:presetList(kind)[v.slice(2)];if(d){o.set(JSON.parse(JSON.stringify(d)));say('Used the preset '+v.slice(2))}};
+  save.onclick=()=>{const cur=s.value.startsWith('u:')?s.value.slice(2):'',n=(prompt('Name for these settings',cur||'My '+(o.label||kind).toLowerCase())||'').trim();if(!n)return;presetSave(kind,n,presetData(o.get()));fill();s.value='u:'+n;del.disabled=false;say('Saved the preset '+n)};
+  del.onclick=()=>{const v=s.value;if(!v.startsWith('u:'))return;if(!confirm('Delete the preset '+v.slice(2)+'?'))return;presetDelete(kind,v.slice(2));fill()};
+  row.append(s,save,del);return row}
+function exportPresets(){const b=new Blob([JSON.stringify({studioPresets:store.get(PRESETS,{})},null,1)],{type:'application/json'}),a=el('a');a.href=URL.createObjectURL(b);a.download='studio_presets.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function importPresets(){const i=el('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).studioPresets;if(!d||typeof d!=='object')throw 0;const all=store.get(PRESETS,{});let n=0;for(const[k,L]of Object.entries(d)){all[k]=all[k]||{};for(const[name,v]of Object.entries(L)){all[k][name]=v;n++}}store.set(PRESETS,all);say(`Added ${n} preset${n===1?'':'s'}. Open the panel again to see them.`)}catch(e){alert('That file has no presets in it.')}};i.click()}
+command({id:'g:presetsOut',label:'Export presets to a file',group:'Program',icon:'save',run:exportPresets});
+command({id:'g:presetsIn',label:'Import presets from a file',group:'Program',icon:'open',run:importPresets});
+command({id:'g:sheet',label:'Shortcuts sheet',group:'Help',icon:'keyboard',keys:'?',run:keySheet});
+
 function init(o){
   hooks=o||{};
   if(hooks.menus)for(const[t,items]of hooks.menus)menuSource(t,items);
@@ -1218,7 +1269,7 @@ function init(o){
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
 return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
-  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
+  keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
 
 </script>
 <script>
@@ -1530,7 +1581,15 @@ STYLES.russian={label:'Russian village house',walls:['#7c5b3f','#6d5640','#8a6a4
 STYLES.vietnamese={label:'Vietnamese',walls:['#e6d9b8','#c8d6a8','#d9a8a0','#a9c6d1','#e0b858'],roofs:['#a4532f','#7a8a8d'],trim:'#f1efe8',glass:'#2b343c',storey:3.2,floors:[3,5],width:[4,6],depth:[12,18],
   win:{w:1.2,h:1.7,sill:.9,gap:2.6,look:'tall'},roof:'hip',overhang:.35,balcony:'iron',stairs:'none',door:[2.2,2.6],shapes:{rect:1}};
 const SHAPES=['any','rect','L','U','T','court','stepped','cross','H','tower','Z'];
-const resolve=(style,P)=>{const S=STYLES[style];if(style==='american'&&P.downtown)return{...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return S};
+const resolve=(style,P)=>{let S=STYLES[style];if(style==='american'&&P&&P.downtown)S={...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return P&&P.look?withLook(S,P.look):S};
+// the roof and facade editor's changes on top of a style; anything left out keeps the style's own
+function withLook(S,L){S={...S,win:{...S.win}};
+  if(L.roof)S.roof=L.roof;if(L.pitch!=null)S.pitch=L.pitch;if(L.overhang!=null)S.overhang=L.overhang;if(L.parapet!=null)S.parapet=L.parapet;
+  if(L.roofColour)S.roofs=[L.roofColour];if(L.wallColour)S.walls=[L.wallColour];if(L.trim)S.trim=L.trim;
+  for(const k of['w','h','sill','gap','look'])if(L['win_'+k]!=null)S.win[k]=L['win_'+k];
+  if(L.shutters!=null)S.shutters=L.shutters||undefined;if(L.balcony)S.balcony=L.balcony;if(L.chimney!=null)S.chimney=L.chimney;
+  if(L.doorW!=null||L.doorH!=null)S.door=[L.doorW??S.door[0],L.doorH??S.door[1]];
+  return S}
 
 /* ----- one building ----- */
 function makeBuilding(P,seed){
@@ -3773,7 +3832,9 @@ const $=id=>document.getElementById(id);
 const ids=['kind','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('pTheme').innerHTML=$('cTheme').innerHTML=Object.entries(THEMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed'),noGlass:$('noGlass').checked}};
+let LOOK={};try{LOOK=JSON.parse(localStorage.getItem('studioLook')||'{}')||{}}catch(e){}
+const lookOf=st=>{const L=LOOK[st];return L&&Object.keys(L).length?L:undefined};
+const read=()=>{const n=id=>+$(id).value;return{look:lookOf($('style').value),kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed'),noGlass:$('noGlass').checked}};
 function clevSync(){const v=+$('clevel').value;$('condition').value=v===0?'intact':v<=55?'damaged':'ruin';$('clevT').textContent=v===0?'Intact':v<=25?'Lightly damaged · '+v+'%':v<=55?'Damaged · '+v+'%':v<=80?'Heavily damaged · '+v+'%':'Ruin · '+v+'%'}
 clevSync();
 // choosing a style fills in sensible sizes for it
@@ -3822,6 +3883,40 @@ function show(){
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();if(id==='clevel')clevSync();if((id==='detail'||id==='clevel')&&perItem()){const sd=items[selected].seed;ovr[sd]={...(ovr[sd]||{}),detail:+$('detail').value,level:+$('clevel').value};skipBase=true;build();skipBase=false;return}build()});
 $('clevel').addEventListener('input',clevSync);
+/* ----- roof and facade editor: change a style's roof, colours, windows, doors and balconies ----- */
+function saveLook(){try{localStorage.setItem('studioLook',JSON.stringify(LOOK))}catch(e){}}
+function openLook(){let d=$('lookDlg');if(d){d.remove();return}d=document.createElement('div');d.id='lookDlg';
+  d.style.cssText='position:fixed;z-index:96;right:16px;top:80px;background:#1d242b;border:1px solid #3d4752;border-radius:8px;box-shadow:0 10px 30px #000a;padding:12px 14px;width:330px;max-height:80vh;overflow:auto;font:12px system-ui,sans-serif;color:#dde';
+  const st=$('style').value,base=resolve(st,{style:st,downtown:$('downtown').checked}),L=LOOK[st]||(LOOK[st]={});
+  let t=0;const redo=()=>{saveLook();clearTimeout(t);t=setTimeout(build,120)};
+  const row=(label,input)=>{const l=document.createElement('label');l.style.cssText='display:grid;grid-template-columns:120px 1fr 44px;gap:6px;align-items:center;margin:4px 0';const s=document.createElement('span');s.textContent=label;const b=document.createElement('b');b.style.cssText='font-weight:400;color:#aab;text-align:right';l.append(s,input,b);return[l,b]};
+  const slide=(label,k,min,max,step,def,unit='')=>{const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=L[k]??def;const[l,b]=row(label,i);const show=()=>b.textContent=(+i.value).toFixed(step<1?2:0).replace(/\.?0+$/,'')+unit;show();i.oninput=()=>{L[k]=+i.value;show();redo()};return l};
+  const pick=(label,k,list,def)=>{const s=document.createElement('select');for(const[v,n]of list)s.add(new Option(n,v));s.value=L[k]??def;const[l]=row(label,s);s.onchange=()=>{L[k]=s.value;redo()};return l};
+  const col=(label,k,def)=>{const i=document.createElement('input');i.type='color';i.value=L[k]||def;const[l,b]=row(label,i);const x=document.createElement('button');x.textContent='Style';x.title="Back to the style's own";x.style.cssText='font-size:10px;padding:1px 4px';b.append(x);x.onclick=e=>{e.preventDefault();delete L[k];i.value=def;redo()};i.oninput=()=>{L[k]=i.value;redo()};return l};
+  const h=t=>{const e=document.createElement('h3');e.textContent=t;e.style.cssText='margin:10px 0 2px;font-size:13px';return e};
+  const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;align-items:center';const tt=document.createElement('b');tt.textContent='Roof and facade: '+(base.label||st);tt.style.fontSize='13px';
+  const cl=document.createElement('button');cl.textContent='Close';cl.onclick=()=>d.remove();top.append(tt,cl);
+  const note=document.createElement('p');note.style.cssText='margin:4px 0;color:#aab';note.textContent='Changes apply to every '+(base.label||st)+' building you make, straight away. Building style presets keep them too.';
+  const reset=document.createElement('button');reset.textContent='Back to the style as it was';reset.onclick=()=>{delete LOOK[st];saveLook();d.remove();build();openLook()};
+  d.append(top,note,
+    h('Roof'),pick('Shape','roof',[['flat','Flat with parapet'],['gable','Pitched (gable)'],['hip','Hipped'],['mono','Single slope'],['irimoya','Japanese tiered']],base.roof),
+    slide('Pitch','pitch',.15,.9,.01,base.pitch||.4),slide('Overhang','overhang',0,1.6,.05,base.overhang??.4,' m'),slide('Parapet (flat roofs)','parapet',0,1.5,.05,base.parapet??.5,' m'),
+    col('Roof colour','roofColour',base.roofs[0]),slide('Chimneys','chimney',0,4,1,base.chimney||0),
+    h('Walls'),col('Wall colour','wallColour',base.walls[0]),col('Trim','trim',base.trim||'#dddddd'),
+    h('Windows'),pick('Look','win_look',[['tall','Tall'],['wide','Wide'],['slit','Narrow slits'],['arch','Arched'],['carved','Carved frames'],['shoji','Screens']],base.win.look),
+    slide('Width','win_w',.4,3,.05,base.win.w,' m'),slide('Height','win_h',.4,2.6,.05,base.win.h,' m'),slide('Sill height','win_sill',.2,1.8,.05,base.win.sill,' m'),slide('Spacing','win_gap',1.6,6,.1,base.win.gap,' m'),
+    pick('Shutters','shutters',[['','None'],...['#4d6a49','#2f5d62','#6a7a5f','#7a4a35','#3d4c6b','#e6e2d6'].map(c=>[c,{'#4d6a49':'Green','#2f5d62':'Teal','#6a7a5f':'Sage','#7a4a35':'Brown','#3d4c6b':'Blue','#e6e2d6':'White'}[c]])],base.shutters||''),
+    h('Doors and balconies'),slide('Door width','doorW',.8,3,.05,base.door[0],' m'),slide('Door height','doorH',1.8,3.2,.05,base.door[1],' m'),
+    pick('Balconies','balcony',[['none','None'],['iron','Iron railings'],['wood','Timber'],['loggia','Loggias (set in)']],base.balcony||'none'),
+    reset);
+  document.body.append(d)}
+// saveable building styles: every setting in the Style box, under a name
+{const SID=['style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','interior','noGlass','noDoors','clevel','condition'];
+  const get=()=>{const o={};for(const id of SID){const e=$(id);if(e)o[id]=e.type==='checkbox'?e.checked:e.value}const L=lookOf($('style').value);if(L)o.look=L;return o};
+  const set=o=>{for(const id of SID){const e=$(id);if(!e||!(id in o))continue;if(e.type==='checkbox')e.checked=!!o[id];else e.value=o[id]}if(o.look){LOOK[$('style').value]=JSON.parse(JSON.stringify(o.look));saveLook()}if(typeof clevSync==='function')clevSync();build()};
+  $('style').closest('label').before(Studio.presets('buildingStyle',{label:'Building style',get,set}));
+  const lb=document.createElement('button');lb.id='lookBtn';lb.textContent='Roof and facade…';lb.title='Change the roof, colours, windows, doors and balconies of this style';lb.onclick=openLook;const lr=document.createElement('div');lr.className='row';lr.append(lb);$('roof').closest('label').before(lr);
+  $('style').addEventListener('change',()=>{if($('lookDlg')){$('lookDlg').remove();openLook()}})}
 $('rand').onclick=()=>{$('seed').value=1+Math.floor(Math.random()*99999);build()};
 const big=$('big');
 /* ----- viewport toolbar: tools, snapping, axes ----- */
@@ -5657,7 +5752,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   window.openHelp=openHelp;
   $('help').onclick=()=>isOpen()?closeHelp():openHelp('keys');$('helpQ').onclick=()=>openHelp('start');
   $('keysClose').onclick=closeHelp;keys.onclick=e=>{if(e.target===keys)closeHelp()};
-  addEventListener('keydown',e=>{if(e.key==='?'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')){isOpen()?closeHelp():openHelp('keys');e.preventDefault()}else if(e.key==='Escape'&&isOpen()){closeHelp();e.stopPropagation()}},true);
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen()){closeHelp();e.stopPropagation()}},true);
   // every panel can be docked anywhere, tabbed together or floated; the layout is remembered
   const LAYOUT={s:'h',k:[{t:['building'],a:0},{s:'v',k:[{t:['viewport'],a:0},{t:['variants'],a:0}],f:[74,26]},{s:'v',k:[{t:['destruction'],a:0},{t:['details','problems'],a:0}],f:[60,40]}],f:[21,57,22]};
   const probs=Studio.problems({check:()=>makerProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Piece counts, floating parts, stairs, doors and walking routes are checked.',extra:[['Check walking routes',()=>{walkWanted=true;probs.run()},'walk']]});
@@ -5700,11 +5795,11 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   const press=id=>()=>$(id)&&$(id).click();
   $('menus').append(
     menu('File',()=>[['Save project',()=>saveProject(false),'Ctrl+S',null,'','save'],['Save project as…',()=>saveProject(true),'Ctrl+Shift+S'],['Open project…',press('openProj'),'Ctrl+O',null,'','open'],...recentItems(),null,['Open the plan editor',press('tbPlan'),'',null,'','plan'],null,['Start screen (recent projects and templates)',()=>Studio.home(),'',null,'','home']]),
-    menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],['History…',()=>openHistory($('histBtn')),'Ctrl+H'],['Furnish every room…',()=>openFurnish(),''],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
+    menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],['History…',()=>openHistory($('histBtn')),'Ctrl+H'],['Roof and facade…',()=>openLook()],['Furnish every room…',()=>openFurnish(),''],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
     menu('View',[['Physics',press('phBtn')],['Walk',press('walkBtn')],['Fly camera',press('flyBtn')],['Reset view',press('frame'),'F'],null,['1.7 m person',press('figBtn')],['Painted trail',press('trailBtn')],['Fast orbit',press('draftBtn')],['Street preview',press('streetBtn')],null,['Screenshot',press('shotBtn')],['Turntable video',press('turnBtn')]]),
     menu('Window',()=>dock.menu(toast)),
     menu('Export',[['Get it into Unreal… (guided)',()=>makerWizard(),'',null,'Step by step: checks the buildings, exports the pack and lists the import steps with a tick for each.','wand'],null,['Export FBX pack…',press('all'),'',null,'','export'],['Selected building (.fbx)',press('one')],['Street (.zip)',press('streetExp')],null,['Send to terrain library…',press('toTerrain'),'',null,'Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites']]),
-    menu('Help',[['Help',()=>openHelp('start'),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard and mouse',()=>openHelp('keys'),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour',press('tourBtn')],['Unreal / SDK setup guide',()=>Studio.go('setup.html'),'',null,'','book'],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+    menu('Help',[['Help',()=>openHelp('start'),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard and mouse',()=>openHelp('keys')],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour',press('tourBtn')],['Unreal / SDK setup guide',()=>Studio.go('setup.html'),'',null,'','book'],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
   /* ----- start screen, recent projects, search, Problems, the guided export ----- */
   function recentItems(){const r=Studio.recent.list().filter(e=>e.page==='maker').slice(0,6);if(!r.length)return[];
     return[null,{head:'Recent projects'},...r.map(e=>[e.name||e.file,()=>openRecent(e.id),'',null,e.path||e.file||'','clock'])]}
@@ -5889,7 +5984,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
     ],{data:{target:last.target||''}});
     return W}
   /* the program around it: Ctrl+K, recent projects, the tab host */
-  Studio.init({page:'maker',busy:null,
+  Studio.init({page:'maker',busy:null,sheet:()=>[...document.querySelectorAll('#h-keys h4')].map(h=>[h.textContent,[...h.nextElementSibling.querySelectorAll('tr')].map(r=>[r.cells[0].textContent,r.cells[1].textContent])]),
     title:()=>projTitle(),dirty:()=>false,
     controls:()=>[$('pBuilding'),$('pDestruction'),$('pDetails'),$('pVariants'),$('vtb'),$('toolbar'),$('ptb')].filter(Boolean),
     where:t=>{const p=t.closest('.dpanel,#vtb,#toolbar,#ptb');const nm={pBuilding:'Building',pDestruction:'Destruction',pDetails:'Details',pVariants:'Variants',vtb:'Viewport toolbar',toolbar:'Toolbar',ptb:'Plan editor'}[p&&p.id]||'';const h=t.closest('.accb');const cat=h&&h.previousElementSibling&&h.previousElementSibling.tagName==='H3'?h.previousElementSibling.textContent.trim():'';return[nm,cat].filter(Boolean).join(' › ')},

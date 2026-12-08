@@ -15,7 +15,7 @@ async function page(browser, file, opts = {}) {
   p.errors = [];
   p.on('pageerror', e => p.errors.push(e.message));
   await p.goto(APP + file);
-  await p.evaluate(g => { localStorage.clear(); localStorage.setItem('studioTour', '1'); if (g === false) localStorage.setItem('studioGL', '0'); }, opts.gl);
+  await p.evaluate(g => { localStorage.clear(); localStorage.setItem('studioTour', '1'); localStorage.setItem('studioTour:terrain', '1'); if (g === false) localStorage.setItem('studioGL', '0'); }, opts.gl);
   await p.reload();
   await p.waitForTimeout(opts.wait || 1200);
   return p;
@@ -440,6 +440,101 @@ const suites = {
       return { undone, redone, rows, back: f() === a, fut: CUS.fut.length }; });
     ok('plan editor: Undo, Redo and its History list', pl.undone && pl.redone && pl.rows.length === 2 && pl.back && pl.fut === 1, pl);
     ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+  },
+  async 'shortcuts sheet, tour and presets'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.mouse.click(5, 300); await p.keyboard.press('?'); await p.waitForTimeout(200);
+    const sh = await p.evaluate(() => { const m = document.querySelector('.st-modal .st-ks'); return m ? { groups: m.querySelectorAll('section').length, keys: m.querySelectorAll('kbd').length, undo: /Undo/.test(m.textContent), mouse: /Right drag/.test(m.textContent) } : null; });
+    ok('terrain: ? opens the shortcuts sheet with menus and mouse controls', sh && sh.groups >= 3 && sh.keys > 15 && sh.undo && sh.mouse, sh);
+    await p.keyboard.press('Escape');
+    const tr = await p.evaluate(() => { localStorage.removeItem('studioTour:terrain'); Studio.tour([['#modes', 'Modes', 'a'], ['#nothing-here', 'Gone', 'b'], ['#details', 'Details', 'c']], 'terrain'); const a = document.getElementById('st-tour'), t1 = a && a.textContent, hi = !!document.querySelector('#modes.st-tour-hi'); a.querySelector('button.main').click(); const t2 = document.getElementById('st-tour').textContent; document.querySelector('#st-tour button.main').click(); return { t1, hi, t2, done: !document.getElementById('st-tour'), stored: localStorage.getItem('studioTour:terrain'), again: (Studio.tour([['#modes', 'M', 'x']], 'terrain'), !!document.getElementById('st-tour')) }; });
+    ok('first-run tour steps through, skips missing parts and is shown once', /Modes/.test(tr.t1) && tr.hi && /Details/.test(tr.t2) && tr.done && tr.stored && !tr.again, tr);
+    const pr = await p.evaluate(() => { setTool('fvillage'); showFields(); const row = document.querySelector('#ffields .st-presets'); if (!row) return null;
+      opt.village.margin = 7; opt.village.out = .8; const n0 = prompt; window.prompt = () => 'Walled farms'; row.querySelectorAll('button')[0].click(); window.prompt = n0;
+      opt.village.margin = 2; opt.village.out = 0; showFields(); const s = document.querySelector('#ffields .st-presets select'), names = [...s.options].map(o => o.textContent);
+      s.value = 'u:Walled farms'; s.dispatchEvent(new Event('change'));
+      setTool('fhouse'); showFields(); const bRow = !!document.querySelector('#ffields .st-presets');
+      return { names, margin: opt.village.margin, out: opt.village.out, bRow, stored: !!JSON.parse(localStorage.getItem('studioPresets')).village['Walled farms'] }; });
+    ok('village settings can be saved as a preset and used again', pr && pr.names.includes('Walled farms') && pr.margin === 7 && pr.out === .8 && pr.stored, pr);
+    ok('single buildings have a presets row too', pr && pr.bRow, pr);
+    await p.close();
+    const q = await page(b, 'maker.html', { gl: false });
+    const m = await q.evaluate(() => { const row = document.querySelector('.st-presets'); if (!row) return null; $('style').value = $('style').options[2].value; $('f0').value = 4; $('f1').value = 6;
+      const n0 = prompt; window.prompt = () => 'Tall blocks'; row.querySelectorAll('button')[0].click(); window.prompt = n0;
+      $('style').value = $('style').options[0].value; $('f0').value = 1; $('f1').value = 1; build();
+      const s = row.querySelector('select'); s.value = 'u:Tall blocks'; s.dispatchEvent(new Event('change'));
+      return { style: $('style').value, want: $('style').options[2].value, f0: $('f0').value, f1: $('f1').value, items: items.length }; });
+    ok('Building Maker: a building style can be saved and used again', m && m.style === m.want && m.f0 === '4' && m.f1 === '6' && m.items > 0, m);
+    await q.keyboard.press('?'); await q.waitForTimeout(200);
+    ok('Building Maker: ? opens the shortcuts sheet', await q.evaluate(() => { const m = document.querySelector('.st-modal .st-ks'); return !!m && /Preview/.test(m.textContent) && /Plan editor/.test(m.textContent); }));
+    await q.close();
+  },
+  async 'terrain rail, power lines, car parks, piers and gameplay'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      features.paths.push({ ...opt.rail, kind: 'rail', id: newId(), pts: [[.2, .3], [.5, .32], [.8, .3]] });
+      features.paths.push({ ...opt.road, kind: 'road', id: newId(), pts: [[.35, .5], [.35, .7]] });
+      features.walls.push({ kind: 'power', height: 9, pts: [[.2, .6], [.5, .6]] });
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .3 + i * .01, .85, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .7 + i * .01, .85, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      const n = powerNetwork(), n2 = powerNetwork();
+      features.bridges.push({ style: 'pier', ...BRIDGES.pier, lift: 0, pts: [[.4, .5], [.45, .5]] });
+      const lot = DET.addLot([[.6, .45], [.66, .45], [.66, .49], [.6, .49]], { ...DET.defaults(), parked: .7, lamps: .6 });
+      featVersion++;
+      const P = pieces(), count = re => P.filter(q => re.test(q.name || '')).length, m = mapM();
+      const poles = P.filter(q => /_Pole$/.test(q.name) && q.depth < .3 && q.height > 5), onRoad = poles.filter(q => Math.abs(q.x - .35 * m) < 4).length;
+      const st = DET.stats(lot), meshes = unrealMeshes().length;
+      const kinds = { yard: [...document.querySelectorAll('option')].length };
+      return { n, n2, autoLines: features.walls.filter(w => w.auto === 'power').length, rail: count(/^Rail\d+_Bed/), rails: count(/^Rail\d+_Rails/), poles: poles.length, onRoad, wires: count(/_Wire$/),
+        pier: P.some(q => /^Bridge\d+_pier/.test(q.name)) || P.some(q => q.shape === 'mesh' && /pier/i.test(q.name || '')), slab: features.buildings.filter(b => b.lot === lot.id && b.type === 'carpark').length, lines: count(/^Lot\d+_Lines/), cars: st && st.count, meshes,
+        lineOnly: names => 0 };
+    });
+    ok('railway: track bed and two rails follow the line', r.rail > 50 && r.rails === r.rail * 2, r);
+    ok('power line: poles about 35 m apart with three wires, never on a road', r.poles >= 10 && r.wires >= (r.poles - 2) * 3 * 4 && r.onRoad === 0, r);
+    ok('Run power to every village and site joins settlements and replaces its own lines', r.n >= 1 && r.n2 === r.n && r.autoLines === r.n, r);
+    ok('pier style builds a deck', r.pier, r);
+    ok('car park: asphalt slab, bay lines and parked cars', r.slab === 1 && r.lines > 20 && r.cars > 20, r);
+    const ui = await p.evaluate(() => { setTool('fwall'); opt.wallKind = 'power'; showFields(); const power = /Run power to every village/.test($('ffields').textContent);
+      setTool('fhouse'); showFields(); const yard = [...document.querySelectorAll('#ffields select')].some(s => [...s.options].some(o => o.value === 'power'));
+      setTool('fdetail'); opt.detail.fill = 'lot'; showFields(); const lot = /New car park/.test($('ffields').textContent); opt.detail.fill = 'streets';
+      setTool('froad'); showFields(); const rail = [...document.querySelectorAll('#ffields select option')].some(o => o.value === 'rail');
+      return { power, yard, lot, rail }; });
+    ok('panels: power line tool, car park choice, railway kind; power lines are not offered as yard walls', ui.power && !ui.yard && ui.lot && ui.rail, ui);
+    const g = await p.evaluate(() => { features.markers = [];
+      features.markers.push({ id: newId(), kind: 'spawn1', u: .1, v: .1, rot: 0, radius: 25, name: 'T1' }, { id: newId(), kind: 'spawn2', u: .9, v: .9, rot: 0, radius: 25, name: 'T2' },
+        { id: newId(), kind: 'objective', u: .5, v: .5, rot: 0, radius: 40, name: 'A', order: 1 }, { id: newId(), kind: 'objective', u: .505, v: .5, rot: .3, radius: 40, name: 'B', order: 1, zone: 'box', zw: 30, zd: 20 },
+        { id: newId(), kind: 'main2', u: .1, v: .1, rot: 0, radius: 90, name: 'M2' });
+      featVersion++; const c1 = gameplayChecks(), j = JSON.parse(gameplayJSON());
+      features.markers[3].u = .7; features.markers[3].order = 2; features.markers[4].u = .9; features.markers[4].v = .9; featVersion++;
+      const c2 = gameplayChecks(), files = markerFiles('Gameplay/').map(f => f[0]);
+      sel = { type: 'markers', o: features.markers[3] }; setTool('fsel'); showFields(); const panel = /Zone shape/.test($('ffields').textContent) && /Capture order/.test($('ffields').textContent) && /Line of play: 1\. A → 2\. B/.test($('ffields').textContent);
+      setTool('fbalance'); sel = null; showFields(); const checks = /Gameplay checks/.test($('ffields').textContent);
+      return { c1, c2, obj: j.objectives.length, zone: j.objectives[1].zone, mains: j.teams[1].main_bases.length, files, panel, checks }; });
+    ok('gameplay checks: overlapping zones, spawn in enemy main base, shared capture order', g.c1.some(t => /overlap/.test(t)) && g.c1.some(t => /main base/.test(t)) && g.c1.some(t => /share capture order/.test(t)), g.c1);
+    ok('gameplay checks clear once fixed', g.c2.length === 0, g.c2);
+    ok('gameplay.json: objectives with box zones, main bases, written with the markers', g.obj === 2 && g.zone.shape === 'box' && g.zone.size_cm[0] === 3000 && g.mains === 1 && g.files.includes('Gameplay/gameplay.json'), g);
+    ok('marker panel: zone shape, capture order and line of play; checks in Team balance', g.panel && g.checks, g);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
+  },
+  async 'maker roof and facade editor'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    const r = await p.evaluate(async () => { $('style').value = 'european'; $('style').dispatchEvent(new Event('change')); $('roof').value = 'auto'; build();
+      const roofs0 = cur().pieces.filter(q => q.kind === 'roof').map(q => q.shape);
+      openLook(); const d = $('lookDlg'), sels = [...d.querySelectorAll('select')], shape = sels[0]; shape.value = 'flat'; shape.dispatchEvent(new Event('change'));
+      const wall = [...d.querySelectorAll('input[type=color]')][1]; wall.value = '#123456'; wall.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 400));
+      const it = cur(), roofs1 = it.pieces.filter(q => q.kind === 'roof').map(q => q.shape), cols = new Set(it.pieces.map(q => q.colour));
+      const saved = JSON.parse(localStorage.getItem('studioLook')).european;
+      [...d.children].pop().click(); await new Promise(r => setTimeout(r, 300));
+      const back = !JSON.parse(localStorage.getItem('studioLook')).european && cur().pieces.filter(q => q.kind === 'roof').length === roofs0.length;
+      return { roofs0: roofs0.length, pitched0: roofs0.filter(s => s !== 'box').length, roofs1: roofs1.filter(s => s !== 'box').length, wall: cols.has('#123456'), saved, back, menu: [...document.scripts].some(s => s.textContent.includes("['Roof and facade…',()=>openLook()]")), btn: !!$('lookBtn') }; });
+    ok('Roof and facade: a flat roof replaces the pitched one', r.pitched0 > 0 && r.roofs1 === 0, r);
+    ok('Roof and facade: wall colour applies and is kept for the style', r.wall && r.saved.roof === 'flat' && r.saved.wallColour === '#123456', r);
+    ok('Back to the style as it was clears the changes', r.back, r);
+    ok('opened from the Style box and the Edit menu', r.btn && r.menu, r);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
   },
   async 'terrain damage brush'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });

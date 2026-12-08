@@ -58,7 +58,15 @@ STYLES.russian={label:'Russian village house',walls:['#7c5b3f','#6d5640','#8a6a4
 STYLES.vietnamese={label:'Vietnamese',walls:['#e6d9b8','#c8d6a8','#d9a8a0','#a9c6d1','#e0b858'],roofs:['#a4532f','#7a8a8d'],trim:'#f1efe8',glass:'#2b343c',storey:3.2,floors:[3,5],width:[4,6],depth:[12,18],
   win:{w:1.2,h:1.7,sill:.9,gap:2.6,look:'tall'},roof:'hip',overhang:.35,balcony:'iron',stairs:'none',door:[2.2,2.6],shapes:{rect:1}};
 const SHAPES=['any','rect','L','U','T','court','stepped','cross','H','tower','Z'];
-const resolve=(style,P)=>{const S=STYLES[style];if(style==='american'&&P.downtown)return{...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return S};
+const resolve=(style,P)=>{let S=STYLES[style];if(style==='american'&&P&&P.downtown)S={...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return P&&P.look?withLook(S,P.look):S};
+// the roof and facade editor's changes on top of a style; anything left out keeps the style's own
+function withLook(S,L){S={...S,win:{...S.win}};
+  if(L.roof)S.roof=L.roof;if(L.pitch!=null)S.pitch=L.pitch;if(L.overhang!=null)S.overhang=L.overhang;if(L.parapet!=null)S.parapet=L.parapet;
+  if(L.roofColour)S.roofs=[L.roofColour];if(L.wallColour)S.walls=[L.wallColour];if(L.trim)S.trim=L.trim;
+  for(const k of['w','h','sill','gap','look'])if(L['win_'+k]!=null)S.win[k]=L['win_'+k];
+  if(L.shutters!=null)S.shutters=L.shutters||undefined;if(L.balcony)S.balcony=L.balcony;if(L.chimney!=null)S.chimney=L.chimney;
+  if(L.doorW!=null||L.doorH!=null)S.door=[L.doorW??S.door[0],L.doorH??S.door[1]];
+  return S}
 
 /* ----- one building ----- */
 function makeBuilding(P,seed){

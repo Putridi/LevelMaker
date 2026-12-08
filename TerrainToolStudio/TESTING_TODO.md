@@ -34,6 +34,19 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Add your own piece with a real mesh path (e.g. /Game/Props/SM_Crate), export, run the Unreal import script and check the meshes appear where the grey boxes were.
 - [ ] Check the exported FBX has only three furniture materials.
 
+## 0f. Shortcuts sheet, tour, presets
+- [ ] Press ? in the terrain tool and the Building Maker; try Print.
+- [ ] Clear the app data (or a fresh install) and check the terrain tour appears once and points at the right parts.
+- [ ] Save a village preset, close the program, open it again and use the preset on a new map. Export presets to a file and import them on another PC.
+
+## 0g. Car parks, railways, power lines, harbours, piers, gameplay, roof and facade
+- [ ] Street details > A car park with marked bays: draw one next to a road, check it in 3D and in Unreal (slab, lines, cars, lamps).
+- [ ] Road / track > Railway across hills: the grade should stay gentle; add a bridge where it crosses a river.
+- [ ] Wall / fence > Power line, then Run power to every village and site on a preset map; check poles never stand in a road.
+- [ ] Harbour wall and Breakwater along a coast; a Pier from the shore out into the water.
+- [ ] Planning: give objectives a capture order and box zones, add main bases, read Gameplay checks; export and open gameplay.json.
+- [ ] Building Maker > Roof and facade…: change roof, colours and windows; save a building style preset and use it after a restart.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).

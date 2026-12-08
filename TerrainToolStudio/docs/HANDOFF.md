@@ -241,3 +241,33 @@ test status: full suite 192 of 192 before the last small shell changes (help hea
 - Materials: by default three shared colours (wood, dark, light), so the export adds at most three furniture materials. A single atlas material with UV-unwrapped furniture is NOT done (would need UVs in `fbxPack`); offered as a follow-up.
 - Your own furniture: name, size, mesh content path, room types (localStorage `studioMyFurniture`). Placed as grey boxes, left out of the FBX and listed in `Gameplay/<name>_props.csv`; the Unreal import script spawns the mesh at each row.
 - Tests: 'maker furnish every room' (12).
+
+## Shortcuts sheet, first-run tour, saveable presets (2026-12-08)
+- `Studio.keySheet()` (studio.js): ? or F1 in any Studio page (not while typing). Lists every command with a key, grouped by menu, plus the page's own list from the `sheet` hook (terrain: `CONTROLS` in shell.js; Building Maker: the tables in the Keyboard and mouse help section). Print button prints it on one page. Help menus have Shortcuts sheet.
+- `Studio.tour(steps,name,force)`: steps `[selector,title,text]`, skips parts that are hidden, stored as `studioTour:<name>`. Terrain tour (`TOUR` in shell.js) runs once on first start, again from Help > Tour of the editor. The Building Maker keeps its own older tour (`studioTour`). Tests set both keys so the tour never covers the page.
+- `Studio.presets(kind,{label,get,set,builtIn})`: a row with a list, Save… and Delete; stored in localStorage `studioPresets` `{kind:{name:data}}` (ids, points and positions left out). Command search: Export presets to a file / Import presets from a file (`studio_presets.json`).
+  - Terrain (`src/patch_presets.py`, `presetTarget()`): villages, sites, single buildings, towns, and the plots of a selected road.
+  - Building Maker: Building style row above Style (style, downtown, floors, width, depth, shape, roof, windows, balconies, stairs, detail, inside, glass, doors, level, condition).
+- Tests: 'shortcuts sheet, tour and presets' (6).
+
+## Car parks, railways, power lines, harbours and piers (2026-12-08)
+- Car park (`src/details.js` `parkLot`, `addLot`, `removeLot`): Street details tool > Fill the area with > A car park with marked bays. The drawn outline becomes the smallest turned rectangle: a flat `carpark` slab building (`b.lot` = area id) plus a details area with `lot:true, yaw`. Rows of 2.5 x 5 m bays face 6.5 m aisles, with a drive lane at one end; cars from the theme's car list fill `parked` of the bays; lamps along the edges and between back-to-back rows. Bay lines are ordinary pieces (`Lot<n>_Lines`, exported with the walls); cars and lamps are shared detail meshes. Selected car park panel: sliders, New random layout, Remove the car park (slab too). To reshape, remove and draw again.
+- `src/patch_infra.py`:
+  - Railway: `PATHS.rail` (4.2 m, 2.5% grade, smooth 90, gravel). `railPieces`: bed (ballast and sleepers as one box) and two rails per ~6 m. Not counted as a road in the travel-time grid.
+  - Power line: wall kind `power`, `powerPieces`: poles about 35 m apart, moved off roads, cross-arm, three wires that sag (4 pieces per span each). Wall tool with Power line chosen: **Run power to every village and site** (`powerNetwork`: shortest tree joining towns, road villages, bases, sites and building clusters; replaces lines with `auto:'power'`). Power lines do not keep houses away.
+  - Harbour wall / quay edge and Breakwater (rock): wall kinds. `LINE_ONLY` keeps power/quay/breakwater out of yard, perimeter and field wall lists.
+  - Pier / jetty: bridge style `pier` (timber deck on piles; the far end can stand in water because bridge ends sit at least 1.5 m above the water).
+- Tests: 'terrain rail, power lines, car parks, piers and gameplay' (11).
+
+## Gameplay layer (2026-12-08)
+- `src/patch_gameplay.py` on top of the existing spawns, objectives and Team balance:
+  - Marker zones: `zone:'circle'|'box'` (`zw`, `zd`, turned by `rot`, Q / E). Drawn on the map and as posts in 3D.
+  - Objectives: `order` (capture order, 0 = any). `playLine()` draws the line of play with order numbers; the marker panel lists it.
+  - Team main bases: marker kinds `main1`, `main2` (dashed ring).
+  - `gameplayChecks()`: overlapping objective zones, objectives under water or inside a main base, spawns inside the enemy main base, missing or repeated capture order, markers outside the play area. Shown under Gameplay checks in the Team balance panel.
+  - `gameplayJSON()`: `gameplay.json` next to markers.csv in every export (`markerFiles`): teams (spawns, main bases), vehicles, objectives with order and zone, play area, balance times and the checks. Unreal centimetres from the middle of the map.
+- Not done: nothing in the Unreal import scripts reads gameplay.json yet (it is for your own game mode code or a later script).
+
+## Roof and facade editor (Building Maker, 2026-12-08)
+- **Roof and facade…** button above Roof in the Style box, and in the Edit menu (`openLook` in maker.html). Per style, stored in localStorage `studioLook` and passed as `P.look`; `withLook` in maker.js lays it over the style in `resolve`: roof shape, pitch, overhang, parapet, roof/wall/trim colours, window look, width, height, sill and spacing, shutters, door size, balconies, chimneys. Changes rebuild straight away; Back to the style as it was clears them. Building style presets include the look.
+- Tests: 'maker roof and facade editor' (5).
