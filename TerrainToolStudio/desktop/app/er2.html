@@ -412,7 +412,7 @@ label b:empty{display:none}
 </details>
 </aside>
 <main>
-<nav><button data-v="split" class="on">Split</button><button data-v="2d">Top view</button><button data-v="3d">3D view</button><span class="cap" id="info"></span></nav>
+<nav><button data-v="split" class="on">Split</button><button data-v="2d">Top view</button><button data-v="front">Front</button><button data-v="3d">3D view</button><span class="cap" id="info"></span></nav>
 <div id="views">
 <div class="view" id="v2"><canvas id="map"></canvas><div class="cap">Left: edit or draw. Right click: finish line. Right drag: pan. Wheel: zoom.</div></div>
 <div class="view" id="v3"><canvas id="gl"></canvas><div class="cap">Left: edit or draw. Right click: finish line. Right drag: rotate. Middle or Shift+right drag: pan. Wheel: zoom.</div></div>
@@ -738,6 +738,7 @@ function colourRect(x0,y0,x1,y1){
       const k=sstep(.58,.9,Math.hypot(dx,dy));   // rock from about 30 to 42 degrees
       r=lerp(lerp(a[0],c[0],t),112,k)*sh;g=lerp(lerp(a[1],c[1],t),104,k)*sh;b=lerp(lerp(a[2],c[2],t),94,k)*sh}
     if(showGrow){const list=chosen(),ok=list.some(t=>!blockedBy(t,x,y));r=lerp(r,ok?70:215,.55);g=lerp(g,ok?225:60,.55);b=lerp(b,ok?110:55,.55)}
+    if(VP.state.mode!=='lit'&&mode!=='gray')[r,g,b]=VP.ground(r,g,b,sh,x,y,h<wl);
     d[i*4]=r;d[i*4+1]=g;d[i*4+2]=b;d[i*4+3]=255;
   }
   bctx.putImageData(img,0,0,x0,y0,x1-x0+1,y1-y0+1);
@@ -776,6 +777,149 @@ function draw2d(){
 /* ---------- 3D view ---------- */
 const glc=$('gl'),gl=glc.getContext('webgl2');
 const v3={yaw:.6,pitch:.75,zoom:1,x:.5,z:.5};
+/* --- viewport: layouts, full screen, view modes and what is shown, as in Unreal --- */
+// Layouts: Top (the 2D map), Front (a flat side view drawn by the 3D renderer with no perspective),
+// 3D (perspective) and Split (2D and 3D side by side). View modes change how the 3D renderer and the
+// map colour things: lit, unlit, wireframe, clay, collision and complexity (triangles per patch).
+// The shaders read one uniform, vp = (flat view, height of the view's centre, view mode, wire cells).
+v3.ortho=0;v3.oy=0;
+const VP=(()=>{
+  const MODES=[['lit','Lit','Alt+4','Colours with sun and shade'],['unlit','Unlit','Alt+3','Colours only, no shading'],['wire','Wireframe','Alt+2','The triangles of the ground, buildings and plants'],
+    ['clay','Clay','Alt+5','Grey with sun and shade, to judge shapes'],['collision','Collision','Alt+C','What players collide with: each object in its own colour; grass, crops and wires have none'],
+    ['cost','Complexity','Alt+8','Like shader complexity in Unreal: green is cheap to draw, red and white are heavy (triangles in each patch of map)']];
+  const SIDES={front:[0,'Front (from the south)'],back:[Math.PI,'Back (from the north)'],left:[-Math.PI/2,'Left (from the west)'],right:[Math.PI/2,'Right (from the east)']};
+  const st={layout:'split',mode:'lit',side:'front',max:false,build:true,det:true};
+  try{Object.assign(st,JSON.parse(localStorage.getItem('studioViewport')||'{}'))}catch(e){}
+  st.max=false;
+  const save=()=>{try{localStorage.setItem('studioViewport',JSON.stringify(st))}catch(e){}};
+  const modeIndex=()=>Math.max(0,MODES.findIndex(m=>m[0]===st.mode));
+  let persp=null;   // the perspective camera, kept while a flat view is shown
+
+  /* ---- heat for the complexity view: triangles in each of 64 x 64 patches ---- */
+  const HN=64;let heat=null,heatKey='',heatTex=null;
+  const ramp=t=>{const s=[[0,[40,170,60]],[.35,[200,210,40]],[.6,[235,120,30]],[.8,[220,30,40]],[1,[255,235,245]]];for(let i=1;i<s.length;i++)if(t<=s[i][0]){const k=(t-s[i-1][0])/(s[i][0]-s[i-1][0]);return s[i-1][1].map((v,j)=>v+(s[i][1][j]-v)*k)}return s[s.length-1][1]};
+  const triCount=new Map();const trisOf=shape=>{let n=triCount.get(shape);if(n===undefined){n=shape==='mesh'?0:prism(shape).length/12;triCount.set(shape,n)}return n};
+  function heatGrid(){
+    const key=[featVersion,typeof plantVersion!=='undefined'?plantVersion:0,mapM()].join();if(heat&&key===heatKey)return heat;heatKey=key;
+    const g=new Float32Array(HN*HN),m=mapM(),at=(u,v,n)=>{const x=Math.min(HN-1,Math.max(0,u*HN|0)),y=Math.min(HN-1,Math.max(0,v*HN|0));g[y*HN+x]+=n};
+    for(const p of pieces())at(p.x/m,p.y/m,p.shape==='mesh'?p.mf.length*2:trisOf(p.shape));
+    try{const types=new Map(foliage.types.map(t=>[t.id,t])),per=new Map();for(const p of allPlants()){const t=types.get(p[2]);if(!t)continue;let n=per.get(t);if(n===undefined){n=treeTriangles(treeKind(t),false).length/12;per.set(t,n)}at(p[0],p[1],n)}}catch(e){}
+    const area=(m/HN)**2;heat=new Uint8Array(HN*HN*4);
+    for(let i=0;i<HN*HN;i++){const c=ramp(Math.min(1,Math.log10(1+g[i]/area*40)/3.2));heat.set([c[0],c[1],c[2],255],i*4)}
+    if(gl){if(!heatTex)heatTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,heatTex);
+      for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,HN,HN,0,gl.RGBA,gl.UNSIGNED_BYTE,heat);gl.activeTexture(gl.TEXTURE0)}
+    return heat}
+  const heatAt=(u,v)=>{const h=heatGrid(),x=Math.min(HN-1,Math.max(0,u*HN|0)),y=Math.min(HN-1,Math.max(0,v*HN|0)),i=(y*HN+x)*4;return[h[i],h[i+1],h[i+2]]};
+
+  /* ---- colours by mode ---- */
+  const hash=t=>{let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return h>>>0};
+  const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))))};return'#'+[f(0),f(8),f(4)].map(v=>v.toString(16).padStart(2,'0')).join('')};
+  // the object a piece belongs to: a building, a wall run, a bridge
+  const owner=p=>(p.name||'').replace(/_(roof|wall|win|door|base|part)\w*$/i,'');
+  const marker=p=>!p.name;
+  function hide(p){if(marker(p))return false;if(p.det?!st.det:!st.build)return true;return st.mode==='collision'&&(p.det===2||p.part==='rail'&&p.height<.3)}
+  function colourOf(p){if(marker(p))return p.colour;
+    if(st.mode==='collision')return hsl((hash(owner(p))%360)/360,.55,.58);
+    if(st.mode==='clay')return'#c8c8c8';
+    if(st.mode==='cost'){const c=heatAt(p.x/mapM(),p.y/mapM());return'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}
+    if(st.mode==='wire')return'#9fd6ff';
+    return p.colour}
+  // the top view: hidden pieces are skipped, the rest take the mode's colour
+  function paint(p){if(hide(p))return null;const c=colourOf(p);return c===p.colour?p:{...p,colour:st.mode==='wire'?'#9fd6ff66':c}}
+  // the ground's colour for one point of the map; sh is its sun and shade
+  function ground(r,g,b,sh,x,y,wet){
+    const m=st.mode;
+    if(m==='unlit')return[Math.min(255,r/sh),Math.min(255,g/sh),Math.min(255,b/sh)];
+    if(m==='clay'){const k=wet?150:205;return[k*sh,k*sh,(wet?175:205)*sh]}
+    if(m==='collision')return wet?[70,95,120]:[150*sh,158*sh,150*sh];
+    if(m==='cost'){const c=heatAt(x/(N-1),y/(N-1));return c.map(v=>v*(.65+.35*sh))}
+    if(m==='wire'){const mh=maxH(),step=mh>300?20:10,band=v=>Math.floor(v*mh/step),i=y*N+x,h=H[i];
+      const edge=band(h)!==band(H[y*N+Math.min(N-1,x+1)])||band(h)!==band(H[Math.min(N-1,y+1)*N+x]);return edge?[120,190,230]:wet?[16,24,34]:[22,26,31]}
+    return[r,g,b]}
+
+  /* ---- shader uniforms: called after each program is in use ---- */
+  const locs=new WeakMap();
+  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat')};locs.set(pr,l)}
+    if(st.mode==='cost')heatGrid();
+    const cells=Math.min(N-1,Math.round(40*Math.max(1,v3.zoom)));
+    if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);if(l.heat)gl.uniform1i(l.heat,2)}
+  const key=()=>st.mode+(st.build?1:0)+(st.det?1:0);
+
+  /* ---- layouts ---- */
+  function layout(v,quiet){
+    if(!['top','front','3d','split'].includes(v))v='split';
+    const flat=v==='front';
+    if(flat&&!v3.ortho){persp={yaw:v3.yaw,pitch:v3.pitch,zoom:v3.zoom};v3.ortho=1;v3.pitch=0;v3.yaw=SIDES[st.side][0];v3.oy=surfaceY(getH(v3.x*(N-1),v3.z*(N-1)));v3.zoom=Math.max(2,v3.zoom)}
+    else if(!flat&&v3.ortho){v3.ortho=0;v3.oy=0;if(persp)Object.assign(v3,persp)}
+    st.layout=v;save();
+    $('v2').style.display=v==='top'||v==='split'?'':'none';$('v3').style.display=v==='top'?'none':'';
+    document.querySelectorAll('[data-v]').forEach(o=>o.classList.toggle('on',o.dataset.v===v));
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=flat?SIDES[st.side][1].split(' ')[0]:'Perspective';document.body.classList.toggle('vp-split',v==='split');
+    sideSel.style.display=flat?'':'none';
+    if(!quiet){dispatchEvent(new Event('resize'));schedule()}}
+  function side(s){if(!SIDES[s])return;st.side=s;save();if(v3.ortho){v3.yaw=SIDES[s][0];const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=SIDES[s][1].split(' ')[0];schedule()}}
+  function mode(m){if(!MODES.some(x=>x[0]===m)||m===st.mode)return;st.mode=m;save();modeSel.value=m;paintAll();schedule()}
+  function maximise(on){st.max=on===undefined?!st.max:on;document.body.classList.toggle('vp-max',st.max);maxBtn.classList.toggle('on',st.max);maxBtn.title=st.max?'Back to the panels (F11 or Esc)':'Full screen viewport (F11)';
+    if(!st.max&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    dispatchEvent(new Event('resize'));schedule()}
+
+  /* ---- the bar in the top right corner of the viewport ---- */
+  const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+  const bar=el('div',{id:'vpBar'});
+  const nav=document.querySelector('main>nav');
+  const ICON={top:'<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M2.5 6.5h11M6.5 2.5v11"/></svg>',
+    front:'<svg viewBox="0 0 16 16"><path d="M1.5 12.5h13M3 12.5l3-5 2.5 3L11 6l2.5 6.5"/></svg>',
+    '3d':'<svg viewBox="0 0 16 16"><path d="M8 1.8l5.6 3.1v6.2L8 14.2l-5.6-3.1V4.9z M8 8l5.6-3.1M8 8v6.2M8 8L2.4 4.9"/></svg>',
+    split:'<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M8 2.5v11"/></svg>'};
+  const LAY=[['top','Top','Top view: the 2D map (Alt+J)'],['front','Front','Front view: flat, from the side (Alt+H)'],['3d','3D','Perspective view (Alt+G)'],['split','2D + 3D','Top and perspective side by side']];
+  const lay=el('div',{className:'vp-lay'});
+  for(const[v,text,tip]of LAY){let b=nav&&nav.querySelector(`[data-v="${v==='top'?'2d':v}"]`);if(!b)b=el('button');b.dataset.v=v;b.type='button';b.className='';b.title=tip;b.innerHTML=ICON[v]+`<span>${text}</span>`;b.onclick=()=>layout(v);lay.append(b)}
+  if(nav)nav.querySelectorAll('[data-v]').forEach(b=>b.remove());
+  const sideSel=el('select',{title:'Which side the flat view looks from'});for(const[k,[,t]]of Object.entries(SIDES))sideSel.add(new Option(t,k));sideSel.value=st.side;sideSel.onchange=()=>side(sideSel.value);
+  const modeSel=el('select',{title:'View mode (Alt+2 wireframe, Alt+3 unlit, Alt+4 lit, Alt+5 clay, Alt+8 complexity, Alt+C collision)'});
+  for(const[k,t,keyName,tip]of MODES){const o=new Option(`${t}  (${keyName})`,k);o.title=tip;modeSel.add(o)}modeSel.value=st.mode;modeSel.onchange=()=>{mode(modeSel.value);modeSel.blur()};
+  // Show: what is drawn
+  const showBtn=el('button',{type:'button',textContent:'Show ▾',title:'Choose what is drawn'}),showMenu=el('div',{className:'vp-show'});
+  const tick=(text,get,set)=>{const i=el('input',{type:'checkbox'});const l=el('label',{},i,' '+text);const sync=()=>i.checked=get();i.onchange=()=>{set(i.checked);schedule()};showMenu.append(l);return sync};
+  const box=id=>[()=>!!$(id)&&$(id).checked,v=>{if($(id)){$(id).checked=v;$(id).dispatchEvent(new Event('change'));$(id).dispatchEvent(new Event('input'))}}];
+  const syncs=[tick('Buildings, walls and bridges',()=>st.build,v=>{st.build=v;save()}),tick('Street details',()=>st.det,v=>{st.det=v;save()}),
+    tick('Plants and trees',...box('showPlants')),tick('Grid',...box('grid')),tick('Person for scale',...box('showFig')),
+    tick('Lines and points in 3D',()=>{const t=$('tag3d');return!t||t.classList.contains('on')},v=>{const t=$('tag3d');if(t&&t.classList.contains('on')!==v)t.click()})];
+  showBtn.onclick=e=>{e.stopPropagation();syncs.forEach(f=>f());showMenu.classList.toggle('open')};
+  addEventListener('pointerdown',e=>{if(!showMenu.contains(e.target)&&e.target!==showBtn)showMenu.classList.remove('open')});
+  const maxBtn=el('button',{type:'button',className:'vp-max-btn',title:'Full screen viewport (F11)'});maxBtn.innerHTML='<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';maxBtn.onclick=()=>maximise();
+  bar.append(lay,sideSel,modeSel,el('span',{className:'vp-wrap'},showBtn,showMenu),maxBtn);
+  (document.querySelector('main')||document.body).append(bar);
+  const css=el('style',{textContent:`
+main{position:relative}
+#vpBar{position:absolute;top:6px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;font:12px system-ui,sans-serif}
+#vpBar button,#vpBar select{background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;border-radius:4px;padding:3px 7px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px;height:26px}
+#vpBar button:hover,#vpBar select:hover{border-color:#5a8fd6;color:#fff}
+#vpBar button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}
+#vpBar .vp-lay{display:flex;gap:0}#vpBar .vp-lay button{border-radius:0;margin-left:-1px}#vpBar .vp-lay button:first-child{border-radius:4px 0 0 4px}#vpBar .vp-lay button:last-child{border-radius:0 4px 4px 0}
+#vpBar svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}
+#vpBar .vp-wrap{position:relative}
+#vpBar .vp-show{display:none;position:absolute;right:0;top:30px;background:#1d1f22f2;border:1px solid #3a3d42;border-radius:6px;padding:6px 10px;min-width:220px;box-shadow:0 6px 20px #0008}
+#vpBar .vp-show.open{display:block}#vpBar .vp-show label{display:flex;gap:6px;align-items:center;padding:3px 0;color:#ddd;white-space:nowrap;cursor:pointer}
+body.vp-split #v3>.tag,body.vp-split #tag3d{top:40px!important}
+body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!important;width:auto!important;height:auto!important}
+@media (max-width:900px){#vpBar .vp-lay span{display:none}}`});
+  document.head.append(css);
+
+  /* ---- keys, as in Unreal ---- */
+  addEventListener('keydown',e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(e.key==='F11'){e.preventDefault();const on=!st.max;maximise(on);if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});return}
+    if(e.key==='Escape'&&st.max&&!(typeof draft!=='undefined'&&draft)){maximise(false);return}
+    if(!e.altKey||e.ctrlKey||e.metaKey)return;
+    const k=e.code;const go={KeyG:()=>layout('3d'),KeyH:()=>layout('front'),KeyJ:()=>layout('top'),KeyK:()=>{side(st.side==='right'?'left':'right');layout('front')},
+      Digit2:()=>mode('wire'),Digit3:()=>mode('unlit'),Digit4:()=>mode('lit'),Digit5:()=>mode('clay'),Digit8:()=>mode('cost'),KeyC:()=>mode(st.mode==='collision'?'lit':'collision')}[k];
+    if(go){e.preventDefault();go()}});
+  addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&st.max)maximise(false)});
+
+  return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,mode,maximise,init:()=>layout(st.layout,true),bar};
+})();
 const vscale=()=>+$('vert').value*maxH()/mapM();   // world height of a full-white pixel, map width = 1
 const surfaceY=h=>(Math.max(h,+$('water').value)-.2)*vscale();
 let render=()=>{},upload=()=>{},rebuildGL=()=>{};
@@ -784,15 +928,17 @@ if(gl){
   const pr=gl.createProgram();
   gl.attachShader(pr,sh(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
-in vec2 p;uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n;uniform vec2 pan;out vec2 uv;
+in vec2 p;uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n;uniform vec2 pan;uniform vec4 vp;out vec2 uv;
 void main(){vec2 t=(p*(n-1.)+.5)/n;float h=texture(hm,t).r;vec3 q=vec3(p.x-pan.x,(max(h,wl)-.2)*vs,p.y-pan.y);
-q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
+q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=2.-q.z;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),(d-2.)*d*.5,d);uv=p;}`));
+float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);uv=p;}`));
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
-in vec2 uv;uniform sampler2D col;uniform vec2 brush;uniform float br,soft,n,grid;out vec4 o;
-void main(){vec3 c=texture(col,(uv*(n-1.)+.5)/n).rgb;
+in vec2 uv;uniform sampler2D col;uniform vec2 brush;uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;
+void main(){
+if(vp.z==2.){vec2 g=uv*vp.w,f=abs(fract(g-.5)-.5)/fwidth(g);float e=g.x-g.y,k=abs(fract(e+.5)-.5)/fwidth(e),l=min(min(f.x,f.y),k);if(l>.8)discard;o=vec4(mix(vec3(.62,.82,.95),vec3(.3,.4,.48),l),1);return;}
+vec3 c=texture(col,(uv*(n-1.)+.5)/n).rgb;
 if(grid>0.){vec2 g=abs(fract(uv*grid-.5)-.5)/fwidth(uv*grid);c=mix(c,vec3(1),.25*(1.-clamp(min(g.x,g.y),0.,1.)));}
 if(br>0.){float d=distance(uv,brush),w=fwidth(d)*1.6;
 c=mix(c,vec3(1.,.87,.33),.14*(1.-smoothstep(br*(1.-soft),br+.00001,d)));
@@ -819,17 +965,17 @@ o=vec4(c,1);}`));
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0)};
   const U={};for(const k of['hm','col','yaw','pitch','zoom','vs','wl','aspect','n','pan','brush','br','soft','grid'])U[k]=gl.getUniformLocation(pr,k);
   gl.uniform1i(U.hm,0);gl.uniform1i(U.col,1);gl.enable(gl.DEPTH_TEST);
-  render=()=>{if(!glc.clientWidth)return;fit(glc);gl.useProgram(pr);gl.viewport(0,0,glc.width,glc.height);gl.clearColor(.08,.09,.11,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  render=()=>{if(!glc.clientWidth)return;fit(glc);gl.useProgram(pr);gl.viewport(0,0,glc.width,glc.height);gl.clearColor(...(VP.state.mode==='wire'?[.05,.06,.07]:[.08,.09,.11]),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
-    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform2f(U.pan,v3.x,v3.z);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     gl.uniform2f(U.brush,cursor?cursor[0]/(N-1):0,cursor?cursor[1]/(N-1):0);gl.uniform1f(U.br,cursor&&(!FEATURE_TOOLS.includes(tool)||ringTool())?radiusPx()/(N-1):0);gl.uniform1f(U.soft,+$('soft').value);
     gl.uniform1f(U.grid,$('grid').checked?mapM()/250:0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_INT,0);renderPlants();renderFigure();renderPieces()};
 }
 // Finds the terrain point under a position in the 3D view by walking the view ray.
 function pickAt(ndcx,ndcy,aspect){
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
-  const at=d=>{const X=ndcx*d*Math.max(aspect,1)/(2.6*v3.zoom),Y=ndcy*d/(2.6*v3.zoom*Math.min(aspect,1)),Z=2-d;
-    const y=Y*cp+Z*sp,z1=-Y*sp+Z*cp;return[cy*X+sy*z1+v3.x,y,-sy*X+cy*z1+v3.z]};
+  const at=d=>{const w=v3.ortho?2:d,X=ndcx*w*Math.max(aspect,1)/(2.6*v3.zoom),Y=ndcy*w/(2.6*v3.zoom*Math.min(aspect,1)),Z=2-d;
+    const y=Y*cp+Z*sp,z1=-Y*sp+Z*cp;return[cy*X+sy*z1+v3.x,y+v3.oy,-sy*X+cy*z1+v3.z]};
   const under=q=>q[0]>=0&&q[0]<=1&&q[2]>=0&&q[2]<=1&&q[1]<=surfaceY(getH(q[0]*(N-1),q[2]*(N-1)));
   const step=Math.min(.004,.004/v3.zoom*2);
   for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;for(let k=0;k<12;k++){const m=(a+b)/2;under(at(m))?b=m:a=m}const q=at(b);return[q[0]*(N-1),q[2]*(N-1)]}
@@ -853,12 +999,13 @@ bindView(map,toGrid,(dx,dy)=>{const b=map.getBoundingClientRect(),k=map.width/b.
   const b=map.getBoundingClientRect(),mx=(e.clientX-b.left)*map.width/b.width-map.width/2,my=(e.clientY-b.top)*map.height/b.height-map.height/2,old=scale2();
   v2.z=clamp(v2.z*f,.5,40);const k=1/old-1/scale2();v2.x=clamp(v2.x+mx*k);v2.y=clamp(v2.y+my*k)});
 bindView(glc,pick,(dx,dy,pan)=>{
+  if(v3.ortho){const k=4/(glc.clientHeight*2.6*v3.zoom*Math.min(1,glc.clientWidth/glc.clientHeight)),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw);v3.x=clamp(v3.x-dx*k*c);v3.z=clamp(v3.z+dx*k*s);v3.oy+=dy*k;return}
   if(pan){const k=1/(glc.clientHeight*v3.zoom*.65),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),mz=-dy*k/Math.max(.35,Math.sin(v3.pitch)),mx=-dx*k;v3.x=clamp(v3.x+c*mx+s*mz);v3.z=clamp(v3.z-s*mx+c*mz)}
   else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
 // Unreal-style keys in the 3D view: hold the right mouse button and use WASD to glide over the map, F frames the whole map
 {let rmb=false;const held={};glc.addEventListener('pointerdown',e=>{if(e.button===2)rmb=true});addEventListener('pointerup',e=>{if(e.button===2){rmb=false;for(const k in held)delete held[k]}});
  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
-  if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=1;schedule();return}
+  if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=v3.ortho?1.6:1;v3.oy=v3.ortho?surfaceY(getH((N-1)/2,(N-1)/2)):0;schedule();return}
   if(rmb&&'wasdqe'.includes(k)&&k.length===1){held[k]=true;e.preventDefault()}});
  addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
  let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
@@ -879,12 +1026,12 @@ function setTool(t){placeRound=false;if(t==='fhouse'||t==='fvillage'||t==='fsite
 const placing=()=>FEATURE_TOOLS.includes(tool)&&tool!=='fsel';
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t===tool&&placing()?'fsel':b.dataset.t));
 document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>global(b.dataset.g));
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-v]').forEach(o=>o.classList.toggle('on',o===b));$('v2').style.display=b.dataset.v==='3d'?'none':'';$('v3').style.display=b.dataset.v==='2d'?'none':'';schedule()});
+VP.init();
 for(const id of['radius','str','pden','eden','pfade','pspace','psize','pvary','pback','soft','target','step','scale','amp','rough','vert','smoothAmt','ftie'])$(id).addEventListener('input',()=>{labels();schedule()});
 for(const id of['maxH','water','colors','mapSize'])$(id).addEventListener('input',()=>{labels();paintAll()});
 for(const id of['maxH','water','mapSize','ftie'])$(id).addEventListener('change',()=>{if(hasFeatures())busy(refresh)});
 $('grid').onchange=schedule;
-$('resetView').onclick=()=>{Object.assign(v2,{x:.5,y:.5,z:1});Object.assign(v3,{yaw:.6,pitch:.75,zoom:1,x:.5,z:.5});schedule()};
+$('resetView').onclick=()=>{Object.assign(v2,{x:.5,y:.5,z:1});if(v3.ortho)VP.layout('3d');Object.assign(v3,{yaw:.6,pitch:.75,zoom:1,x:.5,z:.5,oy:0});schedule()};
 
 function allocate(n){N=n;H=new Float32Array(N*N);base.width=base.height=N;bctx=base.getContext('2d');img=bctx.createImageData(N,N);undoStack=[];redoStack=[];cursor=null;allocateFeatures();tiles=[];rebuildGL()}
 function resized(src,sn,n){const out=new Float32Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const sx=x*(sn-1)/(n-1),sy=y*(sn-1)/(n-1),X=Math.min(sn-2,sx|0),Y=Math.min(sn-2,sy|0),i=Y*sn+X;out[y*n+x]=lerp(lerp(src[i],src[i+1],sx-X),lerp(src[i+sn],src[i+sn+1],sx-X),sy-Y)}return out}
@@ -1249,15 +1396,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 inst;layout(location=2) in vec4 tint;
-uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;out vec3 c;
-void main(){vec2 t=(inst.xy*(n-1.)+.5)/n;float h=texture(hm,t).r;
+uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
+void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec2 t=(inst.xy*(n-1.)+.5)/n;float h=texture(hm,t).r;
 float k=cos(tint.w),s=sin(tint.w);
 vec3 q=vec3(inst.x-pan.x,(max(h,wl)-.2)*vs,inst.y-pan.y)+vec3((vert.x*k-vert.z*s)*inst.w,vert.y*inst.z,(vert.x*s+vert.z*k)*inst.w)*disp/mapm;
-q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
+q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=2.-q.z;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),(d-2.)*d*.5,d);c=vert.w<0.?vec3(.38,.28,.19)*-vert.w:tint.rgb*vert.w;}`));
+float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(vert.w<0.?vec3(.38,.28,.19):tint.rgb,abs(vert.w),inst.xy);if(vp.z==4.){c=vec3(.33,.76,.68)*abs(vert.w);if(inst.z<2.5)gl_Position=vec4(9,9,9,1);}}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
+precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   // detailed shapes, and simpler ones for when there are very many plants
   const meshes=[false,true].map(light=>Object.fromEntries(TREE_KINDS.map(kind=>[kind,treeTriangles(kind,light)])));
@@ -1279,7 +1427,7 @@ precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
   renderFigure=()=>{if(!$('showFig').checked)return;
     gl.bindBuffer(gl.ARRAY_BUFFER,fib);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array([figPos.x,figPos.z,1,1,1,.55,.12,0.6]));
     gl.useProgram(pr);gl.uniform1i(U.hm,0);gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
-    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('figMul').value);gl.uniform2f(U.pan,v3.x,v3.z);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('figMul').value);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     gl.bindVertexArray(fvao);gl.drawArraysInstanced(gl.TRIANGLES,0,figTris.length/4,1);gl.bindVertexArray(null)};
   let built=-1;
   renderPlants=()=>{
@@ -1290,7 +1438,7 @@ precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
         b.verts=set[b.shape].length/4;gl.bindBuffer(gl.ARRAY_BUFFER,b.vb);gl.bufferData(gl.ARRAY_BUFFER,set[b.shape],gl.STATIC_DRAW);
         b.count=out.length/8;gl.bindBuffer(gl.ARRAY_BUFFER,b.ib);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW)}}
     gl.useProgram(pr);gl.uniform1i(U.hm,0);gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
-    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('plantScale').value);gl.uniform2f(U.pan,v3.x,v3.z);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('plantScale').value);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     for(const b of batches)if(b.count){gl.bindVertexArray(b.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,b.verts,b.count)}
     gl.bindVertexArray(null);
   };
@@ -5344,7 +5492,8 @@ function paintFeatures(c){
   const m=mapM(),at=q=>toScreen([q[0]/m*(N-1),q[1]/m*(N-1)]),shown=FEATURE_TOOLS.includes(tool),px=devicePixelRatio,s=scale2()/m;
   const trace=(pts,close)=>{c.beginPath();pts.forEach((q,k)=>c[k?'lineTo':'moveTo'](...at(q)));if(close)c.closePath()};
   c.lineCap=c.lineJoin='round';
-  for(const p of pieces()){
+  for(const p0 of pieces()){
+    const p=VP.paint(p0);if(!p)continue;
     if(p.det===1&&(p.len+p.depth)*s<.9)continue;
     const[sx,sy]=at([p.x,p.y]),pad=(p.len+p.depth)*s+4;if(sx<-pad||sy<-pad||sx>map.width+pad||sy>map.height+pad)continue;
     const co=Math.cos(p.yaw),si=Math.sin(p.yaw),box=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[p.x+i*p.len/2*co-j*p.depth/2*si,p.y+i*p.len/2*si+j*p.depth/2*co]);
@@ -5387,15 +5536,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 place;layout(location=2) in vec4 size;layout(location=3) in vec4 tint;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;out vec3 c;
-void main(){float k=cos(size.w),s=sin(size.w);vec2 l=vec2(vert.x*size.x,vert.z*size.z);
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
+void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);float k=cos(size.w),s=sin(size.w);vec2 l=vec2(vert.x*size.x,vert.z*size.z);
 float ground=mix(place.z,place.w,vert.x+.5);
 vec3 q=vec3((place.x+l.x*k-l.y*s)/mapm-pan.x,(ground-.2)*vs+(vert.y*size.y+tint.w)/mapm,(place.y+l.x*s+l.y*k)/mapm-pan.y);
-q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
+q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=2.-q.z;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),(d-2.)*d*.5,d);c=tint.rgb*vert.w;}`));
+float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tint.rgb,vert.w,place.xy/mapm);}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
+precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   const batches=['box','gable','cyl','cone','dome','bank','ball',...DET.shapes].map(shape=>{const mesh=new Float32Array(prism(shape)),vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
@@ -5406,22 +5556,23 @@ precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
   gl.attachShader(mp,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 tone;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;out vec3 c;
-void main(){vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);
-q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
+void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);
+q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=2.-q.z;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),(d-2.)*d*.5,d);c=tone.rgb*tone.w;}`));
+float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tone.rgb,tone.w,vert.xy/mapm);}`));
   gl.attachShader(mp,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
+precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
   gl.linkProgram(mp);if(!gl.getProgramParameter(mp,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(mp));
   const MU={};for(const k of['yaw','pitch','zoom','vs','wl','aspect','mapm','pan'])MU[k]=gl.getUniformLocation(mp,k);
   const mvao=gl.createVertexArray(),mvb=gl.createBuffer();gl.bindVertexArray(mvao);gl.bindBuffer(gl.ARRAY_BUFFER,mvb);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,32,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,32,16);gl.bindVertexArray(null);
   let meshN=0;
-  const fillMeshes=all=>{const out=[];for(const p of all){if(p.shape!=='mesh')continue;const q=rgb(p.colour);MESHP.tris(p,(x,y,a,o,s)=>out.push(x,y,a,o,q[0]/255,q[1]/255,q[2]/255,s))}
+  const fillMeshes=all=>{const out=[];for(const p of all){if(p.shape!=='mesh'||VP.hide(p))continue;const q=rgb(VP.colourOf(p));MESHP.tris(p,(x,y,a,o,s)=>out.push(x,y,a,o,q[0]/255,q[1]/255,q[2]/255,s))}
     meshN=out.length/8;gl.bindBuffer(gl.ARRAY_BUFFER,mvb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW)};
   const drawMeshes=()=>{if(!meshN)return;gl.useProgram(mp);gl.uniform1f(MU.yaw,v3.yaw);gl.uniform1f(MU.pitch,v3.pitch);gl.uniform1f(MU.zoom,v3.zoom);gl.uniform1f(MU.vs,vscale());gl.uniform1f(MU.wl,+$('water').value);
-    gl.uniform1f(MU.aspect,glc.width/glc.height);gl.uniform1f(MU.mapm,mapM());gl.uniform2f(MU.pan,v3.x,v3.z);gl.bindVertexArray(mvao);gl.drawArrays(gl.TRIANGLES,0,meshN)};
+    gl.uniform1f(MU.aspect,glc.width/glc.height);gl.uniform1f(MU.mapm,mapM());gl.uniform2f(MU.pan,v3.x,v3.z);VP.uniforms(mp);gl.bindVertexArray(mvao);gl.drawArrays(gl.TRIANGLES,0,meshN)};
   let built='',solidStamp='',solids=[];
   renderPieces=()=>{
     const m=mapM(),marks=[];
@@ -5436,15 +5587,15 @@ precision mediump float;in vec3 c;out vec4 o;void main(){o=vec4(c,1);}`));
       if(sel&&sel.u===undefined&&sel.o.u!==undefined)mark(sel.o.u,sel.o.v,true);
     }
     markSolids(marks);sightSolids(marks);balanceSolids(marks);
-    const stamp=[featVersion,m,N,maxH(),tool,JSON.stringify(marks.map(p=>[p.x,p.y,p.z0,p.len,p.lift,p.colour]))].join();
+    const stamp=[VP.key(),featVersion,m,N,maxH(),tool,JSON.stringify(marks.map(p=>[p.x,p.y,p.z0,p.len,p.lift,p.colour]))].join();
     if(built!==stamp){built=stamp;const solidKey=[featVersion,m,N,maxH()].join();if(solidKey!==solidStamp){solidStamp=solidKey;solids=pieces()}const all=solids.concat(marks);
-      const by=new Map(batches.map(b=>[b.shape,[]])),tints=new Map();for(const p of all){const out=by.get(p.shape);if(!out)continue;let q=tints.get(p.colour);if(!q)tints.set(p.colour,q=rgb(p.colour));out.push(p.x,p.y,p.z0,p.z1,p.len,p.height,p.depth,p.yaw,q[0]/255,q[1]/255,q[2]/255,p.lift||0)}
+      const by=new Map(batches.map(b=>[b.shape,[]])),tints=new Map();for(const p of all){const out=by.get(p.shape);if(!out||VP.hide(p))continue;const col=VP.colourOf(p);let q=tints.get(col);if(!q)tints.set(col,q=rgb(col));out.push(p.x,p.y,p.z0,p.z1,p.len,p.height,p.depth,p.yaw,q[0]/255,q[1]/255,q[2]/255,p.lift||0)}
       for(const b of batches){const out=by.get(b.shape);
         b.count=out.length/12;gl.bindBuffer(gl.ARRAY_BUFFER,b.ib);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW)}
       fillMeshes(all)}
     if(!batches.some(b=>b.count)&&!meshN)return;
     gl.useProgram(pr);gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
-    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.mapm,m);gl.uniform2f(U.pan,v3.x,v3.z);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.mapm,m);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     for(const b of batches)if(b.count){gl.bindVertexArray(b.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,b.verts,b.count)}
     drawMeshes();
     gl.bindVertexArray(null);
@@ -7037,7 +7188,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys'),'',null,'','keyboard'],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
@@ -7351,8 +7502,8 @@ function draw3dLines(){
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
   const at=(q,lift=.8)=>{
-    const u=clamp(q[0]/m),v=clamp(q[1]/m),x=u-v3.x,y=surfaceY(getH(u*(N-1),v*(N-1)))+lift/mh*vs,z=v-v3.z;
-    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=2-(sp*y+cp*z1);
+    const u=clamp(q[0]/m),v=clamp(q[1]/m),x=u-v3.x,y=surfaceY(getH(u*(N-1),v*(N-1)))+lift/mh*vs-(v3.oy||0),z=v-v3.z;
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);
     if(d<.05)return null;
     return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]};
   // long straight pieces are cut up so that a line lies over the hills and not through them

@@ -18,6 +18,7 @@ run('src/patch_biomes.py')    # biome presets that recolour the whole map
 run('src/patch_sites.py')     # library buildings, sites, shops and dam walls
 run('src/patch_details.py')   # street details: traffic, lamps, benches, bins and more along the roads
 run('src/patch_bridges.py')   # each bridge is one mesh that follows its curve
+run('src/patch_viewport.py')  # Unreal-style viewport: Top / Front / 3D / Split, full screen, view modes
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition
