@@ -28,6 +28,12 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Plan editor Layout tab: Send to terrain…, name it, then place it in the terrain tool from the library.
 - [ ] Terrain Build tools > Damage brush: brush across a village, Shift-brush to repair, export and check ruins in Unreal.
 
+## 0e. Furnish every room (Building Maker)
+- [ ] Set Inside to Hollow, right-click > Furnish every room…, look through each floor in walk mode: nothing blocks doors or stairs, nothing tall stands in front of windows.
+- [ ] Move and delete some furnished pieces; press Furnish again and check only furnished pieces are replaced.
+- [ ] Add your own piece with a real mesh path (e.g. /Game/Props/SM_Crate), export, run the Unreal import script and check the meshes appear where the grey boxes were.
+- [ ] Check the exported FBX has only three furniture materials.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).

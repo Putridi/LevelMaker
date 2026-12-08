@@ -18,6 +18,9 @@
 
 **Reachability test**: BFS over (x,y,z) using the walk functions, union of grid sizes 0.3/0.22/0.12, doors forced open, bounding box, loop-based max/min. Lives in `tests/run_tests.js` (suite `maker walkable interiors`) and `tools/dev/reach.js`.
 
+## Furnishing (`src/studio/furnish.js`, `FURNISH`)
+`FURNISH.rooms(pieces)` finds floor levels (flat pieces), rasterises walls on a 0.2 m grid just under each floor's ceiling and at knee height (a cell solid high but free low is a doorway), flood-fills rooms and marks cells within about 1 m of a door as keep-clear. `types` names rooms (hall, bath, kitchen, bedroom, living; office/store for office styles). `place` puts each room's list against the room box sides only where the wall behind is solid both low and at the piece's height (so tall pieces avoid windows, nothing covers a door), with a clear strip in front. `run(it,opt)` first removes pieces with `auto:'furnish'`. Your own pieces (`studioMyFurniture`) get `swap:<mesh path>`; `fbxOf` leaves them out and the export writes `Gameplay/<name>_props.csv` for the Unreal import script.
+
 ## Physics (`src/studio/physics.js`, `PHYS.create(pieces, opts)`)
 Pipeline inside `create`:
 1. **Cut** big boxes into cells (default 1.8 m). Roof solids (`gable/hip/pyr/mono` ≥ 3 m) become **shells** via `roofShell`: each slope is a thin slab (0.24 m), cut on a 2.2 m plan grid; gable ends are thin plates. Panels carry `rf` data (slope id, normal, mass) and are light (480 kg/m³).

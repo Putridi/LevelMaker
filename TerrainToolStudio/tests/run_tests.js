@@ -710,6 +710,47 @@ const suites = {
     await p.close();
   },
 
+  async 'maker furnish every room'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await p.evaluate(() => { localStorage.removeItem('studioMyFurniture'); const s = $('interior'); s.value = '1'; s.dispatchEvent(new Event('change')); build(); });
+    await p.waitForTimeout(300);
+    const r = await p.evaluate(() => {
+      const it = cur(), base = it.pieces.length, res = furnishNow(), F = it.pieces.filter(q => q.auto === 'furnish');
+      const R = FURNISH.rooms(it.pieces.filter(q => q.auto !== 'furnish')), G = R.length ? R[0].G : null;
+      const inBox = (q, w) => { const c = Math.cos(-(w.yaw || 0)), s = Math.sin(-(w.yaw || 0)), dx = q[0] - w.x, dy = q[1] - w.y, lx = dx * c - dy * s, ly = dx * s + dy * c; return Math.abs(lx) < w.len / 2 - .02 && Math.abs(ly) < w.depth / 2 - .02; };
+      let hitWall = 0, inDoor = 0;
+      const solid = it.pieces.filter(q => q.auto !== 'furnish' && (q.kind === 'wall' || /stair/.test(q.kind || '') || /stair/.test(q.shape || '')));
+      for (const f of F) { const z = f.z + .3; if (solid.some(w => z > w.z && z < w.z + w.height && inBox([f.x, f.y], w))) hitWall++;
+        for (const rm of R) { if (Math.abs(rm.z0 - f.z) > .05) continue; const g = rm.G, i = Math.floor((f.x - g.x0) / g.c), j = Math.floor((f.y - g.y0) / g.c); if (rm.near.has ? rm.near.has(j * g.nx + i) : rm.near.includes(j * g.nx + i)) inDoor++; } }
+      const cols = new Set(F.map(q => q.colour)), roomsDone = res.rooms.filter(x => x.count).length, proper = res.rooms.filter(x => x.type !== 'hall').length;
+      furnishNow(); const F2 = it.pieces.filter(q => q.auto === 'furnish').length, total2 = it.pieces.length;
+      undoEdit(); const afterUndo = it.pieces.length;
+      return { base, placed: F.length, roomsDone, proper, rooms: res.rooms.length, hitWall, inDoor, cols: cols.size, F2, total2, total1: base + F.length, afterUndo, types: [...new Set(res.rooms.map(x => x.type))] };
+    });
+    ok('finds rooms in a hollow generated building', r.rooms >= 3, r);
+    ok('furnishes most proper rooms', r.placed > 5 && r.roomsDone >= Math.ceil(r.proper * .7), r);
+    ok('gives rooms several different types', r.types.length >= 3, r.types);
+    ok('no furniture inside a wall or stair', r.hitWall === 0, r);
+    ok('no furniture in a doorway zone', r.inDoor === 0, r);
+    ok('shared colours: at most 3 materials', r.cols <= 3, r.cols);
+    ok('Furnish again replaces only its own pieces', r.F2 === r.placed && r.total2 === r.total1, r);
+    ok('undo after re-furnishing gives the first furnished state back', r.afterUndo === r.total1, r);
+    const m = await p.evaluate(async () => {
+      FURNISH.saveMy([{ name: 'Crate', w: .8, d: .8, h: .8, rooms: ['store', 'kitchen', 'living', 'bedroom', 'office'], mesh: '/Game/Props/SM_Crate' }]);
+      furnishNow(); const it = cur(), S = it.pieces.filter(q => q.swap);
+      const t = fbxOf(it), keep = zip; let files = null; zip = async f => { files = f; return { size: 1 }; };
+      try { await exportAllRun([it]); } finally { zip = keep; }
+      const csv = (files || []).find(f => /_props\.csv$/.test(f[0]));
+      const moved = (() => { const q = it.pieces.find(x => x.auto === 'furnish'), x0 = q.x; mutate(() => { q.x += .5; }); return q.x - x0; })();
+      return { swaps: S.length, mesh: S[0] && S[0].swap, inCsv: !!csv && csv[1].includes('/Game/Props/SM_Crate'), csvRows: csv ? csv[1].trim().split('\n').length - 1 : 0, fbxHas: /Crate/.test(t), moved };
+    });
+    ok('your own furniture is placed with its mesh path', m.swaps > 0 && m.mesh === '/Game/Props/SM_Crate', m);
+    ok('your own furniture is listed in _props.csv, not in the FBX', m.inCsv && m.csvRows === m.swaps && !m.fbxHas, m);
+    ok('furnished pieces can still be moved', Math.abs(m.moved - .5) < 1e-6, m);
+    const d = await p.evaluate(() => { openFurnish(); const g = $('furnDlg'), src = [...document.scripts].map(x => x.textContent).join(''); return { menu: (src.match(/'Furnish every room…'/g) || []).length >= 2, dlg: !!g && /Your own furniture/.test(g.textContent) }; });
+    ok('Furnish dialog opens and is in the menus', d.menu && d.dlg, d);
+    await p.close();
+  },
   async 'maker plan editor: simple toolbar and moving stairs'(b) {
     const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
     await p.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300);

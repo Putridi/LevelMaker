@@ -915,11 +915,42 @@ for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.piec
 $('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
 $('ic').onchange=()=>mutate((it,ix)=>{for(const i of ix)it.pieces[i].colour=$('ic').value});
 
+/* ----- Furnish every room (src/studio/furnish.js) ----- */
+const FURN_OPT=(()=>{try{return{shared:true,mine:true,...JSON.parse(localStorage.getItem('studioFurnish')||'{}')}}catch(e){return{shared:true,mine:true}}})();
+function furnishNow(){const it=cur();if(!it){toast('Pick a building first');return null}let res=null;
+  mutate(it=>{res=FURNISH.run(it,FURN_OPT)});try{localStorage.setItem('studioFurnish',JSON.stringify(FURN_OPT))}catch(e){}
+  if(!res.rooms.length)toast('No rooms found. For generated buildings set Inside to "Hollow, with floors, rooms and stairs" first.');
+  else toast(`Furnished ${res.rooms.filter(r=>r.count).length} of ${res.rooms.length} rooms with ${res.placed} pieces. Move or delete any of them like other pieces; Furnish again replaces only these.`);
+  return res}
+function openFurnish(){let d=document.getElementById('furnDlg');if(d)d.remove();d=document.createElement('div');d.id='furnDlg';
+  d.style.cssText='position:fixed;z-index:96;left:50%;top:50%;transform:translate(-50%,-50%);background:#1d242b;border:1px solid #3d4752;border-radius:8px;box-shadow:0 10px 30px #000a;padding:14px 16px;width:min(560px,94vw);max-height:86vh;overflow:auto;font:12px system-ui,sans-serif;color:#dde';
+  const T=FURN_OPT.types||(FURN_OPT.types={}),tick=(label,get,set)=>{const l=document.createElement('label');l.style.cssText='display:flex;gap:8px;align-items:center;margin:4px 0';const i=document.createElement('input');i.type='checkbox';i.checked=get();i.onchange=()=>set(i.checked);l.append(i,document.createTextNode(label));return l};
+  const h=t=>{const e=document.createElement('h3');e.textContent=t;e.style.cssText='margin:10px 0 4px;font-size:13px';return e},p=t=>{const e=document.createElement('p');e.textContent=t;e.style.cssText='margin:4px 0;color:#aab';return e};
+  d.append(h('Furnish every room'),p('Finds the rooms on every floor and fills each with furniture that suits it: bedrooms, a kitchen, a bathroom, living rooms, offices and store rooms. Pieces stand against solid wall, never across a doorway or in front of a tall window, and leave the way to every door and stair clear. They are ordinary pieces: move, turn or delete them afterwards. Pressing Furnish again replaces only what it placed.'));
+  d.append(tick('Use three shared colours (keeps the export to three furniture materials)',()=>FURN_OPT.shared!==false,v=>FURN_OPT.shared=v));
+  d.append(h('Rooms to furnish'));for(const[k,v]of Object.entries(FURNISH.ROOMS))d.append(tick(v.label,()=>T[k]!==false,x=>T[k]=x));
+  d.append(h('Your own furniture'),p('Add your own pieces by size. They are placed like the others (as grey boxes here) and listed in Gameplay/<building>_props.csv; the Unreal import script puts your mesh (a content path such as /Game/Props/SM_Sofa) in their place and leaves them out of the building mesh.'));
+  d.append(tick('Place my own furniture as well',()=>FURN_OPT.mine!==false,v=>FURN_OPT.mine=v));
+  const list=document.createElement('div');d.append(list);
+  const draw=()=>{list.textContent='';const L=FURNISH.myFur();L.forEach((m,i)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:6px;align-items:center;margin:3px 0';const t=document.createElement('span');t.style.flex='1';t.textContent=`${m.name}  ${m.w} x ${m.d} x ${m.h} m  ·  ${(m.rooms||[]).join(', ')}${m.mesh?'  ·  '+m.mesh:''}`;const x=document.createElement('button');x.textContent='Remove';x.onclick=()=>{L.splice(i,1);FURNISH.saveMy(L);draw()};r.append(t,x);list.append(r)});
+    if(!L.length)list.append(p('None yet.'))};draw();
+  const add=document.createElement('div');add.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px';
+  const inp=(ph,w)=>{const i=document.createElement('input');i.placeholder=ph;i.style.cssText='min-width:0;'+(w?'grid-column:span '+w:'');add.append(i);return i};
+  const nm=inp('Name',2),mw=inp('Width m'),md=inp('Depth m'),mh=inp('Height m'),ms=inp('Unreal mesh path (optional)',3),rs=document.createElement('select');rs.multiple=true;rs.size=3;rs.style.gridColumn='span 4';
+  for(const[k,v]of Object.entries(FURNISH.ROOMS))rs.add(new Option(v.label,k));add.append(rs);
+  const ab=document.createElement('button');ab.textContent='Add to my furniture';ab.style.gridColumn='span 4';ab.onclick=()=>{const w=+mw.value,de=+md.value,hh=+mh.value,rooms=[...rs.selectedOptions].map(o=>o.value);
+    if(!nm.value.trim()||!(w>0&&de>0&&hh>0)||!rooms.length){toast('Give a name, width, depth and height, and pick at least one kind of room');return}
+    const L=FURNISH.myFur();L.push({name:nm.value.trim().slice(0,40),w,d:de,h:hh,rooms,mesh:ms.value.trim()});FURNISH.saveMy(L);nm.value=mw.value=md.value=mh.value=ms.value='';draw()};add.append(ab);d.append(add);
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';
+  const go=document.createElement('button');go.className='main';go.textContent='Furnish';go.onclick=()=>{d.remove();furnishNow()};
+  const clr=document.createElement('button');clr.textContent='Remove furnished pieces';clr.onclick=()=>{d.remove();mutate(it=>{it.pieces=it.pieces.filter(p=>p.auto!=='furnish')})};
+  const cl=document.createElement('button');cl.textContent='Close';cl.onclick=()=>d.remove();row.append(clr,cl,go);d.append(row);document.body.append(d)}
+
 /* ----- right-click menu ----- */
 const ctx=$('ctx');let ctxAt=null;
 function hideMenu(){ctx.style.display='none'}
 function openMenu(e){const it=cur();if(!it||PHY.on)return;const n=it.sel.size,S=(l,k,fn,on=true)=>({l,k,fn,on});
-  const rows=[S('Copy','Ctrl+C',copySel,n),S('Paste','Ctrl+V',()=>pasteAt(ctxAt),!!clip),S('Duplicate','Ctrl+D',dupSel,n),S('Delete','Del',delSel,n),null,
+  const rows=[S('Furnish every room…','',()=>openFurnish(),true),null,S('Copy','Ctrl+C',copySel,n),S('Paste','Ctrl+V',()=>pasteAt(ctxAt),!!clip),S('Duplicate','Ctrl+D',dupSel,n),S('Delete','Del',delSel,n),null,
     S('Mirror left-right','',()=>mirror('x'),n),S('Mirror front-back','',()=>mirror('y'),n),S('Mirror upside-down','',()=>mirror('z'),n),
     S('Mirror copy across the building (left-right)','',()=>mirror('x',true),n),S('Mirror copy across the building (front-back)','',()=>mirror('y',true),n),null,
     S('Turn 90° clockwise','',()=>turnSel(-90),n),S('Turn 90° anticlockwise','',()=>turnSel(90),n),S('Turn 180°','',()=>turnSel(180),n),S('Turn 45°','',()=>turnSel(45),n),S('Turn -45°','',()=>turnSel(-45),n),null,
@@ -1252,6 +1283,15 @@ for cf in glob.glob(os.path.join(ROOT, "Gameplay", "*_markers.csv")):
         cls = unreal.PlayerStart if row["kind"] == "spawn" else unreal.TargetPoint
         a = unreal.EditorLevelLibrary.spawn_actor_from_class(cls, loc, rot)
         a.set_actor_label(row["name"])
+for pf in glob.glob(os.path.join(ROOT, "Gameplay", "*_props.csv")):
+    for row in csv.DictReader(open(pf)):
+        mesh = unreal.EditorAssetLibrary.load_asset(row["mesh"]) if row["mesh"] else None
+        if mesh is None:
+            unreal.log_warning("Your furniture %s: no mesh at '%s', left out" % (row["name"], row["mesh"]))
+            continue
+        loc = unreal.Vector(float(row["x_cm"]), float(row["y_cm"]), float(row["z_cm"]))
+        a = unreal.EditorLevelLibrary.spawn_actor_from_object(mesh, loc, unreal.Rotator(0, float(row["yaw_deg"]), 0))
+        a.set_actor_label("Prop_" + row["name"])
 for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
     import json
     for l in json.load(open(jf)):
@@ -1271,7 +1311,7 @@ function fbxPack(name,pieces,o){const m=meshMode(),nh=o&&o.noHull;pieces=palAppl
   if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,nh?{...c.opts,hulls:[]}:c.opts)}
   if(m==='raw')return fbx(name,toParts(pieces).map(p=>nh?{...p,collide:false}:p),null,{raw:true});
   const ps=exportParts(pieces,optOn());return fbx(name,nh?ps.filter(p=>!p.hullOnly).map(p=>({...p,collide:false})):ps)}
-function fbxOf(it){return fbxPack(it.name,it.pieces)}
+function fbxOf(it){return fbxPack(it.name,it.pieces.filter(p=>!p.swap))}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -1334,6 +1374,9 @@ async function exportAllRun(list){list=list||items;
   const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
   for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push([`${dir}/${it.name}.fbx`,fbxOf(it)])}
   if(J)J.set(.6,'LODs, rooms and gameplay lists');
+  // your own furniture: where each piece goes, for the import script to place your mesh there
+  for(const it of list){const S=it.pieces.filter(p=>p.swap!==undefined);if(!S.length)continue;const f2=v=>(+v).toFixed(2);
+    files.push([`Gameplay/${it.name}_props.csv`,'name,mesh,x_cm,y_cm,z_cm,yaw_deg,length_cm,depth_cm,height_cm\r\n'+S.map(p=>[String(p.fur||'prop').replace(/^my:/,'').replace(/,/g,' '),p.swap||'',f2(p.x*100),f2(p.y*100),f2(p.z*100),f2((p.yaw||0)*180/Math.PI),f2(p.len*100),f2(p.depth*100),f2(p.height*100)].join(',')).join('\r\n')+'\r\n'])}
   for(const it of list){if(!it.info||!it.info.interior)continue;const I={markers:[],rooms:[],doors:[],lights:[],stairsL:[],...it.info},n=it.name,f2=v=>(+v).toFixed(2);   // generated hollow buildings have no room lists
     if(I.markers.length)files.push([`Gameplay/${n}_markers.csv`,'name,kind,floor,x_cm,y_cm,z_cm,yaw_deg\r\n'+I.markers.map(m=>[m.name,m.kind,m.floor,f2(m.x*100),f2(m.y*100),f2(m.z*100),f2(m.yaw*180/Math.PI)].join(',')).join('\r\n')+'\r\n']);
     files.push([`Gameplay/${n}_rooms.csv`,'id,type,floor,min_x_cm,min_y_cm,max_x_cm,max_y_cm,min_z_cm,max_z_cm\r\n'+I.rooms.map(r=>[r.id,r.type||'',r.floor,r.x0,r.y0,r.x1,r.y1,r.z0,r.z1].map(v=>typeof v==='number'?f2(v*100):v).join(',')).join('\r\n')+'\r\n']);
@@ -2449,7 +2492,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   const press=id=>()=>$(id)&&$(id).click();
   $('menus').append(
     menu('File',()=>[['Save project',()=>saveProject(false),'Ctrl+S',null,'','save'],['Save project as…',()=>saveProject(true),'Ctrl+Shift+S'],['Open project…',press('openProj'),'Ctrl+O',null,'','open'],...recentItems(),null,['Open the plan editor',press('tbPlan'),'',null,'','plan'],null,['Start screen (recent projects and templates)',()=>Studio.home(),'',null,'','home']]),
-    menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],['History…',()=>openHistory($('histBtn')),'Ctrl+H'],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
+    menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],['History…',()=>openHistory($('histBtn')),'Ctrl+H'],['Furnish every room…',()=>openFurnish(),''],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
     menu('View',[['Physics',press('phBtn')],['Walk',press('walkBtn')],['Fly camera',press('flyBtn')],['Reset view',press('frame'),'F'],null,['1.7 m person',press('figBtn')],['Painted trail',press('trailBtn')],['Fast orbit',press('draftBtn')],['Street preview',press('streetBtn')],null,['Screenshot',press('shotBtn')],['Turntable video',press('turnBtn')]]),
     menu('Window',()=>dock.menu(toast)),
     menu('Export',[['Get it into Unreal… (guided)',()=>makerWizard(),'',null,'Step by step: checks the buildings, exports the pack and lists the import steps with a tick for each.','wand'],null,['Export FBX pack…',press('all'),'',null,'','export'],['Selected building (.fbx)',press('one')],['Street (.zip)',press('streetExp')],null,['Send to terrain library…',press('toTerrain'),'',null,'Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites']]),
