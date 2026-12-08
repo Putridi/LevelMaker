@@ -394,7 +394,7 @@ const suites = {
     const drag = async (p, sel, x, y) => { const bb = await (await p.$(sel)).boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 30, bb.y + 30, { steps: 4 }); await p.mouse.move(x, y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300); };
     const root = p => p.evaluate(k => JSON.parse(localStorage.getItem(k)).root, 'studioLayout:terrain');
     let p = await page(b, 'er2.html', { gl: false, w: 1500, h: 900 });
-    ok('terrain: four panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'details,modes,outliner,viewport');
+    ok('terrain: five panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'details,modes,outliner,problems,viewport');
     ok('terrain: no explanation paragraphs left in the mode panels', await p.evaluate(() => [...document.querySelectorAll('#modePanel p')].filter(e => !e.id && !e.closest('#ffields,#editBox,.keep') && e.textContent.trim().length > 20 && e.offsetParent).length === 0));
     const vp = await (await p.$('.dk-stack:has([data-panel=viewport])')).boundingBox();
     await drag(p, '.dk-tab[data-panel=outliner]', vp.x + 30, vp.y + vp.height / 2);
@@ -403,7 +403,9 @@ const suites = {
     await drag(p, '.dk-tab[data-panel=details]', 700, 14);
     ok('terrain: a tab dropped outside the panels floats', (await p.$$('.dk-float')).length === 1);
     await p.reload(); await p.waitForTimeout(1200);
-    ok('terrain: the layout comes back after a reload', (await p.$$('.dk-float')).length === 1 && JSON.stringify((await root(p)).k.map(n => n.t && n.t[0])) === JSON.stringify(r1.k.filter(n => !(n.t && n.t[0] === 'details')).map(n => n.t && n.t[0])));
+    const flat = n => n.t ? n.t.slice() : [].concat(...n.k.map(flat));
+    const r2 = await root(p);
+    ok('terrain: the layout comes back after a reload', (await p.$$('.dk-float')).length === 1 && JSON.stringify(flat(r2)) === JSON.stringify(flat(r1).filter(id => id !== 'details')), { before: flat(r1), after: flat(r2) });
     const bar = await (await p.$('.dk-stack:has([data-panel=modes]) .dk-bar')).boundingBox();
     await drag(p, '.dk-tab[data-panel=details]', bar.x + bar.width - 40, bar.y + bar.height / 2);
     ok('terrain: a tab dropped on a tab row joins it', (await p.$$('.dk-float')).length === 0 && JSON.stringify((await root(p)).k.find(n => n.t && n.t.includes('modes')).t) === '["modes","details"]');
@@ -422,7 +424,7 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
     p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
-    ok('maker: five panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'building,destruction,details,variants,viewport');
+    ok('maker: six panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'building,destruction,details,problems,variants,viewport');
     ok('maker: no explanation notes left in the panels', await p.evaluate(() => [...document.querySelectorAll('.dpanel p.note')].filter(e => e.offsetParent).length === 0));
     await p.click('#phGo'); await p.waitForTimeout(400);
     ok('maker: Start physics shows the physics controls', await p.isVisible('#phFreeze') && await p.isVisible('#selEmpty'));
