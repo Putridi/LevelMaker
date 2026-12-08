@@ -3906,7 +3906,7 @@ function makeStreet(){const b=items.filter(i=>i.info.shape!=='kit'&&i.info.style
 // ---- view modes of the building viewport (Lit, Unlit, Clay, Wireframe, Collision) ----
 let VMODE=(()=>{try{return localStorage.getItem('studioViewMode')||'lit'}catch(e){return'lit'}})();
 // whether a piece gets collision in the export (the same test as compileExport)
-function pieceCollides(p){if(!p||(!p.collide&&!p.ecol)||p.kind==='marker'||p.kind==='light')return false;if(typeof smallDebris==='function'&&smallDebris(p))return false;
+function pieceCollides(p){if(!p||(p.collide===false&&!p.ecol)||p.kind==='marker'||p.kind==='light')return false;if(typeof smallDebris==='function'&&smallDebris(p))return false;
   if(p.kind==='furniture'||p.kind==='prop')return(p.len||0)*(p.depth||0)*(p.height||0)>=.25;return true}
 function vmCol(pl,item,lit){const m=VMODE;
   if(m==='unlit')return shadeHex(pl.colour,1);if(m==='clay')return shadeHex('#c8c3b8',pl.shade*lit);if(m==='wire')return GLR.ok&&!GLR.disabled?[24,28,34]:shadeHex('#39424c',pl.shade*1.4);
