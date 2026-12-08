@@ -510,7 +510,7 @@ function generate(){
     else if(type==='desert')h=.18+t*amp*.55;
     else if(type==='plateau'){const k=t*4,f=k-Math.floor(k);h=.16+(Math.floor(k)+sstep(.7,.95,f))/4*amp*.9+t*.03}
     else if(type==='valley'){const c=.5+(fbm(m,v*2.5,3.3,.5,4)-.5)*.7,d=Math.abs(u-c),w=sstep(.02,.35,d);h=.14+w*(.1+t*amp*.7)+t*.03-(1-sstep(.012,.04,d))*.07}
-    else if(type==='island'){const d=Math.hypot(u-.5,v-.5)*2+(fbm(m,u*4,v*4,.55,5)-.5)*.7,f=1-sstep(.45,.95,d);h=.04+f*(.12+t*t*amp*.7)}
+    else if(type==='island'){const d=hyp(u-.5,v-.5)*2+(fbm(m,u*4,v*4,.55,5)-.5)*.7,f=1-sstep(.45,.95,d);h=.04+f*(.12+t*t*amp*.7)}
     else{const shore=.7+(fbm(m,u*3,1.7,.5,5)-.5)*.14,d=shore-v,beach=sstep(-.12,.06,d)*.1,inland=sstep(.07,.17,d);h=.05+beach+inland*(.05+t*amp*.45)}
     H[i]=clamp(h);
   }
@@ -518,7 +518,10 @@ function generate(){
 }
 
 /* ---------- helpers ---------- */
-function each(cx,cy,r,fn){for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(N-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(N-1,Math.ceil(cx+r));x++){const d=Math.hypot(x-cx,y-cy)/r;if(d<1)fn(y*N+x,d,x,y)}}
+function hyp(a,b){return Math.sqrt(a*a+b*b)}
+function each(cx,cy,r,fn){if(!(r>0))return;const r2=r*r,x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(N-1,Math.ceil(cx+r));
+  for(let y=Math.max(0,Math.floor(cy-r)),y1=Math.min(N-1,Math.ceil(cy+r));y<=y1;y++){const dy=y-cy,dy2=dy*dy;if(dy2>=r2)continue;const row=y*N;
+    for(let x=x0;x<=x1;x++){const dx=x-cx,q=dx*dx+dy2;if(q<r2)fn(row+x,Math.sqrt(q)/r,x,y)}}}
 function getH(x,y){x=clamp(x,0,N-1.001);y=clamp(y,0,N-1.001);const X=x|0,Y=y|0,i=Y*N+X;return lerp(lerp(H[i],H[i+1],x-X),lerp(H[i+N],H[i+N+1],x-X),y-Y)}
 // box average of a rectangle, computed from a running-sum table so large kernels stay fast
 function blurred(x0,y0,x1,y1,k){
@@ -539,7 +542,7 @@ function erosion(drops,spawn,rand){
     for(let s=0;s<life;s++){
       const X=x|0,Y=y|0,fx=x-X,fy=y-Y,i=Y*N+X;
       const gx=lerp(H[i+1]-H[i],H[i+N+1]-H[i+N],fy),gy=lerp(H[i+N]-H[i],H[i+N+1]-H[i+1],fx),h=getH(x,y);
-      dx=dx*.1-gx*.9;dy=dy*.1-gy*.9;const l=Math.hypot(dx,dy);if(l<1e-9)break;dx/=l;dy/=l;
+      dx=dx*.1-gx*.9;dy=dy*.1-gy*.9;const l=hyp(dx,dy);if(l<1e-9)break;dx/=l;dy/=l;
       const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=N-1||ny>=N-1)break;
       const dh=getH(nx,ny)-h,cap=Math.max(-dh,.002*k)*vel*water*4;
       if(sed>cap||dh>0){const dep=dh>0?Math.min(dh,sed):(sed-cap)*.3;sed-=dep;add(x,y,dep)}
@@ -618,7 +621,7 @@ function dab(x,y){
 function stamp(x,y){
   const r=radiusPx(),s=+$('str').value,dir=reverse?-1:1,rm=radiusM(),n=noiseMaker(Math.random()*1e6|0);
   each(x,y,r*1.35,(i,_,px,py)=>{
-    const dx=(px-x)/r,dy=(py-y)/r,wob=fbm(n,dx*2,dy*2,.55,5)-.5,d=Math.hypot(dx,dy);let add=0;
+    const dx=(px-x)/r,dy=(py-y)/r,wob=fbm(n,dx*2,dy*2,.55,5)-.5,d=hyp(dx,dy);let add=0;
     if(tool==='hill'){const e=clamp(d+wob*.35);add=(1-sstep(0,1,e))*Math.min(.7,rm*s*.45/maxH())}
     else if(tool==='peak'){const e=clamp(d+wob*.6),ridge=1-Math.abs(fbm(n,dx*3.5+9,dy*3.5,.6,6)*2-1);add=Math.pow(1-e,1.6)*(.45+ridge*ridge*.85)*Math.min(.9,rm*s*.9/maxH())}
     else{const e=d+wob*.15,dp=Math.min(.4,rm*s*.5/maxH());add=(e<1?-dp*(1-e*e):0)+dp*.35*Math.exp(-((e-1)**2)*22)}
@@ -626,7 +629,7 @@ function stamp(x,y){
   mark(x,y,r*1.35);
 }
 
-function resample(pts,step){const out=[pts[0]];let p=pts[0];for(const q of pts.slice(1)){let d;while((d=Math.hypot(q[0]-p[0],q[1]-p[1]))>=step){p=[p[0]+(q[0]-p[0])/d*step,p[1]+(q[1]-p[1])/d*step];out.push(p)}}return out}
+function resample(pts,step){const out=[pts[0]];let p=pts[0];for(const q of pts.slice(1)){let d;while((d=hyp(q[0]-p[0],q[1]-p[1]))>=step){p=[p[0]+(q[0]-p[0])/d*step,p[1]+(q[1]-p[1])/d*step];out.push(p)}}return out}
 function applyLine(pts){
   if(tool==='hedge')return hedgerow(pts);
   const r=radiusPx(),s=+$('str').value,soft=+$('soft').value;
@@ -636,7 +639,7 @@ function applyLine(pts){
   if(tool==='trench'){
     const seg=Math.max(8,14/cellM(),w*4),amp=seg*.22;let len=0;
     P=resample(P,1);
-    P=P.map((p,k)=>{const a=P[Math.max(0,k-3)],b=P[Math.min(P.length-1,k+3)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;if(k)len+=Math.hypot(p[0]-P[k-1][0],p[1]-P[k-1][1]);
+    P=P.map((p,k)=>{const a=P[Math.max(0,k-3)],b=P[Math.min(P.length-1,k+3)],l=hyp(b[0]-a[0],b[1]-a[1])||1;if(k)len+=hyp(p[0]-P[k-1][0],p[1]-P[k-1][1]);
       const f=(len%seg)/seg,z=(Math.floor(len/seg)%2?1:-1)*Math.min(1,Math.min(f,1-f)*4)*amp;return[p[0]-(b[1]-a[1])/l*z,p[1]+(b[0]-a[0])/l*z]});
     P=resample(P,Math.max(1,w/3));
   }
@@ -649,7 +652,7 @@ function applyLine(pts){
   // distance to each path segment, with the profile interpolated along it (no stepping)
   for(let k=0;k<P.length-1;k++){const a=P[k],b=P[k+1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey||1;
     box=[Math.min(box[0],a[0],b[0]),Math.min(box[1],a[1],b[1]),Math.max(box[2],a[0],b[0]),Math.max(box[3],a[1],b[1])];
-    each(a[0],a[1],outer+Math.sqrt(L)+1,(i,_,x,y)=>{const t=clamp(((x-a[0])*ex+(y-a[1])*ey)/L),d=Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t);
+    each(a[0],a[1],outer+Math.sqrt(L)+1,(i,_,x,y)=>{const t=clamp(((x-a[0])*ex+(y-a[1])*ey)/L),d=hyp(x-a[0]-ex*t,y-a[1]-ey*t);
       if(d<outer&&d<best[i]){best[i]=d;target[i]=lerp(prof[k],prof[k+1],t)}})}
   const x0=Math.max(0,Math.floor(box[0]-outer)),x1=Math.min(N-1,Math.ceil(box[2]+outer)),y0=Math.max(0,Math.floor(box[1]-outer)),y1=Math.min(N-1,Math.ceil(box[3]+outer));
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*N+x,d=best[i];if(d>1e8)continue;
@@ -673,7 +676,7 @@ function beginEdit(p,e){
 }
 function brushLoop(){
   if(!editing||LINES.includes(tool)||FEATURE_TOOLS.includes(tool)){looping=false;return}
-  if(cursor){const r=radiusPx(),dx=cursor[0]-lastDab[0],dy=cursor[1]-lastDab[1],n=Math.min(12,Math.floor(Math.hypot(dx,dy)/Math.max(1,r*.35)));
+  if(cursor){const r=radiusPx(),dx=cursor[0]-lastDab[0],dy=cursor[1]-lastDab[1],n=Math.min(12,Math.floor(hyp(dx,dy)/Math.max(1,r*.35)));
     if(n){for(let k=1;k<=n;k++)dab(lastDab[0]+dx*k/n,lastDab[1]+dy*k/n);lastDab=cursor}else dab(...cursor)}
   requestAnimationFrame(brushLoop);
 }
@@ -749,7 +752,7 @@ function materialColour(W,x,y){
     r+=w*q[0]*k;g+=w*q[1]*k;b+=w*q[2]*k}
   return[r,g,b];
 }
-const slopeAt=(x,y)=>{const mh=maxH(),c=2*cellM(),dx=(H[y*N+Math.min(N-1,x+1)]-H[y*N+Math.max(0,x-1)])*mh/c,dy=(H[Math.min(N-1,y+1)*N+x]-H[Math.max(0,y-1)*N+x])*mh/c;return[dx,dy,Math.atan(Math.hypot(dx,dy))*57.2958]};
+const slopeAt=(x,y)=>{const mh=maxH(),c=2*cellM(),dx=(H[y*N+Math.min(N-1,x+1)]-H[y*N+Math.max(0,x-1)])*mh/c,dy=(H[Math.min(N-1,y+1)*N+x]-H[Math.max(0,y-1)*N+x])*mh/c;return[dx,dy,Math.atan(hyp(dx,dy))*57.2958]};
 
 /* ---------- colours ---------- */
 const map=$('map'),mctx=map.getContext('2d'),base=document.createElement('canvas');
@@ -762,12 +765,12 @@ function colourRect(x0,y0,x1,y1){
     const sh=clamp(.82+(dx+dy)*.75/Math.sqrt(1+dx*dx+dy*dy),.38,1.3);let r,g,b;
     if(coarse>1){const o=((y-y%coarse)*N+x-x%coarse)*4;if(o!==i*4&&o>=(y0*N+x0)*4&&x-x%coarse>=x0){d.copyWithin(i*4,o,o+4);continue}}
     if(mode==='gray'){r=g=b=h*255}
-    else if(solo){W.solo=0;weightsAt(x,y,h,Math.atan(Math.hypot(dx,dy))*57.2958,W);r=lerp(55,255,W.solo)*sh;g=lerp(58,80,W.solo)*sh;b=lerp(64,200,W.solo)*sh}
+    else if(solo){W.solo=0;weightsAt(x,y,h,Math.atan(hyp(dx,dy))*57.2958,W);r=lerp(55,255,W.solo)*sh;g=lerp(58,80,W.solo)*sh;b=lerp(64,200,W.solo)*sh}
     else if(h<wl){const t=clamp((wl-h)*9);r=lerp(80,25,t);g=lerp(135,60,t);b=lerp(160,105,t)}
-    else if(mode==='paint'){weightsAt(x,y,h,Math.atan(Math.hypot(dx,dy))*57.2958,W);const c=materialColour(W,x,y);r=c[0]*sh;g=c[1]*sh;b=c[2]*sh}
+    else if(mode==='paint'){weightsAt(x,y,h,Math.atan(hyp(dx,dy))*57.2958,W);const c=materialColour(W,x,y);r=c[0]*sh;g=c[1]*sh;b=c[2]*sh}
     else{const e=h-wl;let a,c,t;
       if(e<.014){a=c=pal[0];t=0}else if(e<.25){a=pal[1];c=pal[2];t=e/.25}else if(e<.55){a=pal[2];c=pal[3];t=(e-.25)/.3}else{a=pal[3];c=pal[4];t=clamp((e-.55)*4)}
-      const k=sstep(.58,.9,Math.hypot(dx,dy));   // rock from about 30 to 42 degrees
+      const k=sstep(.58,.9,hyp(dx,dy));   // rock from about 30 to 42 degrees
       r=lerp(lerp(a[0],c[0],t),112,k)*sh;g=lerp(lerp(a[1],c[1],t),104,k)*sh;b=lerp(lerp(a[2],c[2],t),94,k)*sh}
     if(showGrow){const list=chosen(),ok=list.some(t=>!blockedBy(t,x,y));r=lerp(r,ok?70:215,.55);g=lerp(g,ok?225:60,.55);b=lerp(b,ok?110:55,.55)}
     if(VP.state.mode!=='lit'&&mode!=='gray')[r,g,b]=VP.ground(r,g,b,sh,x,y,h<wl);
@@ -1020,7 +1023,7 @@ function bindView(c,toPoint,drag,zoom){
   let nav=null;
   c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);
     if(e.button===0){const p=toPoint(e);if(p){moveEdit(p);beginEdit(p,e)}}else nav={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.button===1||e.shiftKey,button:e.button,moved:false}};
-  c.onpointermove=e=>{if(nav){nav.moved=nav.moved||Math.hypot(e.clientX-nav.x0,e.clientY-nav.y0)>5;if(nav.moved){drag(e.clientX-nav.x,e.clientY-nav.y,nav.pan);nav.x=e.clientX;nav.y=e.clientY;schedule()}}else{reverse=e.shiftKey;moveEdit(toPoint(e))}};
+  c.onpointermove=e=>{if(nav){nav.moved=nav.moved||hyp(e.clientX-nav.x0,e.clientY-nav.y0)>5;if(nav.moved){drag(e.clientX-nav.x,e.clientY-nav.y,nav.pan);nav.x=e.clientX;nav.y=e.clientY;schedule()}}else{reverse=e.shiftKey;moveEdit(toPoint(e))}};
   c.onpointerup=e=>{if(nav){if(e.button===nav.button){const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&mapContext(e,toPoint(e))){}else if(click&&placing()){endEdit();sel=null;setTool('fsel')}}}else endEdit()};
   c.onpointercancel=()=>{nav=null;endEdit(true)};
   c.onpointerleave=()=>{if(!editing){cursor=null;schedule()}};
@@ -1079,7 +1082,7 @@ const GZ=(()=>{
       const end=a=>[O[0]+a[0]*L*s,O[1]+a[1]*L*s];return{view,O,L,s,X:end(A.x),Y:end(A.y),Z:null,A}}
     if(!glc.clientWidth||$('v3').style.display==='none')return null;
     const h0=lift+top,O=P3(o.u,o.v,h0);if(!O)return null;
-    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(Math.hypot(one[0]-O[0],one[1]-O[1])+Math.hypot(two[0]-O[0],two[1]-O[1]))/2);
+    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(hyp(one[0]-O[0],one[1]-O[1])+hyp(two[0]-O[0],two[1]-O[1]))/2);
     const L=95*devicePixelRatio/px,A=axesOf(o),end=a=>P3(o.u+a[0]*L/m,o.v+a[1]*L/m,h0);
     return{view,O,L,s:px,X:end(A.x),Y:end(A.y),Z:P3(o.u,o.v,h0+L),A,h0}}
 
@@ -1087,7 +1090,7 @@ const GZ=(()=>{
   function draw(c,f){
     if(!f||st.mode==='select')return;const o=target(),px=devicePixelRatio,line=(a,b,col,w=2.5)=>{if(!a||!b)return;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle='#000b';c.lineWidth=(w+2)*px;c.stroke();c.strokeStyle=col;c.lineWidth=w*px;c.stroke()};
     const colour=k=>hot===k||drag&&drag.k===k?COL.hot:COL[k];
-    const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
+    const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=hyp(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
       if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
       c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
     c.lineCap='round';
@@ -1110,7 +1113,7 @@ const GZ=(()=>{
   const draw2d=c=>draw(c,frame('2d'));
 
   /* ---- picking a handle ---- */
-  const segD=(p,a,b)=>{if(!a||!b)return 1e9;const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t)};
+  const segD=(p,a,b)=>{if(!a||!b)return 1e9;const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return hyp(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t)};
   function handleAt(f,p){
     if(!f||st.mode==='select')return null;const o=target(),r=9*devicePixelRatio;
     if(st.mode==='rotate'){if(!angleKey(o))return null;const R=ring(f);for(let i=0;i<R.length;i++)if(segD(p,R[i],R[(i+1)%R.length])<r)return'z';return null}
@@ -1226,15 +1229,15 @@ const MS=(()=>{
   // the nearest road edge: where to stand the building and which way it faces
   function roadSnap(b,reach){
     const m=mapM(),X=b.u*m,Y=b.v*m,gap=Math.max(1,+(opt.house&&opt.house.margin)||2);let best=null;
-    for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const a=s.line[j],c=s.line[j+1],tx=c[0]-a[0],ty=c[1]-a[1],L=Math.hypot(tx,ty)||1;
+    for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const a=s.line[j],c=s.line[j+1],tx=c[0]-a[0],ty=c[1]-a[1],L=hyp(tx,ty)||1;
       const t=Math.max(0,Math.min(1,((X-a[0])*tx+(Y-a[1])*ty)/(L*L))),qx=a[0]+tx*t,qy=a[1]+ty*t,side=(tx*(Y-a[1])-ty*(X-a[0]))>0?1:-1;
-      const nx=-ty/L*side,ny=tx/L*side,want=s.half+gap+b.d/2,d=Math.hypot(X-qx,Y-qy);
+      const nx=-ty/L*side,ny=tx/L*side,want=s.half+gap+b.d/2,d=hyp(X-qx,Y-qy);
       if(Math.abs(d-want)<reach&&(!best||Math.abs(d-want)<best.err))best={err:Math.abs(d-want),u:(qx+nx*want)/m,v:(qy+ny*want)/m,rot:Math.atan2(-ty*side,-tx*side)}}
     return best}
   // another building close by: turn to match it and slide so the walls touch
   function buildingSnap(b,reach){
     const m=mapM();let best=null;
-    for(const o of features.buildings){if(o===b||items.some(it=>it.o===o))continue;const D=Math.hypot(o.u-b.u,o.v-b.v)*m;if(D>(o.w+o.d+b.w+b.d)/2+reach)continue;
+    for(const o of features.buildings){if(o===b||items.some(it=>it.o===o))continue;const D=hyp(o.u-b.u,o.v-b.v)*m;if(D>(o.w+o.d+b.w+b.d)/2+reach)continue;
       // the turn of b that is closest to o's, in quarter turns
       const q=Math.round((b.rot-o.rot)/(Math.PI/2)),rot=o.rot+q*Math.PI/2,swap=Math.abs(q)%2===1,bw=swap?b.d:b.w,bd=swap?b.w:b.d;
       if(Math.abs(Math.atan2(Math.sin(b.rot-rot),Math.cos(b.rot-rot)))>.26)continue;
@@ -1279,7 +1282,7 @@ const MS=(()=>{
   function move(p){
     if(!drag||!p)return false;const u=p[0]/(N-1),v=p[1]/(N-1);
     if(drag.box){drag.b=[u,v];schedule();return true}
-    if(drag.group){const du=u-drag.u,dv=v-drag.v;if(!drag.moved){if(Math.hypot(du,dv)*mapM()<1)return true;pushUndo();drag.moved=true;grab()}
+    if(drag.group){const du=u-drag.u,dv=v-drag.v;if(!drag.moved){if(hyp(du,dv)*mapM()<1)return true;pushUndo();drag.moved=true;grab()}
       proxy.u=start.c[0]+du;proxy.v=start.c[1]+dv;apply();schedule();return true}
     return false}
   function up(){
@@ -1487,7 +1490,7 @@ function near(u,v,radius,fn){
   if(bucketMap!==mapM())rebuildBuckets();
   const m=mapM(),x=u*m,y=v*m;
   for(let i=Math.floor((x-radius)/BUCKET);i<=Math.floor((x+radius)/BUCKET);i++)for(let j=Math.floor((y-radius)/BUCKET);j<=Math.floor((y+radius)/BUCKET);j++){
-    const b=buckets.get(key(i,j));if(b)for(const p of b){const d=Math.hypot(p[0]*m-x,p[1]*m-y);if(d<=radius&&fn(p,d)===false)return false}}
+    const b=buckets.get(key(i,j));if(b)for(const p of b){const d=hyp(p[0]*m-x,p[1]*m-y);if(d<=radius&&fn(p,d)===false)return false}}
   return true;
 }
 function plantsChanged(rebuild){if(rebuild)rebuildBuckets();plantVersion++;touch();foliageInfo();schedule()}
@@ -1520,7 +1523,7 @@ function crowded(u,v,back){
   const m=mapM(),x=u*m,y=v*m,taken=(X,Y)=>occ[cellAt(X,Y)];
   if(taken(x,y))return true;
   for(let d=back;d>0;d-=Math.max(1,cellM()))for(let k=0;k<12;k++)if(taken(x+Math.cos(k*.5236)*d,y+Math.sin(k*.5236)*d))return true;
-  return features.walls.some(w=>w.kind!=='power'&&w.pts.some((q,i)=>{if(!i)return false;const a=w.pts[i-1],ex=(q[0]-a[0])*m,ey=(q[1]-a[1])*m,t=clamp(((x-a[0]*m)*ex+(y-a[1]*m)*ey)/(ex*ex+ey*ey||1));return Math.hypot(x-a[0]*m-ex*t,y-a[1]*m-ey*t)<back}));
+  return features.walls.some(w=>w.kind!=='power'&&w.pts.some((q,i)=>{if(!i)return false;const a=w.pts[i-1],ex=(q[0]-a[0])*m,ey=(q[1]-a[1])*m,t=clamp(((x-a[0]*m)*ex+(y-a[1]*m)*ey)/(ex*ex+ey*ey||1));return hyp(x-a[0]*m-ex*t,y-a[1]*m-ey*t)<back}));
 }
 $('brushReset').onclick=()=>{for(const[id,v]of[['pden',100],['eden',100],['pfade',0],['pspace',100],['psize',100],['pvary',100],['pback',0]])$(id).value=v;labels();touch()};
 function densityNote(){
@@ -1642,7 +1645,7 @@ const treeKind=t=>t.shape==='leaf'&&t.height>t.width*2.4?'column':t.shape;
 function treeModel(kind,light){
   const r=rng(kind.length*7919+kind.charCodeAt(0)),parts=[];
   // a lumpy twenty-sided clump of leaves
-  const clump=(cx,cy,cz,rx,ry,shade)=>{const g=1.618034,k=1/Math.hypot(1,g),turn=r()*6.283,c=Math.cos(turn),sn=Math.sin(turn);
+  const clump=(cx,cy,cz,rx,ry,shade)=>{const g=1.618034,k=1/hyp(1,g),turn=r()*6.283,c=Math.cos(turn),sn=Math.sin(turn);
     const v=[[-1,g,0],[1,g,0],[-1,-g,0],[1,-g,0],[0,-1,g],[0,1,g],[0,-1,-g],[0,1,-g],[g,0,-1],[g,0,1],[-g,0,-1],[-g,0,1]].map(([x,y,z])=>{const j=(.8+r()*.42)*k;return[cx+(x*c-z*sn)*j*rx,cy+y*j*ry,cz+(x*sn+z*c)*j*rx]});
     parts.push({leaf:true,shade,v,f:[[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]]})};
   // a tapering stem or branch from one point to another
@@ -2477,15 +2480,15 @@ function lay(out){
   const roads=[];
   for(const p of features.paths){
     if(!p.pts||p.pts.length<2)continue;const dug=isDug(p),half=(p.width||3)/2,S=spline(p.pts,2);
-    for(let k=1;k<S.length;k++){const a=S[k-1],b=S[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.01)continue;const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<bx0-half-5||x>bx1+half+5||y<by0-half-5||y>by1+half+5)continue;mark(x,y,L+.6,half*2+(dug?2:.2),Math.atan2(b[1]-a[1],b[0]-a[0]),dug?4:2,cell*(dug?.5:.15))}
+    for(let k=1;k<S.length;k++){const a=S[k-1],b=S[k],L=hyp(b[0]-a[0],b[1]-a[1]);if(L<.01)continue;const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<bx0-half-5||x>bx1+half+5||y<by0-half-5||y>by1+half+5)continue;mark(x,y,L+.6,half*2+(dug?2:.2),Math.atan2(b[1]-a[1],b[0]-a[0]),dug?4:2,cell*(dug?.5:.15))}
     if(!dug&&p.kind!=='trench')roads.push({p,S,half})}
   // each road's direction, distance along it and where other roads meet it
   const B=12,hash=new Map(),hk=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B);
   roads.forEach((R,n)=>R.S.forEach(q=>{const k=hk(q[0],q[1]);let l=hash.get(k);if(!l)hash.set(k,l=[]);l.push(n,q[0],q[1])}));
   roads.forEach((R,n)=>{const S=R.S,N=S.length;R.t=[];R.nm=[];R.s=new Float64Array(N);R.jn=new Uint8Array(N);R.jd=new Float64Array(N).fill(1e9);
-    for(let k=0;k<N;k++){const a=S[Math.max(0,k-1)],b=S[Math.min(N-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=[(b[0]-a[0])/l,(b[1]-a[1])/l];R.t.push(t);R.nm.push([-t[1],t[0]]);if(k)R.s[k]=R.s[k-1]+Math.hypot(S[k][0]-S[k-1][0],S[k][1]-S[k-1][1]);
+    for(let k=0;k<N;k++){const a=S[Math.max(0,k-1)],b=S[Math.min(N-1,k+1)],l=hyp(b[0]-a[0],b[1]-a[1])||1,t=[(b[0]-a[0])/l,(b[1]-a[1])/l];R.t.push(t);R.nm.push([-t[1],t[0]]);if(k)R.s[k]=R.s[k-1]+hyp(S[k][0]-S[k-1][0],S[k][1]-S[k-1][1]);
       const q=S[k];if(q[0]<bx0||q[0]>bx1||q[1]<by0||q[1]>by1)continue;
-      for(let i=-1;i<=1&&!R.jn[k];i++)for(let j=-1;j<=1&&!R.jn[k];j++){const l2=hash.get(hk(q[0]+i*B,q[1]+j*B));if(!l2)continue;for(let e=0;e<l2.length;e+=3)if(l2[e]!==n&&Math.hypot(l2[e+1]-q[0],l2[e+2]-q[1])<R.half+roads[l2[e]].half+2){R.jn[k]=1;break}}}
+      for(let i=-1;i<=1&&!R.jn[k];i++)for(let j=-1;j<=1&&!R.jn[k];j++){const l2=hash.get(hk(q[0]+i*B,q[1]+j*B));if(!l2)continue;for(let e=0;e<l2.length;e+=3)if(l2[e]!==n&&hyp(l2[e+1]-q[0],l2[e+2]-q[1])<R.half+roads[l2[e]].half+2){R.jn[k]=1;break}}}
     let last=-1e9;for(let k=0;k<N;k++){if(R.jn[k])last=R.s[k];R.jd[k]=R.s[k]-last}
     last=1e9;for(let k=N-1;k>=0;k--){if(R.jn[k])last=R.s[k];R.jd[k]=Math.min(R.jd[k],last-R.s[k])}});
   const ground=(x,y)=>heightAtM(clamp(x,0,m),clamp(y,0,m));
@@ -2503,11 +2506,11 @@ function lay(out){
       const mask=mode?13:15;if((at(cx,cy)&mask)||cells(cx,cy,b.len+.3,b.depth+.3,yaw,i=>(grid[i]&mask)!==0))return no('blocked');
       if(mode===1&&!(at(x,y)&2))return no('off road');
       const ax=Math.max(1,b.len/2),ay=Math.max(.6,b.depth/2),gx=(ground(x+c*ax,y+s*ax)-ground(x-c*ax,y-s*ax))/(2*ax),gy=(ground(x-s*ay,y+c*ay)-ground(x+s*ay,y-c*ay))/(2*ay);
-      if(Math.hypot(gx,gy)*mh>(k.vehicle?.22:.4))return no('steep');
+      if(hyp(gx,gy)*mh>(k.vehicle?.22:.4))return no('steep');
       mark(cx,cy,b.len,b.depth,yaw,8);emit(k,x,y,yaw,z,gx,gy);count++;return k};
-    const wire=(p,hp,q,hq)=>{const len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<.2)return;out.push({shape:'rod',name:name+'wire',x:(p[0]+q[0])/2,y:(p[1]+q[1])/2,z0:hp/mh,z1:hq/mh,len,depth:.04,height:.04,lift:0,yaw:Math.atan2(q[1]-p[1],q[0]-p[0]),colour:'#1d1e1f',det:2});parts++};
+    const wire=(p,hp,q,hq)=>{const len=hyp(q[0]-p[0],q[1]-p[1]);if(len<.2)return;out.push({shape:'rod',name:name+'wire',x:(p[0]+q[0])/2,y:(p[1]+q[1])/2,z0:hp/mh,z1:hq/mh,len,depth:.04,height:.04,lift:0,yaw:Math.atan2(q[1]-p[1],q[0]-p[0]),colour:'#1d1e1f',det:2});parts++};
     const wires=(A,B)=>{for(const[wx,wz]of A.k.wires||[]){const pa=[A.x+Math.cos(A.yaw)*wx,A.y+Math.sin(A.yaw)*wx],pb=[B.x+Math.cos(B.yaw)*wx,B.y+Math.sin(B.yaw)*wx],mid=[(pa[0]+pb[0])/2,(pa[1]+pb[1])/2];
-      const ha=ground(...pa)*mh+wz,hb=ground(...pb)*mh+wz,hm=(ha+hb)/2-Math.hypot(pb[0]-pa[0],pb[1]-pa[1])*.016;wire(pa,ha,mid,hm);wire(mid,hm,pb,hb)}};
+      const ha=ground(...pa)*mh+wz,hb=ground(...pb)*mh+wz,hm=(ha+hb)/2-hyp(pb[0]-pa[0],pb[1]-pa[1])*.016;wire(pa,ha,mid,hm);wire(mid,hm,pb,hb)}};
     const pickW=(r,w)=>{let t=0;for(const k in w)t+=w[k];let u=r()*t;for(const k in w){u-=w[k];if(u<=0)return k}return Object.keys(w)[0]};
     const small=T.bins.find(b=>b==='postbin'||b==='urn'||b==='drum'),homeBin=T.bins.find(b=>b==='wheelie'),bigBin=T.bins.find(b=>b==='skip'||b==='dumpster');
     const lerp2=(a2,b2,t)=>a2+(b2-a2)*t;
@@ -2524,7 +2527,7 @@ function lay(out){
       const solidNear=(x,y,d)=>{for(let e=0;e<8;e++){const ang=e/8*TAU;if(at(x+Math.cos(ang)*d,y+Math.sin(ang)*d)&1)return true}return false};
       // utility poles and their wires
       if(T.pole&&a.poles>0&&!foot){const r=rr(1);if(r()<Math.min(1,a.poles*1.6)){const side=r()<.5?1:-1,off=R.half+(road?2.4:1.7);let prev=null;
-        along(36,.08,r,k=>{const[x,y]=pos(k,off,side),yaw=face(k,side),kk=put(T.pole,(r()*4)|0,x,y,yaw);if(!kk)return;const here={x,y,yaw,k:kk};if(prev&&Math.hypot(prev.x-x,prev.y-y)<75)wires(prev,here);prev=here})}}
+        along(36,.08,r,k=>{const[x,y]=pos(k,off,side),yaw=face(k,side),kk=put(T.pole,(r()*4)|0,x,y,yaw);if(!kk)return;const here={x,y,yaw,k:kk};if(prev&&hyp(prev.x-x,prev.y-y)<75)wires(prev,here);prev=here})}}
       // street lamps
       if(T.lamp&&a.lamps>0){const r=rr(2),spacing=lerp2(80,24,a.lamps)*(road?1:track?1.4:1.25),two=T.both&&R.half>=4,s0=r()<.5?1:-1;let flip=1;
         along(spacing,.08,r,k=>{const side=two?(flip=-flip):s0,[x,y]=pos(k,R.half+(foot?.55:.8),side);put(foot&&T.park?T.park:T.lamp,0,x,y,face(k,side))})}
@@ -2919,11 +2922,11 @@ const fieldType=key=>{const p=FIELD_PRESETS[key]||FIELD_PRESETS.valley;return{..
 function defaultField(){return{...fieldType('valley'),seed:5}}
 const inPoly=(p,P)=>{let inside=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside}return inside};
 const areaOf=P=>{let s=0;for(let i=0,j=P.length-1;i<P.length;j=i++)s+=P[j][0]*P[i][1]-P[i][0]*P[j][1];return Math.abs(s/2)};
-function edgeDist(x,y,P){let best=1e9;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[j],b=P[i],ex=b[0]-a[0],ey=b[1]-a[1],t=clamp(((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey||1));best=Math.min(best,Math.hypot(x-a[0]-ex*t,y-a[1]-ey*t))}return best}
+function edgeDist(x,y,P){let best=1e9;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[j],b=P[i],ex=b[0]-a[0],ey=b[1]-a[1],t=clamp(((x-a[0])*ex+(y-a[1])*ey)/(ex*ex+ey*ey||1));best=Math.min(best,hyp(x-a[0]-ex*t,y-a[1]-ey*t))}return best}
 // the part of a polygon on the negative side of a line, and the stretches of that line inside it
 function clipHalf(P,side){const out=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],s=side(a),t=side(b);if(s<=0)out.push(a);if((s<=0)!==(t<=0)){const k=s/(s-t);out.push([lerp(a[0],b[0],k),lerp(a[1],b[1],k)])}}return out}
 function chords(P,side,axis){const hits=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],s=side(a),t=side(b);if((s<=0)!==(t<=0)){const k=s/(s-t);hits.push([lerp(a[0],b[0],k),lerp(a[1],b[1],k)])}}
-  hits.sort((a,b)=>a[axis]-b[axis]);const out=[];for(let i=0;i+1<hits.length;i+=2)if(Math.hypot(hits[i+1][0]-hits[i][0],hits[i+1][1]-hits[i][1])>3)out.push([hits[i],hits[i+1]]);return out}
+  hits.sort((a,b)=>a[axis]-b[axis]);const out=[];for(let i=0;i+1<hits.length;i+=2)if(hyp(hits[i+1][0]-hits[i][0],hits[i+1][1]-hits[i][1])>3)out.push([hits[i],hits[i+1]]);return out}
 const fieldOutline=f=>f.pts.map(q=>[q[0]*mapM(),q[1]*mapM()]);
 let fieldCache=new Map();
 // where areas overlap one keeps the ground and the others fit round it: an area drawn wholly
@@ -2947,7 +2950,7 @@ function geometry(f){
   const turn=p=>[p[0]*co+p[1]*si,-p[0]*si+p[1]*co],back=p=>[p[0]*co-p[1]*si,p[0]*si+p[1]*co];
   // bends every boundary by the same amount at any one spot, so neighbours still meet
   const warp=p=>{if(!f.wobble)return p;const k=clamp(edgeDist(p[0],p[1],P)/10)*f.wobble*2;return[p[0]+(look(p[0]/45+3.1,p[1]/45+7.7)-.5)*k,p[1]+(look(p[0]/45+9.4,p[1]/45+1.3)-.5)*k]};
-  const bend=(a,b)=>{const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));return Array.from({length:n+1},(_,i)=>warp(back([lerp(a[0],b[0],i/n),lerp(a[1],b[1],i/n)])))};
+  const bend=(a,b)=>{const n=Math.max(1,Math.ceil(hyp(b[0]-a[0],b[1]-a[1])/4));return Array.from({length:n+1},(_,i)=>warp(back([lerp(a[0],b[0],i/n),lerp(a[1],b[1],i/n)])))};
   const W=Math.max(6,f.size),L=W*Math.max(1,f.stretch),weights=Object.entries(f.mix).filter(e=>e[1]>0),total=weights.reduce((n,e)=>n+e[1],0);
   const crop=()=>{if(r()<f.orchard)return'orchard';let k=r()*total;for(const[c,w]of weights)if((k-=w)<=0)return c;return'green'};
   const g={cells:[],inner:[],roads:[]},queue=[P.map(turn)];let cuts=0;
@@ -2974,8 +2977,8 @@ function eachInside(P,fn){
     xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2)for(let x=Math.max(0,Math.ceil(xs[k]/cell));x<=Math.min(N-1,Math.floor(xs[k+1]/cell));x++)fn(y*N+x,x*cell,Y)}
 }
 function eachAlong(line,half,fn){const cell=cellM();for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey||1;
-  each((a[0]+ex/2)/cell,(a[1]+ey/2)/cell,(half+Math.sqrt(L)/2)/cell+1,(i,_,x,y)=>{const t=clamp(((x*cell-a[0])*ex+(y*cell-a[1])*ey)/L);if(Math.hypot(x*cell-a[0]-ex*t,y*cell-a[1]-ey*t)<half)fn(i)})}}
-const inZone=(f,x,y)=>(f.zones||[]).some(([u,v,rad])=>Math.hypot(x-u*mapM(),y-v*mapM())<rad*(.75+.5*look(x/23,y/23)));
+  each((a[0]+ex/2)/cell,(a[1]+ey/2)/cell,(half+Math.sqrt(L)/2)/cell+1,(i,_,x,y)=>{const t=clamp(((x*cell-a[0])*ex+(y*cell-a[1])*ey)/L);if(hyp(x*cell-a[0]-ex*t,y*cell-a[1]-ey*t)<half)fn(i)})}}
+const inZone=(f,x,y)=>(f.zones||[]).some(([u,v,rad])=>hyp(x-u*mapM(),y-v*mapM())<rad*(.75+.5*look(x/23,y/23)));
 // how far the ground is raised or lowered so that fields climb like paddy terraces
 function fieldRise(f,P){
   if(!(f.step>0)||f.climb==='ground')return()=>0;
@@ -3020,7 +3023,7 @@ const bankHalf=()=>Math.max(.8,cellM()*1.2);
 // regrades the grid points beside each boundary into one even slope, so a step has no teeth
 function bank(lines,R,claim,bare){
   const cell=cellM(),near=new Map(),reach=R+cell*.6;
-  for(const line of lines)for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+  for(const line of lines)for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
     const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
     each((a[0]+b[0])/2/cell,(a[1]+b[1])/2/cell,(len/2+R+cell)/cell+1,(i,_,x,y)=>{if(claim[i])return;const px=x*cell-a[0],py=y*cell-a[1],t=px*ux+py*uy;if(t<-cell*.6||t>len+cell*.6)return;
       const sd=py*ux-px*uy,d=Math.abs(sd);if(d>=R)return;const old=near.get(i);if(!old||d<old[0])near.set(i,[d,sd,x*cell+uy*sd,y*cell-ux*sd,-uy,ux])})}
@@ -3055,11 +3058,11 @@ function boundary(out,line,kind,height,name,skip,face){
   const style=WALLS[kind]||{thick:.4},m=mapM(),mh=maxH(),cell=cellM(),thin=kind==='fence'||kind==='wire'||kind==='picket';
   const R=face&&(face.R||bankHalf()),far=face&&R+cell*(face.R?.5:.6);
   // how far the ground climbs from one side of a segment to the other
-  const climb=(a,b)=>{const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=-(b[1]-a[1])/len,uy=(b[0]-a[0])/len,at=(q,s)=>heightAtM(q[0]+ux*far*s,q[1]+uy*far*s);return(at(a,1)-at(a,-1)+at(b,1)-at(b,-1))*mh/2};
+  const climb=(a,b)=>{const len=hyp(b[0]-a[0],b[1]-a[1])||1,ux=-(b[1]-a[1])/len,uy=(b[0]-a[0])/len,at=(q,s)=>heightAtM(q[0]+ux*far*s,q[1]+uy*far*s);return(at(a,1)-at(a,-1)+at(b,1)-at(b,-1))*mh/2};
   // one side for the whole run, so a wall does not jump to and fro across its bank
   let lean=0;if(face){let sum=0;for(let k=0;k<line.length-1;k++)sum+=climb(line[k],line[k+1]);lean=sum/Math.max(1,line.length-1)}
   const side=face&&Math.abs(lean)>.6?Math.sign(lean)*(R+.2):0;
-  for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+  for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
     const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<0||y<0||x>m||y>m)continue;const i=cellAt(x,y);if(occ[i]||onRoad(i)||skip&&skip(x,y,i))continue;
     const bare=face&&face.only&&face.only(x,y),ux=-(b[1]-a[1])/len,uy=(b[0]-a[0])/len,yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
     if(!face){
@@ -3085,12 +3088,12 @@ function rockBank(out,a,b,R,rise,face){
   const r=rng((Math.round(a[0]*37)*7919+Math.round(a[1]*53)*104729+Math.round(b[0]*11))|0);
   if(r()>face.rocks||onRoad(i)||occ[i])return;
   if(rise<0)[a,b]=[b,a];
-  const len=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=-(b[1]-a[1])/len,uy=(b[0]-a[0])/len,low=q=>heightAtM(q[0]-ux*R,q[1]-uy*R);
+  const len=hyp(b[0]-a[0],b[1]-a[1]),ux=-(b[1]-a[1])/len,uy=(b[0]-a[0])/len,low=q=>heightAtM(q[0]-ux*R,q[1]-uy*R);
   out.push({shape:'bank',name:face.name,x,y,z0:low(a),z1:low(b),len:len+.2,depth:R*2,height:Math.abs(rise),yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),lift:0,colour:face.colours[r()*face.colours.length|0]});
 }
 // cuts a gateway three metres or so wide out of a line, at a point along it
-function opening(line,at){const out=[[]];let run=0;const L=line.reduce((n,p,i)=>n+(i?Math.hypot(p[0]-line[i-1][0],p[1]-line[i-1][1]):0),0),g=at*L;
-  for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]),pt=s=>[lerp(a[0],b[0],s/d),lerp(a[1],b[1],s/d)],from=clamp(g-1.8-run,0,d),to=clamp(g+1.8-run,0,d);
+function opening(line,at){const out=[[]];let run=0;const L=line.reduce((n,p,i)=>n+(i?hyp(p[0]-line[i-1][0],p[1]-line[i-1][1]):0),0),g=at*L;
+  for(let i=0;i<line.length-1;i++){const a=line[i],b=line[i+1],d=hyp(b[0]-a[0],b[1]-a[1]),pt=s=>[lerp(a[0],b[0],s/d),lerp(a[1],b[1],s/d)],from=clamp(g-1.8-run,0,d),to=clamp(g+1.8-run,0,d);
     if(!out[out.length-1].length)out[out.length-1].push(a);
     if(to>from){if(from>0)out[out.length-1].push(pt(from));if(to<d)out.push([pt(to),b]);else out.push([])}else out[out.length-1].push(b);
     run+=d}
@@ -3108,11 +3111,11 @@ function fieldPieces(out){
       boundary(out,run,f.inner,f.innerHeight*(WALLS[f.inner].height>1.5?3:1),`Field${n}_${f.inner}`,skip,face&&{...face,slab:false});
     if(face)for(const b of features.buildings)if(b.field===f.id&&b.yard!=='none'){
       const half=Math.max(1,cellM()*.75),hx=b.w/2+b.margin+cellM()*.8+half,hy=b.d/2+b.margin+cellM()*.8+half,C=[[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy],[-hx,-hy]],line=[];
-      for(let k=0;k<4;k++){const n2=Math.ceil(Math.hypot(C[k+1][0]-C[k][0],C[k+1][1]-C[k][1])/3);for(let i=0;i<n2;i++)line.push(toWorld(b,lerp(C[k][0],C[k+1][0],i/n2),lerp(C[k][1],C[k+1][1],i/n2)))}
+      for(let k=0;k<4;k++){const n2=Math.ceil(hyp(C[k+1][0]-C[k][0],C[k+1][1]-C[k][1])/3);for(let i=0;i<n2;i++)line.push(toWorld(b,lerp(C[k][0],C[k+1][0],i/n2),lerp(C[k][1],C[k+1][1],i/n2)))}
       line.push(line[0]);boundary(out,line,'strip',0,face.name,null,{...face,only:null,R:half});
     }
     P.forEach((a,k)=>{const b=P[(k+1)%P.length],kind=sideKind(f,k),gate=r(),at=.25+r()*.5;
-      const len=Math.hypot(b[0]-a[0],b[1]-a[1]),n2=Math.max(1,Math.ceil(len/4)),line=Array.from({length:n2+1},(_,i)=>[lerp(a[0],b[0],i/n2),lerp(a[1],b[1],i/n2)]);
+      const len=hyp(b[0]-a[0],b[1]-a[1]),n2=Math.max(1,Math.ceil(len/4)),line=Array.from({length:n2+1},(_,i)=>[lerp(a[0],b[0],i/n2),lerp(a[1],b[1],i/n2)]);
       if(stepped)boundary(out,line,'strip',0,face.name,(x,y,i)=>built[i]||takenBy(over,x,y,3),{...face,only:null});
       if(kind==='none')return;
       const height=kind===f.edge?f.edgeHeight:WALLS[kind].height;
@@ -3141,7 +3144,7 @@ function fieldTrees(){
     const r=rng(f.seed*313+11),g=geometry(f),P=fieldOutline(f),over=fieldsOver(f).map(fieldOutline),line_=kind(f.lineTree||'poplar'),fruit=kind(f.orchardTree||'fruit'),vine=kind('vine');
     const add=(x,y,t,size,clearZone)=>{if(!t||out.length>=40000||x<1||y<1||x>m-1||y>m-1||takenBy(over,x,y,2))return;const i=cellAt(x,y);if(occ[i]||built[i]||onRoad(i)||heightAtM(x,y)*mh<water||!clearZone&&inZone(f,x,y))return;
       out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),t.id,+(size*(.75+r()*.5)).toFixed(2),r()*360|0])};
-    const row=line=>{let carry=0;for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!d)continue;
+    const row=line=>{let carry=0;for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],d=hyp(b[0]-a[0],b[1]-a[1]);if(!d)continue;
       for(;carry<d;carry+=f.spacing){const t=carry/d;add(lerp(a[0],b[0],t)-(b[1]-a[1])/d*1.4,lerp(a[1],b[1],t)+(b[0]-a[0])/d*1.4,line_,1)}carry-=d}};
     for(const s of g.inner)if(s.tree<f.lines)row(s.line);
     for(const line of g.roads)if(r()<f.lines*2)row(line);
@@ -3192,8 +3195,8 @@ function layField(f){
   const m=mapM(),P=fieldOutline(f),r=rng(f.seed*1009+3),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
   // fields lie along the slope, as farmed hillsides do
   let gx=0,gy=0;for(const p of P)for(const t of[.35,.7,1]){const x=lerp(cx,p[0],t),y=lerp(cy,p[1],t);gx+=heightAtM(x+6,y)-heightAtM(x-6,y);gy+=heightAtM(x,y+6)-heightAtM(x,y-6)}
-  const sloping=Math.hypot(gx,gy)*maxH()/(P.length*3*12)>.015;
-  let along=0;if(f.follow&&sloping)along=Math.atan2(gx,-gy);else{let longest=0;P.forEach((a,k)=>{const b=P[(k+1)%P.length],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d>longest){longest=d;along=Math.atan2(b[1]-a[1],b[0]-a[0])}})}
+  const sloping=hyp(gx,gy)*maxH()/(P.length*3*12)>.015;
+  let along=0;if(f.follow&&sloping)along=Math.atan2(gx,-gy);else{let longest=0;P.forEach((a,k)=>{const b=P[(k+1)%P.length],d=hyp(b[0]-a[0],b[1]-a[1]);if(d>longest){longest=d;along=Math.atan2(b[1]-a[1],b[0]-a[0])}})}
   f.heading=+(along+f.turn/57.2958).toFixed(4);f.zones=[];
   const g=geometry(f),made=[];
   // a road that runs into a neighbouring area stops where it meets it
@@ -3203,16 +3206,16 @@ function layField(f){
   for(const p of made)cull(p);
   const streets=streetList(),roadPts=[];for(const p of features.paths)if(!isDug(p))spline(p.pts,6).forEach(q=>{if(inPoly(q,P))roadPts.push(q)});
   // villages sit where roads meet when they can, and well apart from one another
-  const joins=roadPts.filter((q,i)=>i%2===0&&features.paths.filter(p=>!isDug(p)&&spline(p.pts,6).some(s=>Math.hypot(s[0]-q[0],s[1]-q[1])<7)).length>1);
+  const joins=roadPts.filter((q,i)=>i%2===0&&features.paths.filter(p=>!isDug(p)&&spline(p.pts,6).some(s=>hyp(s[0]-q[0],s[1]-q[1])<7)).length>1);
   const radius=12+Math.sqrt(f.houses)*9,picked=[];
   for(let n=0;n<f.clusters;n++){let best=null,score=-1;
     for(let k=0;k<60;k++){const from=joins.length&&k<30?joins:roadPts.length?roadPts:null,q=from?from[r()*from.length|0]:[cx+(r()-.5)*(cx-P[0][0])*3,cy+(r()-.5)*(cy-P[0][1])*3];
-      if(!inPoly(q,P)||takenBy(over,q[0],q[1],radius*.6))continue;const apart=Math.min(300,...picked.map(o=>Math.hypot(o[0]-q[0],o[1]-q[1]))),s=apart*(.7+r()*.6)*(from===joins?1.4:1);if(apart>radius*2&&s>score){score=s;best=q}}
+      if(!inPoly(q,P)||takenBy(over,q[0],q[1],radius*.6))continue;const apart=Math.min(300,...picked.map(o=>hyp(o[0]-q[0],o[1]-q[1]))),s=apart*(.7+r()*.6)*(from===joins?1.4:1);if(apart>radius*2&&s>score){score=s;best=q}}
     if(best)picked.push(best)}
   const style=STYLES[f.region]||STYLES.valley,mix=Object.entries(style.mix),total=mix.reduce((n,e)=>n+e[1],0),pickType=libMix(f,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
   const house=(x,y,rot,margin,yard,type)=>{const t=type||pickType(),b=makeBuilding(t,r,x/m,y/m,rot,{blend:4,yard:style.wall==='none'?'none':yard,margin,yardH:+((style.wallHeight||1.6)*(.85+r()*.3)).toFixed(1)});b.field=f.id;
     if(features.buildings.length>=3000||!fits(b,streets,24)||over.length&&grown(b).concat([[x,y]]).some(q=>takenBy(over,q[0],q[1],4)))return null;features.buildings.push(b);return b};
-  const facing=(x,y)=>{let best=45,rot=f.heading+(r()*4|0)*1.5708;for(const s of streets)for(let j=0;j<s.line.length-1;j+=2){const d=Math.hypot(s.line[j][0]-x,s.line[j][1]-y);if(d<best){best=d;const nx=s.line[j][0]-x,ny=s.line[j][1]-y;rot=Math.atan2(-nx,ny)}}return rot+(r()-.5)*.2};
+  const facing=(x,y)=>{let best=45,rot=f.heading+(r()*4|0)*1.5708;for(const s of streets)for(let j=0;j<s.line.length-1;j+=2){const d=hyp(s.line[j][0]-x,s.line[j][1]-y);if(d<best){best=d;const nx=s.line[j][0]-x,ny=s.line[j][1]-y;rot=Math.atan2(-nx,ny)}}return rot+(r()-.5)*.2};
   let special=style.first;
   for(const q of picked){let placed=0;
     for(let k=0;k<f.houses*45&&placed<f.houses;k++){const a=r()*6.283,d=Math.sqrt(r())*radius*(1+k/(f.houses*60)),x=q[0]+Math.cos(a)*d,y=q[1]+Math.sin(a)*d;if(!inPoly([x,y],P))continue;
@@ -3221,7 +3224,7 @@ function layField(f){
   // single walled compounds out among the fields, each with an outbuilding inside the wall
   const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);
   for(let n=0,k=0;n<f.lone&&k<f.lone*60;k++){const x=lerp(Math.min(...xs),Math.max(...xs),r()),y=lerp(Math.min(...ys),Math.max(...ys),r());
-    if(!inPoly([x,y],P)||edgeDist(x,y,P)<20||picked.some(o=>Math.hypot(o[0]-x,o[1]-y)<radius*1.6))continue;
+    if(!inPoly([x,y],P)||edgeDist(x,y,P)<20||picked.some(o=>hyp(o[0]-x,o[1]-y)<radius*1.6))continue;
     const margin=+(8+r()*5).toFixed(1),b=house(x,y,facing(x,y),margin,style.wall,mix[0][0]);if(!b)continue;n++;
     const side=r()<.5?-1:1,at=toWorld(b,side*(b.w/2+margin-3),-(b.d/2+margin-3)),shed=makeBuilding((style.out||['shed'])[0],r,at[0]/m,at[1]/m,b.rot,{blend:2,yard:'none',margin:1,yardH:1});shed.field=f.id;features.buildings.push(shed)}
 }
@@ -3241,9 +3244,9 @@ const isLake=p=>p.kind==='lake',isRiver=p=>p.kind==='river'||p.kind==='lake',isD
 // the drawn line is the middle of the river; a meander swings the channel to either side of it, calmer at both ends
 function riverLine(p,step){
   const S=spline(p.pts,step);if(!p.meander||isLake(p)||S.length<4)return S;
-  const L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+hyp(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
   const total=L[L.length-1]||1,wave=Math.max(60,p.width*7),amp=p.meander*p.width*.9,ph=(p.pts[0][0]*977+p.pts[0][1]*613)*50;
-  return S.map((q,i)=>{const a=S[Math.max(0,i-1)],c=S[Math.min(S.length-1,i+1)],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,nx=-(c[1]-a[1])/l,ny=(c[0]-a[0])/l,
+  return S.map((q,i)=>{const a=S[Math.max(0,i-1)],c=S[Math.min(S.length-1,i+1)],l=hyp(c[0]-a[0],c[1]-a[1])||1,nx=-(c[1]-a[1])/l,ny=(c[0]-a[0])/l,
     env=Math.min(1,L[i]/wave,(total-L[i])/wave),off=amp*env*(Math.sin(L[i]/wave*6.283+ph)+.4*Math.sin(L[i]/wave*15.7+ph*2));return[q[0]+nx*off,q[1]+ny*off]});
 }
 // a channel whose bed only ever runs downhill, with sloping banks and a flat flood plain beside it; a lake is a flat-surfaced bowl.
@@ -3258,7 +3261,7 @@ function shapeRivers(){
       if(falls)for(let i=1;i<bed.length;i++)bed[i]=Math.min(bed[i],bed[i-1]);else for(let i=bed.length-2;i>=0;i--)bed[i]=Math.min(bed[i],bed[i+1])}
     const water=surfaceIndex('River water'),shingle=surfaceIndex('Gravel'),mud=surfaceIndex('Mud'),touched=[],best=new Map(),top=new Map(),half=p.width/2,bank=Math.max(2,p.shoulder),flood=lake?0:Math.max(0,p.flood||0);
     for(let s=0;s<S.length-1;s++){const a=S[s],c=S[s+1],ex=c[0]-a[0],ey=c[1]-a[1],L=ex*ex+ey*ey||1,reach=half*1.3+bank+flood;
-      each((a[0]+ex/2)/cell,(a[1]+ey/2)/cell,(reach+Math.sqrt(L)/2)/cell+1,(i,_,x,y)=>{const X=x*cell,Y=y*cell,t=clamp(((X-a[0])*ex+(Y-a[1])*ey)/L),d=Math.hypot(X-a[0]-ex*t,Y-a[1]-ey*t)/(.75+.5*look(X/60,Y/60));
+      each((a[0]+ex/2)/cell,(a[1]+ey/2)/cell,(reach+Math.sqrt(L)/2)/cell+1,(i,_,x,y)=>{const X=x*cell,Y=y*cell,t=clamp(((X-a[0])*ex+(Y-a[1])*ey)/L),rx=X-a[0]-ex*t,ry=Y-a[1]-ey*t,lim=Math.min(half+bank+flood,nearD[i])*1.2501;if(rx*rx+ry*ry>=lim*lim)return;const d=hyp(rx,ry)/(.75+.5*look(X/60,Y/60));
         if(d<half+bank+flood&&d<nearD[i]){if(nearD[i]>1e8)touched.push(i);nearD[i]=d;best.set(i,lerp(bed[s],bed[s+1],t));top.set(i,lerp(ground[s],ground[s+1],t))}})}
     for(const i of touched){const d=nearD[i],floor=Math.max(0,best.get(i))/mh;nearD[i]=1e9;
       if(lake){
@@ -3308,8 +3311,8 @@ const featureMats=()=>[...new Set(features.paths.map(p=>surfaceIndex(p.surface))
 function spline(pts,step,straight){
   const m=mapM(),P=pts.map(p=>[p[0]*m,p[1]*m]),out=[P[0]];
   for(let k=0;k<P.length-1;k++){
-    const a=P[Math.max(0,k-1)],b=P[k],c=P[k+1],d=P[Math.min(P.length-1,k+2)],len=Math.hypot(c[0]-b[0],c[1]-b[1]),n=Math.max(1,Math.ceil(len/step));
-    const knot=(p,q)=>Math.max(1e-4,Math.sqrt(Math.hypot(q[0]-p[0],q[1]-p[1])));
+    const a=P[Math.max(0,k-1)],b=P[k],c=P[k+1],d=P[Math.min(P.length-1,k+2)],len=hyp(c[0]-b[0],c[1]-b[1]),n=Math.max(1,Math.ceil(len/step));
+    const knot=(p,q)=>Math.max(1e-4,Math.sqrt(hyp(q[0]-p[0],q[1]-p[1])));
     const t1=knot(a,b),t2=t1+knot(b,c),t3=t2+knot(c,d);
     for(let s=1;s<=n;s++){
       if(straight){out.push([lerp(b[0],c[0],s/n),lerp(b[1],c[1],s/n)]);continue}
@@ -3333,10 +3336,14 @@ function roadProfiles(){
   const cell=cellM(),mh=maxH(),dry=+$('water').value*mh+.5,m=mapM(),done=[];
   for(const b of features.bridges)[b.pts[0],b.pts[b.pts.length-1]].forEach((q,k)=>done.push({path:{shape:true},S:[[q[0]*m,q[1]*m]],prof:[b.ends[k]],half:b.width/2}));
   done.push(...basePins());
+  // ROADGRID: the points of the roads done so far, in 16 m cells, so a junction search only looks nearby
+  const GC=16,grid=new Map(),gk=(x,y)=>Math.floor(x/GC)*65536+Math.floor(y/GC);let maxHalf=0;
+  const index=o=>{if(!o.path.shape)return;const oi=gridIx++;if(o.half>maxHalf)maxHalf=o.half;o.S.forEach((q,j)=>{const k=gk(q[0],q[1]);let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(oi,j)});gridObj.push(o)};
+  let gridIx=0;const gridObj=[];for(const o of done)index(o);
   for(const p of features.paths){
     if(isDug(p))continue;
     const half=Math.max(p.width/2,cell*.8),step=Math.max(cell,Math.min(4,half)),S=spline(p.pts,step);if(S.length<2)continue;
-    const ground=S.map(q=>heightAtM(...q)*mh),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+    const ground=S.map(q=>heightAtM(...q)*mh),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+hyp(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
     let prof=ground.slice();const k=Math.max(1,Math.round(p.smooth/step));
     for(let n=0;n<3;n++){const sum=[0];for(const v of prof)sum.push(sum[sum.length-1]+v);
       prof=prof.map((_,i)=>{const r=Math.min(k,i,prof.length-1-i);return(sum[i+r+1]-sum[i-r])/(2*r+1)})}
@@ -3347,8 +3354,13 @@ function roadProfiles(){
     prof=prof.map((_,i)=>(f[i]+b[i])/2);
     // junctions: take the height of the earlier road where they overlap, and ease into it
     const pins=[];
-    S.forEach((q,i)=>{let best=1e9,h=0;for(const o of done){if(!o.path.shape)continue;const reach=o.half+half+1;for(let j=0;j<o.S.length;j++){const d=Math.hypot(o.S[j][0]-q[0],o.S[j][1]-q[1]);if(d<reach&&d<best){best=d;h=o.prof[j]}}}
-      if(best<1e9)pins.push([i,h-prof[i]])});
+    {const R=maxHalf+half+1,cr=Math.ceil(R/GC);
+    S.forEach((q,i)=>{let best=1e9,h=0,bo=1e9,bj=0;const cx=Math.floor(q[0]/GC),cy=Math.floor(q[1]/GC);
+      for(let ax=cx-cr;ax<=cx+cr;ax++)for(let ay=cy-cr;ay<=cy+cr;ay++){const l=grid.get(ax*65536+ay);if(!l)continue;
+        for(let t=0;t<l.length;t+=2){const oi=l[t],j=l[t+1],o=gridObj[oi],d=hyp(o.S[j][0]-q[0],o.S[j][1]-q[1]);
+          // the same pick as before: the nearest point within reach, the earliest road and point on a tie
+          if(d<o.half+half+1&&(d<best||(d===best&&(oi<bo||(oi===bo&&j<bj))))){best=d;h=o.prof[j];bo=oi;bj=j}}}
+      if(best<1e9)pins.push([i,h-prof[i]])})}
     if(pins.length){
       let n=0;prof=prof.map((v,i)=>{while(n<pins.length&&pins[n][0]<i)n++;
         if(pins[n]&&pins[n][0]===i)return v+pins[n][1];
@@ -3361,7 +3373,7 @@ function roadProfiles(){
         let lo=-1e9,hi=1e9;for(const j of[i-1,i+1])if(j>=0&&j<prof.length){const room=g*Math.abs(L[i]-L[j]);lo=Math.max(lo,prof[j]-room);hi=Math.min(hi,prof[j]+room)}
         prof[i]=lo<=hi?clamp(prof[i],lo,hi):(lo+hi)/2}
     }
-    done.push({path:p,S,half,ground,prof:prof.map(v=>Math.max(dry,v))});
+    done.push({path:p,S,half,ground,prof:prof.map(v=>Math.max(dry,v))});index(done[done.length-1]);
   }
   return done.filter(r=>r.ground);
 }
@@ -3373,7 +3385,7 @@ function shapeRoad(road){
     const gap=Math.max(Math.abs(ground[s]-prof[s]),Math.abs(ground[s+1]-prof[s+1]));
     const blend=clamp(gap*2.5+p.shoulder,Math.max(.5,p.shoulder),60),reach=p.shape?half+blend:half+cell;
     each(ax+ex/2,ay+ey/2,reach/cell+Math.sqrt(L)/2+1,(i,_,x,y)=>{
-      const t=clamp(((x-ax)*ex+(y-ay)*ey)/L),d=Math.hypot(x-ax-ex*t,y-ay-ey*t)*cell;if(d>=reach)return;
+      const t=clamp(((x-ax)*ex+(y-ay)*ey)/L),d=hyp(x-ax-ex*t,y-ay-ey*t)*cell;if(d>=reach)return;
       const w=1-sstep(p.width/2-cell*.5,p.width/2+cell*.5,d);
       if(w>0&&(w>=surfW[i]||soft[i]&&w>.35)){surfW[i]=w;surfM[i]=surface;soft[i]=0}
       if(d<=p.width/2+.5){occ[i]=1;if(!isRiver(p))rdM[i]=1}
@@ -3383,13 +3395,13 @@ function shapeRoad(road){
     });
   }
 }
-function roadAt(road,X,Y){let best=1e9,h=0;road.S.forEach((q,i)=>{const d=Math.hypot(q[0]-X,q[1]-Y);if(d<best){best=d;h=road.prof[i]}});return{d:best,h}}
+function roadAt(road,X,Y){let best=1e9,h=0;road.S.forEach((q,i)=>{const d=hyp(q[0]-X,q[1]-Y);if(d<best){best=d;h=road.prof[i]}});return{d:best,h}}
 
 // local frame of a building: x across the front, y from back to front (the door side)
 const toWorld=(b,x,y)=>{const m=mapM(),c=Math.cos(b.rot),s=Math.sin(b.rot);return[b.u*m+x*c-y*s,b.v*m+x*s+y*c]};
 const toLocal=(b,X,Y)=>{const m=mapM(),c=Math.cos(b.rot),s=Math.sin(b.rot),dx=X-b.u*m,dy=Y-b.v*m;return[dx*c+dy*s,-dx*s+dy*c]};
 function aroundBuilding(b,reach,fn){
-  const cell=cellM(),m=mapM(),r=Math.hypot(b.w,b.d)/2+reach+cell*2;
+  const cell=cellM(),m=mapM(),r=hyp(b.w,b.d)/2+reach+cell*2;
   each(b.u*m/cell,b.v*m/cell,r/cell+1,(i,_,x,y)=>{const[lx,ly]=toLocal(b,x*cell,y*cell);fn(i,lx,ly)});
 }
 function shapeBuildings(roads){
@@ -3415,7 +3427,7 @@ function shapeBuildings(roads){
     return{b,ext:clamp(Math.abs(z-land)*2.5+b.blend,Math.max(1,b.blend),40)};
   });
   for(const{b,ext,yard,level}of floors)if(level)aroundBuilding(b,1,(i,lx,ly)=>{if(Math.abs(lx)<b.w/2+.5&&Math.abs(ly)<b.d/2+.5){occ[i]=1;bldM[i]=1}});else aroundBuilding(b,ext+(yard||pad),(i,lx,ly)=>{
-    const out=yard||pad,d=Math.hypot(Math.max(0,Math.abs(lx)-b.w/2-out),Math.max(0,Math.abs(ly)-b.d/2-out));
+    const out=yard||pad,d=hyp(Math.max(0,Math.abs(lx)-b.w/2-out),Math.max(0,Math.abs(ly)-b.d/2-out));
     if(d===0){if((surfW[i]<.5||soft[i])&&!(gFix[i]&&nearD[i]<1e8))fixAt(i,b.z)}
     else if(d<ext)region(i,lerp(.3,1,d/ext));
     if(!yard&&b.yard!=='none'&&Math.abs(lx)<b.w/2+b.margin&&Math.abs(ly)<b.d/2+b.margin)region(i,.1);
@@ -3427,7 +3439,7 @@ function shapeBuildings(roads){
     for(const p of row.plots){
       const Q=quadOf(p),level=(roadAt(road,...Q[0]).h+roadAt(road,...Q[1]).h)/2;
       const ext=clamp(Math.max(...[Q[2],Q[3]].map(q=>Math.abs(heightAtM(...q)*mh-level)))*2.5+6,6,40);
-      const cx=(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,cy=(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4,r=Math.max(...Q.map(q=>Math.hypot(q[0]-cx,q[1]-cy)))+ext;
+      const cx=(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,cy=(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4,r=Math.max(...Q.map(q=>hyp(q[0]-cx,q[1]-cy)))+ext;
       each(cx/cell,cy/cell,r/cell+1,(i,_,x,y)=>{const d=toQuad([x*cell,y*cell],Q);if(d<ext)region(i,d?lerp(.04,1,d/ext):.04)});
     }
   }
@@ -3505,14 +3517,14 @@ const grown=b=>corners(b,b.yard!=='none'?b.margin:.6);
 // can a building stand here? streets holds sampled road centre lines with their half widths
 function fits(b,streets,maxSlope){
   if(overBase(grown(b)))return false;
-  const m=mapM(),box=grown(b),reach=Math.hypot(b.w,b.d)/2+(b.yard!=='none'?b.margin:0);
+  const m=mapM(),box=grown(b),reach=hyp(b.w,b.d)/2+(b.yard!=='none'?b.margin:0);
   if(box.some(q=>q[0]<2||q[1]<2||q[0]>m-2||q[1]>m-2))return false;
   const heights=corners(b,0).concat([[b.u*m,b.v*m]]).map(q=>heightAtM(...q)*maxH());
   if(Math.min(...heights)<+$('water').value*maxH()+.4)return false;
-  if(Math.max(...heights)-Math.min(...heights)>Math.tan(maxSlope/57.2958)*Math.hypot(b.w,b.d))return false;
-  for(const o of features.buildings){if(Math.hypot((o.u-b.u)*m,(o.v-b.v)*m)<reach+Math.hypot(o.w,o.d)/2+(o.yard!=='none'?o.margin:0)+2&&overlap(box,grown(o)))return false}
+  if(Math.max(...heights)-Math.min(...heights)>Math.tan(maxSlope/57.2958)*hyp(b.w,b.d))return false;
+  for(const o of features.buildings){if(hyp((o.u-b.u)*m,(o.v-b.v)*m)<reach+hyp(o.w,o.d)/2+(o.yard!=='none'?o.margin:0)+2&&overlap(box,grown(o)))return false}
   for(const row of features.rows)for(const p of row.plots)if(overlap(box,quadOf(p)))return false;
-  for(const s of streets)for(const q of s.line){const[lx,ly]=toLocal(b,...q),g=b.yard!=='none'?b.margin:0;if(Math.hypot(Math.max(0,Math.abs(lx)-b.w/2-g),Math.max(0,Math.abs(ly)-b.d/2-g))<s.half+.3)return false}
+  for(const s of streets)for(const q of s.line){const[lx,ly]=toLocal(b,...q),g=b.yard!=='none'?b.margin:0;if(hyp(Math.max(0,Math.abs(lx)-b.w/2-g),Math.max(0,Math.abs(ly)-b.d/2-g))<s.half+.3)return false}
   return true;
 }
 const streetList=()=>features.paths.concat(features.bridges).map(p=>({line:spline(p.pts,1.5),half:p.width/2}));
@@ -3527,13 +3539,13 @@ function networks(){
   for(const o of list){const xs=o.S.map(q=>q[0]),ys=o.S.map(q=>q[1]);o.box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
   list.forEach((a,i)=>{for(let j=0;j<i;j++){const b=list[j],reach=(a.p.width+b.p.width)/2+2;
     if(top(i)===top(j)||a.box[0]>b.box[2]+reach||b.box[0]>a.box[2]+reach||a.box[1]>b.box[3]+reach||b.box[1]>a.box[3]+reach)continue;
-    if(a.S.some(p=>b.S.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<reach)))group[top(i)]=top(j)}});
+    if(a.S.some(p=>b.S.some(q=>hyp(p[0]-q[0],p[1]-q[1])<reach)))group[top(i)]=top(j)}});
   list.forEach((o,i)=>o.net=top(i));return list;
 }
 // how many buildings a straight new street would run through
 function inTheWay(a,b,half){
   const m=mapM(),ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey||1;
-  return features.buildings.reduce((n,o)=>{const x=o.u*m-a[0],y=o.v*m-a[1],t=clamp((x*ex+y*ey)/L);return n+(Math.hypot(x-ex*t,y-ey*t)<half+Math.min(o.w,o.d)/2+1?1:0)},0);
+  return features.buildings.reduce((n,o)=>{const x=o.u*m-a[0],y=o.v*m-a[1],t=clamp((x*ex+y*ey)/L);return n+(hyp(x-ex*t,y-ey*t)<half+Math.min(o.w,o.d)/2+1?1:0)},0);
 }
 function addStreet(pts,kind){
   const m=mapM(),p={...opt[kind],kind,id:newId(),pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])};features.paths.push(p);
@@ -3543,13 +3555,13 @@ function addStreet(pts,kind){
   return p;
 }
 // a point of a sampled road, with the direction leading out of it
-function joint(o,i){const a=o.S[Math.max(0,i-2)],b=o.S[Math.min(o.S.length-1,i+2)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,end=i===0?-1:i===o.S.length-1?1:0;return{q:o.S[i],t:[(b[0]-a[0])/l,(b[1]-a[1])/l],end,net:o.net}}
+function joint(o,i){const a=o.S[Math.max(0,i-2)],b=o.S[Math.min(o.S.length-1,i+2)],l=hyp(b[0]-a[0],b[1]-a[1])||1,end=i===0?-1:i===o.S.length-1?1:0;return{q:o.S[i],t:[(b[0]-a[0])/l,(b[1]-a[1])/l],end,net:o.net}}
 const joints=(list,inside)=>list.flatMap(o=>o.S.map((_,i)=>i).filter(i=>inside(o.S[i])&&(i%2===0||i===o.S.length-1)).map(i=>joint(o,i)));
 // a road that carries on from the end of another sets off in the same direction, so there is no sharp corner
 const lead=(j,len)=>[j.q[0]+j.t[0]*j.end*len,j.q[1]+j.t[1]*j.end*len];
 // grows new streets out of the old ones and links every network the circle reaches
 function joinRoads(old,X,Y,radius,style,r){
-  const v=opt.village,inside=q=>Math.hypot(q[0]-X,q[1]-Y)<radius,away=q=>Math.hypot(q[0]-X,q[1]-Y),all=joints(old,inside),half=opt[style.street].width/2;
+  const v=opt.village,inside=q=>hyp(q[0]-X,q[1]-Y)<radius,away=q=>hyp(q[0]-X,q[1]-Y),all=joints(old,inside),half=opt[style.street].width/2;
   if(!all.length)return 0;
   const bare=old.filter(o=>(!o.p.houses||o.p.houses.side==='none')&&o.S.some(q=>away(q)<radius*.5)),done=new Set(),mine=[];
   if(bare.length){done.add(bare[0].net)}
@@ -3566,13 +3578,13 @@ function joinRoads(old,X,Y,radius,style,r){
     let pick=choices[0];
     if(!through){let best=1e18;for(const c of choices.slice(0,60)){const s=c.score+45*inTheWay(c.j.q,c.to,half);if(s<best){best=s;pick=c}}}
     if(!pick)return 0;
-    const a=pick.j.q,b=pick.to,len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/len,(b[0]-a[0])/len],along=(t,off)=>[lerp(a[0],b[0],t)+n[0]*off,lerp(a[1],b[1],t)+n[1]*off];
+    const a=pick.j.q,b=pick.to,len=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/len,(b[0]-a[0])/len],along=(t,off)=>[lerp(a[0],b[0],t)+n[0]*off,lerp(a[1],b[1],t)+n[1]*off];
     const main=addStreet([a,pick.j.end?lead(pick.j,len*.25):along(.33,(r()-.5)*len*.12),along(.66,(r()-.5)*len*.16),b],style.street),line=spline(main.pts,1);
     mine.push(main);done.add(pick.j.net);
     for(let k=0;k<v.branches;k++){
       const i=Math.min(line.length-1,Math.floor(line.length*(.35+.6*(k+.5)/v.branches))),at=line[i],p=line[Math.max(0,i-4)],q=line[Math.min(line.length-1,i+4)],turn=Math.atan2(q[1]-p[1],q[0]-p[0])+(k%2?-1:1)*(1.35+r()*.4),bend=r()-.5;
       let reach=radius*(.45+r()*.35);const end=s=>[at[0]+Math.cos(turn)*s,at[1]+Math.sin(turn)*s];
-      while(reach>12&&(inTheWay(at,end(reach),2)||Math.hypot(end(reach)[0]-X,end(reach)[1]-Y)>radius))reach*=.8;
+      while(reach>12&&(inTheWay(at,end(reach),2)||hyp(end(reach)[0]-X,end(reach)[1]-Y)>radius))reach*=.8;
       if(reach>12){const mid=end(reach/2);mine.push(addStreet([at,[mid[0]-Math.sin(turn)*bend*reach*.2,mid[1]+Math.cos(turn)*bend*reach*.2],end(reach)],'track'))}
     }
   }
@@ -3583,21 +3595,21 @@ function joinRoads(old,X,Y,radius,style,r){
     const reached=new Set(now.filter(o=>own.has(o.p.id)).map(o=>o.net));
     const here=joints(now.filter(o=>reached.has(o.net)),inside),there=joints(now.filter(o=>!reached.has(o.net)),inside);
     if(!here.length||!there.length)break;
-    const pairs=[];for(const a of there)for(const b of here)pairs.push({a,b,score:Math.hypot(a.q[0]-b.q[0],a.q[1]-b.q[1])-(a.end?12:0)-(b.end?12:0)});
+    const pairs=[];for(const a of there)for(const b of here)pairs.push({a,b,score:hyp(a.q[0]-b.q[0],a.q[1]-b.q[1])-(a.end?12:0)-(b.end?12:0)});
     pairs.sort((x,y)=>x.score-y.score);
     let pick=pairs[0],best=1e18;for(const c of pairs.slice(0,80)){const s=c.score+45*inTheWay(c.a.q,c.b.q,half);if(s<best){best=s;pick=c}}
     const a=pick.a.q,b=pick.b.q,bend=(r()-.5)*.12;
-    const span=Math.hypot(b[0]-a[0],b[1]-a[1]),mid=[(a[0]+b[0])/2-(b[1]-a[1])*bend,(a[1]+b[1])/2+(b[0]-a[0])*bend],via=[pick.a.end&&lead(pick.a,span*.25),pick.b.end&&lead(pick.b,span*.25)].filter(Boolean);
+    const span=hyp(b[0]-a[0],b[1]-a[1]),mid=[(a[0]+b[0])/2-(b[1]-a[1])*bend,(a[1]+b[1])/2+(b[0]-a[0])*bend],via=[pick.a.end&&lead(pick.a,span*.25),pick.b.end&&lead(pick.b,span*.25)].filter(Boolean);
     mine.push(addStreet([a,...(via.length?via:[mid]),b],style.street));
   }
   return mine.length||bare.length;
 }
 function village(cu,cv,radius){
   const v=opt.village,style=STYLES[v.style],r=rng(v.seed*7919+Math.round(cu*1e4)*31+Math.round(cv*1e4)),m=mapM(),X=cu*m,Y=cv*m;
-  const inside=q=>Math.hypot(q[0]-X,q[1]-Y)<radius,yard=v.walls==='style'?style.wall:v.walls;
+  const inside=q=>hyp(q[0]-X,q[1]-Y)<radius,yard=v.walls==='style'?style.wall:v.walls;
   strip();
   const old=v.join===false?[]:networks().filter(o=>o.S.some(inside)),joined=v.streets&&old.length?joinRoads(old,X,Y,radius,style,r):0,note=joined?' Joined to the roads already there.':'';
-  if(v.streets&&!joined&&!streetList().some(s=>s.line.some(q=>Math.hypot(q[0]-X,q[1]-Y)<radius*.5))){
+  if(v.streets&&!joined&&!streetList().some(s=>s.line.some(q=>hyp(q[0]-X,q[1]-Y)<radius*.5))){
     const angle=r()*3.1416,street=(a,len,kind)=>{const pts=[];for(let k=-2;k<=2;k++){const along=k/2*len,side=(k?(r()-.5)*len*.22:0);
       pts.push([clamp((X+Math.cos(a)*along-Math.sin(a)*side)/m,.003,.997),clamp((Y+Math.sin(a)*along+Math.cos(a)*side)/m,.003,.997)])}const p={...opt[kind],kind,pts,id:newId()};features.paths.push(p);return p};
     const main=street(angle,radius,style.street),line=spline(main.pts,1);
@@ -3623,15 +3635,15 @@ function village(cu,cv,radius){
       for(let q=0;q<count;q++){const t=outs[r2()<.8?0:outs.length-1],side=q%2?1:-1,g=b.yard!=='none'?b.margin:2,w=+(2.6+r2()*1.8).toFixed(1),d=+(2.4+r2()*1.2).toFixed(1);
         const at=toWorld(b,side*Math.max(0,b.w/2-w/2-.5)+(q>1?-side*(w+1):0),-(b.d/2+Math.max(1.2,Math.min(g-.6,d/2+1.5))+d/2-1));
         const o={type:t,u:at[0]/m,v:at[1]/m,rot:b.rot,w,d:BUILD[t].round?w:d,h:t==='shed'?2.4:Math.min(3,BUILD[t].h),roof:BUILD[t].roof,blend:2,yard:'none',margin:1,yardH:1,gate:false,shed:true};
-        if(!inside(at)||features.buildings.some(x=>x!==b&&Math.hypot((x.u-o.u)*m,(x.v-o.v)*m)<Math.hypot(x.w,x.d)/2+4&&overlap(corners(o,.3),corners(x,.3))))continue;
-        if(streets.some(s2=>s2.line.some(p2=>Math.hypot(p2[0]-at[0],p2[1]-at[1])<s2.half+Math.hypot(w,d)/2)))continue;features.buildings.push(o);added++}}
+        if(!inside(at)||features.buildings.some(x=>x!==b&&hyp((x.u-o.u)*m,(x.v-o.v)*m)<hyp(x.w,x.d)/2+4&&overlap(corners(o,.3),corners(x,.3))))continue;
+        if(streets.some(s2=>s2.line.some(p2=>hyp(p2[0]-at[0],p2[1]-at[1])<s2.half+hyp(w,d)/2)))continue;features.buildings.push(o);added++}}
     return true};
   // buildings line the streets first, doors towards them
   for(const s of streets)for(const side of[1,-1]){
     for(let k=2;k<s.line.length-2;){
       const q=s.line[k];if(!inside(q)){k+=3;continue}
       if(r()>.25+density*.75){k+=6;continue}
-      const type=special||pickType(),b=makeBuilding(type,r,0,0,0,o),a=s.line[k-2],c=s.line[k+2],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,nx=-(c[1]-a[1])/l*side,ny=(c[0]-a[0])/l*side;
+      const type=special||pickType(),b=makeBuilding(type,r,0,0,0,o),a=s.line[k-2],c=s.line[k+2],l=hyp(c[0]-a[0],c[1]-a[1])||1,nx=-(c[1]-a[1])/l*side,ny=(c[0]-a[0])/l*side;
       const off=s.half+v.setback+b.d/2+(yard!=='none'?b.margin:0)+r()*(style.tight?.3:2.5);
       b.u=(q[0]+nx*off)/m;b.v=(q[1]+ny*off)/m;b.rot=Math.atan2(nx,-ny)+(r()-.5)*(style.tight?0:.12);
       if(add(b)){special=null;k+=Math.max(2,Math.round((b.w+(yard!=='none'?b.margin*2:0)+(style.tight?1:3+(1-density)*14))/1.5))}else k+=3;
@@ -3640,7 +3652,7 @@ function village(cu,cv,radius){
   // then some further back
   if(v.scatter){const tries=Math.min(1500,radius*radius/60*density|0),limit=added+Math.ceil(radius*radius/1400*density);
     for(let k=0;k<tries&&added<limit;k++){const a=r()*6.2832,d=Math.sqrt(r())*radius,q=[X+Math.cos(a)*d,Y+Math.sin(a)*d];let best=1e9,rot=r()*6.2832;
-      for(const s of streets)for(let j=0;j<s.line.length-1;j+=2){const e=Math.hypot(s.line[j][0]-q[0],s.line[j][1]-q[1]);if(e<best){best=e;const n=s.line[j+1],dx=s.line[j][0]-q[0],dy=s.line[j][1]-q[1],tx=n[0]-s.line[j][0],ty=n[1]-s.line[j][1],side=(tx*dy-ty*dx)>0?1:-1;rot=Math.atan2(ty*side,tx*side)}}
+      for(const s of streets)for(let j=0;j<s.line.length-1;j+=2){const e=hyp(s.line[j][0]-q[0],s.line[j][1]-q[1]);if(e<best){best=e;const n=s.line[j+1],dx=s.line[j][0]-q[0],dy=s.line[j][1]-q[1],tx=n[0]-s.line[j][0],ty=n[1]-s.line[j][1],side=(tx*dy-ty*dx)>0?1:-1;rot=Math.atan2(ty*side,tx*side)}}
       add(makeBuilding(pickType(),r,q[0]/m,q[1]/m,rot+(r()-.5)*.15,o))}}
   $('fnote').textContent=(added?`Added ${added} buildings.`:'No room for buildings there. Try flatter ground, a bigger radius or a higher slope limit.')+note;
 }
@@ -3655,16 +3667,16 @@ function convex(Q){let s=0;for(let k=0;k<Q.length;k++){const a=Q[k],b=Q[(k+1)%Q.
 function toQuad(p,Q){
   let pos=0,neg=0,best=1e9;
   for(let k=0;k<Q.length;k++){const a=Q[k],b=Q[(k+1)%Q.length],ex=b[0]-a[0],ey=b[1]-a[1],z=ex*(p[1]-a[1])-ey*(p[0]-a[0]);if(z>0)pos++;else neg++;
-    const t=clamp(((p[0]-a[0])*ex+(p[1]-a[1])*ey)/(ex*ex+ey*ey||1));best=Math.min(best,Math.hypot(p[0]-a[0]-ex*t,p[1]-a[1]-ey*t))}
+    const t=clamp(((p[0]-a[0])*ex+(p[1]-a[1])*ey)/(ex*ex+ey*ey||1));best=Math.min(best,hyp(p[0]-a[0]-ex*t,p[1]-a[1]-ey*t))}
   return pos&&neg?best:0;
 }
-const shrink=(Q,by)=>{const cx=(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,cy=(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4;return Q.map(q=>{const l=Math.hypot(q[0]-cx,q[1]-cy)||1,k=Math.max(0,1-by/l);return[cx+(q[0]-cx)*k,cy+(q[1]-cy)*k]})};
+const shrink=(Q,by)=>{const cx=(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,cy=(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4;return Q.map(q=>{const l=hyp(q[0]-cx,q[1]-cy)||1,k=Math.max(0,1-by/l);return[cx+(q[0]-cx)*k,cy+(q[1]-cy)*k]})};
 const roadHits=(Q,street)=>street.line.some(q=>toQuad(q,Q)<street.half+.2);
 function plotFree(Q,streets,maxSlope){
   const m=mapM();
   if(!convex(Q)||Q.some(q=>q[0]<2||q[1]<2||q[0]>m-2||q[1]>m-2))return false;
   const h=Q.map(q=>heightAtM(...q)*maxH());if(Math.min(...h)<+$('water').value*maxH()+.4)return false;
-  const long=Math.max(Math.hypot(Q[2][0]-Q[0][0],Q[2][1]-Q[0][1]),Math.hypot(Q[3][0]-Q[1][0],Q[3][1]-Q[1][1]));
+  const long=Math.max(hyp(Q[2][0]-Q[0][0],Q[2][1]-Q[0][1]),hyp(Q[3][0]-Q[1][0],Q[3][1]-Q[1][1]));
   if(Math.max(...h)-Math.min(...h)>Math.tan(maxSlope/57.2958)*long)return false;
   if(streets.some(s=>roadHits(Q,s)))return false;
   if(features.buildings.some(b=>b.hand&&overlap(corners(b,.5),Q)))return false;
@@ -3695,7 +3707,7 @@ function gardenOf(c,big,t){const lo=Math.min(c.gmin,c.gmax),hi=Math.max(c.gmin,c
 function lay(path){
   const cfg=path.houses;if(isDug(path)||!cfg||cfg.side==='none')return 0;
   if(STYLES[cfg.style].slabs)return laySlabs(path,cfg);
-  const m=mapM(),S=spline(path.pts,.5),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const m=mapM(),S=spline(path.pts,.5),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+hyp(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
   const end=L[L.length-1],style=STYLES[cfg.style],kind=cfg.wall==='style'?style.wall:cfg.wall,streets=streetList();
   const mix=Object.entries(style.mix).filter(([t])=>t!=='shed'),total=mix.reduce((n,e)=>n+e[1],0);
   let first=cfg.first?style.first:null,added=0;
@@ -3704,10 +3716,10 @@ function lay(path){
     const row={id:newId(),road:path.id,plots:[]};
     const pickType=libMix(cfg,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // pavement point and the direction away from the road, at sample i
-    const station=i=>{const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+cfg.pave;return{n,p:[S[i][0]+n[0]*off,S[i][1]+n[1]*off]}};
+    const station=i=>{const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+cfg.pave;return{n,p:[S[i][0]+n[0]*off,S[i][1]+n[1]*off]}};
     let i=2;
     while(i<S.length-3&&features.buildings.length<3000){
-      if(cfg.circle&&Math.hypot(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
       const type=first||pickType(),t=BUILD[type],pick=a=>+lerp(a[0],a[1],r()).toFixed(1);
       const big=r()<cfg.big,tight=style.tight,tower=t.tower?5.5:0;
       let w=pick(t.w);const dd=pick(t.d),d=t.round?w:dd;
@@ -3719,8 +3731,8 @@ function lay(path){
       // try the full plot, then without the garage, then shallower
       for(const[useGarage,scale]of[[garage,1],[false,1],[false,.6],[false,.3],[false,.05]]){
         W=w+tower+sideRoom+(useGarage?gw+.8:0);
-        for(j=i+1;j<S.length-1&&Math.hypot(station(j).p[0]-A.p[0],station(j).p[1]-A.p[1])<W;j++);
-        B=station(j);W=Math.hypot(B.p[0]-A.p[0],B.p[1]-A.p[1]);
+        for(j=i+1;j<S.length-1&&hyp(station(j).p[0]-A.p[0],station(j).p[1]-A.p[1])<W;j++);
+        B=station(j);W=hyp(B.p[0]-A.p[0],B.p[1]-A.p[1]);
         if(W<w+tower+(useGarage?gw+.8:0)+.1)continue;
         depth=Math.max(front+d,useGarage?4.5+gd:0)+1.2+back*scale;
         const Q=[A.p,B.p,[B.p[0]+B.n[0]*depth,B.p[1]+B.n[1]*depth],[A.p[0]+A.n[0]*depth,A.p[1]+A.n[1]*depth]];
@@ -3764,7 +3776,7 @@ function relayout(path){
 }
 // a side street: where it leaves its main street, which way and how far
 function branchPoints(parent,b){
-  if(b.parallel){const m=mapM(),P=parent.pts.map(q=>[q[0]*m,q[1]*m]);return P.map((q,i)=>{const a=P[Math.max(0,i-1)],c=P[Math.min(P.length-1,i+1)],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,k=parent.front==='left'?1:-1;
+  if(b.parallel){const m=mapM(),P=parent.pts.map(q=>[q[0]*m,q[1]*m]);return P.map((q,i)=>{const a=P[Math.max(0,i-1)],c=P[Math.min(P.length-1,i+1)],l=hyp(c[0]-a[0],c[1]-a[1])||1,k=parent.front==='left'?1:-1;
     return[clamp((q[0]-(c[1]-a[1])/l*k*b.parallel)/m,.003,.997),clamp((q[1]+(c[0]-a[0])/l*k*b.parallel)/m,.003,.997)]})}
   const m=mapM(),line=isTrench(parent)?dugLine(parent):spline(parent.pts,1),i=Math.min(line.length-1,Math.floor(line.length*b.at)),p=line[Math.max(0,i-4)],q=line[Math.min(line.length-1,i+4)];
   const from=line[i];
@@ -3774,7 +3786,7 @@ function branchPoints(parent,b){
     const S=spline(parent.pts,.5),a=S[Math.max(0,i-16)],c=S[Math.min(S.length-1,i+16)];turn=Math.atan2(c[1]-a[1],c[0]-a[0])+b.side*b.angle;
     const to=b.to&&features.paths.find(o=>o.id===b.to);
     if(to){const t=dugLine(to),end=t[Math.min(t.length-1,Math.floor(t.length*b.at))],dx=end[0]-from[0],dy=end[1]-from[1];
-      return[0,.5,1].map(f=>{const bow=f===.5?b.bend*18:0,l=Math.hypot(dx,dy)||1;return[clamp((from[0]+dx*f-dy/l*bow)/m,.003,.997),clamp((from[1]+dy*f+dx/l*bow)/m,.003,.997)]})}
+      return[0,.5,1].map(f=>{const bow=f===.5?b.bend*18:0,l=hyp(dx,dy)||1;return[clamp((from[0]+dx*f-dy/l*bow)/m,.003,.997),clamp((from[1]+dy*f+dx/l*bow)/m,.003,.997)]})}
   }
   return[0,1,2].map(j=>{const along=b.len*j/2,bend=j?along*b.bend:0;return[clamp((from[0]+Math.cos(turn)*along-Math.sin(turn)*bend)/m,.003,.997),clamp((from[1]+Math.sin(turn)*along+Math.cos(turn)*bend)/m,.003,.997)]});
 }
@@ -3803,7 +3815,7 @@ function plotWalls(){
   for(const row of features.rows)for(const p of row.plots){
     if(p.kind==='none')continue;
     const[a,b,c,d]=quadOf(p);
-    for(const[from,to]of[[a,d],[b,c]]){const key=Math.round(from[0]*5)+','+Math.round(from[1]*5),old=sides.get(key),len=Math.hypot(to[0]-from[0],to[1]-from[1]);
+    for(const[from,to]of[[a,d],[b,c]]){const key=Math.round(from[0]*5)+','+Math.round(from[1]*5),old=sides.get(key),len=hyp(to[0]-from[0],to[1]-from[1]);
       if(!old)sides.set(key,{line:[from,to],len,kind:p.kind,height:p.height});
       else{if(len>old.len){old.line=[from,to];old.len=len}if(p.height>old.height){old.height=p.height;old.kind=p.kind}}}
     runs.push({line:[d,c],kind:p.kind,height:p.height});
@@ -3815,9 +3827,9 @@ function plotWalls(){
 }
 // slides the back of one plot nearer or further; the shared side walls follow
 function setDepth(p,metres){
-  const m=mapM();for(const[front,rear]of[['a','d'],['b','c']]){const f=p[front],q=p[rear],l=Math.hypot(q[0]-f[0],q[1]-f[1])||1;p[rear]=[clamp(f[0]+(q[0]-f[0])/l*metres/m),clamp(f[1]+(q[1]-f[1])/l*metres/m)]}
+  const m=mapM();for(const[front,rear]of[['a','d'],['b','c']]){const f=p[front],q=p[rear],l=hyp(q[0]-f[0],q[1]-f[1])||1;p[rear]=[clamp(f[0]+(q[0]-f[0])/l*metres/m),clamp(f[1]+(q[1]-f[1])/l*metres/m)]}
 }
-const plotDepth=p=>Math.hypot(p.d[0]-p.a[0],p.d[1]-p.a[1])*mapM();
+const plotDepth=p=>hyp(p.d[0]-p.a[0],p.d[1]-p.a[1])*mapM();
 
 /* --- block-out bridges --- */
 const BRIDGES={stone:{label:'Stone',width:7,arch:.8,thick:.9,rail:'solid',piers:12,colour:'#9a9488'},
@@ -3831,24 +3843,24 @@ function bridgeEnds(b){
   b.ends=[b.pts[0],b.pts[b.pts.length-1]].map(q=>Math.max(dry,heightAtM(q[0]*m,q[1]*m)*mh)+b.lift);
 }
 function bridgeLine(b,step){
-  const S=spline(b.pts,step),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const S=spline(b.pts,step),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+hyp(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
   return{S,L,total:L[L.length-1]||1};
 }
 // a road running along under a bridge is carried by it, so the ground there is left alone
 function carried(a,c,half){
-  const x=(a[0]+c[0])/2,y=(a[1]+c[1])/2,l=Math.hypot(c[0]-a[0],c[1]-a[1])||1;
+  const x=(a[0]+c[0])/2,y=(a[1]+c[1])/2,l=hyp(c[0]-a[0],c[1]-a[1])||1;
   for(const b of features.bridges){const{S,L,total}=bridgeLine(b,2);
-    for(let i=0;i<S.length-1;i++){if(L[i]<1.5||L[i+1]>total-1.5)continue;const p=S[i],q=S[i+1];if(Math.hypot(x-(p[0]+q[0])/2,y-(p[1]+q[1])/2)>b.width/2+half)continue;
-      const k=Math.hypot(q[0]-p[0],q[1]-p[1])||1;if(Math.abs((c[0]-a[0])*(q[0]-p[0])+(c[1]-a[1])*(q[1]-p[1]))/(l*k)>.8)return true}}
+    for(let i=0;i<S.length-1;i++){if(L[i]<1.5||L[i+1]>total-1.5)continue;const p=S[i],q=S[i+1];if(hyp(x-(p[0]+q[0])/2,y-(p[1]+q[1])/2)>b.width/2+half)continue;
+      const k=hyp(q[0]-p[0],q[1]-p[1])||1;if(Math.abs((c[0]-a[0])*(q[0]-p[0])+(c[1]-a[1])*(q[1]-p[1]))/(l*k)>.8)return true}}
   return false;
 }
 // level ground at each end, on the bank side only, so roads and the deck meet
 function shapeBridge(b){
   const cell=cellM(),mh=maxH(),{S}=bridgeLine(b,2);
   [[S[0],S[1],b.ends[0]],[S[S.length-1],S[S.length-2],b.ends[1]]].forEach(([e,inner,z])=>{
-    const l=Math.hypot(e[0]-inner[0],e[1]-inner[1])||1,ox=(e[0]-inner[0])/l,oy=(e[1]-inner[1])/l,flat=b.width/2+Math.max(1.5,cell),ext=clamp(Math.abs(z-heightAtM(...e)*mh)*2.5+6,6,40);
+    const l=hyp(e[0]-inner[0],e[1]-inner[1])||1,ox=(e[0]-inner[0])/l,oy=(e[1]-inner[1])/l,flat=b.width/2+Math.max(1.5,cell),ext=clamp(Math.abs(z-heightAtM(...e)*mh)*2.5+6,6,40);
     each(e[0]/cell,e[1]/cell,(flat+ext)/cell+1,(i,_,x,y)=>{const dx=x*cell-e[0],dy=y*cell-e[1],along=dx*ox+dy*oy,across=Math.abs(dx*oy-dy*ox);
-      if(along<-cell*.5)return;const d=Math.hypot(Math.max(0,along-flat),Math.max(0,across-b.width/2-cell*.5));
+      if(along<-cell*.5)return;const d=hyp(Math.max(0,along-flat),Math.max(0,across-b.width/2-cell*.5));
       if(d===0){if(!gFix[i])fixAt(i,z/mh)}else if(d<ext)region(i,lerp(.3,1,d/ext))});
   });
 }
@@ -3888,13 +3900,13 @@ const MESHP=(()=>{
   function bridge(b,n,parts){
     const mh=maxH(),style=BRIDGES[b.style]||BRIDGES.stone,name=`Bridge${n}_${b.style}`,line=bridgeLine(b,2);
     // points closer than 5 cm would give the deck a kink
-    const S=[],L=[];line.S.forEach((q,i)=>{if(!S.length||Math.hypot(q[0]-S[S.length-1][0],q[1]-S[S.length-1][1])>.05){S.push(q);L.push(line.L[i])}});
+    const S=[],L=[];line.S.forEach((q,i)=>{if(!S.length||hyp(q[0]-S[S.length-1][0],q[1]-S[S.length-1][1])>.05){S.push(q);L.push(line.L[i])}});
     const K=S.length,total=line.total;if(K<2)return null;
     const top=s=>{const t=s/total;return lerp(b.ends[0],b.ends[1],t)+b.arch*4*t*(1-t)};
-    const across=(a,c)=>{const l=Math.hypot(c[0]-a[0],c[1]-a[1])||1;return[-(c[1]-a[1])/l,(c[0]-a[0])/l]};
+    const across=(a,c)=>{const l=hyp(c[0]-a[0],c[1]-a[1])||1;return[-(c[1]-a[1])/l,(c[0]-a[0])/l]};
     // a mitred cross direction at each point, so the deck keeps its full width round bends
     const R=S.map((p,i)=>{const n1=across(S[Math.max(0,i-1)],S[Math.max(1,i)]),n2=across(S[Math.min(K-2,i)],S[Math.min(K-1,i+1)]);
-      let mx=n1[0]+n2[0],my=n1[1]+n2[1];const l=Math.hypot(mx,my)||1;mx/=l;my/=l;const k=1/Math.max(.45,mx*n1[0]+my*n1[1]);
+      let mx=n1[0]+n2[0],my=n1[1]+n2[1];const l=hyp(mx,my)||1;mx/=l;my/=l;const k=1/Math.max(.45,mx*n1[0]+my*n1[1]);
       return{x:p[0],y:p[1],nx:mx*k,ny:my*k,tx:my,ty:-mx,z:top(L[i])/mh}});
     const M={v:[],f:[]},hw=b.width/2;
     // a band along the whole bridge: o0..o1 across, u0..u1 metres above the deck top
@@ -3930,7 +3942,7 @@ function bridgeBoxes(b,n,out){
     const top=s=>{const t=s/total;return lerp(b.ends[0],b.ends[1],t)+b.arch*4*t*(1-t)};
     let nextPier=b.piers?total/(Math.max(1,Math.round(total/b.piers))):1e9;const gap=nextPier;
     for(let i=0;i<S.length-1;i++){
-      const p=S[i],q=S[i+1],len=Math.hypot(q[0]-p[0],q[1]-p[1]);if(len<.05)continue;
+      const p=S[i],q=S[i+1],len=hyp(q[0]-p[0],q[1]-p[1]);if(len<.05)continue;
       const yaw=Math.atan2(q[1]-p[1],q[0]-p[0]),x=(p[0]+q[0])/2,y=(p[1]+q[1])/2,z0=top(L[i]),z1=top(L[i+1]),nx=-Math.sin(yaw),ny=Math.cos(yaw);
       const add=o=>out.push({shape:'box',name,x,y,yaw,len:len+.08,z0:z0/mh,z1:z1/mh,colour:style.colour,lift:0,...o});
       add({depth:b.width,height:b.thick,lift:-b.thick});
@@ -3949,13 +3961,13 @@ function bridgeBoxes(b,n,out){
 // ends dropped near a road land exactly on it
 function snapToRoad(q){
   const m=mapM();let best=Math.max(6,reachM()),at=null;
-  for(const p of features.paths)for(const s of spline(p.pts,1)){const d=Math.hypot(s[0]-q[0]*m,s[1]-q[1]*m);if(d<best){best=d;at=s}}
+  for(const p of features.paths)for(const s of spline(p.pts,1)){const d=hyp(s[0]-q[0]*m,s[1]-q[1]*m);if(d<best){best=d;at=s}}
   return at?[at[0]/m,at[1]/m]:q;
 }
 // where a straight bridge crosses a river, its two ends go to dry ground just beyond the banks
 function snapToBanks(P){
   if(P.length!==2)return P;
-  const m=mapM(),A=[P[0][0]*m,P[0][1]*m],B=[P[1][0]*m,P[1][1]*m],len=Math.hypot(B[0]-A[0],B[1]-A[1]);if(len<2)return P;
+  const m=mapM(),A=[P[0][0]*m,P[0][1]*m],B=[P[1][0]*m,P[1][1]*m],len=hyp(B[0]-A[0],B[1]-A[1]);if(len<2)return P;
   const dx=(B[0]-A[0])/len,dy=(B[1]-A[1])/len;let hit=null;
   for(const r of features.paths.filter(p=>p.kind==='river')){
     const S=riverLine(r,3),reach=r.width/2+Math.max(2,r.shoulder)*.6+2;
@@ -3975,13 +3987,13 @@ function addBridge(pts){
 /* --- trench systems --- */
 const isTrench=p=>p.kind==='trench';
 // unit vector towards the enemy at a point on a line
-const frontOf=(line,i,front)=>{const a=line[Math.max(0,i-4)],b=line[Math.min(line.length-1,i+4)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,k=front==='left'?1:-1;return[(b[1]-a[1])/l*k,-(b[0]-a[0])/l*k]};
+const frontOf=(line,i,front)=>{const a=line[Math.max(0,i-4)],b=line[Math.min(line.length-1,i+4)],l=hyp(b[0]-a[0],b[1]-a[1])||1,k=front==='left'?1:-1;return[(b[1]-a[1])/l*k,-(b[0]-a[0])/l*k]};
 let dugCache=new Map();
 // the line actually dug: the drawn curve kinked into bays, as trenches are
 function dugLine(p){
   const stamp=[mapM(),p.pattern,p.bay,p.kink,p.pts.join(';')].join('|');let hit=dugCache.get(p.id);
   if(hit&&hit.stamp===stamp)return hit.line;
-  const S=spline(p.pts,.5),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+Math.hypot(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
+  const S=spline(p.pts,.5),L=[0];for(let i=1;i<S.length;i++)L.push(L[i-1]+hyp(S[i][0]-S[i-1][0],S[i][1]-S[i-1][1]));
   const total=L[L.length-1],line=S.map((q,i)=>{if(p.pattern==='straight')return q;
     const w=Math.sin(Math.PI*L[i]/p.bay),wave=p.pattern==='square'?clamp(w*3,-1,1):Math.asin(w)*.6366,fade=clamp(Math.min(L[i],total-L[i])/Math.max(1,p.bay*.4)),n=frontOf(S,i,'left');
     return[q[0]+n[0]*wave*p.kink*fade,q[1]+n[1]*wave*p.kink*fade]});
@@ -4001,7 +4013,7 @@ function shapeTrenches(){
   runs.forEach(({p,S,floor,half},n)=>{
     const front=p.front,reach=half+cell+3;
     for(let s=0;s<S.length-1;s++){const a=S[s],c=S[s+1],ax=a[0]/cell,ay=a[1]/cell,ex=c[0]/cell-ax,ey=c[1]/cell-ay,L=ex*ex+ey*ey||1;
-      each(ax+ex/2,ay+ey/2,reach/cell+Math.sqrt(L)/2+1,(i,_,x,y)=>{const t=clamp(((x-ax)*ex+(y-ay)*ey)/L),d=Math.hypot(x-ax-ex*t,y-ay-ey*t)*cell;if(d>=reach)return;
+      each(ax+ex/2,ay+ey/2,reach/cell+Math.sqrt(L)/2+1,(i,_,x,y)=>{const t=clamp(((x-ax)*ex+(y-ay)*ey)/L),d=hyp(x-ax-ex*t,y-ay-ey*t)*cell;if(d>=reach)return;
         if(d<nearD[i]){if(nearD[i]>1e8)touched.push(i);nearD[i]=d;
           const side=((x-ax)*ey-(y-ay)*ex)*(front==='left'?1:-1)>0?1:.5;
           bank.set(i,p.spoil*side*Math.exp(-(((d-half-cell-.7)/.8)**2)));cut.set(i,[lerp(floor[s],floor[s+1],t)/mh,d,half,n])}});
@@ -4016,11 +4028,11 @@ function shapeTrenches(){
 }
 function trenchPieces(out){
   const mh=maxH(),m=mapM(),list=features.paths.filter(isTrench),lines=list.map(dugLine);
-  const inOther=(x,y,self,extra)=>lines.some((l,k)=>k!==self&&l.some((q,i)=>i%2===0&&Math.hypot(q[0]-x,q[1]-y)<list[k].width/2+extra));
+  const inOther=(x,y,self,extra)=>lines.some((l,k)=>k!==self&&l.some((q,i)=>i%2===0&&hyp(q[0]-x,q[1]-y)<list[k].width/2+extra));
   list.forEach((p,n)=>{
     const line=lines[n],name=`Trench${n}`,half=Math.max(p.width/2,cellM()*.75),r=rng(n*977+31);
     const at=(i,off)=>{const f=frontOf(line,i,p.front);return[line[i][0]+f[0]*off,line[i][1]+f[1]*off]};
-    const seg=(a,b,z0,z1,o)=>{const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)return;out.push({shape:'box',name,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),len:len+.12,z0:z0/mh,z1:z1/mh,lift:0,...o})};
+    const seg=(a,b,z0,z1,o)=>{const len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.05)return;out.push({shape:'box',name,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),len:len+.12,z0:z0/mh,z1:z1/mh,lift:0,...o})};
     const h=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh;
     for(let i=0;i+4<line.length;i+=4){
       const j=i+4,fa=h(line[i]),fb=h(line[j]);
@@ -4096,7 +4108,7 @@ function damPlan(w){
   const g=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh;
   // the lowest ground along the line is the bottom of the valley
   let lo=1e9,at=0;line.forEach((q,i)=>{const h=g(q);if(h<lo){lo=h;at=i}});
-  const i0=Math.max(0,at-1),i1=Math.min(line.length-1,at+1),tx=line[i1][0]-line[i0][0],ty=line[i1][1]-line[i0][1],tl=Math.hypot(tx,ty)||1,nx=-ty/tl,ny=tx/tl;
+  const i0=Math.max(0,at-1),i1=Math.min(line.length-1,at+1),tx=line[i1][0]-line[i0][0],ty=line[i1][1]-line[i0][1],tl=hyp(tx,ty)||1,nx=-ty/tl,ny=tx/tl;
   // upstream is the side where the valley floor is higher, unless turned round
   const probe=s=>[20,45,80].reduce((t,d)=>t+g([line[at][0]+nx*d*s,line[at][1]+ny*d*s]),0);
   let side=probe(1)>=probe(-1)?1:-1;if(w.flip)side=-side;
@@ -4104,7 +4116,7 @@ function damPlan(w){
   // curved dams bow upstream across the part of the valley they close
   if(S.bow&&line.length>2){let i0=line.findIndex(q=>g(q)<crest),i1=line.length-1;while(i1>0&&g(line[i1])>=crest)i1--;
     i0=Math.max(0,i0-1);i1=Math.min(line.length-1,i1+1);
-    const A=line[i0],B=line[i1],cx=B[0]-A[0],cy=B[1]-A[1],chord=Math.hypot(cx,cy);
+    const A=line[i0],B=line[i1],cx=B[0]-A[0],cy=B[1]-A[1],chord=hyp(cx,cy);
     if(chord>4){const bow=chord*S.bow,n=Math.max(8,Math.ceil(chord/5)),px=-cy/chord*side,py=cx/chord*side,arc=[];
       for(let k=0;k<=n;k++){const t=k/n,b=4*t*(1-t)*bow;arc.push([A[0]+cx*t+px*b,A[1]+cy*t+py*b])}
       line=line.slice(0,i0).concat(arc,line.slice(i1+1))}}
@@ -4153,7 +4165,7 @@ const DMESH=(()=>{
     let lo=[],hi=[];W.forEach((row,i)=>{let a=0,b=0;Ps[i].forEach((q,k)=>{if(q[0]<Ps[i][a][0])a=k;if(q[0]>Ps[i][b][0])b=k});lo.push(row[a].slice(0,2));hi.push(row[b].slice(0,2))});
     B.out.push(lo.concat(hi.reverse()));
     const G=o.group||3;for(let i=0;i+1<st.length;i+=G){const e=Math.min(st.length-1,i+G),A=st[i],C=st[e],ps=Ps.slice(i,e+1).flat(),p0=Math.min(...ps.map(q=>q[0])),p1=Math.max(...ps.map(q=>q[0])),z0=Math.min(...ps.map(q=>q[1])),z1=Math.max(...ps.map(q=>q[1]));
-      const ux=(A.ux+C.ux)/2,uy=(A.uy+C.uy)/2,len=Math.hypot(C.x-A.x,C.y-A.y),mid=(p0+p1)/2,yaw=len>.01?Math.atan2(C.y-A.y,C.x-A.x):Math.atan2(uy,ux)+Math.PI/2;
+      const ux=(A.ux+C.ux)/2,uy=(A.uy+C.uy)/2,len=hyp(C.x-A.x,C.y-A.y),mid=(p0+p1)/2,yaw=len>.01?Math.atan2(C.y-A.y,C.x-A.x):Math.atan2(uy,ux)+Math.PI/2;
       B.parts.push({shape:'box',name:'Dam',x:(A.x+C.x)/2+ux*mid,y:(A.y+C.y)/2+uy*mid,z0:z0/mh,z1:z0/mh,len:Math.max(len,.2),depth:p1-p0,height:z1-z0,yaw,lift:0,colour:'#999999'});
       if(o.collide!==false){const H=hull2(ps);const hb=builder();sweep(hb,[A,C],()=>H,{collide:false});if(hb.f.length)B.hulls.push(hb)}}}
   function piece(B,name,colour,tag){if(!B.f.length)return null;const outline=B.out.length===1?B.out[0]:B.out.reduce((a,b)=>a.length>b.length?a:b);
@@ -4165,7 +4177,7 @@ function damPieces(out,w,name,n){
   const P=damPlan(w),mh=maxH(),m=mapM(),style=P.style,top=P.crest,Hd=P.crest-P.lo,tag={dam:n};
   const gAt=(x,y)=>heightAtM(clamp(x,0,m),clamp(y,0,m))*mh;
   // stations along the dam: position, along (t) and downstream (u) directions, ground under the axis
-  const L=P.line,run=[0];for(let k=1;k<L.length;k++)run.push(run[k-1]+Math.hypot(L[k][0]-L[k-1][0],L[k][1]-L[k-1][1]));const total=run[run.length-1];
+  const L=P.line,run=[0];for(let k=1;k<L.length;k++)run.push(run[k-1]+hyp(L[k][0]-L[k-1][0],L[k][1]-L[k-1][1]));const total=run[run.length-1];
   const at=d=>{d=clamp(d,0,total);let k=1;while(k<L.length-1&&run[k]<d)k++;const a=L[k-1],b=L[k],l=Math.max(1e-6,run[k]-run[k-1]),t=(d-run[k-1])/l,tx=(b[0]-a[0])/l,ty=(b[1]-a[1])/l,x=lerp(a[0],b[0],t),y=lerp(a[1],b[1],t);
     return{x,y,d,tx,ty,ux:ty*P.side,uy:-tx*P.side,g:gAt(x,y)}};
   const step=style==='timber'||style==='gabion'?1.5:clamp(Hd/10,2,5),all=[];for(let d=0;d<total;d+=step)all.push(at(d));all.push(at(total));
@@ -4273,7 +4285,7 @@ function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth
 function wallPieces(out,line,kind,height,name){
   if(kind==='power')return powerPieces(out,line,height,name);
   const style=WALLS[kind],m=mapM(),crest=kind==='dam'?line.reduce((n,p)=>Math.max(n,heightAtM(...p)),0):0,step=kind==='fence'||kind==='picket'?2.5:kind==='hesco'?2.2:4;
-  for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+  for(let k=0;k<line.length-1;k++){const a=line[k],b=line[k+1],len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
     const n=Math.max(1,Math.ceil(len/step)),yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
     for(let s=0;s<n;s++){const p=[lerp(a[0],b[0],s/n),lerp(a[1],b[1],s/n)],q=[lerp(a[0],b[0],(s+1)/n),lerp(a[1],b[1],(s+1)/n)],x=(p[0]+q[0])/2,y=(p[1]+q[1])/2;
       if(x<0||y<0||x>m||y>m)continue;
@@ -4315,7 +4327,7 @@ function cityGrid(c){
   if(isNatural(c)){const made=naturalGrid(c,key);gridCache.set(c.id,made);return made}
   const P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*613+101),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
   let angle=c.turn/57.2958;
-  if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;angle+=0;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});angle+=c._edge;delete c._edge}
+  if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;angle+=0;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});angle+=c._edge;delete c._edge}
   const co=Math.cos(angle),si=Math.sin(angle),world=(a,b)=>[cx+a*co-b*si,cy+a*si+b*co];
   const A=P.map(p=>(p[0]-cx)*co+(p[1]-cy)*si),B=P.map(p=>-(p[0]-cx)*si+(p[1]-cy)*co);
   // street positions across one direction, every few of them an avenue
@@ -4330,7 +4342,7 @@ function cityGrid(c){
   for(let i=0;i+1<X.pos.length;i++)for(let j=0;j+1<Y.pos.length;j++){
     const Q=[nodes[i][j],nodes[i+1][j],nodes[i+1][j+1],nodes[i][j+1]],mid=[Q.reduce((n,p)=>n+p[0],0)/4,Q.reduce((n,p)=>n+p[1],0)/4];
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))continue;
-    const b={i,j,Q,mid,wide:[Y.wide[j],X.wide[i+1],Y.wide[j+1],X.wide[i]],dist:Math.hypot(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0};blocks.push(b);at.set(i+','+j,b)}
+    const b={i,j,Q,mid,wide:[Y.wide[j],X.wide[i+1],Y.wide[j+1],X.wide[i]],dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0};blocks.push(b);at.set(i+','+j,b)}
   const R=Math.max(1,...blocks.map(b=>b.dist)),spec=CITIES[c.preset];
   for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.slice().sort((a,b)=>a.dist-b.dist);
@@ -4346,7 +4358,7 @@ function cityGrid(c){
 // a block pulled in from the middle of each street around it, and a further distance if asked
 function blockInner(b,extra){
   if(b.poly)return polyInner(b,extra);
-  const Q=b.Q,side=k=>{const a=Q[k],c=Q[(k+1)%4],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,n=[-(c[1]-a[1])/l,(c[0]-a[0])/l],s=((b.mid[0]-a[0])*n[0]+(b.mid[1]-a[1])*n[1])<0?-1:1,off=b.wide[k]/2+extra;
+  const Q=b.Q,side=k=>{const a=Q[k],c=Q[(k+1)%4],l=hyp(c[0]-a[0],c[1]-a[1])||1,n=[-(c[1]-a[1])/l,(c[0]-a[0])/l],s=((b.mid[0]-a[0])*n[0]+(b.mid[1]-a[1])*n[1])<0?-1:1,off=b.wide[k]/2+extra;
     return{p:[a[0]+n[0]*s*off,a[1]+n[1]*s*off],d:[(c[0]-a[0])/l,(c[1]-a[1])/l],n:[n[0]*s,n[1]*s]}},S=[0,1,2,3].map(side),out=[];
   for(let k=0;k<4;k++){const u=S[(k+3)%4],v=S[k],det=u.d[0]*v.d[1]-u.d[1]*v.d[0];if(Math.abs(det)<.05)return null;
     const t=((v.p[0]-u.p[0])*v.d[1]-(v.p[1]-u.p[1])*v.d[0])/det;out.push([u.p[0]+u.d[0]*t,u.p[1]+u.d[1]*t])}
@@ -4366,15 +4378,15 @@ function layCity(c){
   const others=features.paths.filter(p=>p.city!==c.id&&!isDug(p)).map(p=>({line:spline(p.pts,2),half:p.width/2}));
   for(const s of g.streets){const p={...PATHS.road,kind:'road',kerb:!!c.kerb,width:s.width,shoulder:3,grade:14,smooth:20,surface:s.width<6?spec.surface:spec.surface==='Gravel'?'Gravel':'Asphalt',id:newId(),city:c.id,pts:s.pts.map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))};features.paths.push(p)}
   let added=0,full=false;
-  const clear=b=>{const box=corners(b,.2),reach=Math.hypot(b.w,b.d)/2;if(overBase(box))return false;
+  const clear=b=>{const box=corners(b,.2),reach=hyp(b.w,b.d)/2;if(overBase(box))return false;
     for(const q of box.concat([[b.u*m,b.v*m]]))if(heightAtM(...q)*maxH()<water-2*(c.flatten>0))return false;
-    for(const s of others)for(const q of s.line){if(Math.abs(q[0]-b.u*m)>reach+s.half||Math.abs(q[1]-b.v*m)>reach+s.half)continue;const[lx,ly]=toLocal(b,...q);if(Math.hypot(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<s.half+1)return false}
+    for(const s of others)for(const q of s.line){if(Math.abs(q[0]-b.u*m)>reach+s.half||Math.abs(q[1]-b.v*m)>reach+s.half)continue;const[lx,ly]=toLocal(b,...q);if(hyp(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<s.half+1)return false}
     return true};
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
     const{Q,sides}=inner,r=rng(block.seed),placed=[];
-    const span=k=>Math.hypot(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
+    const span=k=>hyp(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
     const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
       const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
     if(spec.micro){const plan=microPlan(c,block);if(plan)for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;continue}
@@ -4410,7 +4422,7 @@ function joinCity(c){
   if(!outside.length)return;
   let best=null;
   const ends=g.streets.flatMap(s=>[s.pts[0],s.pts[s.pts.length-1]]);
-  for(const p of outside)for(const q of spline(p.pts,6)){if(inPoly(q,g.P))continue;for(const e of ends){const d=Math.hypot(q[0]-e[0],q[1]-e[1]);if(!best||d<best.d)best={d,from:e,to:q}}}
+  for(const p of outside)for(const q of spline(p.pts,6)){if(inPoly(q,g.P))continue;for(const e of ends){const d=hyp(q[0]-e[0],q[1]-e[1]);if(!best||d<best.d)best={d,from:e,to:q}}}
   if(best&&best.d>6&&best.d<600)features.paths.push({...PATHS.road,kind:'road',width:7,id:newId(),city:c.id,pts:[best.from,best.to].map(q=>q.map(v=>+clamp(v/m,.002,.998).toFixed(6)))});
 }
 function addCity(pts,settings){const c={...settings,id:newId(),pts};features.cities.push(c);cityTreeTypes(c);strip();layCity(c);return c}
@@ -4423,7 +4435,7 @@ function shapeCities(){
     const g=cityGrid(c);if(!g.blocks.length)continue;
     const P=g.P,[cx,cy]=g.centre,pts=g.blocks.flatMap(b=>[b.mid,...b.Q]),h=pts.map(p=>heightAtM(...p)*mh),mean=h.reduce((a,b)=>a+b,0)/h.length;
     let xx=0,xy=0,yy=0,xh=0,yh=0;pts.forEach((p,i)=>{const x=p[0]-cx,y=p[1]-cy,z=h[i]-mean;xx+=x*x;xy+=x*y;yy+=y*y;xh+=x*z;yh+=y*z});
-    const det=xx*yy-xy*xy||1;let sx=(xh*yy-yh*xy)/det,sy=(yh*xx-xh*xy)/det;const steep=Math.hypot(sx,sy);if(steep>.045){sx*=.045/steep;sy*=.045/steep}
+    const det=xx*yy-xy*xy||1;let sx=(xh*yy-yh*xy)/det,sy=(yh*xx-xh*xy)/det;const steep=hyp(sx,sy);if(steep>.045){sx*=.045/steep;sy*=.045/steep}
     const lo=Math.min(...pts.map(p=>mean+sx*(p[0]-cx)+sy*(p[1]-cy))),lift=Math.max(0,dry-lo),plane=(x,y)=>mean+lift+sx*(x-cx)+sy*(y-cy);
     let off=0;pts.forEach((p,i)=>off=Math.max(off,Math.abs(h[i]-plane(...p))));
     const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),110),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
@@ -4460,7 +4472,7 @@ function cityTrees(out){
       if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
         for(let y=Math.min(...ys);y<Math.max(...ys);y+=8)for(let x=Math.min(...xs);x<Math.max(...xs);x+=8){const p=[x+r()*6,y+r()*6];if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
       else if(c.trees&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2));if(!line)continue;
-        for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=Math.hypot(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=13)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
+        for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=13)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
     }
   }
 }
@@ -4504,10 +4516,10 @@ function openGround(gap){
   const B=48,bins=new Map(),file=(x0,y0,x1,y1,test)=>{for(let i=Math.floor(x0/B);i<=Math.floor(x1/B);i++)for(let j=Math.floor(y0/B);j<=Math.floor(y1/B);j++){const k=i*100003+j;(bins.get(k)||bins.set(k,[]).get(k)).push(test)}};
   const put=(x,y,r,test)=>file(x-r,y-r,x+r,y+r,test);
   for(const a of areas)file(...a.box,(x,y)=>x>=a.box[0]&&y>=a.box[1]&&x<=a.box[2]&&y<=a.box[3]&&(inPoly([x,y],a.P)||edgeDist(x,y,a.P)<4));
-  for(const b of features.buildings){const around=gap+(b.yard&&b.yard!=='none'?b.margin:0),r=Math.hypot(b.w,b.d)/2+around;
-    put(b.u*m,b.v*m,r,(x,y)=>{const[lx,ly]=toLocal(b,x,y);return Math.hypot(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<=around})}
+  for(const b of features.buildings){const around=gap+(b.yard&&b.yard!=='none'?b.margin:0),r=hyp(b.w,b.d)/2+around;
+    put(b.u*m,b.v*m,r,(x,y)=>{const[lx,ly]=toLocal(b,x,y);return hyp(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<=around})}
   for(const row of features.rows)for(const p of row.plots){const Q=quadOf(p),xs=Q.map(q=>q[0]),ys=Q.map(q=>q[1]),edge=Math.min(gap,6);file(Math.min(...xs)-edge,Math.min(...ys)-edge,Math.max(...xs)+edge,Math.max(...ys)+edge,(x,y)=>toQuad([x,y],Q)<=edge)}
-  for(const b of features.bases){const around=Math.max(4,gap*.8);put(b.u*m,b.v*m,Math.hypot(b.w,b.d)/2+around,(x,y)=>{const[lx,ly]=toLocal(b,x,y);return Math.hypot(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<=around})}
+  for(const b of features.bases){const around=Math.max(4,gap*.8);put(b.u*m,b.v*m,hyp(b.w,b.d)/2+around,(x,y)=>{const[lx,ly]=toLocal(b,x,y);return hyp(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<=around})}
   return(x,y)=>{const list=bins.get(Math.floor(x/B)*100003+Math.floor(y/B));return!!list&&list.some(t=>t(x,y))};
 }
 // cuts forest tracks off where they would run across ground that has been taken
@@ -4532,7 +4544,7 @@ function makeWay(had){
   if(features.forests.length&&(polys.length||pads.length))trimTracks(inArea,p=>p.forest);
   if(!$('fclear').checked||!foliage.plants.length)return;
   const B=32,bins=new Map();
-  for(const b of houses){const r=Math.hypot(b.w,b.d)/2+5;for(let i=Math.floor((b.u*m-r)/B);i<=Math.floor((b.u*m+r)/B);i++)for(let j=Math.floor((b.v*m-r)/B);j<=Math.floor((b.v*m+r)/B);j++){const k=i*100003+j;(bins.get(k)||bins.set(k,[]).get(k)).push(b)}}
+  for(const b of houses){const r=hyp(b.w,b.d)/2+5;for(let i=Math.floor((b.u*m-r)/B);i<=Math.floor((b.u*m+r)/B);i++)for(let j=Math.floor((b.v*m-r)/B);j<=Math.floor((b.v*m+r)/B);j++){const k=i*100003+j;(bins.get(k)||bins.set(k,[]).get(k)).push(b)}}
   const before=foliage.plants,kept=before.filter(p=>{const x=p[0]*m,y=p[1]*m;if(inArea(x,y))return false;const list=bins.get(Math.floor(x/B)*100003+Math.floor(y/B));
     return!list||!list.some(b=>{const[lx,ly]=toLocal(b,x,y);return Math.abs(lx)<b.w/2+4&&Math.abs(ly)<b.d/2+4})});
   if(kept.length===before.length)return;
@@ -4626,7 +4638,7 @@ function sovKit(b,t,colour,put){
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
   const inner=blockInner(block,c.pave);if(!inner)return null;
-  const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>Math.hypot(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
+  const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>hyp(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
   const byLength=[...Q.keys()].sort((x,y)=>len(y)-len(x)),main=sides[byLength[0]],a=main.d,b=main.n;
   const[ul,uh]=reachAlong(Q,a),[vl,vh]=reachAlong(Q,b),W=uh-ul,D=vh-vl,cu=(ul+uh)/2,cv=(vl+vh)/2,O=[a[0]*cu+b[0]*cv,a[1]*cu+b[1]*cv],hx=W/2,hy=D/2;
   const world=(u,v)=>[O[0]+a[0]*u+b[0]*v,O[1]+a[1]*u+b[1]*v],dir=(u,v)=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v],local=p=>[(p[0]-O[0])*a[0]+(p[1]-O[1])*a[1],(p[0]-O[0])*b[0]+(p[1]-O[1])*b[1]];
@@ -4643,7 +4655,7 @@ function microPlan(c,block){
   const slab=(type,p,f,h,most=80,gap=9)=>{for(let k=Math.floor(most/16);k>=2;k--)if(stand(type,p,f,k*16,BUILD[type].d[0],h,gap))return k*16;return 0};
   const somewhere=(type,tries=40,gap=9,h)=>{for(let k=0;k<tries;k++){const t=wild()+(r()<.3?1.5708:0),s=r()<.5?1:-1;if(put(type,(r()-.5)*(W-20),(r()-.5)*(D-20),[Math.sin(t)*s,Math.cos(t)*s],undefined,undefined,h,gap))return true}return false};
   const walk=(p,bend,q,width=3.4)=>{let was=p;for(let i=1;i<=9;i++){const t=i/9,at=[0,1].map(k=>(1-t)*(1-t)*p[k]+2*t*(1-t)*bend[k]+t*t*q[k]);
-    const du=at[0]-was[0],dv=at[1]-was[1],L=Math.hypot(du,dv)||1,nx=-dv/L*width/2,ny=du/L*width/2,ex=du/L*.8,ey=dv/L*.8;
+    const du=at[0]-was[0],dv=at[1]-was[1],L=hyp(du,dv)||1,nx=-dv/L*width/2,ny=du/L*width/2,ex=du/L*.8,ey=dv/L*.8;
     paved.push([world(was[0]-ex+nx,was[1]-ey+ny),world(at[0]+ex+nx,at[1]+ey+ny),world(at[0]+ex-nx,at[1]+ey-ny),world(was[0]-ex-nx,was[1]-ey-ny)]);paths.push([world(...was),world(...at),width]);was=at}};
   const doorstep=k=>{const f=.2+r()*.6;return local([lerp(Q[k][0],Q[(k+1)%n][0],f),lerp(Q[k][1],Q[(k+1)%n][1],f)])};
   const middle=()=>[(r()-.5)*W*.35,(r()-.5)*D*.35];
@@ -4684,8 +4696,8 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
-      for(let row=-span;row<=span;row++){let x=-Math.hypot(hx,hy)+r()*40;while(x<Math.hypot(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
+      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(hyp(W,D)/apart/2);
+      for(let row=-span;row<=span;row++){let x=-hyp(hx,hy)+r()*40;while(x<hyp(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
         const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
     }else if(style===3){
@@ -4715,7 +4727,7 @@ function microPlan(c,block){
     if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
   // birches in loose clumps, keeping off walls and paths
-  const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
+  const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return hyp(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
     if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?.8:.07)||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
     trees.push(p)}
@@ -4729,12 +4741,12 @@ function laySlabs(path,cfg){
   let added=0,hall=cfg.first?style.first:null;
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
     const row={id:newId(),road:path.id,plots:[]};
-    const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
+    const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
     // puts one building beside the road from sample i, turned by phi and at least back metres in; answers how much road it used
     const place=(type,i,w,d,h,back,phi=0)=>{
       const along=w*Math.abs(Math.cos(phi))+d*Math.abs(Math.sin(phi)),deep=w*Math.abs(Math.sin(phi))+d*Math.abs(Math.cos(phi));
-      let j=i+1;const A=station(i);while(j<S.length-1&&Math.hypot(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
-      const B=station(j),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
+      let j=i+1;const A=station(i);while(j<S.length-1&&hyp(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
+      const B=station(j),L=hyp(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
       const t=[(B[0]-A[0])/L,(B[1]-A[1])/L];let k=[-t[1],t[0]];if(k[0]*A[2][0]+k[1]*A[2][1]<0)k=[t[1],-t[0]];
       let bulge=0;for(let s=i;s<=j;s+=4){const q=station(s);bulge=Math.max(bulge,(q[0]-A[0])*k[0]+(q[1]-A[1])*k[1])}
       const C=[(A[0]+B[0])/2+k[0]*(back+bulge+deep/2),(A[1]+B[1])/2+k[1]*(back+bulge+deep/2)];
@@ -4747,7 +4759,7 @@ function laySlabs(path,cfg){
     const T=BUILD[series],longest=(i,back,phi,sizes=[T.w[1],T.w[0],32])=>{for(const w of sizes){const used=place(series,i,w,T.d[0],T.h,back,phi);if(used)return{used,w}}return null};
     let i=6,turn=r()*3|0;
     while(i<S.length-3&&features.buildings.length<3000){
-      if(cfg.circle&&Math.hypot(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
       if(hall&&side===1){const t=BUILD[hall],used=place(hall,i,30,17,t.h,14);if(used){hall=null;i+=used+36;continue}}
       const pick=turn++%3,back=10+r()*16;let used=0;
       if(pick===0){// along the road, with a second block slanting away behind
@@ -4779,7 +4791,7 @@ function hullOf(P){
 const centreOf=V=>[V.reduce((n,p)=>n+p[0],0)/V.length,V.reduce((n,p)=>n+p[1],0)/V.length];
 // how far a shape reaches along a direction
 const reachAlong=(V,d)=>{const v=V.map(p=>p[0]*d[0]+p[1]*d[1]);return[Math.min(...v),Math.max(...v)]};
-function narrowest(V){let best=1e9;V.forEach((a,i)=>{const b=V[(i+1)%V.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1)return;const s=reachAlong(V,[-(b[1]-a[1])/l,(b[0]-a[0])/l]);best=Math.min(best,s[1]-s[0])});return best}
+function narrowest(V){let best=1e9;V.forEach((a,i)=>{const b=V[(i+1)%V.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l<1)return;const s=reachAlong(V,[-(b[1]-a[1])/l,(b[0]-a[0])/l]);best=Math.min(best,s[1]-s[0])});return best}
 // cuts a convex piece by the line through p along d; the new edges carry a street of the given width
 function cutPiece(piece,p,d,width){
   const{V,E}=piece,side=V.map(v=>d[0]*(v[1]-p[1])-d[1]*(v[0]-p[0]));
@@ -4795,10 +4807,10 @@ function naturalGrid(c,key){
   const m=mapM(),P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*977+5),H0=hullOf(P),[cx,cy]=centreOf(P),spec=CITIES[c.preset];
   const sway=(c.bend??.55)*30,p1=r()*6.28,p2=r()*6.28,warp=p=>[p[0]+sway*Math.sin(p[1]/118+p1),p[1]+sway*Math.sin(p[0]/131+p2)];
   let base=c.turn/57.2958;
-  if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});base+=c._edge;delete c._edge}
+  if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});base+=c._edge;delete c._edge}
   const total=areaOf(H0),want=c.blockW*c.blockD,streets=[];
   let pieces=[{V:H0,E:H0.map(()=>0)}];
-  const lay=(a,b,width)=>{const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/32));let run=[];
+  const lay=(a,b,width)=>{const n=Math.max(1,Math.ceil(hyp(b[0]-a[0],b[1]-a[1])/32));let run=[];
     const flush=()=>{if(run.length>1)streets.push({pts:run,width});run=[]};
     for(let i=0;i<=n;i++){const p=[lerp(a[0],b[0],i/n),lerp(a[1],b[1],i/n)];if(inPoly(p,P)||edgeDist(p[0],p[1],P)<14)run.push(warp(p));else flush()}flush()};
   // the long roads, none of them quite square to another
@@ -4812,15 +4824,15 @@ function naturalGrid(c,key){
   }
   // sometimes a large park or old cemetery is left whole
   let park=null;
-  if(c.parks>0&&pieces.length>2){const fit=pieces.filter(q=>{const a=areaOf(q.V),o=centreOf(q.V);return a>want*.8&&a<want*3.2&&Math.hypot(o[0]-cx,o[1]-cy)>span*.22});if(fit.length)park=fit[r()*fit.length|0]}
+  if(c.parks>0&&pieces.length>2){const fit=pieces.filter(q=>{const a=areaOf(q.V),o=centreOf(q.V);return a>want*.8&&a<want*3.2&&hyp(o[0]-cx,o[1]-cy)>span*.22});if(fit.length)park=fit[r()*fit.length|0]}
   // side streets leave a longer side nearly at right angles
   const done=[],todo=pieces.slice();
   while(todo.length&&done.length<220){
-    const q=todo.shift(),a=areaOf(q.V),o=centreOf(q.V),far=clamp(Math.hypot(o[0]-cx,o[1]-cy)/(span*.6)),target=want*(.55+r()*1.25)*(.8+far*.55);
+    const q=todo.shift(),a=areaOf(q.V),o=centreOf(q.V),far=clamp(hyp(o[0]-cx,o[1]-cy)/(span*.6)),target=want*(.55+r()*1.25)*(.8+far*.55);
     if(q===park||a<target*1.4){done.push(q);continue}
     let made=null;
     for(let k=0;k<14&&!made;k++){
-      const edges=q.V.map((v,i)=>{const w=q.V[(i+1)%q.V.length];return{v,w,l:Math.hypot(w[0]-v[0],w[1]-v[1])}}).sort((x,y)=>y.l-x.l),e=edges[k<8?0:1],d=[(e.w[0]-e.v[0])/e.l,(e.w[1]-e.v[1])/e.l];
+      const edges=q.V.map((v,i)=>{const w=q.V[(i+1)%q.V.length];return{v,w,l:hyp(w[0]-v[0],w[1]-v[1])}}).sort((x,y)=>y.l-x.l),e=edges[k<8?0:1],d=[(e.w[0]-e.v[0])/e.l,(e.w[1]-e.v[1])/e.l];
       const f=.3+r()*.4,p=[lerp(e.v[0],e.w[0],f),lerp(e.v[1],e.w[1],f)],t=Math.atan2(d[1],d[0])+1.5708+(r()-.5)*(.2+c.jitter+(k>3?.35:.15));
       const dir=[Math.cos(t),Math.sin(t)],width=a>want*4?Math.max(c.street,c.avenue*.55):c.street,cut=cutPiece(q,p,dir,width);
       if(cut&&cut.parts.every(s=>narrowest(s.V)>Math.min(c.blockD*.55,62)&&areaOf(s.V)>want*.22))made={cut,width};
@@ -4832,7 +4844,7 @@ function naturalGrid(c,key){
   done.concat(todo).forEach(q=>{
     const Q=q.V.map(warp),mid=centreOf(Q);
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))return;
-    blocks.push({i:blocks.length,j:0,poly:true,Q,wide:q.E,mid,dist:Math.hypot(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0,big:q===park,tiny:narrowest(Q)<38||areaOf(Q)<2200})});
+    blocks.push({i:blocks.length,j:0,poly:true,Q,wide:q.E,mid,dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0,big:q===park,tiny:narrowest(Q)<38||areaOf(Q)<2200})});
   const R=Math.max(1,...blocks.map(b=>b.dist));
   for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.filter(b=>!b.big&&!b.tiny&&areaOf(b.Q)>want*.4).sort((a,b)=>a.dist-b.dist);
@@ -4842,7 +4854,7 @@ function naturalGrid(c,key){
 }
 // a block of any number of sides, pulled in from the middle of each street around it
 function polyInner(b,extra){
-  const Q=b.Q;let S=Q.map((a,k)=>{const c=Q[(k+1)%Q.length],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1,d=[(c[0]-a[0])/l,(c[1]-a[1])/l];let n=[-d[1],d[0]];if((b.mid[0]-a[0])*n[0]+(b.mid[1]-a[1])*n[1]<0)n=[d[1],-d[0]];
+  const Q=b.Q;let S=Q.map((a,k)=>{const c=Q[(k+1)%Q.length],l=hyp(c[0]-a[0],c[1]-a[1])||1,d=[(c[0]-a[0])/l,(c[1]-a[1])/l];let n=[-d[1],d[0]];if((b.mid[0]-a[0])*n[0]+(b.mid[1]-a[1])*n[1]<0)n=[d[1],-d[0]];
     const off=b.wide[k]/2+extra;return{p:[a[0]+n[0]*off,a[1]+n[1]*off],d,n}});
   while(S.length>2){
     let bad=-1;const out=S.map((v,k)=>{const u=S[(k+S.length-1)%S.length],det=u.d[0]*v.d[1]-u.d[1]*v.d[0];if(Math.abs(det)<.04){bad=k;return null}
@@ -4861,14 +4873,14 @@ var placeRound=false;
 function railPieces(out){
   const m=mapM();
   features.paths.forEach((p,n)=>{if(p.kind!=='rail'||!p.pts||p.pts.length<2)return;const S=spline(p.pts,3),name=`Rail${n}`;
-    for(let k=0;k<S.length-1;k+=2){const a=S[k],b=S[Math.min(S.length-1,k+2)],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
+    for(let k=0;k<S.length-1;k+=2){const a=S[k],b=S[Math.min(S.length-1,k+2)],len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
       const yaw=Math.atan2(b[1]-a[1],b[0]-a[0]),nx=-Math.sin(yaw),ny=Math.cos(yaw),x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<0||y<0||x>m||y>m)continue;
       const z0=heightAtM(...a),z1=heightAtM(...b);
       out.push({shape:'box',name:name+'_Bed',x,y,z0,z1,len:len+.04,depth:2.6,height:.32,lift:-.12,yaw,colour:'#5d4b3b'});
       for(const s2 of[-1,1])out.push({shape:'box',name:name+'_Rails',x:x+nx*.72*s2,y:y+ny*.72*s2,z0,z1,len:len+.04,depth:.08,height:.16,lift:.2,yaw,colour:'#7b7770'})}})}
 // poles about 35 m apart (never on a road), a cross-arm and three wires that sag between them
 function powerPieces(out,line,height,name){
-  const m=mapM(),mh=maxH(),L=[0];for(let k=1;k<line.length;k++)L.push(L[k-1]+Math.hypot(line[k][0]-line[k-1][0],line[k][1]-line[k-1][1]));
+  const m=mapM(),mh=maxH(),L=[0];for(let k=1;k<line.length;k++)L.push(L[k-1]+hyp(line[k][0]-line[k-1][0],line[k][1]-line[k-1][1]));
   const total=L[L.length-1];if(total<2)return;
   const at=d=>{let k=1;while(k<line.length-1&&L[k]<d)k++;const t=(d-L[k-1])/Math.max(1e-6,L[k]-L[k-1]);return[lerp(line[k-1][0],line[k][0],t),lerp(line[k-1][1],line[k][1],t),Math.atan2(line[k][1]-line[k-1][1],line[k][0]-line[k-1][0])]};
   const n=Math.max(1,Math.round(total/35)),poles=[];
@@ -4877,13 +4889,13 @@ function powerPieces(out,line,height,name){
   for(let i=0;i<poles.length;i++){const P=poles[i],prev=poles[i-1],next=poles[i+1],yaw=prev&&next?Math.atan2(next.y-prev.y,next.x-prev.x):P.yaw;P.yaw=yaw;
     out.push({shape:'box',name:name+'_Pole',x:P.x,y:P.y,z0:P.z,z1:P.z,len:.28,depth:.28,height:height+.6,lift:-.6,yaw,colour:'#6b5a46'});
     out.push({shape:'box',name:name+'_Pole',x:P.x,y:P.y,z0:P.z,z1:P.z,len:.14,depth:2.3,height:.14,lift:height-.45,yaw,colour:'#5a4a3a'})}
-  for(let i=1;i<poles.length;i++){const A=poles[i-1],B=poles[i],span=Math.hypot(B.x-A.x,B.y-A.y);if(span<1)continue;const sag=Math.min(2.2,span*.025),seg=4;
+  for(let i=1;i<poles.length;i++){const A=poles[i-1],B=poles[i],span=hyp(B.x-A.x,B.y-A.y);if(span<1)continue;const sag=Math.min(2.2,span*.025),seg=4;
     for(const off of[-1,0,1]){const ax=A.x-Math.sin(A.yaw)*off,ay=A.y+Math.cos(A.yaw)*off,bx=B.x-Math.sin(B.yaw)*off,by=B.y+Math.cos(B.yaw)*off,top=height-.3+(off?0:.25);
-      for(let s2=0;s2<seg;s2++){const t0=s2/seg,t1=(s2+1)/seg,h=t=>(lerp(A.z,B.z,t)*mh+top-4*sag*t*(1-t))/mh,p0=[lerp(ax,bx,t0),lerp(ay,by,t0)],p1=[lerp(ax,bx,t1),lerp(ay,by,t1)],len=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]);
+      for(let s2=0;s2<seg;s2++){const t0=s2/seg,t1=(s2+1)/seg,h=t=>(lerp(A.z,B.z,t)*mh+top-4*sag*t*(1-t))/mh,p0=[lerp(ax,bx,t0),lerp(ay,by,t0)],p1=[lerp(ax,bx,t1),lerp(ay,by,t1)],len=hyp(p1[0]-p0[0],p1[1]-p0[1]);
         out.push({shape:'box',name:name+'_Wire',x:(p0[0]+p1[0])/2,y:(p0[1]+p1[1])/2,z0:h(t0),z1:h(t1),len:len+.02,depth:.04,height:.04,lift:0,yaw:Math.atan2(p1[1]-p0[1],p1[0]-p0[0]),colour:'#222222'})}}}}
 // the middle of every village, town, site and base, joined by the shortest set of power lines
 function powerNetwork(){
-  const m=mapM(),nodes=[],near=(u,v)=>nodes.some(q=>Math.hypot((q[0]-u)*m,(q[1]-v)*m)<120);
+  const m=mapM(),nodes=[],near=(u,v)=>nodes.some(q=>hyp((q[0]-u)*m,(q[1]-v)*m)<120);
   const addNode=(u,v)=>{if(u>.01&&v>.01&&u<.99&&v<.99&&!near(u,v))nodes.push([u,v])};
   for(const c of features.cities){const n=c.pts.length;addNode(c.pts.reduce((a,q)=>a+q[0],0)/n,c.pts.reduce((a,q)=>a+q[1],0)/n)}
   for(const p of features.paths)if(p.houses&&p.pts.length){const q=p.pts[Math.floor(p.pts.length/2)];addNode(q[0],q[1])}
@@ -4892,10 +4904,10 @@ function powerNetwork(){
   for(const g of groups.values())addNode(g[0]/g[2],g[1]/g[2]);
   // loose villages: clusters of buildings
   const left=features.buildings.filter(b=>!b.site&&!b.city&&!b.base);
-  for(const b of left)if(!near(b.u,b.v)&&left.filter(o=>Math.hypot((o.u-b.u)*m,(o.v-b.v)*m)<80).length>=5)addNode(b.u,b.v);
+  for(const b of left)if(!near(b.u,b.v)&&left.filter(o=>hyp((o.u-b.u)*m,(o.v-b.v)*m)<80).length>=5)addNode(b.u,b.v);
   if(nodes.length<2)return 0;
   const inTree=[0],lines=[],rest=new Set(nodes.map((_,i)=>i).slice(1));
-  while(rest.size){let best=null,bd=1e18;for(const i of inTree)for(const j of rest){const d=Math.hypot(nodes[i][0]-nodes[j][0],nodes[i][1]-nodes[j][1]);if(d<bd){bd=d;best=[i,j]}}rest.delete(best[1]);inTree.push(best[1]);lines.push(best)}
+  while(rest.size){let best=null,bd=1e18;for(const i of inTree)for(const j of rest){const d=hyp(nodes[i][0]-nodes[j][0],nodes[i][1]-nodes[j][1]);if(d<bd){bd=d;best=[i,j]}}rest.delete(best[1]);inTree.push(best[1]);lines.push(best)}
   features.walls=features.walls.filter(w=>w.auto!=='power');
   for(const[i,j]of lines)features.walls.push({kind:'power',height:opt.power.height||9,pts:[nodes[i].slice(),nodes[j].slice()],auto:'power'});
   return lines.length}
@@ -4903,11 +4915,11 @@ function kerbPieces(out){
   const roads=features.paths.filter(p=>!isDug(p)&&p.kerb&&p.width>=3);if(!roads.length)return;
   const m=mapM(),B=16,key=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B),grid=new Map();
   for(const p of features.paths){if(isDug(p))continue;for(const q of spline(p.pts,4)){const k=key(q[0],q[1]);(grid.get(k)||grid.set(k,[]).get(k)).push({x:q[0],y:q[1],half:p.width/2,p})}}
-  const crossed=(x,y,self)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const q of grid.get(key(x+i*B,y+j*B))||[])if(q.p!==self&&Math.hypot(q.x-x,q.y-y)<q.half+.4)return true;return false};
+  const crossed=(x,y,self)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const q of grid.get(key(x+i*B,y+j*B))||[])if(q.p!==self&&hyp(q.x-x,q.y-y)<q.half+.4)return true;return false};
   for(const p of roads){
     const S=spline(p.pts,2),off=p.width/2+.12,name=`Road${features.paths.indexOf(p)}_Kerb`;
     for(const side of[-1,1])for(let k=0;k<S.length-1;k+=2){
-      const a=S[k],b=S[Math.min(S.length-1,k+2)],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
+      const a=S[k],b=S[Math.min(S.length-1,k+2)],len=hyp(b[0]-a[0],b[1]-a[1]);if(len<.3)continue;
       const nx=-(b[1]-a[1])/len*off*side,ny=(b[0]-a[0])/len*off*side,A=[a[0]+nx,a[1]+ny],C=[b[0]+nx,b[1]+ny],x=(A[0]+C[0])/2,y=(A[1]+C[1])/2;
       if(x<0||y<0||x>m||y>m||crossed(x,y,p))continue;
       out.push({shape:'box',name,x,y,z0:heightAtM(...A),z1:heightAtM(...C),len:len+.05,depth:.24,height:.35,lift:-.15,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),colour:'#a7a69f'});
@@ -4919,10 +4931,10 @@ function flareJunctions(roads){
   const cell=cellM();
   for(const r of roads){const p=r.path;if(!p.shape||!p.surface||!r.S||r.S.length<2||p.round)continue;
     for(const e of[r.S[0],r.S[r.S.length-1]]){
-      let hit=false;for(const o of roads){if(o===r||!o.path.shape||!o.S)continue;for(const q of o.S)if(Math.hypot(q[0]-e[0],q[1]-e[1])<o.half+r.half+1){hit=true;break}if(hit)break}
+      let hit=false;for(const o of roads){if(o===r||!o.path.shape||!o.S)continue;for(const q of o.S)if(hyp(q[0]-e[0],q[1]-e[1])<o.half+r.half+1){hit=true;break}if(hit)break}
       if(!hit)continue;
       const R=r.half*1.5+2,surface=surfaceIndex(p.surface);
-      each(e[0]/cell,e[1]/cell,R/cell+1,(i,_,x,y)=>{const d=Math.hypot(x*cell-e[0],y*cell-e[1]);if(d>=R)return;const w=1-sstep(R-cell*1.2,R,d);if(w>0&&w>=surfW[i]){surfW[i]=w;surfM[i]=surface;soft[i]=0}});
+      each(e[0]/cell,e[1]/cell,R/cell+1,(i,_,x,y)=>{const d=hyp(x*cell-e[0],y*cell-e[1]);if(d>=R)return;const w=1-sstep(R-cell*1.2,R,d);if(w>0&&w>=surfW[i]){surfW[i]=w;surfM[i]=surface;soft[i]=0}});
     }}
 }
 // the grass in the middle of a roundabout
@@ -4930,7 +4942,7 @@ function paintIslands(){
   const cell=cellM(),m=mapM();
   for(const p of features.paths){if(!p.round)continue;
     const c=[p.round.u*m,p.round.v*m],R=p.round.r-p.width/2-.4;if(R<1.5)continue;const grass=surfaceIndex('Orchard grass');
-    each(c[0]/cell,c[1]/cell,R/cell+1,(i,_,x,y)=>{const d=Math.hypot(x*cell-c[0],y*cell-c[1]);if(d>=R)return;surfW[i]=1;surfM[i]=grass;soft[i]=0;occ[i]=1});
+    each(c[0]/cell,c[1]/cell,R/cell+1,(i,_,x,y)=>{const d=hyp(x*cell-c[0],y*cell-c[1]);if(d>=R)return;surfW[i]=1;surfM[i]=grass;soft[i]=0;occ[i]=1});
   }
 }
 // click the map to put a ring road with a grass island there; roads drawn up to it join in
@@ -4960,9 +4972,9 @@ function buildScenario(key){
   pushUndo();strip();features=emptyFeatures();foliage.plants=[];plantsChanged(true);sel=null;draft=null;
   generate();
   const floor=+$('water').value*mh+3,high=(u,v)=>heightAtM(u*m,v*m)*mh,dry=(u,v)=>high(u,v)>floor,d=50,
-    slope=(u,v)=>{const X=u*m,Y=v*m;return Math.hypot(heightAtM(X+d,Y)-heightAtM(X-d,Y),heightAtM(X,Y+d)-heightAtM(X,Y-d))*mh/(2*d)},taken=[];
+    slope=(u,v)=>{const X=u*m,Y=v*m;return hyp(heightAtM(X+d,Y)-heightAtM(X-d,Y),heightAtM(X,Y+d)-heightAtM(X,Y-d))*mh/(2*d)},taken=[];
   // the flattest dry spot out of a few hundred tries, kept away from the places already used
-  const spot=gap=>{let best=null;for(let k=0;k<300;k++){const u=.14+r()*.72,v=.14+r()*.72;if(!dry(u,v)||taken.some(t=>Math.hypot(t[0]-u,t[1]-v)*m<gap))continue;const q=slope(u,v);if(!best||q<best.q)best={u,v,q}}if(best)taken.push([best.u,best.v]);return best};
+  const spot=gap=>{let best=null;for(let k=0;k<300;k++){const u=.14+r()*.72,v=.14+r()*.72;if(!dry(u,v)||taken.some(t=>hyp(t[0]-u,t[1]-v)*m<gap))continue;const q=slope(u,v);if(!best||q<best.q)best={u,v,q}}if(best)taken.push([best.u,best.v]);return best};
   const blob=(p,rad,n=8)=>Array.from({length:n},(_,i)=>{const a=i/n*6.2832+r()*.4,k=rad*(.75+r()*.5);return[+clamp(p.u+Math.cos(a)*k/m,.02,.98).toFixed(6),+clamp(p.v+Math.sin(a)*k/m,.02,.98).toFixed(6)]});
   const made={towns:0,woods:0},centres=[];
   S.towns.forEach(([style,radius],k)=>{
@@ -4984,7 +4996,7 @@ function buildScenario(key){
       const ex=A[i+1][0]-A[i][0],ey=A[i+1][1]-A[i][1],fx=B[j+1][0]-B[j][0],fy=B[j+1][1]-B[j][1],den=ex*fy-ey*fx;if(Math.abs(den)<1e-9)continue;
       const tt=((B[j][0]-A[i][0])*fy-(B[j][1]-A[i][1])*fx)/den,uu=((B[j][0]-A[i][0])*ey-(B[j][1]-A[i][1])*ex)/den;
       if(tt<0||tt>1||uu<0||uu>1)continue;
-      const X=[A[i][0]+ex*tt,A[i][1]+ey*tt],l=Math.hypot(ex,ey)||1,dx=ex/l*10,dy=ey/l*10;
+      const X=[A[i][0]+ex*tt,A[i][1]+ey*tt],l=hyp(ex,ey)||1,dx=ex/l*10,dy=ey/l*10;
       addBridge([[X[0]-dx,X[1]-dy],[X[0]+dx,X[1]+dy]].map(q=>[+clamp(q[0]/m,.005,.995).toFixed(6),+clamp(q[1]/m,.005,.995).toFixed(6)]));spans++;own++;i+=6;break}}
   refresh();
   $('fnote').textContent=`${S.label}: ${made.towns} town${made.towns===1?'':'s'}, ${made.woods} wood${made.woods===1?'':'s'}${S.river?', a river'+(spans?` with ${spans} bridge${spans===1?'':'s'}`:''):''}${S.lake?', a lake':''}. Change the seed and press the button again for a different map; Undo reverses it.`;
@@ -5438,7 +5450,7 @@ function digPit(S,R,depth){
   const cm=cellM(),mh=maxH(),dm=depth/mh,benches=4,c=Math.cos(S.rot),sn=Math.sin(S.rot),reach=R*1.2,h0=getH(S.X/cm,S.Y/cm);
   const i0=Math.max(0,Math.floor((S.X-reach)/cm)),i1=Math.min(N-1,Math.ceil((S.X+reach)/cm)),j0=Math.max(0,Math.floor((S.Y-reach)/cm)),j1=Math.min(N-1,Math.ceil((S.Y+reach)/cm));
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
-    const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,d=Math.hypot(lx/R,ly/(R*.8));if(d>=1.05)continue;
+    const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,d=hyp(lx/R,ly/(R*.8));if(d>=1.05)continue;
     const q=clamp((1.05-d)/1.05),mix=.7*Math.floor(q*benches)/benches+.3*q,k=j*N+i;
     H[k]=clamp(Math.min(H[k],lerp(H[k],h0,.5*q)-mix*dm));
   }
@@ -5447,10 +5459,10 @@ function digPit(S,R,depth){
 function levelPad(S,x0,x1,y0,y1,ease){
   if(S.trial)return;
   strip();
-  const cm=cellM(),c=Math.cos(S.rot),sn=Math.sin(S.rot),h0=getH(S.X/cm,S.Y/cm),R=Math.hypot(Math.max(Math.abs(x0),Math.abs(x1)),Math.max(Math.abs(y0),Math.abs(y1)))+ease;
+  const cm=cellM(),c=Math.cos(S.rot),sn=Math.sin(S.rot),h0=getH(S.X/cm,S.Y/cm),R=hyp(Math.max(Math.abs(x0),Math.abs(x1)),Math.max(Math.abs(y0),Math.abs(y1)))+ease;
   const i0=Math.max(0,Math.floor((S.X-R)/cm)),i1=Math.min(N-1,Math.ceil((S.X+R)/cm)),j0=Math.max(0,Math.floor((S.Y-R)/cm)),j1=Math.min(N-1,Math.ceil((S.Y+R)/cm));
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
-    const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,out=Math.hypot(Math.max(0,x0-lx,lx-x1),Math.max(0,y0-ly,ly-y1));
+    const dx=i*cm-S.X,dy=j*cm-S.Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,out=hyp(Math.max(0,x0-lx,lx-x1),Math.max(0,y0-ly,ly-y1));
     if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
@@ -5482,7 +5494,7 @@ let fenceKind=null;
 function placeSiteArea(pts){
   const o=opt.site,m=mapM(),P=pts.map(q=>[q[0]*m,q[1]*m]),H0=hullOf(P);if(H0.length<3)return null;
   // the smallest rectangle round the area, from its hull's edges
-  let best=null;for(let i=0;i<H0.length;i++){const a=H0[i],b=H0[(i+1)%H0.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-6)continue;const ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;
+  let best=null;for(let i=0;i<H0.length;i++){const a=H0[i],b=H0[(i+1)%H0.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l<1e-6)continue;const ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of H0){const x=q[0]*ux+q[1]*uy,y=-q[0]*uy+q[1]*ux;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
     const area=(x1-x0)*(y1-y0);if(!best||area<best.area){const cx=(x0+x1)/2,cy=(y0+y1)/2;best={area,ang:Math.atan2(uy,ux),X:cx*ux-cy*uy,Y:cx*uy+cy*ux,L:x1-x0,W:y1-y0}}}
   if(!best)return null;let ang=best.ang;if(best.W>best.L)ang+=Math.PI/2;
@@ -5577,7 +5589,7 @@ function addGarages(pts,o){
   const m=mapM(),id=newId(),r=rng(o.seed*131+7),P=pts.map(q=>[q[0]*m,q[1]*m]);
   const cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
   let ang=o.angle/57.2958;
-  if(o.align){let best=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);if(l>best){best=l;ang=Math.atan2(q[1]-p[1],q[0]-p[0])}})}
+  if(o.align){let best=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],l=hyp(q[0]-p[0],q[1]-p[1]);if(l>best){best=l;ang=Math.atan2(q[1]-p[1],q[0]-p[0])}})}
   const co=Math.cos(ang),si=Math.sin(ang),W=(a,b)=>[cx+a*co-b*si,cy+a*si+b*co];
   const A=P.map(p=>(p[0]-cx)*co+(p[1]-cy)*si),Bq=P.map(p=>-(p[0]-cx)*si+(p[1]-cy)*co);
   const a0=Math.min(...A),a1=Math.max(...A),b0=Math.min(...Bq),b1=Math.max(...Bq),rowD=6,bay=3.2,rowL=Math.max(3,Math.round(o.bays))*bay,lane=o.lane,pitch=rowD*2+lane,passage=o.passage;
@@ -5640,8 +5652,8 @@ function dropBase(b){
 function nearestRoad(X,Y,reach,score){
   let best=null;
   for(const p of features.paths){if(isDug(p))continue;const S=spline(p.pts,3);
-    S.forEach((q,i)=>{const d=Math.hypot(q[0]-X,q[1]-Y);if(d>reach)return;const s=score?score(q,d):d;if(best&&s>=best.score)return;
-      const a=S[Math.max(0,i-2)],c=S[Math.min(S.length-1,i+2)],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1;best={q,d,score:s,t:[(c[0]-a[0])/l,(c[1]-a[1])/l]}})}
+    S.forEach((q,i)=>{const d=hyp(q[0]-X,q[1]-Y);if(d>reach)return;const s=score?score(q,d):d;if(best&&s>=best.score)return;
+      const a=S[Math.max(0,i-2)],c=S[Math.min(S.length-1,i+2)],l=hyp(c[0]-a[0],c[1]-a[1])||1;best={q,d,score:s,t:[(c[0]-a[0])/l,(c[1]-a[1])/l]}})}
   return best;
 }
 // sets a base facing the road next to it; a checkpoint moves on to the road and lines up with it
@@ -5653,7 +5665,7 @@ function aimBase(b){
 }
 function layBase(b){
   const m=mapM(),r=rng(b.seed*911+17),hx=b.w/2,hy=b.d/2,check=b.kind==='checkpoint';
-  const keep=Math.min(.49,(Math.hypot(hx,hy)+4)/m);b.u=clamp(b.u,keep,1-keep);b.v=clamp(b.v,keep,1-keep);
+  const keep=Math.min(.49,(hyp(hx,hy)+4)/m);b.u=clamp(b.u,keep,1-keep);b.v=clamp(b.v,keep,1-keep);
   const pad=baseCorners(b,3);
   features.buildings=features.buildings.filter(o=>o.base||!overlap(pad,grown(o)));
   for(const row of features.rows)removePlots(row,p=>overlap(pad,quadOf(p)));
@@ -5682,7 +5694,7 @@ function layBase(b){
     // everything else is packed in, each kind starting from its own part of the base
     const fit=(type,from,turn=0,gap=2.5)=>{const t=BUILD[type],side=Math.abs(Math.sin(turn))>.7,w=side?t.d[0]:t.w[0],d=side?t.w[0]:t.d[0],mx=hx-3.2-w/2,my=hy-3.2-d/2;if(mx<0||my<0)return false;
       let best=null,score=1e18;
-      for(let y=-my;y<=my+.01;y+=1)for(let x=-mx;x<=mx+.01;x+=1){const s=Math.hypot(x-from[0],(y-from[1])*1.35);if(s>=score)continue;
+      for(let y=-my;y<=my+.01;y+=1)for(let x=-mx;x<=mx+.01;x+=1){const s=hyp(x-from[0],(y-from[1])*1.35);if(s>=score)continue;
         if(taken.some(o=>Math.abs(o[0]-x)<(o[2]+w)/2+gap&&Math.abs(o[1]-y)<(o[3]+d)/2+gap))continue;best=[x,y];score=s}
       if(best)place(type,...best,turn);return!!best};
     let missed=0;const some=(n,fn)=>{for(let k=0;k<n;k++)if(!fn(k))missed++};
@@ -5726,7 +5738,7 @@ function shapeBases(){
     const z=Math.max(dry,sum/81*mh+(b.raise||0));b.z=clamp(z/mh);
     let off=0;for(let k=0;k<=24;k++){const s=k/24-.5;for(const q of[[s*b.w,b.d/2],[s*b.w,-b.d/2],[b.w/2,s*b.d],[-b.w/2,s*b.d]])off=Math.max(off,Math.abs(heightAtM(...toWorld(b,...q))*mh-z))}
     const reach=clamp(off*2.2+b.blend,Math.max(cell*2,b.blend),70),flat=Math.max(2,cell*1.5);
-    aroundBuilding(b,reach+flat,(i,lx,ly)=>{const d=Math.hypot(Math.max(0,Math.abs(lx)-b.w/2-flat),Math.max(0,Math.abs(ly)-b.d/2-flat));
+    aroundBuilding(b,reach+flat,(i,lx,ly)=>{const d=hyp(Math.max(0,Math.abs(lx)-b.w/2-flat),Math.max(0,Math.abs(ly)-b.d/2-flat));
       if(d===0)H[i]=b.z;else if(d<reach)H[i]=lerp(b.z,H[i],sstep(0,reach,d))});
   }
 }
@@ -5748,12 +5760,12 @@ const forestOutline=f=>f.pts.map(q=>[q[0]*mapM(),q[1]*mapM()]);
 function woodShape(f){
   const P=forestOutline(f),r=rng(f.seed*433+9),n=noiseMaker(f.seed+71),xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],holes=[];
   for(let k=0;k<f.clearings*40&&holes.length<f.clearings;k++){const x=lerp(box[0],box[2],r()),y=lerp(box[1],box[3],r()),rad=f.clearing*(.6+r()*.8);
-    if(inPoly([x,y],P)&&edgeDist(x,y,P)>rad*.8&&!holes.some(h=>Math.hypot(h[0]-x,h[1]-y)<h[2]+rad))holes.push([x,y,rad])}
+    if(inPoly([x,y],P)&&edgeDist(x,y,P)>rad*.8&&!holes.some(h=>hyp(h[0]-x,h[1]-y)<h[2]+rad))holes.push([x,y,rad])}
   const edge=f.edge,spill=edge*2,taken=openGround(f.gap??12),at=(x,y)=>{
     if(x<box[0]-spill||x>box[2]+spill||y<box[1]-spill||y>box[3]+spill)return 0;
     let d=edgeDist(x,y,P);if(!inPoly([x,y],P))d=-d;
     d+=(fbm(n,x/55,y/55,.6,2)-.5)*edge*5+(fbm(n,x/17+9,y/17,.6,2)-.5)*edge*2.5;
-    for(const h of holes){const e=Math.hypot(x-h[0],y-h[1])-h[2]+(fbm(n,x/9+40,y/9,.6,2)-.5)*h[2]*1.4;if(e<d)d=e}
+    for(const h of holes){const e=hyp(x-h[0],y-h[1])-h[2]+(fbm(n,x/9+40,y/9,.6,2)-.5)*h[2]*1.4;if(e<d)d=e}
     return d<=0||taken(x,y)?0:Math.min(1,.35+d/(edge+3)*.65)};
   return{P,box,holes,at};
 }
@@ -5766,10 +5778,10 @@ function shapeForests(){
   }
 }
 function layTracks(f){
-  const r=rng(f.seed*173+29),P=forestOutline(f),m=mapM(),per=[0];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];per.push(per[i]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
+  const r=rng(f.seed*173+29),P=forestOutline(f),m=mapM(),per=[0];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];per.push(per[i]+hyp(b[0]-a[0],b[1]-a[1]))}
   const round=per[P.length],edgeAt=s=>{s=((s%round)+round)%round;let i=0;while(per[i+1]<s)i++;const a=P[i],b=P[(i+1)%P.length],t=(s-per[i])/(per[i+1]-per[i]||1);return[lerp(a[0],b[0],t),lerp(a[1],b[1],t)]};
   const start=r()*round;
-  for(let k=0;k<f.tracks;k++){const s=start+round*k/(f.tracks*2+.3),a=edgeAt(s),b=edgeAt(s+round*(.42+r()*.16)),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,pts=[a];
+  for(let k=0;k<f.tracks;k++){const s=start+round*k/(f.tracks*2+.3),a=edgeAt(s),b=edgeAt(s+round*(.42+r()*.16)),dx=b[0]-a[0],dy=b[1]-a[1],len=hyp(dx,dy)||1,pts=[a];
     for(let j=1;j<4;j++){const side=(r()-.5)*len*.18;pts.push([a[0]+dx*j/4-dy/len*side,a[1]+dy*j/4+dx/len*side])}
     pts.push(b);features.paths.push({...opt[f.track],kind:f.track,id:newId(),forest:f.id,pts:pts.map(q=>[+clamp(q[0]/m,.003,.997).toFixed(6),+clamp(q[1]/m,.003,.997).toFixed(6)])})}
   trimTracks(openGround(5),p=>p.forest===f.id);
@@ -5785,7 +5797,7 @@ function forestTrees(){
   woodKey=stamp;const out=woodCache=[],m=mapM(),mh=maxH(),water=+$('water').value*mh+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]);
   const shapes=features.forests.map(woodShape),tracks=features.paths.filter(p=>!isDug(p)).map(p=>({S:spline(p.pts,2),half:p.width/2}));
   // cells close to any road, so that no tree crowds it
-  const verge=new Set(),VK=3;for(const t of tracks){const reach=t.half+1.8;for(const[x,y]of t.S)for(let i=Math.floor((x-reach)/VK);i<=Math.floor((x+reach)/VK);i++)for(let j=Math.floor((y-reach)/VK);j<=Math.floor((y+reach)/VK);j++)if(Math.hypot((i+.5)*VK-x,(j+.5)*VK-y)<reach+1)verge.add(i*100003+j)}
+  const verge=new Set(),VK=3;for(const t of tracks){const reach=t.half+1.8;for(const[x,y]of t.S)for(let i=Math.floor((x-reach)/VK);i<=Math.floor((x+reach)/VK);i++)for(let j=Math.floor((y-reach)/VK);j<=Math.floor((y+reach)/VK);j++)if(hyp((i+.5)*VK-x,(j+.5)*VK-y)<reach+1)verge.add(i*100003+j)}
   // big woods are thinned evenly to stay within what the view and the engines can take
   let big=0,small=0;features.forests.forEach((f,k)=>{const ha=areaOf(shapes[k].P)/10000;big+=ha*f.density;small+=ha*(f.under+f.grass)});
   const thinBig=Math.sqrt(Math.max(1,big/WOOD_LIMIT)),thinSmall=Math.sqrt(Math.max(1,small/UNDER_LIMIT));
@@ -5814,9 +5826,9 @@ function addMarker(u,v){const o=opt.mark,k={id:newId(),kind:o.kind,u,v,rot:0,rad
 const inPlay=(u,v)=>!features.areas.length||features.areas.some(a=>inPoly([u,v],a.pts));
 // straight and over-the-ground distance, the time on foot allowing for climbing, and water on the way
 function route(a,b){
-  const m=mapM(),mh=maxH(),water=+$('water').value*mh,ax=a.u*m,ay=a.v*m,dx=b.u*m-ax,dy=b.v*m-ay,flat=Math.hypot(dx,dy),n=Math.max(1,Math.ceil(flat/3));
+  const m=mapM(),mh=maxH(),water=+$('water').value*mh,ax=a.u*m,ay=a.v*m,dx=b.u*m-ax,dy=b.v*m-ay,flat=hyp(dx,dy),n=Math.max(1,Math.ceil(flat/3));
   let over=0,effort=0,climb=0,wet=false,last=heightAtM(ax,ay)*mh;
-  for(let k=1;k<=n;k++){const h=heightAtM(ax+dx*k/n,ay+dy*k/n)*mh,rise=h-last,seg=Math.hypot(flat/n,rise);over+=seg;effort+=seg+Math.max(0,rise)*6;climb+=Math.max(0,rise);if(h<water)wet=true;last=h}
+  for(let k=1;k<=n;k++){const h=heightAtM(ax+dx*k/n,ay+dy*k/n)*mh,rise=h-last,seg=hyp(flat/n,rise);over+=seg;effort+=seg+Math.max(0,rise)*6;climb+=Math.max(0,rise);if(h<water)wet=true;last=h}
   return{flat,over,effort,climb,wet};
 }
 const clock=s=>s<90?Math.round(s)+' s':(s/60).toFixed(1)+' min';
@@ -5871,11 +5883,11 @@ const GAMEPLAY_SCRIPT="# Sets up the match from the terrain tool's gameplay.json
 const playLine=()=>features.markers.filter(k=>k.kind==='objective'&&k.order>0).sort((a,b)=>a.order-b.order);
 function objectiveHint(){const L=playLine();return L.length?'Line of play: '+L.map(k=>k.order+'. '+k.name).join(' → '):'Give objectives a capture order to draw the line of play between them.'}
 // does a marker's zone cover a point (metres)?
-function inMarkZone(k,x,y){const m=mapM(),dx=x-k.u*m,dy=y-k.v*m;if(k.zone==='box'){const c=Math.cos(-(k.rot||0)),s2=Math.sin(-(k.rot||0)),lx=dx*c-dy*s2,ly=dx*s2+dy*c;return Math.abs(lx)<=k.zw/2&&Math.abs(ly)<=k.zd/2}return Math.hypot(dx,dy)<=k.radius}
-const zoneReach=k=>k.zone==='box'?Math.hypot(k.zw,k.zd)/2:k.radius;
+function inMarkZone(k,x,y){const m=mapM(),dx=x-k.u*m,dy=y-k.v*m;if(k.zone==='box'){const c=Math.cos(-(k.rot||0)),s2=Math.sin(-(k.rot||0)),lx=dx*c-dy*s2,ly=dx*s2+dy*c;return Math.abs(lx)<=k.zw/2&&Math.abs(ly)<=k.zd/2}return hyp(dx,dy)<=k.radius}
+const zoneReach=k=>k.zone==='box'?hyp(k.zw,k.zd)/2:k.radius;
 // things that make a map play badly, as plain sentences
 function gameplayChecks(){const out=[],m=mapM(),mh=maxH(),water=+$('water').value*mh,M=features.markers,goals=M.filter(k=>k.kind==='objective');
-  for(let i=0;i<goals.length;i++)for(let j=i+1;j<goals.length;j++){const a=goals[i],b=goals[j];if(zoneReach(a)>0&&zoneReach(b)>0&&Math.hypot((a.u-b.u)*m,(a.v-b.v)*m)<zoneReach(a)+zoneReach(b))out.push(`${a.name} and ${b.name} overlap: players could hold both at once.`)}
+  for(let i=0;i<goals.length;i++)for(let j=i+1;j<goals.length;j++){const a=goals[i],b=goals[j];if(zoneReach(a)>0&&zoneReach(b)>0&&hyp((a.u-b.u)*m,(a.v-b.v)*m)<zoneReach(a)+zoneReach(b))out.push(`${a.name} and ${b.name} overlap: players could hold both at once.`)}
   for(const g of goals)if(heightAtM(g.u*m,g.v*m)*mh<water)out.push(`${g.name} is under water.`);
   for(const n of[1,2]){const enemy=M.filter(k=>k.kind==='main'+(3-n));for(const sp of M.filter(k=>k.kind==='spawn'+n))for(const e of enemy)if(inMarkZone(e,sp.u*m,sp.v*m))out.push(`${sp.name} is inside the Team ${3-n} main base.`);
     for(const g of goals)for(const e of M.filter(k=>k.kind==='main'+n))if(inMarkZone(e,g.u*m,g.v*m))out.push(`${g.name} is inside the Team ${n} main base.`)}
@@ -5912,7 +5924,7 @@ function markSolids(out){
   for(const k of features.markers){const t=MARKS[k.kind],x=k.u*m,y=k.v*m;post(x,y,size*8,size*.5,'#222222');post(x,y,size*2.4,size*2.4,t.colour,size*8);
     if(k.zone==='box'){const c=Math.cos(k.rot||0),s2=Math.sin(k.rot||0);for(let i=0;i<40;i++){const t2=i/40*4,e=Math.floor(t2),f=t2-e,cx=[[-1,-1],[1,-1],[1,1],[-1,1]],a=cx[e],b=cx[(e+1)%4],lx=lerp(a[0],b[0],f)*k.zw/2,ly=lerp(a[1],b[1],f)*k.zd/2;post(x+lx*c-ly*s2,y+lx*s2+ly*c,size*.9,size*.6,t.colour)}}
     else if(k.radius>0)for(let i=0;i<32;i++){const a=i/32*6.2832;post(x+Math.cos(a)*k.radius,y+Math.sin(a)*k.radius,size*.9,size*.6,t.colour)}}
-  for(const area of features.areas)area.pts.forEach((q,i)=>{const n=area.pts[(i+1)%area.pts.length],len=Math.hypot((n[0]-q[0])*m,(n[1]-q[1])*m),steps=Math.max(1,Math.ceil(len/Math.max(6,size*6)));
+  for(const area of features.areas)area.pts.forEach((q,i)=>{const n=area.pts[(i+1)%area.pts.length],len=hyp((n[0]-q[0])*m,(n[1]-q[1])*m),steps=Math.max(1,Math.ceil(len/Math.max(6,size*6)));
     for(let s=0;s<steps;s++)post(lerp(q[0],n[0],s/steps)*m,lerp(q[1],n[1],s/steps)*m,s?size*2:size*5,size*.7,'#ff5a3c')});
 }
 
@@ -5930,12 +5942,12 @@ function crossing(p,ax,ay,dx,dy){
 }
 // everything standing between two points: stretches of the line with the lowest and highest thing there
 function obstacles(a,b){
-  const m=mapM(),mh=maxH(),ax=a[0]*m,ay=a[1]*m,dx=b[0]*m-ax,dy=b[1]*m-ay,D=Math.hypot(dx,dy),L=D*D||1,list=[];
+  const m=mapM(),mh=maxH(),ax=a[0]*m,ay=a[1]*m,dx=b[0]*m-ax,dy=b[1]*m-ay,D=hyp(dx,dy),L=D*D||1,list=[];
   const n=Math.min(8000,Math.ceil(D/Math.max(.5,Math.min(2,cellM()))));
   for(let k=1;k<n;k++){const t=k/n,h=heightAtM(ax+dx*t,ay+dy*t)*mh;list.push([t,t,-1e9,h,'the ground'])}
-  const off=(x,y)=>{const t=clamp(((x-ax)*dx+(y-ay)*dy)/L);return Math.hypot(x-ax-dx*t,y-ay-dy*t)};
+  const off=(x,y)=>{const t=clamp(((x-ax)*dx+(y-ay)*dy)/L);return hyp(x-ax-dx*t,y-ay-dy*t)};
   for(const p of MESHP.boxes(pieces())){
-    if(p.shape==='bank'||p.part==='rail'||/wire/i.test(p.name)||off(p.x,p.y)>Math.hypot(p.len,p.depth)/2)continue;
+    if(p.shape==='bank'||p.part==='rail'||/wire/i.test(p.name)||off(p.x,p.y)>hyp(p.len,p.depth)/2)continue;
     const hit=crossing(p,ax,ay,dx,dy);if(!hit)continue;
     const mid=(hit[0]+hit[1])/2,x=ax+dx*mid-p.x,y=ay+dy*mid-p.y,along=x*Math.cos(p.yaw)+y*Math.sin(p.yaw),across=-x*Math.sin(p.yaw)+y*Math.cos(p.yaw),ground=lerp(p.z0,p.z1,clamp(along/p.len+.5))*mh,low=ground+(p.lift||0);
     const shrink=p.shape==='gable'?Math.max(.25,1-Math.abs(across)/(p.depth/2||1)):p.shape==='cone'||p.shape==='dome'?.6:1;
@@ -6068,14 +6080,14 @@ function travelGrid(){
   for(let y=0;y<G;y++)for(let x=0;x<G;x++){const i=y*G+x;h[i]=heightAtM((x+.5)*cs,(y+.5)*cs)*maxH();wet[i]=h[i]<water?1:0}
   const types=new Map(foliage.types.map(t=>[t.id,t]));
   for(const p of allPlants()){const t=types.get(p[2]);if(!t||t.shape==='tuft'||t.shape==='bush')continue;const i=cell(p[0]*m,p[1]*m);if(wood[i]<9)wood[i]++}
-  for(const b of features.buildings){if(/helipad|barrier|carpark|quay|runway/.test(b.type))continue;const r=Math.hypot(b.w,b.d)/2;
+  for(const b of features.buildings){if(/helipad|barrier|carpark|quay|runway/.test(b.type))continue;const r=hyp(b.w,b.d)/2;
     for(let y=Math.floor((b.v*m-r)/cs);y<=Math.floor((b.v*m+r)/cs);y++)for(let x=Math.floor((b.u*m-r)/cs);x<=Math.floor((b.u*m+r)/cs);x++){if(x<0||y<0||x>=G||y>=G)continue;const[lx,ly]=toLocal(b,(x+.5)*cs,(y+.5)*cs);if(Math.abs(lx)<b.w/2&&Math.abs(ly)<b.d/2)wall[y*G+x]=1}}
   for(const o of features.paths.filter(p=>!isDug(p)&&p.kind!=='rail').concat(features.bridges))for(const q of spline(o.pts,cs/2))road[cell(...q)]=1;
   return travelCache={stamp,G,cs,m,h,road,wall,wet,wood,cell,fields:new Map()};
 }
 // seconds to go from one cell to a neighbour
 function stepTime(g,a,b,d,mode){
-  const rise=g.h[b]-g.h[a],grade=rise/d,long=Math.hypot(d,rise),o=opt.mark;
+  const rise=g.h[b]-g.h[a],grade=rise/d,long=hyp(d,rise),o=opt.mark;
   if(mode==='foot'){let k=1+Math.max(0,grade)*6+Math.max(0,-grade-.35)*2;if(Math.abs(grade)>.9)k*=8;
     if(!g.road[b]){k*=1.15;if(g.wet[b])k*=6;if(g.wall[b])k*=6;if(g.wood[b])k*=1.2}return long/o.foot*k}
   let k=1+Math.max(0,grade)*3;if(Math.abs(grade)>.45)k*=25;
@@ -6088,7 +6100,7 @@ function travelField(x,y,mode){
   const G=g.G,time=new Float64Array(G*G).fill(Infinity),prev=new Int32Array(G*G).fill(-1),done=new Uint8Array(G*G),heap=[[0,start]];time[start]=0;
   const push=e=>{let i=heap.push(e)-1;while(i){const p=(i-1)>>1;if(heap[p][0]<=e[0])break;heap[i]=heap[p];i=p}heap[i]=e};
   const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){let i=0;for(;;){let c=2*i+1;if(c>=heap.length)break;if(c+1<heap.length&&heap[c+1][0]<heap[c][0])c++;if(heap[c][0]>=last[0])break;heap[i]=heap[c];i=c}heap[i]=last}return top};
-  const ways=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]].map(([i,j])=>[i,j,Math.hypot(i,j)*g.cs]);
+  const ways=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]].map(([i,j])=>[i,j,hyp(i,j)*g.cs]);
   while(heap.length){const[t,a]=pop();if(done[a])continue;done[a]=1;const ax=a%G,ay=a/G|0;
     for(const[i,j,d]of ways){const bx=ax+i,by=ay+j;if(bx<0||by<0||bx>=G||by>=G)continue;const b=by*G+bx;if(done[b])continue;
       let cost=stepTime(g,a,b,d,mode);
@@ -6124,10 +6136,10 @@ function balance(){
 // the place nearest an objective that both teams take about as long to reach
 function fairSpot(goal){
   const o=opt.balance,m=mapM(),g=travelGrid();
-  const quickest=n=>{if(o.measure==='straight')return(x,y)=>Math.min(...teamSpawns(n).map(s=>Math.hypot(s.u*m-x,s.v*m-y)));
+  const quickest=n=>{if(o.measure==='straight')return(x,y)=>Math.min(...teamSpawns(n).map(s=>hyp(s.u*m-x,s.v*m-y)));
     const fields=teamSpawns(n).map(s=>travelField(s.u*m,s.v*m,o.mode));return(x,y)=>{const c=g.cell(x,y);return Math.min(...fields.map(f=>f.time[c]))}};
   const a=quickest(1),b=quickest(2),allowed=Math.max(.02,o.tolerance/100*.5);let best=null,near=1e18;
-  for(let y=0;y<g.G;y++)for(let x=0;x<g.G;x++){const c=y*g.G+x,X=(x+.5)*g.cs,Y=(y+.5)*g.cs,d=Math.hypot(X-goal.u*m,Y-goal.v*m);
+  for(let y=0;y<g.G;y++)for(let x=0;x<g.G;x++){const c=y*g.G+x,X=(x+.5)*g.cs,Y=(y+.5)*g.cs,d=hyp(X-goal.u*m,Y-goal.v*m);
     if(d>=near||g.wet[c]||g.wall[c]||!inPlay(X/m,Y/m))continue;const p=a(X,Y),q=b(X,Y);
     if(isFinite(p)&&isFinite(q)&&Math.abs(p-q)/Math.max(p,q,1)<=allowed){best=[X/m,Y/m];near=d}}
   return best&&{u:best[0],v:best[1],moved:near};
@@ -6163,7 +6175,7 @@ function balanceSolids(out){
   if(tool!=='fbalance'||drag&&drag.moved)return;
   const size=Math.max(.8,reachM()*.3);
   for(const r of shownRows())for(const[n,t]of[[1,r.one],[2,r.two]]){if(!t)continue;let carry=0;
-    for(let k=1;k<t.line.length;k++){const a=t.line[k-1],b=t.line[k],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!d)continue;
+    for(let k=1;k<t.line.length;k++){const a=t.line[k-1],b=t.line[k],d=hyp(b[0]-a[0],b[1]-a[1]);if(!d)continue;
       for(;carry<d;carry+=size*3){const x=lerp(a[0],b[0],carry/d),y=lerp(a[1],b[1],carry/d);out.push({shape:'box',x,y,z0:heightAtM(x,y),z1:heightAtM(x,y),len:size,depth:size,height:size,yaw:0,lift:size*(n===1?1:2),colour:MARKS['spawn'+n].colour})}carry-=d}}
 }
 function balancePanel(kit,rows){
@@ -6212,16 +6224,16 @@ let lastView=null,justClosed=null;
 // would a click here join a wall or fence line back onto its first point?
 // judged in screen pixels on the top view, so it is just as easy at any zoom
 const snapM=()=>lastView&&lastView!==map?reachM()*1.5:Math.max(1,14*devicePixelRatio*mapM()/scale2());
-const closesLoop=(u,v)=>!!draft&&isRegion(draft.tool)&&draft.pts.length>2&&Math.hypot(draft.pts[0][0]-u,draft.pts[0][1]-v)*mapM()<snapM();
+const closesLoop=(u,v)=>!!draft&&isRegion(draft.tool)&&draft.pts.length>2&&hyp(draft.pts[0][0]-u,draft.pts[0][1]-v)*mapM()<snapM();
 function hitTest(u,v){
   const m=mapM(),X=u*m,Y=v*m,r=reachM();
-  if(opt.mark.show)for(const o of features.markers)if(Math.hypot(o.u*m-X,o.v*m-Y)<r*1.5)return{type:'markers',o};
+  if(opt.mark.show)for(const o of features.markers)if(hyp(o.u*m-X,o.v*m-Y)<r*1.5)return{type:'markers',o};
   const own=features.walls.filter(w=>!w.base);
-  for(const[type,list]of[['paths',features.paths],['bridges',features.bridges],['walls',own],['areas',opt.mark.show?features.areas:[]],['details',features.details.filter(d=>!d.owner)],['forests',features.forests],['cities',features.cities],['fields',features.fields]])for(const o of list)for(let k=0;k<o.pts.length;k++)if(Math.hypot(o.pts[k][0]*m-X,o.pts[k][1]*m-Y)<r)return{type,o,point:k};
+  for(const[type,list]of[['paths',features.paths],['bridges',features.bridges],['walls',own],['areas',opt.mark.show?features.areas:[]],['details',features.details.filter(d=>!d.owner)],['forests',features.forests],['cities',features.cities],['fields',features.fields]])for(const o of list)for(let k=0;k<o.pts.length;k++)if(hyp(o.pts[k][0]*m-X,o.pts[k][1]*m-Y)<r)return{type,o,point:k};
   for(const o of features.buildings){const[lx,ly]=toLocal(o,X,Y);if(Math.abs(lx)<o.w/2+1&&Math.abs(ly)<o.d/2+1)return{type:'buildings',o}}
   for(const o of features.rows)for(const p of o.plots)if(toQuad([X,Y],quadOf(p))===0)return{type:'rows',o,plot:p};
   for(const[type,list]of[['bridges',features.bridges],['walls',own],['paths',features.paths]])for(const o of list){const line=spline(o.pts,Math.max(1,r/2),type==='walls');
-    if(line.some(q=>Math.hypot(q[0]-X,q[1]-Y)<Math.max(r*.7,(o.width||1)/2)))return{type,o}}
+    if(line.some(q=>hyp(q[0]-X,q[1]-Y)<Math.max(r*.7,(o.width||1)/2)))return{type,o}}
   for(const o of features.bases){const[lx,ly]=toLocal(o,X,Y);if(Math.abs(lx)<o.w/2+2&&Math.abs(ly)<o.d/2+2)return{type:'bases',o}}
   if(opt.mark.show)for(const o of features.areas){const P=forestOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'areas',o}}
   for(const o of features.details){if(o.owner)continue;const P=o.pts.map(q=>[q[0]*m,q[1]*m]);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'details',o}}
@@ -6243,7 +6255,7 @@ function finishByClick(){
 function thin(pts,tolerance){
   const m=mapM();if(pts.length<3)return pts;
   const a=pts[0],b=pts[pts.length-1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey;let far=0,at=0;
-  for(let i=1;i<pts.length-1;i++){const t=L?clamp(((pts[i][0]-a[0])*ex+(pts[i][1]-a[1])*ey)/L):0,d=Math.hypot(pts[i][0]-a[0]-ex*t,pts[i][1]-a[1]-ey*t)*m;if(d>far){far=d;at=i}}
+  for(let i=1;i<pts.length-1;i++){const t=L?clamp(((pts[i][0]-a[0])*ex+(pts[i][1]-a[1])*ey)/L):0,d=hyp(pts[i][0]-a[0]-ex*t,pts[i][1]-a[1]-ey*t)*m;if(d>far){far=d;at=i}}
   return far>tolerance?thin(pts.slice(0,at+1),tolerance).slice(0,-1).concat(thin(pts.slice(at),tolerance)):[a,b];
 }
 function paintedLine(){
@@ -6263,7 +6275,7 @@ const damageOpt=()=>opt.damage??={strength:.6,variety:.5,repair:false};
 function damageAt(u,v,repair){
   const o=damageOpt(),m=mapM(),R=radiusM();let n=0;
   for(const b of features.buildings){const t=BUILD[b.type];if(!t||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;
-    const d=Math.hypot(b.u-u,b.v-v)*m;if(d>R+Math.min(b.w,b.d)/2)continue;
+    const d=hyp(b.u-u,b.v-v)*m;if(d>R+Math.min(b.w,b.d)/2)continue;
     const fall=1-Math.min(1,d/Math.max(1,R))**2,seed=Math.abs(Math.sin(b.u*12.9898+b.v*78.233)*43758.5453)%1,hit=clamp(o.strength*fall*(1+(seed*2-1)*o.variety*.6));
     const now=b.ruin||0;
     if(repair){const next=now-hit;const v2=next<.3?0:+next.toFixed(2);if(v2!==now){b.ruin=v2;n++}}
@@ -6275,12 +6287,12 @@ function featureDown(p,e){
   const u=p[0]/(N-1),v=p[1]/(N-1),m=mapM();
   if(tool==='froad'&&placeRound){placeRound=false;roundaboutAt(u,v);return}
   // the second half of a double-click on the start point must not begin a new line or drag the new one
-  if(justClosed&&e.timeStamp-justClosed.time<500&&Math.hypot(justClosed.u-u,justClosed.v-v)*m<snapM()){justClosed=null;return}
+  if(justClosed&&e.timeStamp-justClosed.time<500&&hyp(justClosed.u-u,justClosed.v-v)*m<snapM()){justClosed=null;return}
   if(tool==='froad'||tool==='fwall'||tool==='fdam'||tool==='fgarage'||tool==='fdetail'||tool==='ffield'||tool==='fforest'||tool==='fcity'||tool==='fbound'||tool==='ftrench'||tool==='fbridge'||tool==='fvillage'&&opt.village.place==='line'||tool==='fsite'&&opt.site.place==='area'){
     if(closesLoop(u,v)){if(draft.tool==='fwall'){draft.pts.push(draft.pts[0].slice());draft.closed=true}justClosed={u,v,time:e.timeStamp};finishDraft();return}
     if(!draft||draft.tool!==tool){draft={tool,pts:[]};if(sel){sel=null;showFields()}}
     const last=draft.pts[draft.pts.length-1];
-    if(last&&e.timeStamp-draft.at<450&&Math.hypot(last[0]-u,last[1]-v)*m<snapM()*.7){finishDraft();return}
+    if(last&&e.timeStamp-draft.at<450&&hyp(last[0]-u,last[1]-v)*m<snapM()*.7){finishDraft();return}
     draft.pts.push([+u.toFixed(6),+v.toFixed(6)]);draft.at=e.timeStamp;
     editing=true;drag={paint:[[u,v]],on:false};schedule();return;
   }
@@ -6289,11 +6301,11 @@ function featureDown(p,e){
   if(tool==='fvillage'){change(()=>{const n0=features.buildings.length;village(u,v,radiusM());ruinFrom(n0,opt.village.ruin,opt.village.seed);if(opt.village.details!==false&&features.buildings.length>n0)DET.aroundVillage([[u,v]],radiusM()+15)});return}
   if(tool==='fbase'){change(()=>{sel={type:'bases',o:addBase(u,v)}});return}
   if(tool==='fmark'){change(()=>{sel={type:'markers',o:addMarker(u,v)}});return}
-  if(tool==='fbalance'){const k=features.markers.find(k=>Math.hypot(k.u-u,k.v-v)*m<reachM()*1.8);sel=k?{type:'markers',o:k}:null;if(k){editing=true;drag={u,v,moved:false,start:[k.u,k.v]}}showFields();schedule();return}
+  if(tool==='fbalance'){const k=features.markers.find(k=>hyp(k.u-u,k.v-v)*m<reachM()*1.8);sel=k?{type:'markers',o:k}:null;if(k){editing=true;drag={u,v,moved:false,start:[k.u,k.v]}}showFields();schedule();return}
   if(tool==='flos'){if(!sight||sight.b&&!sight.live){sight={a:[u,v]};$('fnote').textContent='Now click what you want to see.'}else{sight.b=[u,v];sight.live=true;editing=true;drag={sight:true}}showFields();schedule();return}
   if(tool==='fhouse'){
     const h=opt.house;let rot=h.angle/57.2958,best=60;
-    if(h.face)for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const q=s.line[j],d=Math.hypot(q[0]-u*m,q[1]-v*m);if(d<best){best=d;const n=s.line[j+1],tx=n[0]-q[0],ty=n[1]-q[1],side=(tx*(v*m-q[1])-ty*(u*m-q[0]))>0?1:-1;rot=Math.atan2(-ty*side,-tx*side)}}
+    if(h.face)for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const q=s.line[j],d=hyp(q[0]-u*m,q[1]-v*m);if(d<best){best=d;const n=s.line[j+1],tx=n[0]-q[0],ty=n[1]-q[1],side=(tx*(v*m-q[1])-ty*(u*m-q[0]))>0?1:-1;rot=Math.atan2(-ty*side,-tx*side)}}
     change(()=>{const b={type:h.type,u,v,rot,w:h.w,d:h.d,h:h.h,roof:h.roof,blend:h.blend,yard:h.yard,margin:h.margin,yardH:h.yardH,gate:h.gate,ruin:h.ruin||0};features.buildings.push(b);sel={type:'buildings',o:b}});return;
   }
   if(MS.down(u,v,e))return;
@@ -6302,17 +6314,17 @@ function featureDown(p,e){
   schedule();
 }
 function featureDrag(p){
-  if(drag&&drag.dmg){if(p){const u=p[0]/(N-1),v=p[1]/(N-1);if(Math.hypot(u-drag.last[0],v-drag.last[1])*mapM()>radiusM()*.2){drag.n+=damageAt(u,v,drag.repair);drag.last=[u,v];featVersion++;schedule()}}return}
+  if(drag&&drag.dmg){if(p){const u=p[0]/(N-1),v=p[1]/(N-1);if(hyp(u-drag.last[0],v-drag.last[1])*mapM()>radiusM()*.2){drag.n+=damageAt(u,v,drag.repair);drag.last=[u,v];featVersion++;schedule()}}return}
   if(MS.move(p))return;
   if(drag&&drag.sight){if(p)sight.b=[p[0]/(N-1),p[1]/(N-1)];return}
   if(drag&&drag.paint){
-    if(!p||!draft)return;const q=[p[0]/(N-1),p[1]/(N-1)],far=o=>Math.hypot(q[0]-o[0],q[1]-o[1])*mapM();
+    if(!p||!draft)return;const q=[p[0]/(N-1),p[1]/(N-1)],far=o=>hyp(q[0]-o[0],q[1]-o[1])*mapM();
     if(!drag.on&&far(drag.paint[0])<snapM()*.6)return;
     drag.on=true;if(far(drag.paint[drag.paint.length-1])>=Math.max(1,snapM()*.15))drag.paint.push(q);return;
   }
   if(!drag||!p||!sel)return;
   const du=p[0]/(N-1)-drag.u,dv=p[1]/(N-1)-drag.v;
-  if(!drag.moved){if(Math.hypot(du,dv)*mapM()<1)return;pushUndo();drag.moved=true}
+  if(!drag.moved){if(hyp(du,dv)*mapM()<1)return;pushUndo();drag.moved=true}
   const o=sel.o;
   if(!o.pts){o.u=clamp(drag.start[0]+du);o.v=clamp(drag.start[1]+dv);if(sel.type==='buildings'){if(drag.rot0===undefined)drag.rot0=o.rot;o.rot=drag.rot0;MS.snapB(o)}}
   else if(sel.point!==undefined){const end=o.pts.length-1,q=[clamp(drag.start[sel.point][0]+du),clamp(drag.start[sel.point][1]+dv)];o.pts[sel.point]=q;if(o.closed&&(sel.point===0||sel.point===end))o.pts[0]=q,o.pts[end]=q.slice()}
@@ -6590,7 +6602,7 @@ precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;vo
       if(draft){draft.pts.forEach(q=>mark(q[0],q[1],true));
         const{pts,snap}=draftLine();
         if(pts.length>1){const line=spline(pts,Math.max(2,reachM()),isRegion(draft.tool)),thick=Math.max(.5,reachM()*.3);
-          for(let k=1;k<line.length&&k<1500;k++){const a=line[k-1],b=line[k],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len>.05)marks.push({shape:'box',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z0:heightAtM(...a),z1:heightAtM(...b),len:len+thick*.5,depth:thick,height:thick*.6,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),lift:thick*.5,colour:'#ffdd55'})}}
+          for(let k=1;k<line.length&&k<1500;k++){const a=line[k-1],b=line[k],len=hyp(b[0]-a[0],b[1]-a[1]);if(len>.05)marks.push({shape:'box',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z0:heightAtM(...a),z1:heightAtM(...b),len:len+thick*.5,depth:thick,height:thick*.6,yaw:Math.atan2(b[1]-a[1],b[0]-a[0]),lift:thick*.5,colour:'#ffdd55'})}}
         if(snap)mark(draft.pts[0][0],draft.pts[0][1],true),marks[marks.length-1].height*=3}
       if(tool==='fsel')for(const o of features.paths.filter(p=>!p.city||sel&&sel.o===p).concat(features.walls.filter(w=>!w.base),features.bridges,features.fields,features.cities,features.forests,features.areas,features.details.filter(d=>!d.owner)))o.pts.forEach((q,k)=>mark(q[0],q[1],sel&&sel.o===o&&(sel.point===undefined||sel.point===k)));
       if(sel&&sel.u===undefined&&sel.o.u!==undefined)mark(sel.o.u,sel.o.v,true);
@@ -6918,7 +6930,7 @@ function unrealLevel(meshes){
     const tone=rock?(/^#8|^#a39|^#7c7|^#989/.test(p.colour)?'Stone':'Earth'):wall?'':p.colour;
     const key=label+'|'+tone;let name=colours.get(key);
     if(!name){let k=1;const stem='SM_TT_'+label+(rock?'_'+tone:'');name=stem;while([...colours.values()].includes(name))name=stem+'_'+(++k);colours.set(key,name)}
-    const q=p.seg||p,rise=(q.z1-q.z0)*mh,x=(q.x-m/2)*100,y=(q.y-m/2)*100,z=((q.z0+q.z1)/2*mh+(p.seg?0:p.lift||0))*100,pitch=Math.atan2(rise,q.len)*deg,long=Math.hypot(q.len,rise);
+    const q=p.seg||p,rise=(q.z1-q.z0)*mh,x=(q.x-m/2)*100,y=(q.y-m/2)*100,z=((q.z0+q.z1)/2*mh+(p.seg?0:p.lift||0))*100,pitch=Math.atan2(rise,q.len)*deg,long=hyp(q.len,rise);
     if(p.seg)add(name,()=>({kind:'block',group:'Walls',size:[250,16,120],parts:[unitPart('box',p.colour,2.5,.08,.14,0,.54),unitPart('box',p.colour,2.5,.08,.14,0,.98),unitPart('box',p.colour,.16,.16,1.2,-1.17)]}),[x,y,z,pitch,q.yaw*deg,0,long/2.5,1,q.height/1.2]);
     else add(name,()=>({kind:rock?'rock':'block',group:rock?'Rocks':wall?'Walls':'Structures',size:[100,100,100],parts:[unitPart(p.shape,p.colour,1,1,1)]}),[x,y,z,pitch,p.yaw*deg,0,long,p.depth,p.height]);
   }
@@ -7027,7 +7039,7 @@ function unityData(){
   const bank=[],cluster=solid('bank');for(const f of cluster.f)for(let k=1;k+1<f.length;k++)for(const j of[f[0],f[k+1],f[k]]){const q=cluster.v[j];bank.push(n(q[0]),n(q[1]),n(-q[2]))}
   const flags=markerPoints().map(p=>({name:p.label,roof:false,shape:'cyl',x:n(p.x),y:n(p.z),z:n(m-p.y),length:.5,height:p.kind==='boundary'?6:3,depth:.5,yaw:n(p.yaw),pitch:0,colour:(p.kind==='boundary'?'#ff5a3c':MARKS[p.kind].colour).slice(1)}));
   return JSON.stringify({mapSize:m,bank,pieces:flags.concat(treeBoxes(),pieces().map(p=>{if(p.shape==='mesh'){const verts=[];MESHP.trisTrue(p,(_,a,b,c)=>{for(const q of[a,b,c,a,c,b])verts.push(n(q[0]),n(q[1]),n(m-q[2]))});return{name:p.name,roof:false,shape:'mesh',x:0,y:0,z:0,length:1,height:1,depth:1,yaw:0,pitch:0,colour:p.colour.slice(1),verts}}const rise=(p.z1-p.z0)*mh;
-    return{name:p.name,roof:p.shape==='gable',shape:p.shape,x:n(p.x),y:n((p.z0+p.z1)/2*mh+(p.lift||0)),z:n(m-p.y),length:n(Math.hypot(p.len,rise)),height:n(p.height),depth:n(p.depth),yaw:n(p.yaw*57.29578),pitch:n(Math.atan2(rise,p.len)*57.29578),colour:p.colour.slice(1)}}))});
+    return{name:p.name,roof:p.shape==='gable',shape:p.shape,x:n(p.x),y:n((p.z0+p.z1)/2*mh+(p.lift||0)),z:n(m-p.y),length:n(hyp(p.len,rise)),height:n(p.height),depth:n(p.depth),yaw:n(p.yaw*57.29578),pitch:n(Math.atan2(rise,p.len)*57.29578),colour:p.colour.slice(1)}}))});
 }
 // a .unitypackage is a gzipped tar holding one folder per asset
 function tar(files){
