@@ -757,7 +757,7 @@ function draw2d(){
   fit(map);const c=mctx,s=scale2(),[ox,oy]=toScreen([0,0]);
   c.clearRect(0,0,map.width,map.height);c.imageSmoothingEnabled=s/N<3;c.drawImage(base,ox,oy,s,s);
   if(cmp&&cmpShow&&cmp.h.length===H.length){if(cmp.stale)cmpImage();c.drawImage(cmp.cv,ox,oy,s,s)}
-  drawPlants(c,ox,oy,s);drawFeatures(c);
+  drawPlants(c,ox,oy,s);drawFeatures(c);GZ.draw2d(c);
   if($('grid').checked){const m=mapM(),every=m/v2.z>3000?500:m/v2.z>1000?250:m/v2.z>300?100:25;c.strokeStyle='#ffffff40';c.lineWidth=1;c.fillStyle='#fffc';c.font=`${11*devicePixelRatio}px system-ui`;c.beginPath();
     for(let k=0;k<=m;k+=every){const q=k/m*s;c.moveTo(ox+q,oy);c.lineTo(ox+q,oy+s);c.moveTo(ox,oy+q);c.lineTo(ox+s,oy+q);if(k<m)c.fillText(k+' m',ox+q+3,oy+13*devicePixelRatio)}c.stroke()}
   const rs=radiusPx()/(N-1)*s;
@@ -963,7 +963,7 @@ o=vec4(c,1);}`));
     gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
     gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     gl.uniform2f(U.brush,cursor?cursor[0]/(N-1):0,cursor?cursor[1]/(N-1):0);gl.uniform1f(U.br,cursor&&(!FEATURE_TOOLS.includes(tool)||ringTool())?radiusPx()/(N-1):0);gl.uniform1f(U.soft,+$('soft').value);
-    gl.uniform1f(U.grid,$('grid').checked?mapM()/250:0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_INT,0);renderPlants();renderFigure();renderPieces()};
+    gl.uniform1f(U.grid,$('grid').checked?mapM()/250:0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_INT,0);renderPlants();renderFigure();renderPieces();GZ.draw3d()};
 }
 // Finds the terrain point under a position in the 3D view by walking the view ray.
 function pickAt(ndcx,ndcy,aspect){
@@ -1004,6 +1004,142 @@ bindView(glc,pick,(dx,dy,pan)=>{
  addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
  let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
    v3.x=clamp(v3.x+(-s*fw+c*sd)*sp);v3.z=clamp(v3.z+(-c*fw-s*sd)*sp);if(held.q)v3.zoom=clamp(v3.zoom/(1+dt*1.5),.4,40);if(held.e)v3.zoom=clamp(v3.zoom*(1+dt*1.5),.4,40);schedule()}requestAnimationFrame(tick)})(0)}
+
+/* --- the transform gizmo, as in Unreal: W move, E rotate, R scale, Space to cycle, Q to hide --- */
+// Works on the selected building, base or marker, in the top view and in the 3D views. X is red and runs
+// east, Y is green and runs south (Unreal's +Y once exported), Z is blue and runs up. Buildings stand
+// upright on the ground, so they turn about Z only. Scale changes a building's width (X), depth (Y)
+// and height (Z); the middle cube scales all three. Snapping: 5 degrees and 0.5 m (hold Shift for none).
+// Alt-drag a handle copies the building first; Ctrl+D copies it; End puts it back on the ground;
+// Ctrl+` switches the move arrows between world and local axes.
+const GZ=(()=>{
+  const st={mode:'move',local:false};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
+  const save=()=>{try{localStorage.setItem('studioGizmo',JSON.stringify(st))}catch(e){}};
+  const COL={x:'#ff4b4b',y:'#5ad25a',z:'#4b8bff',xy:'#ffd54b',all:'#f0f0f0',hot:'#ffee55'};
+  let hot=null,drag=null,tip='',rmb=false;
+  // what the gizmo can work on
+  const target=()=>{if(tool!=='fsel'||!sel||sel.point!==undefined||!sel.o||sel.o.pts||sel.o.u===undefined)return null;
+    if(!['buildings','bases','markers'].includes(sel.type))return null;return sel.o};
+  const angleKey=o=>'rot' in o?'rot':'yaw' in o?'yaw':null;
+  const canScale=o=>sel.type==='buildings'&&o.w!==undefined;
+  const canLift=()=>sel.type==='buildings';
+  const axesOf=o=>{const r=(st.local||st.mode==='scale')&&angleKey(o)?o[angleKey(o)]:0;return{x:[Math.cos(r),Math.sin(r)],y:[-Math.sin(r),Math.cos(r)]}};
+  const baseZ=o=>(o.z??heightAtM(o.u*mapM(),o.v*mapM()));   // 0..1, the ground under it
+
+  /* ---- 3D projection, the same as the shaders ---- */
+  const c3=document.createElement('canvas');c3.id='gizmo3d';Object.assign(c3.style,{position:'absolute',pointerEvents:'none',zIndex:3});
+  const host3=$('v3');host3.append(c3);
+  function P3(u,v,metres){   // a point at a height in metres above the ground level z (0..1 of maxH) under the object
+    const o=target(),m=mapM(),W=glc.width,Ht=glc.height,aspect=W/Ht;
+    const y=(baseZ(o)-.2)*vscale()+metres/m-v3.oy,x=u-v3.x,z=v-v3.z,cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<.05)return null;
+    return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]}
+  // handle positions in device pixels for one view: centre, axis ends, the size of the gizmo in metres
+  function frame(view){
+    const o=target();if(!o)return null;const m=mapM(),lift=o.lift||0,top=canLift()?(o.h||0)*.5:0;
+    if(view==='2d'){const O=toScreen([o.u*(N-1),o.v*(N-1)]),s=scale2()/m,L=95*devicePixelRatio/s,A=axesOf(o);
+      const end=a=>[O[0]+a[0]*L*s,O[1]+a[1]*L*s];return{view,O,L,s,X:end(A.x),Y:end(A.y),Z:null,A}}
+    if(!glc.clientWidth||$('v3').style.display==='none')return null;
+    const h0=lift+top,O=P3(o.u,o.v,h0);if(!O)return null;
+    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(Math.hypot(one[0]-O[0],one[1]-O[1])+Math.hypot(two[0]-O[0],two[1]-O[1]))/2);
+    const L=95*devicePixelRatio/px,A=axesOf(o),end=a=>P3(o.u+a[0]*L/m,o.v+a[1]*L/m,h0);
+    return{view,O,L,s:px,X:end(A.x),Y:end(A.y),Z:P3(o.u,o.v,h0+L),A,h0}}
+
+  /* ---- drawing ---- */
+  function draw(c,f){
+    if(!f||st.mode==='select')return;const o=target(),px=devicePixelRatio,line=(a,b,col,w=2.5)=>{if(!a||!b)return;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle='#000b';c.lineWidth=(w+2)*px;c.stroke();c.strokeStyle=col;c.lineWidth=w*px;c.stroke()};
+    const colour=k=>hot===k||drag&&drag.k===k?COL.hot:COL[k];
+    const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
+      if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
+      c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
+    c.lineCap='round';
+    if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
+      if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}
+    else{const shape=st.mode==='scale'?'box':'cone';
+      for(const k of['x','y','z']){const e=f[k.toUpperCase()];if(!e||k==='z'&&!canLift()||st.mode==='scale'&&!canScale(o))continue;line(f.O,e,colour(k));head(f.O,e,colour(k),shape)}
+      if(st.mode==='move'){const q=planeQuad(f);if(q){c.beginPath();q.forEach((p,i)=>c[i?'lineTo':'moveTo'](...p));c.closePath();c.fillStyle=(hot==='xy'||drag&&drag.k==='xy')?'#ffee5599':'#ffd54b55';c.fill();c.strokeStyle=colour('xy');c.lineWidth=1.5*px;c.stroke()}}
+      if(st.mode==='scale'&&canScale(o)){const s=7*px;c.fillStyle=colour('all');c.fillRect(f.O[0]-s,f.O[1]-s,s*2,s*2);c.strokeStyle='#000b';c.lineWidth=px;c.strokeRect(f.O[0]-s,f.O[1]-s,s*2,s*2)}}
+    if(tip){c.font=`600 ${12*px}px system-ui,sans-serif`;const w=c.measureText(tip).width+12*px,x=f.O[0]+18*px,y=f.O[1]-30*px;c.fillStyle='#111e';c.fillRect(x,y-14*px,w,20*px);c.fillStyle='#fff';c.fillText(tip,x+6*px,y+1*px)}
+    else{c.font=`${11*px}px system-ui,sans-serif`;const t={move:'Move (W)',rotate:'Rotate (E)',scale:'Scale (R)'}[st.mode]+(st.mode==='move'&&st.local?' · local':'');c.fillStyle='#000a';c.fillText(t,f.O[0]+12*px+1,f.O[1]+22*px+1);c.fillStyle='#fff';c.fillText(t,f.O[0]+12*px,f.O[1]+22*px)}
+  }
+  const ringAt=(f,a)=>f.view==='2d'?[f.O[0]+Math.cos(a)*f.L*.8*f.s,f.O[1]+Math.sin(a)*f.L*.8*f.s]:P3(target().u+Math.cos(a)*f.L*.8/mapM(),target().v+Math.sin(a)*f.L*.8/mapM(),f.h0);
+  const ring=f=>{const out=[];for(let k=0;k<48;k++){const q=ringAt(f,k/48*Math.PI*2);if(q)out.push(q)}return out};
+  const planeQuad=f=>{const o=target(),k=.32,A=f.A,at=(a,b)=>f.view==='2d'?[f.O[0]+(A.x[0]*a+A.y[0]*b)*f.L*f.s,f.O[1]+(A.x[1]*a+A.y[1]*b)*f.L*f.s]:P3(o.u+(A.x[0]*a+A.y[0]*b)*f.L/mapM(),o.v+(A.x[1]*a+A.y[1]*b)*f.L/mapM(),f.h0);
+    const q=[at(0,0),at(k,0),at(k,k),at(0,k)];return q.every(Boolean)?q:null};
+  function draw3d(){const W=glc.width,Ht=glc.height;if(c3.width!==W||c3.height!==Ht){c3.width=W;c3.height=Ht}
+    Object.assign(c3.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
+    const c=c3.getContext('2d');c.clearRect(0,0,W,Ht);draw(c,frame('3d'))}
+  const draw2d=c=>draw(c,frame('2d'));
+
+  /* ---- picking a handle ---- */
+  const segD=(p,a,b)=>{if(!a||!b)return 1e9;const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t)};
+  function handleAt(f,p){
+    if(!f||st.mode==='select')return null;const o=target(),r=9*devicePixelRatio;
+    if(st.mode==='rotate'){if(!angleKey(o))return null;const R=ring(f);for(let i=0;i<R.length;i++)if(segD(p,R[i],R[(i+1)%R.length])<r)return'z';return null}
+    if(st.mode==='scale'&&canScale(o)&&Math.abs(p[0]-f.O[0])<r&&Math.abs(p[1]-f.O[1])<r)return'all';
+    if(st.mode==='move'){const q=planeQuad(f);if(q&&inside(p,q))return'xy'}
+    let best=null,bd=r;for(const k of['x','y','z']){const e=f[k.toUpperCase()];if(!e||k==='z'&&!canLift()||st.mode==='scale'&&!canScale(o))continue;const d=segD(p,f.O,e);if(d<bd){bd=d;best=k}}
+    return best}
+  const inside=(p,q)=>{let n=false;for(let i=0,j=q.length-1;i<q.length;j=i++)if((q[i][1]>p[1])!==(q[j][1]>p[1])&&p[0]<(q[j][0]-q[i][0])*(p[1]-q[i][1])/(q[j][1]-q[i][1])+q[i][0])n=!n;return n};
+  const devPt=(e,cv)=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height]};
+
+  /* ---- dragging ---- */
+  function begin(e,view){
+    const o=target();if(!o||e.button!==0)return false;const cv=view==='2d'?map:glc,f=frame(view),p=devPt(e,cv),k=handleAt(f,p);if(!k)return false;
+    e.preventDefault();e.stopPropagation();
+    pushUndo();
+    let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
+    drag={k,view,cv,f,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
+    if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
+    cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
+    addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);return true}
+  // the angle of the pointer round the object, measured on the ground
+  function angleOf(e,view){const o=target();if(view==='2d'){const g=toGrid(e);return g?Math.atan2(g[1]/(N-1)-o.v,g[0]/(N-1)-o.u):null}
+    if(v3.ortho)return null;const g=pick(e);return g?Math.atan2(g[1]/(N-1)-o.v,g[0]/(N-1)-o.u):null}
+  // metres along a screen-projected axis for a pointer movement
+  function along(f,axisEnd,d){const ax=axisEnd[0]-f.O[0],ay=axisEnd[1]-f.O[1],l2=ax*ax+ay*ay||1;return(d[0]*ax+d[1]*ay)/l2*f.L}
+  const snap=(v,step,e)=>e.shiftKey?v:Math.round(v/step)*step;
+  function move(e){
+    if(!drag)return;e.preventDefault();e.stopPropagation();const o=sel.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
+    if(st.mode==='move'){
+      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
+      else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
+      else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}}
+    else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
+      if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
+      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°`}
+    else if(st.mode==='scale'){
+      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
+      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+    featVersion++;schedule()}
+  function end(e){
+    removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
+    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
+    const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
+
+  // handles take the pointer before the tools do
+  for(const[view,cv]of[['2d',map],['3d',glc]]){
+    cv.parentNode.addEventListener('pointerdown',e=>{if(e.button===2){rmb=true;return}if(e.target===cv&&begin(e,view))return},true);
+    cv.parentNode.addEventListener('pointermove',e=>{if(drag||e.buttons)return;const f=frame(view),k=f?handleAt(f,devPt(e,cv)):null;if(k!==hot){hot=k;cv.style.cursor=k?'pointer':'';schedule()}},true)}
+  addEventListener('pointerup',e=>{if(e.button===2)rmb=false});
+
+  /* ---- keys ---- */
+  function setMode(m){st.mode=m;save();schedule()}
+  addEventListener('keydown',e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(rmb||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(e.ctrlKey){if(e.code==='Backquote'){e.preventDefault();st.local=!st.local;save();schedule()}
+      else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
+      return}
+    if(!FEATURE_TOOLS.includes(tool))return;
+    const go={w:()=>setMode('move'),e:()=>setMode('rotate'),r:()=>setMode('scale'),q:()=>setMode('select'),
+      ' ':()=>setMode({move:'rotate',rotate:'scale',scale:'move',select:'move'}[st.mode]),
+      end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
+    if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
+  },true);
+  return{draw2d,draw3d,state:st,setMode,target};
+})();
 
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('b').textContent=t;
@@ -2913,7 +3049,7 @@ let features=emptyFeatures(),opt=defaultOpt(),draft=null,sel=null,drag=null;
 const FEATURE_TOOLS=['fsel','froad','fwall','fhouse','fvillage','fsite','fgarage','fdetail','fbridge','ftrench','ffield','fcity','fforest','fbase','fmark','fbound','flos','fbalance'];
 function ringTool(){return tool==='fvillage'&&opt.village.place==='circle'}
 Object.assign(hints,{fcity:'Click corners round the city, or drag to paint its edge. Right-click to finish; it closes itself.',fforest:'Click corners round the wood, or drag to paint its edge. Right-click to finish; it closes itself.',fbase:'Click to place a base. It turns to face a nearby road and links its gate to it.',fmark:'Click to place a spawn, objective or vehicle marker.',fbound:'Click corners round the play area, or drag, then right-click.',flos:'Click where you stand, then what you want to see.',fbalance:'Compares how long each team takes to reach every objective. Drag spawns and objectives to balance them.'});
-Object.assign(hints,{fsel:'Click a road, wall or building to select it. Drag a point or building to move it. Delete removes, Q / E rotate.',
+Object.assign(hints,{fsel:'Click a road, wall or building to select it. Drag a point or building to move it. W move, E rotate, R scale with the gizmo. Delete removes.',
   froad:'Click points, or hold and drag to paint the line, on either view. Right-click to finish. Backspace removes a point, Esc cancels.',
   fwall:'Click corners, or hold and drag to paint the line. Right-click to finish where you are. Click the first point to close a loop.',
   fhouse:'Click to place one block-out building.',ffield:'Click corners round the farmland, or drag to paint its edge. Right-click to finish; it closes itself.',ftrench:'Click points or drag to paint the front line, then right-click. A support line, links and wire are added.',fbridge:'Click one bank, then the other (more points make a curve), then right-click. It can go straight over a road that crosses water.',fvillage:'Click points or drag to paint the main street, then right-click. Or switch Placement to a circle.',fdetail:'Click corners round an area, or drag to paint its edge. Right-click to finish: the roads inside fill with cars, lamps, benches, bins and more. Or cover the whole map.',fgarage:'Click corners round an area, or drag to paint its edge. Right-click to finish: it fills with rows of lock-up garages.',fsite:'Click the map to place a site: dock, quarry, timber yard, power plant, sewage works, hospital or radio mast. Pick which one on the left.'});
@@ -3692,7 +3828,7 @@ function pieces(){
   features.buildings.forEach((b,n)=>{
     const t=BUILD[b.type]||BUILD.house,z=b.z??heightAtM(b.u*mapM(),b.v*mapM()),name=`Building${n}_${b.type}`;
     const colour=t.colours?t.colours[(b.tone??Math.floor((b.u*7919+b.v*104729)*997))%t.colours.length]:t.colour;
-    const put=(lx,ly,o)=>{const[x,y]=toWorld(b,lx,ly);out.push({shape:'box',name,x,y,z0:z,z1:z,yaw:b.rot,lift:0,colour,...o})};
+    const put=(lx,ly,o)=>{const[x,y]=toWorld(b,lx,ly),q={shape:'box',name,x,y,z0:z,z1:z,yaw:b.rot,lift:0,colour,...o};if(b.lift)q.lift=(q.lift||0)+b.lift;out.push(q)};
     buildingKit(b,t,colour,put);
     if(b.yard!=='none'){const x=b.w/2+b.margin,y=b.d/2+b.margin,gate=b.gate?Math.min(1.8,x*.8):0,W=(lx,ly)=>toWorld(b,lx,ly);
       const run=gate?[W(gate,y),W(x,y),W(x,-y),W(-x,-y),W(-x,y),W(-gate,y)]:[W(-x,y),W(x,y),W(x,-y),W(-x,-y),W(-x,y)];
@@ -5624,7 +5760,7 @@ function featureKey(e){
   if(draft){if(k==='enter')finishDraft();else if(k==='escape'){draft=null;schedule()}else if(k==='backspace'){draft.pts.pop();schedule()}else return;e.preventDefault();return}
   if(k==='escape'&&placing()){e.preventDefault();sel=null;setTool('fsel');return}
   if(!sel||!FEATURE_TOOLS.includes(tool))return;
-  if(k==='delete'||k==='backspace'){e.preventDefault();removeSelected()}else if(k==='q')rotateSelected(-15);else if(k==='e')rotateSelected(15);else if(k==='escape'){sel=null;showFields();schedule()}
+  if(k==='delete'||k==='backspace'){e.preventDefault();removeSelected()}else if(k==='escape'){sel=null;showFields();schedule()}
 }
 
 /* --- settings panel: edits the selection, or the settings for the next thing placed --- */
@@ -6090,7 +6226,7 @@ function unrealMeshes(){
     const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bridge'),key=house||bridge?p.name:`W${Math.floor(p.x/100)}_${Math.floor(p.y/100)}`;
     let g=groups.get(key);
     if(!g){
-      if(house){const n=+p.name.slice(8).split('_')[0],b=features.buildings[n];g={name:`SM_TT_B${String(n).padStart(4,'0')}_${b.type}`,group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh,rot:b.rot,list:[]}}
+      if(house){const n=+p.name.slice(8).split('_')[0],b=features.buildings[n];g={name:`SM_TT_B${String(n).padStart(4,'0')}_${b.type}`,group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh+(b.lift||0),rot:b.rot,list:[]}}
       else if(bridge){g={name:'SM_TT_'+p.name,group:'Bridges',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
       else{const x=(Math.floor(p.x/100)+.5)*100,y=(Math.floor(p.y/100)+.5)*100;g={name:`SM_TT_Walls_${key.slice(1)}`,group:'Walls',x,y,z:heightAtM(clamp(x,0,m),clamp(y,0,m))*mh,rot:0,list:[]}}
       groups.set(key,g);
