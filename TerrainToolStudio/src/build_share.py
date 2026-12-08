@@ -1,4 +1,4 @@
-import re,os
+import os
 s=open('er2-terrain-tool.html',encoding='utf-8').read()
 def rep(old,new):
     global s

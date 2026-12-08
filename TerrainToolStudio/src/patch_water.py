@@ -1,5 +1,4 @@
 # Run after patch_soviet.py: meandering rivers with flood plains, lakes, and bridges that snap to river banks.
-import re
 path = 'er2-terrain-tool.html'
 s = open(path, encoding='utf-8', newline='').read()
 crlf = '\r\n' in s

@@ -1,5 +1,5 @@
 # Builds the Studio pages from the three editions in src/editions. Run via build.py.
-import base64, os, shutil, struct, subprocess, zlib
+import base64, os, shutil, struct, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out')
 shutil.rmtree(OUT, ignore_errors=True)

@@ -290,7 +290,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const {hor,sup}=updateCarry();const list=comps(),fail=[],crush=[];
     for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){for(const b of mem)if(b.static&&!b.pend){if(b.tier===t.tier)crush.push(b);else if(b.tier>t.tier)fail.push(b);if(why)why.set(b,'storey '+t.tier+' overloaded')}break}}}
     // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
-    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);if(hang.length)fail.push(...hang);if(why)for(const b of hang)why.set(b,'floor unsupported');
+    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);for(const b of hang)fail.push(b);if(why)for(const b of hang)why.set(b,'floor unsupported');
     for(const b of overhangs())if(!b.pend){fail.push(b);if(why)why.set(b,'overhang')}
     // a wall or column whose support is gone and that nothing beside it holds up comes down
     for(const b of struct)if(b.static&&!b.pend&&!b.gone&&!b.tool&&!b.decor&&!b.gf&&b.carry===false&&!b.held&&(b.kind==='wall'||b.kind==='col')){fail.push(b);if(why)why.set(b,'wall without support')}
@@ -304,10 +304,10 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const t0=sim.t+(fail.length||cr.length?.35+Math.random()*.25:.05);for(const b of solid)b.pend=true;for(const b of cr)b.pend=true;
     if(solid.length<=8)sim.pend.push({t:t0,solid});
     else{// a collapse spreads: it starts where the damage is, runs outwards across each floor, and the floors above follow a moment after the ones below
-      const hp=sim.hitPt||solid.reduce((s,b)=>add(s,mul(b.pos,1/solid.length)),[0,0,0]),ds=solid.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1])),dm=Math.max(...ds,1),t1=Math.min(...solid.map(b=>b.tier||0)),bins=new Map();
+      const hp=sim.hitPt||solid.reduce((s,b)=>add(s,mul(b.pos,1/solid.length)),[0,0,0]),ds=solid.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1])),dm=ds.reduce((m,v)=>v>m?v:m,1),t1=solid.reduce((m,b)=>Math.min(m,b.tier||0),Infinity),bins=new Map();
       solid.forEach((b,i)=>{const dl=((b.tier||0)-t1)*.2+ds[i]/dm*(o.spread==null?.9:o.spread)+Math.random()*.08,k=Math.min(8,Math.round(dl/.2));let l=bins.get(k);if(!l)bins.set(k,l=[]);l.push(b)});
       for(const [k,l] of bins)sim.pend.push({t:t0+k*.2,solid:l})}
-    if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=Math.max(...ds,1);
+    if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=ds.reduce((m,v)=>v>m?v:m,1);
       cr.forEach((b,i)=>sim.pend.push({t:t0+.1+ds[i]/dm*1.5+Math.random()*.25,bodies:[b]}))}
     sim.log.push(cr.length||fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
   sim.free=free;sim.supportInfo=()=>{const r=updateCarry();return{hor:r.hor.length,unsup:r.hor.filter(b=>!r.sup.has(b)),sup:r.sup}};

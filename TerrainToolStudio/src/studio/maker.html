@@ -803,7 +803,7 @@ function walkUse(){const W=view.walk,it=items[selected];if(!W||!it)return;let be
   if(p.bx==null){p.bx=p.x;p.by=p.y}p.tgt=1}
 function walkDoorTick(it,dt){let changed=false,dirty=null;for(const i of walkDoors(it)){const p=it.pieces[i];if(p.tgt==null||p.open===p.tgt)continue;p.open=Math.min(1,(p.open||0)+dt*2.6);
     const ax=p.ax==='x'?'x':'y',span=(ax==='x'?p.len:p.depth)*.94;if(ax==='x')p.x=p.bx+span*p.open;else p.y=p.by+span*p.open;(dirty||(dirty=new Set())).add(i);changed=true}
-  if(changed){it.proj=project(it.pieces,it.pcache||it.proj.cache,dirty);it.pcache=it.proj.cache;it.cache=null;it.bx=it.bx;walkBuild(it)}}
+  if(changed){it.proj=project(it.pieces,it.pcache||it.proj.cache,dirty);it.pcache=it.proj.cache;it.cache=null;it.bx=null;walkBuild(it)}}
 function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it)return;if(WALK.pcs!==it.pieces)walkBuild(it);walkDoorTick(it,dt);const K=WALK.keys;
   const want=W.prone?2:K.Control?1:0;
   if(want>=W.stance)W.stance=want;else if(!walkPush(W.x,W.y,W.z,STANCE[want].h)[2])W.stance=want;
@@ -913,7 +913,7 @@ function openHistory(anchor){const it=cur();HIST.open(anchor||$('undo'),{past:()
 HIST.setTool(()=>CUS.open?({room:'Room',wall:'Wall',door:'Door',window:'Window',stair:'Stairs',erase:'Erase',sel:'Select / move',fur:'Furniture',tube:'Tunnel'}[CUS.tool]||CUS.tool):{select:'Select',move:'Move',rotate:'Rotate',paint:'Paint'}[tool]||tool);
 
 /* ----- editing pieces: selection, copy, paste, mirror, turn ----- */
-const cur=()=>{const it=streetOn?null:items[selected];return it&&it.pieces&&it.info.style!=='street'?it:null};
+const cur=()=>{const it=streetOn?null:items[selected];if(!(it&&it.pieces&&it.info.style!=='street'))return null;if(!it.sel)it.sel=new Set();return it};   // every item has a selection set (kit and street items are made without one)
 const selIdx=it=>[...(it.sel||[])].sort((a,b)=>a-b);
 const snapJSON=it=>JSON.stringify(it.pieces);
 function selTouch(it){it.ver=(it.ver||0)+1;syncInsp();show()}

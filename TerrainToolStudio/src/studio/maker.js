@@ -487,7 +487,7 @@ function makeBuilding(P,seed){
       if(p.z>=maxTop-.3&&p.z>2.5){const[ex,ey]=ext(p);if(!roofKept.some(t=>{const[tx,ty]=ext(t);return Math.abs(t.x-p.x)<tx+ex&&Math.abs(t.y-p.y)<ty+ey}))continue}
       else if(p.z>.3&&!carried(p))continue;
       out.push(p)}
-    pieces.length=0;pieces.push(...out);
+    pieces.length=0;for(const q of out)pieces.push(q);
     // anything left holding on to nothing falls: walls over a broken wall, slabs and roofs with no support, and the details fixed to them
     {const STR=new Set(['wall','col','slab','roof']),S=out.filter(p=>STR.has(p.kind)&&p.shape),info=new Map();
       for(const p of S){const[ex,ey]=ext(p);info.set(p,{ex,ey,z0:p.z,z1:p.z+p.height,d:p.z<.12?0:99})}
@@ -505,7 +505,7 @@ function makeBuilding(P,seed){
         const keep=out.filter(p=>!gone.has(p)),ok=keep.filter(p=>STR.has(p.kind)&&p.shape);
         const held=p=>{const[ex,ey]=ext(p);return ok.some(s=>{const q=info.get(s);return q&&Math.max(0,Math.abs(s.x-p.x)-q.ex-ex)<.3&&Math.max(0,Math.abs(s.y-p.y)-q.ey-ey)<.3&&Math.min(q.z1,p.z+p.height)-Math.max(q.z0,p.z)>-.3})};
         out.length=0;for(const p of keep){if(!STR.has(p.kind)&&p.z>.4&&p.kind!=='rubble'&&p.kind!=='rebar'&&p.kind!=='stair'&&!held(p))continue;out.push(p)}}}
-    pieces.length=0;pieces.push(...out);
+    pieces.length=0;for(const q of out)pieces.push(q);
     // piles under every hole, a slab leaned against the wall, and a scatter of small debris all round
     const mnx=minX-cx,mxx=maxX-cx,mny=minY-cy,mxy=maxY-cy;
     for(const b of blasts){const dx=b.x,dy=b.y,l=Math.hypot(dx,dy)||1,ox=dx/l,oy=dy/l;
@@ -562,7 +562,7 @@ function dropUnsupported(pieces){
   const solid=idx.filter(i=>!dead.has(i)&&pieces[i].kind!=='glass');
   for(const i of gl){const b=bx(pieces[i]);if(!solid.some(j=>{const o=B.get(j);return b.x0<=o.x1+.12&&o.x0<=b.x1+.12&&b.y0<=o.y1+.12&&o.y0<=b.y1+.12&&b.z0<=o.z1+.12&&o.z0<=b.z1+.12}))dead.add(i)}
   const add=[];for(const i of dead){const p=pieces[i];if(p.kind==='glass'){p.gone=true;continue}if(B.get(i)&&B.get(i).z0>1.8){p.gone=true;if(Math.random()<.4){const sz=Math.max(.25,Math.min(1.1,Math.min(p.len,p.depth,p.height)*.9));add.push({shape:'box',x:p.x+(Math.random()-.5)*3,y:p.y+(Math.random()-.5)*3,z:0,len:sz*(.8+Math.random()*.8),depth:sz*(.7+Math.random()*.6),height:sz*(.4+Math.random()*.5),yaw:Math.random()*3.14,pitch:(Math.random()-.5)*.5,roll:(Math.random()-.5)*.5,colour:p.colour,kind:'rubble',collide:false})}continue}p.kind='rubble';p.collide=false;p.pitch=(p.pitch||0)+(Math.random()-.5)*.5;p.roll=(p.roll||0)+(Math.random()-.5)*.5;p.mat=undefined;n++}
-  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone)pieces.splice(i,1);pieces.push(...add);total=dead.size;
+  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone)pieces.splice(i,1);for(const q of add)pieces.push(q);total=dead.size;
   // details (frames, trim, glass, rebar) only stay where some structure still holds them
   {const SU=new Set(['wall','col','slab','roof','stair']),str=[],det=[];
     pieces.forEach((p,i)=>{if(!p.shape||p.kind==='rubble')return;(SU.has(p.kind)?str:det).push(i)});
@@ -571,7 +571,7 @@ function dropUnsupported(pieces){
     for(const i of det){const b=bx(pieces[i]);if(b.z0<.4)continue;let ok=false;const l=g3.get(kx((b.x0+b.x1)/2)+','+kx((b.y0+b.y1)/2));
       for(const [k,lst] of [[0,l]])if(lst)for(const j of lst){const o=b3.get(j);if(b.x0<=o.x1+T&&o.x0<=b.x1+T&&b.y0<=o.y1+T&&o.y0<=b.y1+T&&b.z0<=o.z1+T&&o.z0<=b.z1+T){ok=true;break}}
       if(!ok)drop.add(i)}
-    total+=drop.size;if(drop.size){const keep=pieces.filter((p,i)=>!drop.has(i));pieces.length=0;pieces.push(...keep)}}
+    total+=drop.size;if(drop.size){const keep=pieces.filter((p,i)=>!drop.has(i));pieces.length=0;for(const q of keep)pieces.push(q)}}
   return total}
 // loose rubble lands: drop each piece straight down until it rests on the ground or on something below it, so nothing hangs in the air
 function settleLoose(pieces){
@@ -1159,7 +1159,7 @@ function mergeBoxes(parts){
       const out=[];
       for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let cur=null;
         for(const x of l){if(cur&&x.lo[a]<=cur.hi[a]+1){if(x.hi[a]>cur.hi[a])cur.hi[a]=x.hi[a];cur.n=(cur.n||1)+1;changed=true}else{cur=x;out.push(x)}}}
-      box.length=0;box.push(...out)}
+      box.length=0;for(const q of out)box.push(q)}
     if(!changed)break}
   const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
   for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
