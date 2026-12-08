@@ -1,8 +1,12 @@
 name: Release Terrain Tool Studio
 
-# Push a tag like studio-v1.0.0 (or press "Run workflow") to build the desktop installers for
+# Push a tag like studio-v1.1.0 (or press "Run workflow") to build the desktop installers for
 # Windows, Mac and Linux and publish them on the Releases page. A push to the working branch publishes them as
-# the rolling pre-release "studio-latest", replaced each time.
+# the rolling pre-release "studio-latest", replaced each time. The installed program checks "studio-latest" for
+# updates, so branch builds get a rising version: the major.minor in desktop/package.json plus the run number.
+# Windows signing is optional (see TerrainToolStudio/docs/RELEASES.md): Azure Trusted Signing when the repository has
+# the AZURE_* secrets and variables, or a .pfx certificate in the secrets WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD.
+# Without them the installers are built unsigned, as before.
 on:
   push:
     tags: ['studio-v*']
@@ -39,15 +43,41 @@ jobs:
         run: python build.py
       - name: Build the installer
         working-directory: TerrainToolStudio/desktop
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+          RUN: ${{ github.run_number }}
+          # signing with a .pfx certificate file (older certificates; new ones come on a token or in the cloud)
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          # signing with Azure Trusted Signing
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZ_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZ_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZ_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+          AZ_PUBLISHER: ${{ vars.AZURE_SIGN_PUBLISHER }}
         run: |
           npm install
-          npx electron-builder --publish never
+          BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          if [[ "$TAG" =~ ^studio-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then VERSION="${BASH_REMATCH[1]}"; else VERSION="$BASE.$RUN"; fi
+          EXTRA=()
+          if [ "$RUNNER_OS" = "Windows" ] && [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$AZ_ENDPOINT" ]; then
+            echo "Signing with Azure Trusted Signing"
+            EXTRA=(-c.win.azureSignOptions.endpoint="$AZ_ENDPOINT" -c.win.azureSignOptions.codeSigningAccountName="$AZ_ACCOUNT"
+                   -c.win.azureSignOptions.certificateProfileName="$AZ_PROFILE" -c.win.azureSignOptions.publisherName="$AZ_PUBLISHER")
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then echo "Signing with the certificate file"
+          elif [ "$RUNNER_OS" = "Windows" ]; then echo "Not signed: no signing secrets set"; fi
+          echo "Building version $VERSION"
+          npx electron-builder --publish never -c.extraMetadata.version="$VERSION" "${EXTRA[@]}"
       - name: Collect files
         shell: bash
         run: |
           mkdir out
           cd TerrainToolStudio/desktop/dist
-          for f in *.exe *.dmg *.AppImage *.deb; do [ -f "$f" ] && cp "$f" ../../../out/ || true; done
+          # latest*.yml and .blockmap files are what the installed program reads to update itself
+          for f in *.exe *.dmg *.AppImage *.deb latest*.yml *.blockmap; do [ -f "$f" ] && cp "$f" ../../../out/ || true; done
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.os }}
@@ -70,5 +100,5 @@ jobs:
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Terrain Tool Studio ${TAG#studio-v}" \
-            --notes "Install it like any other program. **Windows:** run the Windows setup .exe. **Mac:** open the .dmg and drag the app to Applications (not signed, so the first time right-click it and choose Open). **Linux:** the .AppImage (make it executable, then run) or the .deb (sudo apt install ./file.deb). No browser needed. One program covers Easy Red 2, Operation: Harsh Doorstop, Squad / Unreal and the Building Maker. Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity." \
+            --notes "Install it like any other program. **Windows:** run the Windows setup .exe (the program then updates itself from this page). **Mac:** open the .dmg and drag the app to Applications (not signed, so the first time right-click it and choose Open; the program tells you when a newer version is here). **Linux:** the .AppImage (make it executable, then run) or the .deb (sudo apt install ./file.deb). No browser needed. One program covers Easy Red 2, Operation: Harsh Doorstop, Squad / Unreal and the Building Maker. Not yet tested in Easy Red 2, Unreal, the OHD/Squad SDKs or Unity." \
             files/*

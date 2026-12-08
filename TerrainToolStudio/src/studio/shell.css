@@ -174,3 +174,19 @@ label b:empty{display:none}
 #helpPage h4{font-size:12px;color:#e0e0e0;margin:10px 0 2px}
 #helpPage p,#helpPage .cap{color:#c4c4c4;line-height:1.55;margin:5px 0;font-size:13px;position:static;background:none;padding:0}
 #ue .dk-panel>.ptitle{display:none}
+
+/* search, preferences and the guided export */
+#menubar .mbsearch{display:flex;align-items:center;gap:8px;width:240px;height:22px;margin-left:14px;padding:0 8px;background:#1b1b1b;border:1px solid #333;border-radius:4px;color:#8a8a8a;cursor:text;font:12px 'Segoe UI',sans-serif}
+#menubar .mbsearch:hover{border-color:#4a4a4a;color:#bbb}
+#menubar .mbsearch span{flex:1;text-align:left}
+#menubar .mbsearch kbd{font:11px 'Segoe UI',sans-serif;color:#666}
+#menubar .mbsearch svg,#menubar .mbicon svg{width:15px;height:15px}
+#menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:6px;border-radius:3px;display:flex;cursor:pointer}
+#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
+@media(max-width:1100px){#menubar .mbsearch{width:auto}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
+.drop button .t{flex:1}
+.drop button>svg.si{margin-right:-12px;opacity:.85;margin-top:1px}
+.drop button:not(:has(>svg)) .t,.drop button .d{padding-left:23px}
+#toolbar button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}
+#toolbar button.wizbtn:hover{background:#21364d}
+#problemPanel{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}

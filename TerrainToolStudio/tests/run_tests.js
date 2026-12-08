@@ -440,6 +440,85 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+
+  async 'studio kit: search, preferences, problems, wizard'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900, wait: 2500 });
+    ok('kit: many commands are searchable', await p.evaluate(() => Studio.allCommands().length > 30));
+    await p.keyboard.press('Control+k'); await p.waitForTimeout(300); await p.keyboard.type('walk'); await p.waitForTimeout(300);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.st-pal-row')].map(r => r.innerText));
+    ok('kit: Ctrl+K finds walk commands', rows.length > 0 && rows.some(r => /walk/i.test(r)), rows.slice(0, 4));
+    ok('kit: no "null" in search rows', !rows.some(r => /\bnull\b/.test(r)), rows.filter(r => /null/.test(r)));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    ok('kit: Escape closes the search', !(await p.evaluate(() => !!document.querySelector('.st-pal'))));
+    await p.evaluate(() => Studio.openPrefs('keys')); await p.waitForTimeout(300);
+    ok('kit: Preferences lists the shortcuts', await p.evaluate(() => !!document.querySelector('.st-pf') && document.querySelectorAll('.st-pf kbd, .st-pf .st-key').length > 10));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // problems: nothing floating in any style, intact or damaged
+    const floating = await p.evaluate(async () => {
+      const out = [], fire = e => e.dispatchEvent(new Event('change', { bubbles: true }));
+      for (const st of [...document.querySelectorAll('#style option')].map(o => o.value)) {
+        $('kind').value = 'building'; fire($('kind')); $('style').value = st; fire($('style')); $('count').value = 2; fire($('count'));
+        for (const cond of [0, 60]) { $('clevel').value = cond; fire($('clevel')); await new Promise(r => setTimeout(r, 20));
+          items.forEach((it, i) => { const g = makerChecks.floating(it); if (g.length) out.push(st + ' c' + cond + ' #' + i + ': ' + g.length); }); }
+      }
+      $('clevel').value = 0; fire($('clevel')); return out;
+    });
+    ok('problems: no floating pieces in any building style, intact or damaged', floating.length === 0, floating.slice(0, 5));
+    // walking check: every example plan can be walked to every room
+    const walk = await p.evaluate(async () => {
+      const out = [], fire = e => e.dispatchEvent(new Event('change', { bubbles: true }));
+      const run = async label => { const r = await makerChecks.routes(items[0], null); if (r.rooms.length || r.cut) out.push(label + ': ' + r.rooms.length + ' rooms not reached' + (r.cut ? ' (cut short)' : '')); };
+      $('kind').value = 'custom'; fire($('kind'));
+      for (const ex of [...$('cEx').options].map(o => o.value).filter(v => v && v !== 'blank')) { $('cEx').value = ex; fire($('cEx')); await new Promise(r => setTimeout(r, 20)); await run('custom ' + ex); }
+      $('kind').value = 'interior'; fire($('kind'));
+      for (const ex of [...$('cExI').options].map(o => o.value).filter(v => v && v !== 'blank')) { $('cExI').value = ex; fire($('cExI')); await new Promise(r => setTimeout(r, 20)); await run('interior ' + ex); }
+      return out;
+    });
+    ok('problems: every example plan and interior can be walked to every room', walk.length === 0, walk.slice(0, 5));
+    const probs = await p.evaluate(async () => { const fire = e => e.dispatchEvent(new Event('change', { bubbles: true })); $('cExI').value = 'bunker'; fire($('cExI')); await makerChecks.walk(); return makerChecks.run().map(x => x.level + ': ' + x.text); });
+    ok('problems: the list reports the walking result', probs.some(t => /walk|reach/i.test(t)), probs);
+    // the guided export
+    await p.evaluate(() => { const fire = e => e.dispatchEvent(new Event('change', { bubbles: true })); $('kind').value = 'building'; fire($('kind')); $('style').value = 'european'; fire($('style')); $('count').value = 1; fire($('count')); });
+    await p.waitForTimeout(300);
+    await p.click('#wizBtn'); await p.waitForTimeout(400);
+    await p.click('.st-wz-choice label:nth-child(1)'); await p.click('.st-win-row button.main'); await p.waitForTimeout(600);
+    ok('wizard: the check step lists checks', /check|problem|fine|ready/i.test(await p.innerText('.st-wz-body')));
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('.st-win-row button.main')]);
+    ok('wizard: export downloads a zip', /\.zip$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await p.waitForTimeout(500); await p.click('.st-win-row button.main'); await p.waitForTimeout(300);
+    ok('wizard: import steps can be ticked', await p.evaluate(() => document.querySelectorAll('.st-wz-body input[type=checkbox]').length >= 3));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'studio host: tabs, start screen, recent'(b) {
+    const p = await page(b, 'index.html', { w: 1600, h: 950, wait: 800 });
+    const frame = key => p.frames().find(f => f.name().startsWith('studio-tab-' + key));
+    ok('host: start screen shows the tools', await p.evaluate(() => document.querySelectorAll('#tools button[data-k]').length >= 4));
+    await p.click('#tools button[data-k=er2]'); await p.waitForTimeout(5000);
+    ok('host: a tool opens in a tab', await p.evaluate(() => studioHost.tabs.some(t => t.key === 'er2' && t.ready)));
+    await p.click('.tab.home'); await p.waitForTimeout(300);
+    await p.click('#tpls button[data-k="maker:buildings:soviet"]'); await p.waitForTimeout(5000);
+    const mk = frame('maker');
+    ok('host: a template opens the Building Maker with it', !!mk && await mk.evaluate(() => document.getElementById('style').value === 'soviet'));
+    await mk.press('body', 'Control+Tab'); await p.waitForTimeout(500);
+    ok('host: Ctrl+Tab inside a tool moves to the next tab', await p.evaluate(() => studioHost.active === null || studioHost.active.key !== 'maker'));
+    await p.evaluate(() => studioHost.show(studioHost.tabs.find(t => t.key === 'maker'))); await p.waitForTimeout(300);
+    await Promise.all([p.waitForEvent('download', { timeout: 20000 }), mk.evaluate(() => saveProject(false))]); await p.waitForTimeout(800);
+    await p.click('.tab.home'); await p.waitForTimeout(500);
+    ok('host: a saved project is in Recent', await p.evaluate(() => document.querySelectorAll('#recent .card').length >= 1));
+    await p.click('#hSearch'); await p.waitForTimeout(300);
+    ok('host: search on the start screen opens', await p.evaluate(() => !!document.querySelector('.st-pal')));
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => studioHost.openFile({ name: 'notes.txt', data: new ArrayBuffer(4) })); await p.waitForTimeout(300);
+    ok('host: an unknown file says so', /does not open/.test(await p.evaluate(() => (document.querySelector('.st-toast.on') || {}).textContent || '')));
+    await p.evaluate(() => studioHost.closeTab(studioHost.tabs.find(t => t.key === 'maker'))); await p.waitForTimeout(2500);
+    ok('host: closing a tab removes its page', await p.evaluate(() => !studioHost.tabs.some(t => t.key === 'maker') && document.querySelectorAll('#views iframe').length === 1));
+    await p.reload(); await p.waitForTimeout(2500);
+    ok('host: tabs come back after a reload', await p.evaluate(() => studioHost.tabs.some(t => t.key === 'er2')));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {

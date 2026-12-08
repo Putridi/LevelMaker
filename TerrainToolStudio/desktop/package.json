@@ -1,7 +1,7 @@
 {
   "name": "terrain-tool-studio",
   "productName": "Terrain Tool Studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Terrain and block-out tools for Easy Red 2, Operation: Harsh Doorstop and Squad / Unreal Engine maps",
   "author": "Terrain Tool Studio",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "productName": "Terrain Tool Studio",
     "files": [
       "main.js",
+      "preload.js",
       "app/**/*",
       "package.json"
     ],
@@ -43,7 +44,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Terrain-Tool-Studio-Setup-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -69,7 +72,11 @@
       "maintainer": "Terrain Tool Studio",
       "syncDesktopName": true
     },
-    "publish": null,
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/Putridi/LevelMaker/releases/download/studio-latest",
+      "channel": "latest"
+    },
     "extraResources": [
       {
         "from": "plugin",
@@ -79,8 +86,31 @@
         "from": "plugin_native",
         "to": "plugin_native"
       }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "er2terrain",
+        "name": "Easy Red 2 terrain project",
+        "description": "Terrain Tool Studio map for Easy Red 2",
+        "role": "Editor"
+      },
+      {
+        "ext": "ohdterrain",
+        "name": "Unreal terrain project",
+        "description": "Terrain Tool Studio map for Operation: Harsh Doorstop, Squad or Unreal",
+        "role": "Editor"
+      },
+      {
+        "ext": "ttsproj",
+        "name": "Building Maker project",
+        "description": "Terrain Tool Studio Building Maker project",
+        "role": "Editor"
+      }
     ]
   },
   "desktopName": "terrain-tool-studio.desktop",
-  "repository": "github:Putridi/LevelMaker"
+  "repository": "github:Putridi/LevelMaker",
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  }
 }

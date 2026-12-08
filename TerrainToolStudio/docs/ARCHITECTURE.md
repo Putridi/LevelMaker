@@ -44,3 +44,10 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 
 ## Editor frame and docking (`src/studio/dock.js`)
 `Dock.create(host,opt)` owns a layout tree and moves the registered panel elements into it (they are moved, never recreated, so their event handlers and ids stay). `render()` rebuilds the split/tab DOM, parks closed panels in a hidden `.dk-park`, saves to localStorage and fires a window `resize` so canvases refit. Tree edits (`apply` on drop, `hide`, `show`) are followed by `tidy`, which removes empty stacks, collapses single-child splits and merges nested splits of the same direction. `askText()` (also from `dock.js`) is the in-page replacement for `prompt()`, which Electron does not support.
+
+## Studio kit, tab host and desktop bridge
+- `src/studio/studio.js` (global `Studio`) is shared by every page. A page calls `Studio.init({page, hooks})`. The hooks used are title, dirty, save/saveAs/open, openFile, template, wizard, palette, go, home, command and help. The kit draws menus from commands (`Studio.menuSource`), owns Ctrl+K, Preferences, progress, Problems, recent projects and the wizard. Every new command should be a command object (label, icon, key, run), so it shows in menus and search and can be rebound.
+- `src/studio/index.html` is the tab host and start screen; each tool runs in an iframe. When hosted (`.st-hosted`), a tool hides its own logo, search and gear and posts `state`/`key`/`recent` to the host. The host forwards Preferences and search to the tab in front.
+- `desktop/preload.js` exposes `window.studioDesk` through `contextBridge`, in the main page and every iframe (`nodeIntegrationInSubFrames`; the pages still get no Node). The calls are saveFile, openFile, readFile (project and picture files only), addRecent, setZoom, setSettings, chooseFolder, progress, checkUpdates, pluginInfo, installPlugin and onCommand.
+- Menu items in `main.js` send `studio-command` (id, arg) to the main page; the host handles or forwards them.
+- Updates come through `electron-updater`, using the generic provider pointed at the `studio-latest` release (see `RELEASES.md`).

@@ -219,6 +219,22 @@ label b:empty{display:none}
 #helpPage h4{font-size:12px;color:#e0e0e0;margin:10px 0 2px}
 #helpPage p,#helpPage .cap{color:#c4c4c4;line-height:1.55;margin:5px 0;font-size:13px;position:static;background:none;padding:0}
 #ue .dk-panel>.ptitle{display:none}
+
+/* search, preferences and the guided export */
+#menubar .mbsearch{display:flex;align-items:center;gap:8px;width:240px;height:22px;margin-left:14px;padding:0 8px;background:#1b1b1b;border:1px solid #333;border-radius:4px;color:#8a8a8a;cursor:text;font:12px 'Segoe UI',sans-serif}
+#menubar .mbsearch:hover{border-color:#4a4a4a;color:#bbb}
+#menubar .mbsearch span{flex:1;text-align:left}
+#menubar .mbsearch kbd{font:11px 'Segoe UI',sans-serif;color:#666}
+#menubar .mbsearch svg,#menubar .mbicon svg{width:15px;height:15px}
+#menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:6px;border-radius:3px;display:flex;cursor:pointer}
+#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
+@media(max-width:1100px){#menubar .mbsearch{width:auto}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
+.drop button .t{flex:1}
+.drop button>svg.si{margin-right:-12px;opacity:.85;margin-top:1px}
+.drop button:not(:has(>svg)) .t,.drop button .d{padding-left:23px}
+#toolbar button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}
+#toolbar button.wizbtn:hover{background:#21364d}
+#problemPanel{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}
 </style>
 </head>
 <body>
@@ -633,7 +649,7 @@ function moveEdit(p){
   cursor=p;
   if(editing&&FEATURE_TOOLS.includes(tool))featureDrag(p);
   if(editing&&p&&LINES.includes(tool))stroke.push(p);
-  if(p)$('info').textContent=`${Math.round(p[0]*cellM())} m, ${Math.round(p[1]*cellM())} m · height ${(getH(...p)*maxH()).toFixed(1)} m (${Math.round(getH(...p)*255)}/255) · radius ${Math.round(radiusM())} m`;
+  if(p)$('info').textContent=`${Studio.len(p[0]*cellM(),0)}, ${Studio.len(p[1]*cellM(),0)} · height ${Studio.len(getH(...p)*maxH())} (${Math.round(getH(...p)*255)}/255) · radius ${Math.round(radiusM())} m`;
   schedule();
 }
 function endEdit(cancel){
@@ -1350,7 +1366,7 @@ $('lua').onclick=()=>{
 
 /* ---------- projects ---------- */
 const SETTINGS=['ftie','pname','ueFolder','mapSize','maxH','water','colors','preset','seed','scale','amp','rough','vert','res','show','radius','str','pden','eden','pfade','pspace','psize','pvary','pback','soft','target','step','plantScale','smoothAmt'],CHECKS=['layerReplace','fclear','orient','grid','obey','eraseSel','clumps','showPlants','swapXZ','flipX','flipZ','autoStep'];
-function projectBlob(){const meta={app:'er2terrain',version:4,n:N,paint,foliage,features,opt};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)+'\n',baseCopy()])}
+function projectBlob(){const meta={app:'er2terrain',version:4,edition:'er2',n:N,paint,foliage,features,opt};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)+'\n',baseCopy()])}
 async function openProject(file){
   const buf=await file.arrayBuffer(),bytes=new Uint8Array(buf),cut=bytes.indexOf(10),meta=JSON.parse(new TextDecoder().decode(bytes.subarray(0,cut)));
   if(meta.app!=='er2terrain'||![512,1024,2048].includes(meta.n)||buf.byteLength-cut-1!==meta.n*meta.n*4)throw Error('not a complete terrain project');
@@ -5626,7 +5642,7 @@ const css=`
 body.dk-dragging,body.dk-dragging *{cursor:grabbing!important;user-select:none!important}
 `;
 const style=document.createElement('style');style.textContent=css+`
-.dk-ask{position:fixed;inset:0;z-index:100001;background:#0009;display:flex;align-items:center;justify-content:center}
+.dk-ask{position:fixed;inset:0;z-index:100030;background:#0009;display:flex;align-items:center;justify-content:center}
 .dk-ask>div{background:#242424;border:1px solid #3d3d3d;border-radius:6px;box-shadow:0 18px 50px #000;width:min(460px,92vw);padding:16px 18px;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif}
 .dk-ask p{margin:0 0 10px;white-space:pre-wrap;line-height:1.45;color:#ddd}
 .dk-ask input,.dk-ask textarea{width:100%;box-sizing:border-box;background:#0f0f0f;border:1px solid #3d3d3d;border-radius:3px;color:#eee;padding:6px 8px;font:inherit}
@@ -5648,6 +5664,520 @@ function ask(question,value='',o={}){return new Promise(done=>{
   setTimeout(()=>{input.focus();input.select()},0)})}
 window.askText=ask;
 return{create,ask}})();
+</script>
+<script>
+/* Studio kit, shared by every page of Terrain Tool Studio.
+   - commands and keyboard shortcuts (your own ones are set in Preferences), and the command search (Ctrl+K)
+   - one set of icons, and shortcut keys in tooltips
+   - Preferences (UI size, units, autosave, export folder, shortcuts, updates)
+   - progress with Cancel for long jobs, the Problems panel, panels that say what to do when they are empty
+   - recent projects (kept in IndexedDB, or as a path in the desktop program)
+   - the link to the tab host (index.html) and to the desktop program (window.studioDesk, from desktop/preload.js)
+   A page calls Studio.init({...}) once its own frame is built. Nothing here changes a page until it is asked to. */
+window.Studio=(()=>{
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null&&k!==false)e.append(k);return e};
+const $=id=>document.getElementById(id);
+const desk=window.studioDesk||null;
+const hosted=window.parent!==window&&/^studio-tab/.test(window.name||'');
+const listeners={};
+const on=(t,f)=>{(listeners[t]=listeners[t]||[]).push(f)};
+const emit=(t,...a)=>{for(const f of listeners[t]||[])try{f(...a)}catch(e){console.error(e)}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+// a short message at the bottom: the page's own toast if it has one, otherwise the kit's
+let toastEl=null,toastT=0;
+const say=m=>{if(!m)return;const f=window.toastMsg||window.toast;if(typeof f==='function')return f(m);
+  if(!toastEl){toastEl=document.createElement('div');toastEl.className='st-toast';toastEl.setAttribute('role','status');document.body.append(toastEl)}
+  toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),4000)};
+let hooks={};
+
+/* ---------------- icons ---------------- */
+const ICONS={
+  search:'M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13M15.5 15.5L21 21',gear:'M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+  home:'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',close:'M6 6l12 12M18 6L6 18',plus:'M12 5v14M5 12h14',check:'M4 12.5l5 5L20 6.5',
+  warn:'M12 3L2 20h20zM12 9v5M12 17v.5',error:'M12 3a9 9 0 100 18 9 9 0 000-18M9 9l6 6M15 9l-6 6',info:'M12 3a9 9 0 100 18 9 9 0 000-18M12 11v6M12 7.5v.5',
+  folder:'M3 6h6l2 2h10v11H3z',file:'M6 3h8l4 4v14H6zM14 3v4h4',clock:'M12 3a9 9 0 100 18 9 9 0 000-18M12 7v5l3 2',
+  star:'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z',play:'M7 4l13 8-13 8z',pause:'M7 4v16M17 4v16',
+  eye:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',help:'M12 3a9 9 0 100 18 9 9 0 000-18M9.5 9.5a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4M12 16.5v.5',
+  keyboard:'M2 6h20v12H2zM6 10h1M10 10h1M14 10h1M18 10h1M7 14h10',save:'M4 4h13l3 3v13H4zM8 4v5h8V4M8 20v-7h8v7',open:'M3 6h6l2 2h10v11H3z',
+  undo:'M8 5L3 10l5 5M3 10h11a6 6 0 016 6v3',redo:'M16 5l5 5-5 5M21 10H10a6 6 0 00-6 6v3',export:'M12 3v12M7 8l5-5 5 5M4 15v6h16v-6',import:'M12 3v12M7 10l5 5 5-5M4 15v6h16v-6',
+  trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',copy:'M8 8h12v12H8zM4 16V4h12',layout:'M3 4h18v16H3zM9 4v16M9 12h12',
+  grid:'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',angle:'M4 20h16M4 20L16 6M10 20a6 6 0 00-2-4.5',
+  move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',rotate:'M4 12a8 8 0 0114-5.3M18 3v4h-4M20 12a8 8 0 01-14 5.3M6 21v-4h4',
+  cursor:'M5 3l14 8-6 1.5-3 6.5z',brush:'M4 20c5 0 3-6 7-6l8-10 2 2-10 8c0 5-3 6-7 6z',person:'M12 2.5a2 2 0 100 4 2 2 0 000-4M8 21l2-9-2-3h8l-2 3 2 9M10 13h4',
+  trail:'M4 20c3-1 3-5 6-6s5-1 6-4 1-5 4-6',camera:'M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7',video:'M3 6h13v12H3zM16 10l5-3v10l-5-3',
+  bolt:'M13 2L4 14h7l-1 8 9-12h-7z',walk:'M13 3.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3M10 21l2-6 3 2v4M12 15l1-5 3 3h3M13 10l-4 1-2 3',fly:'M2 13l20-9-6 17-4-7zM12 14l10-10',
+  frame:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 9a3 3 0 100 6 3 3 0 000-6',physics:'M4 21h16M6 21V9l4-3v15M14 21V4l4 3v14M9 12h1M15 10h1M15 14h1',
+  dice:'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',road:'M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3',plan:'M3 4h18v16H3zM3 11h9M12 4v16M12 14h9',
+  globe:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',cube:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
+  wand:'M3 21l12-12M14 2v3M14 9v2M18 6h3M8 6h2M16.5 3.5L18 2M11.5 8.5L10 10M16.5 8.5L18 10',stairs:'M3 20h5v-5h5v-5h5V5h3',door:'M6 21V3h12v18M3 21h18M14 12v1',
+  wall:'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6',room:'M3 4h18v16H3zM10 20v-5h4',window:'M4 4h16v16H4zM12 4v16M4 12h16',
+  ruler:'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',flag:'M6 21V3M6 4h12l-3 4 3 4H6',bulb:'M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3',
+  layers:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',list:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',puzzle:'M4 8h4a2 2 0 114 0h4v4a2 2 0 110 4v4H4v-4a2 2 0 100-4z',
+  link:'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',mirror:'M12 3v18M9 6L3 18h6zM15 6l6 12h-6z',
+  box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',array:'M3 9h4v6H3zM10 9h4v6h-4zM17 9h4v6h-4z',split:'M3 4h18v16H3zM12 4v16',dock:'M3 4h18v16H3zM14 4v16M14 12h7',
+  lock:'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4',tag:'M3 12V3h9l9 9-9 9zM7.5 7.5v.5',tree:'M12 3l-7 10h4l-5 6h16l-5-6h4zM12 19v3',build:'M4 21V10l8-6 8 6v11zM9 21v-6h6v6',
+  chart:'M4 20V10M10 20V4M16 20v-7M2 20h20',sun:'M12 8a4 4 0 100 8 4 4 0 000-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+  fire:'M12 2c1 4 5 5 5 10a5 5 0 01-10 0c0-3 2-4 2-7 2 1 3 3 3 5',hammer:'M14 4l6 6-3 3-6-6zM11 7L3 15l3 3 8-8',refresh:'M4 12a8 8 0 0114-5.3L20 9M20 4v5h-5M20 12a8 8 0 01-14 5.3L4 15M4 20v-5h5',
+  library:'M3 6h6l2 2h10v11H3zM8 12h3v3H8zM13 12h3v3h-3z',send:'M3 11l18-8-8 18-2-8z',map:'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13',mountain:'M2 20L10 6l4 7 3-4 5 11z',
+  template:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',download:'M12 3v12M7 10l5 5 5-5M5 21h14',tabs:'M3 8h18v12H3zM3 8V5h6l1 3',dot:'M12 10a2 2 0 100 4 2 2 0 000-4',
+  arrow:'M5 12h14M13 6l6 6-6 6',external:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',cancel:'M12 3a9 9 0 100 18 9 9 0 000-18M5.6 5.6l12.8 12.8',
+  paint:'M4 20c5 0 3-6 7-6l8-10 2 2-10 8c0 5-3 6-7 6z',sculpt:'M2 20L10 6l4 7 3-4 5 11z',foliage:'M12 3l-7 10h4l-5 6h16l-5-6h4zM12 19v3',
+  heightmap:'M3 4h18v16H3zM12 6v8M8 11l4 4 4-4M6 18h12',logo:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',history:'M3 12a9 9 0 103-6.7M3 4v4h4M12 7v5l3 2',
+  water:'M12 3c-4 6-6 9-6 12a6 6 0 0012 0c0-3-2-6-6-12',fence:'M4 21V6l2-2 2 2v15M16 21V6l2-2 2 2v15M4 10h16M4 16h16',car:'M3 16v-4l2-5h14l2 5v4zM3 16v3h3v-3M18 16v3h3v-3M7 13h1M16 13h1',
+  marker:'M12 21s-7-6-7-12a7 7 0 0114 0c0 6-7 12-7 12zM12 6a3 3 0 100 6 3 3 0 000-6',sight:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
+  dark:'M20 14A8 8 0 0110 4a8 8 0 1010 10z',clear:'M5 19L19 5M4 4h16v16H4z',floor:'M3 17l9 4 9-4M3 13l9 4 9-4M12 3l9 4-9 4-9-4z',theme:'M12 3a9 9 0 100 18c1 0 2-1 1-2-1-2 0-3 2-3h3a3 3 0 003-3c0-5-4-10-9-10M7 12h.5M9 8h.5M14 7h.5',
+  keep:'M5 13l4 4L19 7',book:'M4 4h7a3 3 0 013 3v14a2 2 0 00-2-2H4zM20 4h-6M20 4v15h-6'};
+const icon=(k,cls)=>`<svg class="si${cls?' '+cls:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]||ICONS.dot}"/></svg>`;
+const iconNode=k=>{const t=document.createElement('template');t.innerHTML=icon(k);return t.content.firstChild};
+// puts an icon in front of a button's own text (the text and the button stay as they are, so ids, handlers and tests keep working)
+function decorate(map,root=document){
+  for(const[sel,k]of Object.entries(map))for(const b of root.querySelectorAll(sel)){if(b.querySelector(':scope>svg'))continue;b.prepend(iconNode(k));b.classList.add('st-ib')}
+}
+// adds the shortcut to a tooltip, as "Move (W)"
+function tip(elOrId,keys){const e=typeof elOrId==='string'?$(elOrId):elOrId;if(!e||!keys)return;const t=e.title||e.textContent.trim();if(t.includes('('+keys+')'))return;e.title=t+' ('+keys+')'}
+
+/* ---------------- preferences ---------------- */
+const PREF='studioPrefs',DEF={scale:1,units:'m',keepMin:2,keepCount:5,exportAsk:true,exportDir:'',start:'continue',updates:true,tips:true,motion:true,keys:{}};
+let prefs={...DEF,...store.get(PREF,{})};
+const pref=k=>prefs[k];
+function setPref(k,v){prefs={...prefs,[k]:v};store.set(PREF,prefs);applyPrefs();emit('prefs',prefs)}
+addEventListener('storage',e=>{if(e.key===PREF){prefs={...DEF,...store.get(PREF,{})};applyPrefs(true);emit('prefs',prefs)}});
+function applyPrefs(fromOther){
+  document.documentElement.classList.toggle('st-still',!prefs.motion);
+  document.documentElement.classList.toggle('st-notips',!prefs.tips);
+  if(desk&&!fromOther){try{desk.setZoom&&desk.setZoom(+prefs.scale||1);desk.setSettings&&desk.setSettings({exportDir:prefs.exportDir,exportAsk:prefs.exportAsk,updates:prefs.updates})}catch(e){}}
+}
+const UNITS={m:[1,'m','metres'],cm:[100,'cm','Unreal units (centimetres)'],ft:[3.28084,'ft','feet']};
+// a length in metres, written in the units chosen in Preferences
+function len(m,d=1){const[u,s]=UNITS[prefs.units]||UNITS.m,v=m*u;return(Math.abs(v)>=1000?Math.round(v).toLocaleString():(+v.toFixed(Math.abs(v)>=100?0:d)).toLocaleString())+' '+s}
+
+/* ---------------- commands, shortcuts and menus ---------------- */
+const CMDS=new Map(),MENUS=[],SOURCES=[];
+function command(c){CMDS.set(c.id,c);return c}
+const clean=t=>String(t).replace(/^[✓\s]+/,'').replace(/…$/,'').trim();
+function menuSource(title,items){MENUS.push([title,items])}
+// every menu item, as commands with stable ids
+function menuCommands(){
+  const out=[];
+  for(const[title,items]of MENUS){let list=[];try{list=typeof items==='function'?items():items}catch(e){continue}
+    for(const it of list){if(!Array.isArray(it))continue;const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;if(typeof fn!=='function')continue;
+      out.push({id:'m:'+title+'/'+clean(text),label:clean(text),group:title,keys:key||'',run:fn,desc:desc||''})}}
+  return out}
+function allCommands(){const seen=new Set(),out=[];for(const c of[...CMDS.values(),...menuCommands()]){if(seen.has(c.id))continue;seen.add(c.id);out.push(c)}return out}
+// "Ctrl+Shift+S" from a key press
+function combo(e){
+  let k=e.key;if(/^Key[A-Z]$/.test(e.code))k=e.code.slice(3);else if(/^Digit\d$/.test(e.code))k=e.code.slice(5);
+  else k=({' ':'Space',Escape:'Esc',Delete:'Del',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right'})[k]||(k.length===1?k.toUpperCase():k);
+  if(['Control','Shift','Alt','Meta'].includes(k))return'';
+  return[(e.ctrlKey||e.metaKey)&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',k].filter(Boolean).join('+')}
+const typing=t=>t&&t.matches&&(t.matches('input:not([type]),input[type=text],input[type=number],input[type=search],textarea,select')||t.isContentEditable);
+function runCommand(c){if(!c)return;remember(c.id);try{const r=c.run();if(r&&r.catch)r.catch(e=>console.error(e))}catch(e){console.error(e)}}
+const remember=id=>{const r=store.get('studioRecentCmds',[]).filter(x=>x!==id);r.unshift(id);store.set('studioRecentCmds',r.slice(0,10))};
+addEventListener('keydown',e=>{
+  if(e.defaultPrevented&&!palOpen)return;
+  const k=combo(e);if(!k)return;
+  if(k==='Ctrl+K'||k==='Ctrl+Shift+P'){e.preventDefault();e.stopImmediatePropagation();palOpen?closePalette():hooks.palette?hooks.palette():openPalette();return}
+  if(k==='Ctrl+,'){e.preventDefault();e.stopImmediatePropagation();openPrefs();return}
+  if(hosted&&(k==='Ctrl+Tab'||k==='Ctrl+Shift+Tab'||k==='Ctrl+W'||k==='Ctrl+Shift+H')){e.preventDefault();e.stopImmediatePropagation();host.post({t:'key',key:k});return}
+  if(palOpen||document.querySelector('.st-modal'))return;
+  // your own shortcuts from Preferences come before the page's built-in ones
+  const mine=prefs.keys||{};const id=Object.keys(mine).find(i=>mine[i]===k);if(!id)return;
+  if(typing(e.target)&&!/^(Ctrl|Alt)\+/.test(k))return;
+  const c=allCommands().find(x=>x.id===id);if(!c)return;
+  e.preventDefault();e.stopImmediatePropagation();runCommand(c);
+},true);
+const keysOf=c=>(prefs.keys||{})[c.id]||c.keys||'';
+
+/* ---------------- the command search (Ctrl+K) ---------------- */
+let palOpen=false,pal=null;
+// what a typed text matches: every letter in order, with word starts and whole words counting more
+function score(q,text){
+  if(!q)return 1;const t=text.toLowerCase();let s=0,i=0,last=-2;
+  const at=t.indexOf(q);if(at>=0)return 1000-at+(at===0||/\W/.test(t[at-1])?200:0)-t.length*.5;
+  for(const ch of q){if(ch===' '){continue}const j=t.indexOf(ch,i);if(j<0)return 0;s+=j===last+1?6:(j===0||/\W/.test(t[j-1]))?8:1;last=j;i=j+1}
+  return s-t.length*.05}
+// settings in the panels: their label, where they are, and how to get to them
+function controls(){
+  const roots=hooks.controls?hooks.controls():[],out=[],seen=new Set();
+  for(const root of roots)for(const c of root.querySelectorAll('label,button,select')){
+    if(seen.has(c)||c.closest('.st-skip,.dk-bar,#menubar,.menu'))continue;
+    let label='',target=c;
+    if(c.tagName==='LABEL'){const f=c.querySelector('input,select,textarea');if(!f)continue;seen.add(f);target=f;const sp=c.querySelector(':scope>span');label=(sp?sp.textContent:c.textContent)}
+    else if(c.tagName==='BUTTON'){if(c.closest('label'))continue;label=c.textContent||c.title}
+    else{if(c.closest('label'))continue;label=c.title||(c.options[0]&&c.options[0].text)||''}
+    label=label.replace(/\s+/g,' ').trim();if(label.length<2||label.length>80)continue;
+    if(!reachable(target))continue;
+    const where=hooks.where?hooks.where(target):'';
+    out.push({id:'c:'+label+'|'+where,label,group:where||'Setting',kind:target.tagName==='BUTTON'?'button':'setting',run:()=>reveal(target,target.tagName==='BUTTON')})}
+  return out}
+// hidden by a mode, tab, category or panel is fine (they can be opened); hidden for another reason is not offered
+function reachable(e){for(let p=e;p&&p!==document.body;p=p.parentElement){if(p.matches('.dk-panel,.page,details,.accb,.dk-park')||hooks.opens&&hooks.opens(p))continue;if(p.hidden||p.style.display==='none'||p.classList.contains('off'))return false}return true}
+function reveal(target,press){
+  if(hooks.reveal)hooks.reveal(target);
+  for(let p=target.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}
+  requestAnimationFrame(()=>{target.scrollIntoView({block:'center',behavior:'smooth'});const box=target.closest('label')||target;box.classList.remove('st-flash');void box.offsetWidth;box.classList.add('st-flash');setTimeout(()=>box.classList.remove('st-flash'),1800);
+    if(press)target.click();else try{target.focus({preventScroll:true})}catch(e){}})}
+const PAGES=[['er2.html','Easy Red 2 terrain tool','map'],['ohd.html','Operation: Harsh Doorstop terrain tool','map'],['squad.html','Squad SDK terrain tool','map'],['unreal.html','Unreal Engine terrain tool','map'],['maker.html','Building Maker','build'],['setup.html','Unreal and SDK setup guide','book']];
+function globalCommands(){
+  const out=[{id:'g:home',label:'Start screen (recent projects, templates)',group:'Go to',icon:'home',run:home},
+    {id:'g:prefs',label:'Preferences',group:'Program',icon:'gear',keys:'Ctrl+,',run:openPrefs},
+    {id:'g:keys',label:'Keyboard shortcuts',group:'Program',icon:'keyboard',run:()=>openPrefs('keys')}];
+  for(const[url,label,ic]of PAGES)if(!location.pathname.endsWith('/'+url))out.push({id:'g:'+url,label:'Open '+label,group:'Go to',icon:ic,run:()=>go(url)});
+  if(desk&&desk.checkUpdates)out.push({id:'g:update',label:'Check for updates',group:'Program',icon:'download',run:async()=>{say('Checking for updates…');try{const r=await desk.checkUpdates(true);say(r&&r.text)}catch(e){say('Could not check: '+(e.message||e))}}});
+  return out}
+function entries(){
+  const help=(hooks.help?hooks.help():[]).map(([k,title,fn])=>({id:'h:'+k,label:title,group:'Help',icon:'help',kind:'help',run:fn}));
+  const extra=SOURCES.flatMap(f=>{try{return f()||[]}catch(e){return[]}});
+  return[...allCommands(),...extra,...controls(),...help,...globalCommands()]}
+function openPalette(){
+  if(palOpen)return;palOpen=true;closeMenus();
+  const list=entries(),recent=store.get('studioRecentCmds',[]);
+  const input=el('input');input.type='text';input.placeholder='Search commands, settings, panels and help…';input.spellcheck=false;
+  const rows=el('div','st-pal-rows'),foot=el('div','st-pal-foot');foot.innerHTML='<span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> run or go to it</span><span><kbd>Esc</kbd> close</span>';
+  const box=el('div','st-pal',el('div','st-pal-in',iconNode('search'),input),rows,foot);
+  pal=el('div','st-pal-back',box);document.body.append(pal);
+  let shown=[],at=0;
+  const KIND={setting:'Setting',button:'Button',help:'Help'};
+  const draw=()=>{
+    const q=input.value.trim().toLowerCase();
+    if(!q){const byId=new Map(list.map(c=>[c.id,c]));shown=recent.map(id=>byId.get(id)).filter(Boolean);if(shown.length<12)shown=shown.concat(list.filter(c=>!c.kind&&!shown.includes(c)).slice(0,30-shown.length))}
+    else shown=list.map(c=>[c,Math.max(score(q,c.label),score(q,c.group+' '+c.label)*.8,c.desc?score(q,c.desc)*.3:0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,60).map(x=>x[0]);
+    at=Math.min(at,Math.max(0,shown.length-1));rows.textContent='';
+    if(!shown.length)rows.append(el('div','st-pal-none','Nothing matches. Try another word, for example river, export or physics.'));
+    shown.forEach((c,i)=>{const r=el('div','st-pal-row'+(i===at?' on':''));const k=keysOf(c);
+      const ic=c.svg?(()=>{const t=document.createElement('template');t.innerHTML=c.svg;const n=t.content.firstChild;n.setAttribute('class','si');return n})():iconNode(c.icon||(c.kind==='setting'?'list':c.kind==='button'?'cursor':c.kind==='help'?'help':'arrow'));
+      r.append(ic,el('span','t',c.label),el('span','g',(KIND[c.kind]?KIND[c.kind]+' · ':'')+c.group));if(k)r.append(el('kbd','',k));
+      r.onpointerdown=e=>e.preventDefault();r.onclick=()=>{closePalette();runCommand(c)};r.onpointermove=()=>{if(at!==i){at=i;mark()}};rows.append(r)});
+    if(!q&&recent.length)rows.prepend(el('div','st-pal-head','Recently used'))};
+  const mark=()=>{[...rows.querySelectorAll('.st-pal-row')].forEach((r,i)=>r.classList.toggle('on',i===at));const on=rows.querySelectorAll('.st-pal-row')[at];if(on)on.scrollIntoView({block:'nearest'})};
+  input.oninput=()=>{at=0;draw()};
+  input.onkeydown=e=>{if(e.key==='ArrowDown'){at=Math.min(shown.length-1,at+1);mark();e.preventDefault()}else if(e.key==='ArrowUp'){at=Math.max(0,at-1);mark();e.preventDefault()}
+    else if(e.key==='Enter'){const c=shown[at];if(c){closePalette();runCommand(c)}e.preventDefault()}else if(e.key==='Escape'){closePalette();e.preventDefault()}e.stopPropagation()};
+  pal.onpointerdown=e=>{if(e.target===pal)closePalette()};
+  draw();setTimeout(()=>input.focus(),0)}
+function closePalette(){if(pal)pal.remove();pal=null;palOpen=false}
+const closeMenus=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'));
+
+/* ---------------- progress with Cancel ---------------- */
+class Cancelled extends Error{constructor(){super('Cancelled');this.cancelled=true}}
+let job=null;
+const prog=el('div','st-prog');prog.innerHTML='<div class="st-prog-box"><div class="st-prog-t"></div><div class="st-prog-bar"><i></i></div><div class="st-prog-s"></div><div class="st-prog-row"><button type="button" class="st-prog-x">Cancel</button></div></div>';
+const PT=()=>prog.querySelector('.st-prog-t'),PB=()=>prog.querySelector('.st-prog-bar'),PS=()=>prog.querySelector('.st-prog-s'),PX=()=>prog.querySelector('.st-prog-x');
+// shows a progress window; the job reports with set(fraction, text) and checks for Cancel with step()
+function progress(title,o={}){
+  if(!prog.isConnected)document.body.append(prog);
+  const j={title,cancelled:false,frac:null,
+    set(f,text){j.frac=f==null?null:Math.max(0,Math.min(1,f));if(job!==j)return;const b=PB();b.classList.toggle('busy',j.frac==null);b.firstChild.style.width=j.frac==null?'':(j.frac*100).toFixed(1)+'%';if(text!=null)PS().textContent=text;if(desk&&desk.progress)desk.progress(j.frac==null?2:j.frac)},
+    check(){if(j.cancelled)throw new Cancelled()},
+    async step(f,text){if(f!=null||text!=null)j.set(f,text);await new Promise(r=>setTimeout(r,0));j.check()},
+    done(){if(job===j){job=null;prog.classList.remove('on');if(desk&&desk.progress)desk.progress(-1)}}};
+  job=j;PT().textContent=title;PS().textContent=o.text||'';const x=PX();x.hidden=o.cancel===false;x.disabled=false;x.textContent='Cancel';
+  x.onclick=()=>{j.cancelled=true;x.disabled=true;x.textContent='Stopping…';if(o.onCancel)o.onCancel()};
+  j.set(o.frac==null?null:o.frac);
+  clearTimeout(progress.t);progress.t=setTimeout(()=>{if(job===j)prog.classList.add('on')},o.delay==null?120:o.delay);
+  return j}
+// runs a job with a progress window; Cancel ends it quietly
+async function task(title,fn,o={}){const j=progress(title,o);try{return await fn(j)}catch(e){if(e&&e.cancelled){say('Cancelled.');return null}throw e}finally{j.done()}}
+const isCancel=e=>!!(e&&e.cancelled);
+// the page's own "Working…" box becomes the progress window too
+function watchBusy(box){
+  if(!box)return;let mine=null;
+  new MutationObserver(()=>{const up=box.style.display&&box.style.display!=='none';
+    if(up&&!mine&&!job){mine=progress(hooks.busyText?hooks.busyText():'Working…',{cancel:false,delay:250})}
+    else if(!up&&mine){mine.done();mine=null}}).observe(box,{attributes:true,attributeFilter:['style']})}
+// a zip writer that reports each file it packs, and stops when Cancel is pressed
+function zipWithProgress(zip){
+  return async function(files,...rest){
+    const j=job;if(!j||!Array.isArray(files))return zip.call(this,files,...rest);
+    const n=files.length,base=j.frac==null?0:j.frac,span=Math.max(.05,(j.zipTo||1)-base);
+    const walk={length:n,*[Symbol.iterator](){for(let i=0;i<n;i++){j.check();j.set(base+span*i/n,'Packing '+String(files[i][0]).split('/').pop()+' ('+(i+1)+' of '+n+')');yield files[i]}}};
+    const out=await zip.call(this,walk,...rest);j.check();return out}}
+
+/* ---------------- empty panels that say what to do ---------------- */
+// text, then buttons as [label, function, icon]
+function empty(text,actions=[],ic='info'){
+  const box=el('div','st-empty st-skip');const i=iconNode(ic);i.classList.add('big');
+  box.append(i,el('p','',text));
+  if(actions.length){const row=el('div','st-empty-row');for(const[label,fn,k]of actions){const b=el('button','',label);b.type='button';if(k)b.prepend(iconNode(k));b.onclick=fn;row.append(b)}box.append(row)}
+  return box}
+
+/* ---------------- the Problems panel ---------------- */
+// check() returns [{level:'error'|'warn'|'info', text, go(), fix:[label, function]}]; the panel lists them and counts them on its tab
+function problems(o){
+  const head=el('div','st-pr-head st-skip'),list=el('div','st-pr-list'),root=el('div','st-pr',head,list);
+  const again=el('button','',' Check again');again.type='button';again.prepend(iconNode('refresh'));
+  const counts=el('span','st-pr-count');head.append(again,counts);
+  if(o.extra)for(const[label,fn,k]of o.extra){const b=el('button','',' '+label);b.type='button';if(k)b.prepend(iconNode(k));b.onclick=fn;head.append(b)}
+  let found=[],timer=0,ran=0;
+  const LV={error:['error','Error'],warn:['warn','Warning'],info:['info','Note']};
+  function run(){
+    clearTimeout(timer);timer=0;let res=[];
+    try{res=o.check()||[]}catch(e){console.error(e);res=[{level:'warn',text:'The checks could not finish: '+(e&&e.message||e)}]}
+    found=res;ran=Date.now();draw();
+    const n=res.filter(p=>p.level!=='info').length;o.onCount&&o.onCount(n,res)}
+  function draw(){
+    list.textContent='';const e=found.filter(p=>p.level==='error').length,w=found.filter(p=>p.level==='warn').length;
+    counts.textContent=e||w?`${e} error${e===1?'':'s'}, ${w} warning${w===1?'':'s'}`:'';
+    if(!found.filter(p=>p.level!=='info').length)list.append(empty(o.clear||'No problems found. The checks run again as you work.',[],'check'));
+    for(const p of found){const[k,name]=LV[p.level]||LV.info,r=el('div','st-pr-row '+k);r.append(iconNode(k),el('span','t',p.text));r.title=name+(p.go?': click to go to it':'');
+      if(p.fix){const b=el('button','',p.fix[0]);b.type='button';b.onclick=e=>{e.stopPropagation();p.fix[1]();soon(300)};r.append(b)}
+      if(p.go){r.classList.add('go');r.onclick=()=>p.go()}list.append(r)}}
+  function soon(ms=1200){clearTimeout(timer);timer=setTimeout(()=>{(window.requestIdleCallback||setTimeout)(run,{timeout:1500})},ms)}
+  again.onclick=run;
+  return{el:root,run,soon,get list(){return found},get when(){return ran}}}
+
+/* ---------------- recent projects ---------------- */
+const RKEY='studioRecent',RMAX=12;
+const rdb=()=>new Promise((ok,no)=>{const r=indexedDB.open('studioRecent',1);r.onupgradeneeded=()=>r.result.createObjectStore('blobs');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const rtx=async(mode,fn)=>{const d=await rdb();return new Promise((ok,no)=>{const t=d.transaction('blobs',mode),q=fn(t.objectStore('blobs'));t.oncomplete=()=>{d.close();ok(q&&q.result)};t.onerror=()=>{d.close();no(t.error)}})};
+const recent={
+  list:()=>store.get(RKEY,[]),
+  // entry: {page, name, file, path, thumb}; blob is kept when there is no file path to read it back from
+  async add(e,blob){
+    const all=recent.list(),key=e.page+'|'+(e.path||e.file||e.name),old=all.find(x=>x.key===key);
+    const id=old?old.id:'r'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);
+    const keepBlob=!!blob&&!(e.path&&desk)&&blob.size<200*1048576;
+    const entry={...(old||{}),...e,key,id,when:Date.now(),size:blob?blob.size:e.size||0,blob:keepBlob};
+    try{if(keepBlob)await rtx('readwrite',s=>s.put(blob,id));else if(old&&old.blob)await rtx('readwrite',s=>s.delete(id))}catch(err){entry.blob=false}
+    const next=[entry,...all.filter(x=>x.key!==key)];
+    for(const gone of next.splice(RMAX))if(gone.blob)try{await rtx('readwrite',s=>s.delete(gone.id))}catch(err){}
+    store.set(RKEY,next);if(desk&&desk.addRecent&&e.path)desk.addRecent(e.path);host.post({t:'recent'});return entry},
+  async load(id){const e=recent.list().find(x=>x.id===id);if(!e)throw new Error('That project is no longer in the recent list.');
+    if(e.path&&desk&&desk.readFile){const r=await desk.readFile(e.path);if(r)return{entry:e,file:new File([r.data],r.name),path:r.path};if(!e.blob)throw new Error('The file was moved or deleted: '+e.path)}
+    const b=await rtx('readonly',s=>s.get(id));if(!b)throw new Error('The saved copy of that project is missing.');return{entry:e,file:new File([b],e.file||e.name)}},
+  async remove(id){const all=recent.list(),e=all.find(x=>x.id===id);store.set(RKEY,all.filter(x=>x.id!==id));if(e&&e.blob)try{await rtx('readwrite',s=>s.delete(id))}catch(err){}host.post({t:'recent'})},
+  async clear(){for(const e of recent.list())if(e.blob)try{await rtx('readwrite',s=>s.delete(e.id))}catch(err){}store.set(RKEY,[]);host.post({t:'recent'})}};
+// a small picture of a canvas for the start screen
+function thumb(canvas,w=240,h=150){try{if(!canvas||!canvas.width)return'';const o=document.createElement('canvas');o.width=w;o.height=h;const g=o.getContext('2d');g.fillStyle='#101418';g.fillRect(0,0,w,h);
+  const k=Math.max(w/canvas.width,h/canvas.height);g.drawImage(canvas,(w-canvas.width*k)/2,(h-canvas.height*k)/2,canvas.width*k,canvas.height*k);return o.toDataURL('image/jpeg',.72)}catch(e){return''}}
+
+/* ---------------- the tab host and the desktop program ---------------- */
+const host={hosted,post(m){if(hosted)try{parent.postMessage({studio:1,...m},'*')}catch(e){}}};
+function go(url){if(hosted)return host.post({t:'open',url});if(hooks.go)return hooks.go(url);location.href=url}
+function home(){if(hosted)return host.post({t:'home'});if(hooks.home)return hooks.home();location.href='index.html'}
+// links and window.open to the program's own pages open as tabs in the host
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('download')||a.target==='_blank')return;
+  const h=a.getAttribute('href');if(!h||h[0]==='#'||/^[a-z]+:/i.test(h))return;if(/^[\w./-]+\.html([?#].*)?$/.test(h)){e.preventDefault();go(h)}},true);
+const plainOpen=window.open;
+window.open=function(u,...r){if(typeof u==='string'&&/^[\w./-]+\.html([?#].*)?$/.test(u)&&(hosted||desk)){go(u);return null}return plainOpen.call(window,u,...r)};
+let lastState='';
+function tell(){if(!hosted)return;const t=hooks.title?hooks.title():document.title,d=!!(hooks.dirty&&hooks.dirty()),s=t+'|'+d;if(s===lastState)return;lastState=s;host.post({t:'state',title:t,dirty:d,page:hooks.page})}
+addEventListener('message',async e=>{
+  const m=e.data;if(!m||!m.studio||e.source!==parent)return;
+  if(m.t==='shown'){document.documentElement.classList.remove('st-hidden');dispatchEvent(new Event('resize'));hooks.shown&&hooks.shown()}
+  else if(m.t==='hidden'){document.documentElement.classList.add('st-hidden');hooks.hidden&&hooks.hidden()}
+  else if(m.t==='openRecent'){try{const r=await recent.load(m.id);if(hooks.openFile)await hooks.openFile(r.file,r.path,r.entry)}catch(err){say(err.message||String(err))}}
+  else if(m.t==='openFile'){if(hooks.openFile)await hooks.openFile(new File([m.data],m.name),m.path)}
+  else if(m.t==='template'){if(hooks.template)await hooks.template(m.key)}
+  else if(m.t==='cmd'){const c=COMMON[m.id];if(c)c()}
+  else if(m.t==='closing'){try{hooks.beforeClose&&await hooks.beforeClose()}catch(err){}host.post({t:'closed'})}});
+// commands the desktop program's menu sends to whichever tab is in front
+const COMMON={palette:()=>hooks.palette?hooks.palette():openPalette(),prefs:()=>openPrefs(),save:()=>hooks.save&&hooks.save(),saveAs:()=>hooks.saveAs&&hooks.saveAs(),open:()=>hooks.open&&hooks.open(),
+  wizard:()=>hooks.wizard&&hooks.wizard(),help:()=>window.openHelp&&window.openHelp(),undo:()=>hooks.undo&&hooks.undo(),redo:()=>hooks.redo&&hooks.redo()};
+if(desk&&desk.onCommand&&!hosted)desk.onCommand((id,arg)=>{if(hooks.command&&hooks.command(id,arg)!==false)return;const c=COMMON[id];if(c)c(arg)});
+
+/* ---------------- a window inside the page ---------------- */
+function modal(title,body,buttons=[],o={}){
+  const back=el('div','st-modal'),box=el('div','st-win'+(o.wide?' wide':'')),x=el('button','st-x');x.type='button';x.title='Close';x.append(iconNode('close'));
+  const row=el('div','st-win-row');box.append(el('div','st-win-head',el('span','st-win-t',title),x),el('div','st-win-body',body),row);back.append(box);document.body.append(back);
+  const close=()=>{back.remove();removeEventListener('keydown',key,true);o.onClose&&o.onClose()};
+  const key=e=>{if(e.key==='Escape'&&!palOpen&&!document.querySelector('.dk-ask')&&back===[...document.querySelectorAll('.st-modal')].pop()){e.preventDefault();e.stopImmediatePropagation();close()}};
+  addEventListener('keydown',key,true);x.onclick=close;back.onpointerdown=e=>{if(e.target===back&&!o.sticky)close()};
+  for(const[label,fn,main]of buttons){const b=el('button',main?'main':'',label);b.type='button';b.onclick=()=>{const r=fn&&fn();if(r!==false)close()};row.append(b)}
+  row.hidden=!buttons.length;
+  // the window takes the keyboard, so Esc closes it even when a tab's page had the focus
+  box.tabIndex=-1;box.style.outline='none';setTimeout(()=>{if(back.isConnected&&!box.contains(document.activeElement))try{box.focus({preventScroll:true})}catch(e){}},0);
+  return{back,box,body:box.querySelector('.st-win-body'),row,close}}
+
+/* ---------------- Preferences ---------------- */
+function openPrefs(section){
+  const nav=el('nav','st-pf-nav'),pages=el('div','st-pf-pages'),body=el('div','st-pf',nav,pages);
+  const sec={};
+  const add=(k,title,ic,...kids)=>{const s=el('section','',el('h2','',title),...kids);s.dataset.k=k;sec[k]=s;pages.append(s);const b=el('button','',title);b.type='button';b.prepend(iconNode(ic));b.dataset.k=k;b.onclick=()=>show(k);nav.append(b)};
+  const show=k=>{for(const s of Object.values(sec))s.hidden=s.dataset.k!==k;nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))};
+  const row=(label,ctrl,note)=>el('label','st-pf-row',el('span','',label),ctrl,note?el('small','',note):null);
+  const select=(k,opts)=>{const s=el('select');for(const[v,t]of opts)s.append(new Option(t,v));s.value=String(prefs[k]);s.onchange=()=>setPref(k,typeof DEF[k]==='number'?+s.value:s.value);return s};
+  const check=k=>{const c=el('input');c.type='checkbox';c.checked=!!prefs[k];c.onchange=()=>setPref(k,c.checked);return c};
+  add('general','General','gear',
+    row('When the program starts',select('start',[['continue','Open the tabs I had open last time'],['home','Show the start screen only']])),
+    row('Tips in empty panels',check('tips'),'Empty panels say what to do next, with buttons for it.'),
+    row('Animations',check('motion'),'Turn off for a calmer screen: panels and windows appear without sliding or fading.'));
+  const scale=el('div','st-pf-scale');
+  for(const v of[.8,.9,1,1.1,1.25,1.5,1.75,2]){const b=el('button',+prefs.scale===v?'on':'',Math.round(v*100)+'%');b.type='button';b.onclick=()=>{setPref('scale',v);scale.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};scale.append(b)}
+  add('look','Appearance','eye',
+    desk?row('Size of everything',scale,'For big or high-resolution screens. Ctrl and + or − in the View menu do the same.'):el('p','st-pf-note','In a web browser use Ctrl and + or Ctrl and − to make everything bigger or smaller. The desktop program has a setting for it here.'),
+    row('Units for sizes',select('units',Object.entries(UNITS).map(([k,v])=>[k,v[2]])),'Used where sizes are shown, such as the building size line and the status bar. Settings you type in stay in metres.'));
+  const dir=el('div','st-pf-dir'),dirText=el('code','',prefs.exportDir||'Not set: the program asks each time');
+  if(desk&&desk.chooseFolder){const pick=el('button','','Choose…'),clr=el('button','','Clear');pick.type=clr.type='button';
+    pick.onclick=async()=>{const d=await desk.chooseFolder(prefs.exportDir);if(d){setPref('exportDir',d);dirText.textContent=d}};clr.onclick=()=>{setPref('exportDir','');dirText.textContent='Not set: the program asks each time'};dir.append(dirText,pick,clr)}
+  add('files','Files and saving','save',
+    row('Keep a recovery copy every',select('keepMin',[[1,'minute'],[2,'2 minutes'],[5,'5 minutes'],[10,'10 minutes']]),'File > Recover an earlier autosave lists these copies. The current map is also saved in the program a moment after every change.'),
+    row('Recovery copies to keep',select('keepCount',[[3,'3'],[5,'5'],[10,'10'],[20,'20']])),
+    desk?row('Export folder',dir,'Where exports are saved.'):el('p','st-pf-note','In a web browser, exports go to your Downloads folder (or where the browser asks). The desktop program can save them straight into a folder you choose.'),
+    desk?row('Ask where to save each export',check('exportAsk'),'Off: exports go straight into the export folder above.'):null);
+  // shortcuts: the built-in key, and one of your own that you can set or clear
+  const find=el('input');find.type='search';find.placeholder='Find a command…';const klist=el('div','st-pf-keys');
+  let drawKeys=()=>{klist.textContent='';const q=find.value.trim().toLowerCase();
+    for(const c of allCommands().filter(c=>!q||(c.group+' '+c.label).toLowerCase().includes(q)).sort((a,b)=>a.group.localeCompare(b.group)||a.label.localeCompare(b.label))){
+      const mine=(prefs.keys||{})[c.id]||'',set=el('button','st-pf-set',mine||'Set…');set.type='button';set.title='Press, then type the keys you want. Esc cancels.';
+      set.onclick=()=>{set.textContent='Type the keys…';set.classList.add('wait');
+        const grab=e=>{e.preventDefault();e.stopImmediatePropagation();const k=combo(e);if(!k)return;removeEventListener('keydown',grab,true);
+          if(k==='Esc'){drawKeys();return}
+          const keys={...(prefs.keys||{})};for(const id of Object.keys(keys))if(keys[id]===k)delete keys[id];keys[c.id]=k;setPref('keys',keys);drawKeys()};
+        addEventListener('keydown',grab,true)};
+      const clr=el('button','st-pf-clr','×');clr.type='button';clr.title='Remove your shortcut';clr.hidden=!mine;clr.onclick=()=>{const keys={...(prefs.keys||{})};delete keys[c.id];setPref('keys',keys);drawKeys()};
+      klist.append(el('div','st-pf-key',el('span','g',c.group),el('span','t',c.label),el('kbd','',c.keys||''),set,clr))}};
+  const drawKeys0=drawKeys;drawKeys=()=>{drawKeys0();if(!allCommands().length)klist.append(el('p','st-pf-note','Open a tool to see and change its shortcuts. Each tool has its own commands.'))};
+  find.oninput=drawKeys;
+  const resetKeys=el('button','','Remove all my shortcuts');resetKeys.type='button';resetKeys.onclick=()=>{setPref('keys',{});drawKeys()};
+  add('keys','Keyboard shortcuts','keyboard',el('p','st-pf-note','The grey key is the built-in one and always works. Set your own key next to any command; yours comes first if both use the same keys. Ctrl+K opens the command search from anywhere.'),el('div','st-pf-find',find,resetKeys),klist);
+  drawKeys();
+  if(desk&&desk.checkUpdates){const st=el('p','st-pf-note',''),now=el('button','','Check now');now.type='button';
+    const ver=desk.version?'This is version '+desk.version+'.':'';st.textContent=ver;
+    now.onclick=async()=>{st.textContent='Checking…';try{const r=await desk.checkUpdates(true);st.textContent=ver+' '+(r&&r.text||'')}catch(e){st.textContent='Could not check: '+(e.message||e)}};
+    add('updates','Updates','download',row('Check for updates when the program starts',check('updates'),desk.platform==='darwin'?'You are told when a new version is on the release page.':'New versions are downloaded in the background and installed when you close the program. You are asked first.'),el('div','st-pf-find',now),st)}
+  const reset=el('button','','Reset all preferences');reset.type='button';reset.onclick=()=>{if(!confirm('Put every preference back to how it was when the program was installed?'))return;prefs={...DEF};store.set(PREF,prefs);applyPrefs();emit('prefs',prefs);w.close();openPrefs(section)};
+  add('reset','Reset','refresh',el('p','st-pf-note','Puts every preference back as it was. Your projects, layouts and the content browser are not touched.'),reset);
+  const w=modal('Preferences',body,[['Close',null,true]],{wide:true});
+  show(section&&sec[section]?section:'general')}
+
+/* ---------------- a step-by-step window (the export wizard uses it) ---------------- */
+// steps: [{title, draw(box, wiz) -> optional promise, next:'label', go:async(wiz)->bool}]
+function wizard(title,steps,o={}){
+  let at=0;const crumbs=el('div','st-wz-steps'),stage=el('div','st-wz-body');
+  const w=modal(title,el('div','st-wz',crumbs,stage),[],{wide:true,sticky:true});
+  const back=el('button','','Back'),next=el('button','main','Next');back.type=next.type='button';const shut=el('button','','Close');shut.type='button';shut.onclick=()=>w.close();
+  w.row.hidden=false;w.row.append(shut,el('span','st-gap'),back,next);
+  const wiz={w,data:o.data||{},go:i=>draw(i),next:()=>draw(at+1),busy:b=>{next.disabled=back.disabled=b},setNext:t=>{next.textContent=t}};
+  async function draw(i){at=Math.max(0,Math.min(steps.length-1,i));const s=steps[at];
+    crumbs.textContent='';steps.forEach((x,k)=>{const c=el('span',k===at?'on':k<at?'done':'',(k+1)+'. '+x.title);crumbs.append(c)});
+    stage.textContent='';back.hidden=at===0;next.textContent=s.next||(at===steps.length-1?'Finish':'Next');next.disabled=false;
+    await (s.draw&&s.draw(stage,wiz))}
+  back.onclick=()=>draw(at-1);
+  next.onclick=async()=>{const s=steps[at];if(s.go){wiz.busy(true);let ok=false;try{ok=await s.go(wiz)}catch(e){if(!isCancel(e)){console.error(e);say('That did not work: '+(e.message||e))}}finally{wiz.busy(false)}if(ok===false)return}
+    if(at===steps.length-1)return w.close();draw(at+1)};
+  draw(0);return wiz}
+
+/* ---------------- the look ---------------- */
+const css=`
+svg.si{width:15px;height:15px;flex:none;vertical-align:-3px}
+button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
+.st-still *,.st-still *::before,.st-still *::after{transition:none!important;animation:none!important}
+.st-notips .st-empty-tip{display:none}
+@keyframes stflash{0%{box-shadow:0 0 0 2px #26a0ff,0 0 14px #26a0ffaa}100%{box-shadow:0 0 0 2px transparent}}
+.st-flash{animation:stflash 1.8s ease-out;border-radius:3px}
+.st-pal-back{position:fixed;inset:0;z-index:100050;background:#0007;display:flex;justify-content:center;align-items:flex-start;padding-top:9vh}
+.st-pal{width:min(680px,94vw);background:#202020;border:1px solid #3d3d3d;border-radius:8px;box-shadow:0 24px 60px #000;display:flex;flex-direction:column;max-height:72vh;overflow:hidden;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif}
+.st-pal-in{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #333}
+.st-pal-in svg{width:18px;height:18px;color:#8a8a8a}
+.st-pal-in input{flex:1;background:none;border:0;outline:0;color:#fff;font:15px "Segoe UI",system-ui,sans-serif;padding:4px 0}
+.st-pal-rows{overflow:auto;padding:4px 0}
+.st-pal-head{padding:6px 16px 2px;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.st-pal-row{display:flex;align-items:center;gap:10px;padding:7px 16px;cursor:pointer}
+.st-pal-row.on{background:#0070e0;color:#fff}.st-pal-row.on .g{color:#d8ebff}
+.st-pal-row .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-pal-row .g{color:#7c7c7c;font-size:12px;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.st-pal-row kbd,.st-pal-foot kbd,.st-pf kbd{background:#2c2c2c;border:1px solid #444;border-bottom-width:2px;border-radius:3px;padding:0 5px;font:11px "Segoe UI",sans-serif;color:#ddd}
+.st-pal-none{padding:18px 16px;color:#888}
+.st-pal-foot{display:flex;gap:16px;padding:7px 14px;border-top:1px solid #333;color:#777;font-size:12px}
+.st-prog{position:fixed;inset:0;z-index:100040;background:#0006;display:none;align-items:center;justify-content:center}
+.st-toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,8px);max-width:70vw;background:#1c1c1c;color:#ddd;border:1px solid #3a3a3a;border-radius:4px;padding:8px 14px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 6px 20px #0008;z-index:100060;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+.st-toast.on{opacity:1;transform:translate(-50%,0)}
+.st-prog.on{display:flex}
+.st-prog-box{width:min(440px,90vw);background:#242424;border:1px solid #3d3d3d;border-radius:6px;padding:16px 18px;box-shadow:0 18px 50px #000;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif}
+.st-prog-t{color:#fff;font-weight:600;margin-bottom:10px}
+.st-prog-bar{height:6px;background:#111;border-radius:3px;overflow:hidden;position:relative}
+.st-prog-bar i{display:block;height:100%;background:#0070e0;width:0;transition:width .15s}
+.st-prog-bar.busy i{width:35%!important;position:absolute;animation:stbusy 1.1s ease-in-out infinite}
+@keyframes stbusy{0%{left:-35%}100%{left:100%}}
+.st-prog-s{color:#9a9a9a;min-height:18px;margin-top:8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-prog-row{display:flex;justify-content:flex-end;margin-top:8px}
+.st-prog-row button,.st-win-row button,.st-empty-row button,.st-pr-head button,.st-pf button,.st-wz button{background:#383838;border:1px solid #484848;border-radius:4px;color:#ddd;padding:5px 14px;font:13px "Segoe UI",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.st-prog-row button:hover,.st-win-row button:hover,.st-empty-row button:hover,.st-pr-head button:hover,.st-pf button:hover,.st-wz button:hover{background:#444;border-color:#555}
+.st-win-row button.main,.st-wz button.main{background:#0070e0;border-color:#0070e0;color:#fff}
+.st-win-row button.main:hover,.st-wz button.main:hover{background:#1580ea}
+.st-win button:disabled,.st-prog button:disabled,.st-wz button:disabled{opacity:.5;cursor:default}
+.st-hosted .homebtn,.st-hosted #menubar .mbsearch,.st-hosted #menubar .mbicon,.st-hosted #menubar>.logo{display:none!important}
+.st-empty[hidden],.st-pr[hidden],.st-prog-x[hidden]{display:none!important}
+.st-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:22px 16px;color:#8d8d8d;font:13px/1.5 "Segoe UI",system-ui,sans-serif}
+.st-empty svg.big{width:30px;height:30px;color:#4f6f8f;stroke-width:1.4}
+.st-empty p{margin:0;max-width:300px}
+.st-empty-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:4px}
+.st-pr{display:flex;flex-direction:column;height:100%;min-height:0;font:13px "Segoe UI",system-ui,sans-serif}
+.st-pr-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #1a1a1a;background:#2a2a2a;flex-wrap:wrap}
+.st-pr-head button{padding:3px 10px;font-size:12px}
+.st-pr-count{color:#999;font-size:12px;margin-left:auto}
+.st-pr-list{flex:1;overflow:auto;padding:4px 0}
+.st-pr-row{display:flex;align-items:flex-start;gap:8px;padding:6px 10px;color:#c8c8c8;border-bottom:1px solid #2c2c2c;line-height:1.4}
+.st-pr-row.go{cursor:pointer}.st-pr-row.go:hover{background:#2e3640}
+.st-pr-row .t{flex:1}
+.st-pr-row svg{margin-top:2px}.st-pr-row.error svg{color:#ff6a5c}.st-pr-row.warn svg{color:#f0b429}.st-pr-row.info svg{color:#5aa9ff}
+.st-pr-row button{background:#383838;border:1px solid #484848;border-radius:3px;color:#ddd;padding:2px 9px;font:12px "Segoe UI",sans-serif;cursor:pointer;flex:none}
+.st-modal{position:fixed;inset:0;z-index:100020;background:#0009;display:flex;align-items:center;justify-content:center}
+.st-win{background:#242424;border:1px solid #3d3d3d;border-radius:6px;box-shadow:0 18px 50px #000;width:min(520px,94vw);max-height:88vh;display:flex;flex-direction:column;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif}
+.st-win.wide{width:min(860px,96vw);height:min(640px,90vh)}
+.st-win-head{display:flex;align-items:center;padding:10px 12px 10px 16px;border-bottom:1px solid #1a1a1a;background:#2f2f2f;border-radius:6px 6px 0 0}
+.st-win-t{flex:1;color:#fff;font-weight:600;font-size:14px}
+.st-x{background:none;border:0;color:#999;cursor:pointer;padding:3px;border-radius:3px;display:flex}.st-x:hover{background:#444;color:#fff}
+.st-win-body{flex:1;overflow:auto;min-height:0}
+.st-win-row{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 16px;border-top:1px solid #1a1a1a}
+.st-gap{flex:1}
+.st-pf{display:flex;height:100%;min-height:0}
+.st-pf-nav{width:190px;flex:none;background:#1d1d1d;padding:8px;display:flex;flex-direction:column;gap:2px;border-right:1px solid #161616}
+.st-pf-nav button{background:none!important;border:0!important;text-align:left;justify-content:flex-start;color:#aaa!important;width:100%}
+.st-pf-nav button.on{background:#0070e0!important;color:#fff!important}
+.st-pf-pages{flex:1;overflow:auto;padding:4px 22px 20px}
+.st-pf-pages h2{color:#fff;font-size:16px;font-weight:600;margin:14px 0 12px}
+.st-pf-row{display:grid;grid-template-columns:230px 1fr;gap:4px 14px;align-items:center;padding:10px 0;border-bottom:1px solid #2e2e2e}
+.st-pf-row>span{color:#ddd}.st-pf-row small{grid-column:2;color:#888;line-height:1.4}
+.st-pf-row select,.st-pf-find input{background:#0f0f0f;border:1px solid #3d3d3d;border-radius:3px;color:#ddd;padding:5px 7px;font:13px "Segoe UI",sans-serif;max-width:340px}
+.st-pf-row input[type=checkbox]{justify-self:start;width:16px;height:16px;accent-color:#0070e0}
+.st-pf-note{color:#999;line-height:1.5;margin:6px 0 10px}
+.st-pf-scale{display:flex;flex-wrap:wrap;gap:4px}.st-pf-scale button{padding:4px 9px}.st-pf-scale button.on{background:#0070e0;border-color:#0070e0;color:#fff}
+.st-pf-dir{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.st-pf-dir code{background:#111;border:1px solid #333;border-radius:3px;padding:4px 7px;color:#9fd2ff;font:12px ui-monospace,Consolas,monospace;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-pf-find{display:flex;gap:8px;margin:6px 0 10px}.st-pf-find input{flex:1;max-width:none}
+.st-pf-keys{border:1px solid #2e2e2e;border-radius:4px}
+.st-pf-key{display:grid;grid-template-columns:110px 1fr 110px 120px 26px;gap:8px;align-items:center;padding:5px 10px;border-bottom:1px solid #2a2a2a}
+.st-pf-key .g{color:#777;font-size:12px}.st-pf-key .t{color:#ddd}.st-pf-key kbd{justify-self:start}
+.st-pf-key .st-pf-set{padding:2px 8px;font-size:12px;justify-content:center}.st-pf-set.wait{background:#0070e0;border-color:#0070e0;color:#fff}
+.st-pf-key .st-pf-clr{padding:2px 6px;justify-content:center}
+.st-wz{display:flex;flex-direction:column;height:100%}
+.st-wz-steps{display:flex;gap:4px;padding:10px 16px;border-bottom:1px solid #1a1a1a;flex-wrap:wrap}
+.st-wz-steps span{padding:4px 10px;border-radius:12px;background:#1b1b1b;color:#777;font-size:12px}
+.st-wz-steps span.on{background:#0070e0;color:#fff}.st-wz-steps span.done{color:#7fc68a}
+.st-wz-body{flex:1;overflow:auto;padding:14px 20px 18px;line-height:1.5}
+.st-wz-body h3{color:#fff;font-size:14px;margin:4px 0 8px}
+.st-wz-body p{margin:0 0 10px;color:#bbb}
+.st-wz-choice{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:8px 0}
+.st-wz-choice label{display:flex;gap:10px;align-items:flex-start;background:#1c1c1c;border:2px solid #333;border-radius:6px;padding:10px;cursor:pointer}
+.st-wz-choice label.on{border-color:#0070e0;background:#16212d}
+.st-wz-choice b{color:#fff;display:block}.st-wz-choice small{color:#8d8d8d}
+.st-wz-check{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #2c2c2c}
+.st-wz-check svg{margin-top:2px}.st-wz-check.ok svg{color:#5ec46e}.st-wz-check.warn svg{color:#f0b429}.st-wz-check.error svg{color:#ff6a5c}.st-wz-check.info svg{color:#5aa9ff}
+.st-wz-check .t{flex:1}.st-wz-check button{padding:2px 10px;font-size:12px}
+.st-wz-steplist{counter-reset:s;margin:0;padding:0;list-style:none}
+.st-wz-steplist li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #2c2c2c}
+.st-wz-steplist li::before{counter-increment:s;content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:#2f2f2f;color:#ddd;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.st-wz-steplist li.done::before{content:"\\2713";background:#2d6a37;color:#fff}
+.st-wz-steplist li.done .t{color:#888}
+.st-wz-steplist .t{flex:1}.st-wz-steplist code{background:#111;border:1px solid #333;border-radius:3px;padding:0 5px;color:#9fd2ff;font:12px ui-monospace,Consolas,monospace}
+.st-wz-steplist label{display:flex;gap:5px;align-items:center;color:#9a9a9a;font-size:12px;cursor:pointer;white-space:nowrap}
+.st-wz-files{background:#161616;border:1px solid #2e2e2e;border-radius:4px;padding:8px 12px;margin:8px 0;font:12px ui-monospace,Consolas,monospace;color:#9fd2ff;white-space:pre-wrap}
+`;
+const style=document.createElement('style');style.textContent=css;document.head.append(style);
+
+/* ---------------- start ---------------- */
+function init(o){
+  hooks=o||{};
+  if(hooks.menus)for(const[t,items]of hooks.menus)menuSource(t,items);
+  if(hooks.commands)for(const c of hooks.commands)command(c);
+  if(hooks.busy)watchBusy(hooks.busy);
+  if(typeof window.zip==='function'&&!window.zip.studio){const z=zipWithProgress(window.zip);z.studio=true;window.zip=z}
+  applyPrefs();document.documentElement.classList.toggle('st-hosted',hosted);
+  if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
+}
+return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
+  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
@@ -5778,7 +6308,7 @@ const pages={};
 for(const k of ORDER){pages[k]=make('div',{className:'page'},...MODES[k][2]);modeScroll.append(pages[k])}
 
 const help=make('div',{id:'help'},make('strong'),$('hint'));
-const nothing=make('p',{className:'empty',textContent:'Pick a tool or select something to see its settings here.'});
+const nothing=Studio.empty('Pick a tool or click something in a view or the Outliner. Its settings appear here.',[['Sculpt',()=>showMode('sculpt',true),'mountain'],['Build',()=>showMode('build',true),'build'],['Select',()=>setTool('fsel'),'cursor']]);
 const brushBox=make('div',{id:'brushBox'},cat('Brush',[lineOf('radius'),lineOf('str'),lineOf('soft'),lineOf('target'),lineOf('step'),keys]));
 const plantBox=make('div',{id:'plantBox'},cat('Planting brush',paintBrush),cat('Brush settings',brushSet,false),cat('Plants in the view',plantShow,false));
 const featBox=make('div',{id:'featBox'},$('ffields'),$('fnote'));
@@ -5795,14 +6325,17 @@ const dockHost=make('div',{id:'body',className:'dk-root'});
 const frame=make('div',{id:'ue'},menubar,toolbar,dockHost,status);
 document.body.prepend(frame);
 /* ----- every panel can be docked anywhere, tabbed together or floated; the layout is remembered ----- */
-const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const probs=Studio.problems({check:()=>terrainProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Buildings, roads, spawns and export settings are checked as you work.'});
+const problemPanel=make('section',{id:'problemPanel',className:'panel'},probs.el);
 const dock=Dock.create(dockHost,{key:'terrain',main:'viewport',layout:LAYOUT,floatHost:frame,
   panels:[{id:'modes',title:'Landscape',tip:'The tools and settings of the mode chosen in the toolbar',el:modePanel,home:'details',help:'mode'},
     {id:'viewport',title:'Viewport',tip:'The top and perspective views',el:main,closable:false,help:'viewport'},
     {id:'outliner',title:'Outliner',tip:'Everything placed on the map',el:outliner,home:'details',help:'outliner'},
-    {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'}],
-  presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
-    'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
+    {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'},
+    {id:'problems',title:'Problems',tip:'Things to fix before exporting: floating buildings, steep roads, spawns, export settings',el:problemPanel,home:'outliner',help:'problems'}],
+  presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner','problems'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
+    'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
   help:k=>openHelp(k),onResize:()=>schedule()});
 
 const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
@@ -5816,20 +6349,24 @@ const viewpick=make('div',{id:'viewpick'},...nav.querySelectorAll('[data-v]'));
 nav.remove();
 
 /* ----- menus ----- */
-const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
+const menu=(title,items,extra='')=>{if(!/▾/.test(title))Studio.menuSource(title,items);const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
   const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
-    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:key||''}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));if(it[5])b.prepend(Studio.iconNode(it[5]));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};
+// your own shortcut from Preferences is shown in place of the built-in one
+const keyOf=(title,text,key)=>(Studio.prefs.keys||{})['m:'+title+'/'+String(text).replace(/^[✓\s]+/,'').replace(/…$/,'').trim()]||key||'';
 const close=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'));
 addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('.menu'))close()},true);
 const item=(text,id,key)=>[text,press(id),key,id];
-const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
-const maker=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='maker.html'};
+// in the tab host these open the start screen or another tab; on their own they go to that page
+const browser=async()=>{try{await autosave()}catch(e){}if(!Studio.host.hosted)unsaved=false;Studio.home()};
+const maker=async()=>{try{await autosave()}catch(e){}if(!Studio.host.hosted)unsaved=false;Studio.go('maker.html')};
+const GAME={er2:'Easy Red 2',ohd:'Harsh Doorstop',squad:'Squad',unreal:'Unreal'}[S.key]||'your game';
 const exportItem=(text,id,desc)=>[text,press(id),'',id,desc];
 const exportItems=[['Export window… (pick, see the size, save)',()=>exportWindow(),'',null,'Every export in one list. Shows how big the file will be before you save it.'],null,{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
   exportItem('Landscape pack (everything for Unreal)','uePack','One zip with the heightmap, colour picture, paint layers, plants and import notes. Use this with the Terrain Tool plugin.'),
@@ -5899,18 +6436,23 @@ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
 const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
-  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Main menu (choose another tool)',browser]]),
-  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
+  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
+  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
   menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
-  menu('Export',exportItems),
-  menu('Help',[['Help for the panels',()=>openHelp(mode)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+  menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
+  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys'),'',null,'','keyboard'],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
+// the search box and preferences, at the right of the menu bar as in an engine editor
+const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
+const prefsBtn=make('button',{type:'button',className:'mbicon',title:'Preferences (Ctrl+,)',onclick:()=>Studio.openPrefs()});prefsBtn.innerHTML=Studio.icon('gear');
+menubar.append(searchBtn,prefsBtn);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
+const wizardBtn=make('button',{type:'button',className:'wizbtn',title:'Get it into '+GAME+': checks your map, exports the right files and shows the import steps',onclick:()=>exportWizard()});wizardBtn.innerHTML=Studio.icon('wand')+'<span>Get it into '+GAME+'</span>';
 toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
-  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help for the panels, the controls and the guides',onclick:()=>openHelp(mode)}));
+  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,wizardBtn,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help for the panels, the controls and the guides',onclick:()=>openHelp(mode)}));
 const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
 $('pname').addEventListener('input',heading);
 
@@ -5983,10 +6525,10 @@ function listOutliner(){
       row.onclick=()=>choose(type,o);row.ondblclick=()=>{choose(type,o);look()};out.push(row)}
     if(named.length>shown.length)out.push(make('p',{textContent:`${named.length-shown.length} more. Use the search box.`}));
   }
-  if(!out.length)out.push(make('p',{textContent:want?'Nothing matches.':'Nothing placed yet. Roads, buildings, woods and markers you add are listed here.'}));
+  if(!out.length)out.push(want?make('p',{textContent:'Nothing matches.'}):Studio.empty('Nothing placed yet. Roads, villages, woods and markers you add are listed here.',[['Road',()=>setTool('froad'),'road'],['Village',()=>setTool('fvillage'),'build'],['Wood',()=>setTool('fforest'),'tree'],['Preset map',()=>Studio.reveal($('scenario')),'wand']],'list'));
   const at=tree.parentNode.scrollTop;tree.replaceChildren(...out);tree.parentNode.scrollTop=at;
 }
-let listing=0;const relist=()=>{if(!listing)listing=requestAnimationFrame(()=>{listing=0;listOutliner();showDetails();if(!session)renderEdit()})};
+let listing=0;const relist=()=>{if(!listing)listing=requestAnimationFrame(()=>{listing=0;listOutliner();showDetails();if(!session)renderEdit();probs.soon(1500)})};
 function choose(type,o){
   if(draft){draft=null}
   const m=type==='markers'||type==='areas'?'planning':'build';
@@ -6371,8 +6913,10 @@ const ownHelp={
     'The ? at the right of a panel\u2019s tabs opens the part of this page about that panel. The line at the bottom of the window says what the tool in hand does.']],
   viewport:['Viewport',['Split, Top view and 3D view in the toolbar choose which views show. Lines: on / off beside the Perspective label hides splines, outlines and markers in the 3D view. F looks at the selected thing.']],
   outliner:['Outliner',['Everything you have placed is listed by kind. Click an entry to select it, double-click to look at it, and type in the search box to find something by name. edit all beside a group selects every one of that kind so a setting you change is copied to all of them.']],
-  details:['Details',['Shows the brush while sculpting or planting, and the settings of the selected road, building, wood, city or marker. Tick Update while dragging sliders to see changes as you drag.']]};
-const sections=()=>['layout','viewport','outliner','details',...ORDER].map(k=>[k,ownHelp[k]?ownHelp[k][0]:MODES[k][0]+' mode']);
+  details:['Details',['Shows the brush while sculpting or planting, and the settings of the selected road, building, wood, city or marker. Tick Update while dragging sliders to see changes as you drag.']],
+  problems:['Problems',['Lists things worth fixing before you export, and checks again a moment after every change: buildings floating above or sunk into the ground after sculpting, buildings under water, roads steeper than vehicles can climb, missing or too-close team spawns, objectives outside the play boundary, a missing map name and, for the SDKs, the content folder. Click a line to go to it; some lines have a button that fixes them. Warnings do not stop an export.']],
+  search:['Search and shortcuts',['Press Ctrl+K anywhere to search every command, menu item, setting and help topic. Type a few letters, such as river, export or brush size, then Enter. Recently used commands come first.','Edit > Preferences (Ctrl+,) sets the size of everything, the units for sizes, how often recovery copies are kept, where exports go in the desktop program, and your own keyboard shortcuts.']]};
+const sections=()=>['layout','search','viewport','outliner','details','problems',...ORDER].map(k=>[k,ownHelp[k]?ownHelp[k][0]:MODES[k][0]+' mode']);
 let helpBuilt=false;
 function buildHelp(){
   const nav=make('nav'),body=make('div',{className:'hbody'});
@@ -6413,16 +6957,16 @@ function openHistory(){
 }
 // a copy of the map is kept every few minutes, so a bad change or crash can be wound back further than the last autosave
 const plainAutosave=autosave;let lastKeep=0;
-const KEEPS=5,keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
+const keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
 autosave=async function(){
   await plainAutosave();
-  if(editing||Date.now()-lastKeep<120000)return;
+  if(editing||Date.now()-lastKeep<(+Studio.pref('keepMin')||2)*60000)return;
   lastKeep=Date.now();
   try{
     const all=keeps(),n=all.length?Math.max(...all.map(a=>a.n))+1:1;
     await request((await store('readwrite')).put({blob:projectBlob(),unsaved},'keep'+n));
     all.push({n,t:Date.now(),name:$('pname').value});
-    while(all.length>KEEPS){const old=all.shift();await request((await store('readwrite')).delete('keep'+old.n))}
+    while(all.length>(+Studio.pref('keepCount')||5)){const old=all.shift();await request((await store('readwrite')).delete('keep'+old.n))}
     localStorage.setItem('studioKeeps-'+S.key,JSON.stringify(all));
   }catch(e){}
 };
@@ -6456,7 +7000,203 @@ async function saveToBrowser(asNew){
 async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)throw new Error('missing');loading=true;try{await openProject(blob)}finally{loading=false}localStorage.setItem(curKey,id);unsaved=false;status('Opened "'+(lib()[id]||{}).name+'" from the content browser.')}catch(e){alert('That terrain could not be opened from the content browser.')}}
 function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
   listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
-addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;localStorage.removeItem('studioOpenAsset');const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key)await openFromBrowser(id)},1600));
+addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');await openFromBrowser(id)}},1600));
+// a map opened from the Building Maker while this tool is already open in another tab
+addEventListener('storage',e=>{if(e.key!=='studioOpenAsset'||!e.newValue)return;const a=lib()[e.newValue];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');openFromBrowser(e.newValue)}});
+
+/* ===== Studio kit: Problems, recent projects, desktop files, templates, the guided export, search ===== */
+const desk=Studio.desk,EXT=S.key==='er2'?'er2terrain':'ohdterrain';
+let deskPath=null,openingPath=null;
+$('pname').addEventListener('input',()=>{deskPath=null});
+const isProject=name=>/\.(er2|ohd)terrain$/i.test(name||'');
+// a project saved or opened goes on the start screen's recent list, with a small picture of the map
+function rememberProject(path,name,blob){
+  try{Studio.recent.add({page:S.key,kind:'terrain',label:S.label,name:$('pname').value||'My terrain',file:name,path:path||'',thumb:assetThumb()},path&&desk?null:(blob||projectBlob()))}catch(e){console.error(e)}}
+function recentItems(){
+  const list=Studio.recent.list().filter(e=>e.page===S.key).slice(0,6);if(!list.length)return[];
+  return[{head:'Recent'},...list.map(e=>[e.name+(e.file?'  ·  '+e.file:''),()=>openRecentHere(e.id),'',null,(e.path||'Kept in the program')+' · '+ago(e.when),'clock'])]}
+async function openRecentHere(id){try{const r=await Studio.recent.load(id);await openFileHere(r.file,r.path)}catch(e){alert(e.message||String(e))}}
+async function openFileHere(file,path){
+  if(isProject(file.name)&&!replaceOk())return false;
+  openingPath=path||null;
+  try{return await loadFile(file)}finally{openingPath=null}}
+const plainLoadFile=loadFile;
+loadFile=async function(f){
+  const path=openingPath,ok=await plainLoadFile(f);
+  if(ok&&isProject(f.name)){handle=null;deskPath=path;setTimeout(()=>rememberProject(path,f.name,path&&desk?null:f),400)}
+  return ok};
+if(desk&&desk.saveFile){
+  // the desktop program saves straight to the file on disk, so Save writes the same file again and the path is remembered
+  save=async function(asNew){
+    const blob=projectBlob(),r=await desk.saveFile({path:asNew?null:deskPath,name:fileName()+'.'+EXT,data:await blob.arrayBuffer(),filters:[{name:'Terrain project',extensions:[EXT]}]});
+    if(!r)return;deskPath=r.path;handle=null;saved(`Saved ${r.name}.`);rememberProject(r.path,r.name)};
+  $('loadBtn').onclick=async()=>{
+    if(!replaceOk())return;
+    const r=await desk.openFile({filters:[{name:'Terrain project or height image',extensions:['er2terrain','ohdterrain','png','jpg','jpeg']}]});
+    if(r){openingPath=r.path;try{await loadFile(new File([r.data],r.name))}finally{openingPath=null}}};
+}else{
+  const plainSave=save;
+  save=async function(asNew){await plainSave(asNew);if(!unsaved)rememberProject('',(handle&&handle.name)||fileName()+'.'+EXT)}}
+
+/* ----- the Problems panel: what to fix before exporting ----- */
+function terrainProblems(){
+  const out=[],m=mapM(),mh=maxH(),wl=+$('water').value*mh,at=(x,y)=>heightAtM(x,y)*mh;
+  const pick=(type,o)=>()=>{choose(type,o);look()};
+  const air=[],sunk=[],wet=[];
+  for(const b of features.buildings){
+    const z=(b.z??heightAtM(b.u*m,b.v*m))*mh;let lo=1e9,hi=-1e9;
+    for(const[x,y]of corners(b)){const g=at(x,y);if(g<lo)lo=g;if(g>hi)hi=g}
+    if(z-lo>3)air.push([b,z-lo]);else if(hi-z>3)sunk.push([b,hi-z]);
+    if(wl>0&&z<wl-.5)wet.push([b,wl-z])}
+  const worst=list=>list.sort((a,b)=>b[1]-a[1])[0];
+  if(air.length){const[b,d]=worst(air);out.push({level:'warn',text:air.length===1?`A building stands ${Studio.len(d)} above the ground at one corner. Click to go to it, then Regenerate or move it so it settles.`:`${air.length} buildings stand more than ${Studio.len(3,0)} above the ground at a corner (the worst ${Studio.len(d)}). Click to go to the worst one.`,go:pick('buildings',b)})}
+  if(sunk.length){const[b,d]=worst(sunk);out.push({level:'warn',text:sunk.length===1?`A building is sunk ${Studio.len(d)} into the ground at one corner.`:`${sunk.length} buildings are sunk more than ${Studio.len(3,0)} into the ground at a corner (the worst ${Studio.len(d)}).`,go:pick('buildings',b)})}
+  if(wet.length){const[b]=worst(wet);out.push({level:'warn',text:`${wet.length} building${wet.length>1?'s are':' is'} below the water level.`,go:pick('buildings',b)})}
+  const steep=[];
+  for(const p of features.paths){
+    if(!['road','track'].includes(p.kind)||p.pts.length<2||(typeof isDug==='function'&&isDug(p)))continue;
+    const line=spline(p.pts,10);let g=0;
+    for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<4)continue;g=Math.max(g,Math.abs(at(b[0],b[1])-at(a[0],a[1]))/d)}
+    if(g>.2)steep.push([p,g])}
+  steep.sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([p,g])=>out.push({level:'warn',text:`${PATHS[p.kind].label} with a ${Math.round(g*100)}% slope, steeper than most vehicles can climb. Tick Shape the terrain on it, or lower the hill.`,go:pick('paths',p)}));
+  if(steep.length>3)out.push({level:'warn',text:`${steep.length-3} more steep roads or tracks.`});
+  const marks=features.markers,team=n=>marks.filter(k=>k.kind==='spawn'+n);
+  if(marks.length&&S.key!=='er2')for(const n of[1,2])if(!team(n).length)out.push({level:'warn',text:`There is no Team ${n} spawn yet. Planning > Spawns / objectives places one.`,go:()=>setTool('fmark')});
+  for(const a of team(1))for(const b of team(2)){const d=Math.hypot(a.u-b.u,a.v-b.v)*m;if(d<250)out.push({level:'warn',text:`The team spawns are only ${Studio.len(d,0)} apart.`,go:pick('markers',a)})}
+  for(const k of marks){if(k.u<0||k.u>1||k.v<0||k.v>1)out.push({level:'error',text:`${k.name||MARKS[k.kind].label} is outside the map.`,go:pick('markers',k)});else if(wl>0&&at(k.u*m,k.v*m)<wl)out.push({level:'warn',text:`${k.name||MARKS[k.kind].label} is under water.`,go:pick('markers',k)})}
+  if(features.areas.length){const polys=features.areas.map(a=>a.pts.map(q=>[q[0]*m,q[1]*m]));
+    for(const k of marks)if(k.kind!=='point'&&!polys.some(P=>inPoly([k.u*m,k.v*m],P)))out.push({level:'warn',text:`${k.name||MARKS[k.kind].label} is outside the play boundary.`,go:pick('markers',k)})}
+  const np=foliage.plants.length;if(np>250000)out.push({level:'warn',text:`${np.toLocaleString()} painted plants: exports and the engine will be slow. Lower the density or erase some.`,go:()=>showMode('foliage',true)});
+  if(/^(ohd|squad)$/.test(S.key)&&typeof contentFolder==='function'&&contentFolder()==='/Game/TerrainToolBlockout')out.push({level:'info',text:'The Unreal content folder is still the default. For an SDK mod set it to a folder inside your mod, or the files are not packaged.',fix:['Change it',()=>Studio.reveal($('ueFolder'))]});
+  const nm=$('pname').value.trim();if(!nm||nm==='My terrain')out.push({level:'info',text:'The map has no name of its own yet, so exports are called '+fileName()+'.',fix:['Name it',()=>Studio.reveal($('pname'))]});
+  if(unsaved&&hasFeatures())out.push({level:'info',text:'Changes are kept in the program but not yet saved to a file.',fix:['Save',()=>save(false)]});
+  const rank={error:0,warn:1,info:2};return out.sort((a,b)=>rank[a.level]-rank[b.level])}
+for(const id of['water','maxH','mapSize','pname','ueFolder'])if($(id))$(id).addEventListener('change',()=>probs.soon(600));
+setTimeout(()=>probs.run(),2500);
+
+/* ----- progress with Cancel for exports ----- */
+// the export runs as before; Cancel stops the packing and nothing is saved
+let exporting=null;
+const guarded=(title,run)=>Studio.task(title,async j=>{
+  const real=window.download,was=exporting;exporting=j;window.download=(...a)=>{if(!j.cancelled)real(...a)};
+  try{await run();j.check()}finally{window.download=real;exporting=was}});
+if(typeof slow==='function'){const plainSlow=slow;slow=work=>guarded('Exporting…',()=>plainSlow(work))}
+const plainEngine=engineExport;engineExport=(work,name)=>guarded('Exporting '+name+'…',()=>plainEngine(work,name));
+// an export stopped with Cancel is not reported as failed
+const plainAlert=window.alert;window.alert=function(m){if(exporting&&exporting.cancelled&&/^Export failed/.test(String(m)))return;return plainAlert.call(window,m)};
+
+/* ----- preset maps as templates from the start screen ----- */
+async function useTemplate(key){
+  if(typeof SCENARIOS==='undefined'||!SCENARIOS[key])return;
+  if(!replaceOk())return;
+  handle=null;deskPath=null;$('pname').value=SCENARIOS[key].label;heading();
+  $('seed').value=1+Math.floor(Math.random()*99999);$('scenario').value=key;
+  busy(()=>{buildScenario(key);undoStack=[];touch();relist()});
+  toastMsg('Made a new map from the '+SCENARIOS[key].label+' preset. Save it to keep it as a file.')}
+
+/* ----- Get it into your game: checks, export, then the import steps ----- */
+function exportWizard(){
+  close();const T=[];
+  if(S.key==='er2')T.push(['er2','Easy Red 2','The in-game map editor: the heightmap, plus pictures to plan with.','map']);
+  if(S.key==='ohd')T.push(['ohd','Harsh Doorstop SDK','Unreal 4.25 with the OHD mod kit: landscape, layers, plants and block-outs.','cube']);
+  if(S.key==='squad')T.push(['squad','Squad SDK','The Squad SDK: landscape, layers, plants and block-outs.','cube']);
+  if($('uePack'))T.push(['ue5','Unreal Engine 5','Any UE5 project.','cube'],['ue4','Unreal Engine 4','Any UE 4.25 to 4.27 project.','cube']);
+  const memo=Studio.store.get('studioWizard:'+S.key,{});
+  const data={target:T.some(t=>t[0]===memo.target)?memo.target:T[0][0],files:[],done:memo.done||{}};
+  const unreal=()=>data.target!=='er2',sdk=()=>/^(ohd|squad)$/.test(data.target),tname=()=>T.find(t=>t[0]===data.target)[1];
+  const keep=()=>Studio.store.set('studioWizard:'+S.key,{target:data.target,done:data.done});
+  const P=(t,cls)=>make('p',{textContent:t,className:cls||''});
+  const OUTS=()=>unreal()?[['uePack','Landscape pack (heightmap, colours, paint layers, plants, notes)',true],['fue','Paste file for buildings, walls and block-out plants',pieces().length>0],['fkit','Unreal kit (shared building meshes you can swap later)',false]]
+    :[['exportGame','Heightmap for the ER2 editor',true],['png16','16-bit PNG for ER2 (experimental, more height steps)',false],['ovSave','Overview map with grid squares (to plan by)',hasFeatures()],['colorMap','Albedo colour picture',false]];
+  const picked=new Set();
+  Studio.wizard('Get it into '+GAME,[
+    {title:'Where it goes',draw(box){
+      box.append(make('h3',{textContent:'Where is this map going?'}),P('Pick the game or engine. The next steps check the map for it, export the right files, then list the import steps.'));
+      const grid=make('div',{className:'st-wz-choice'});
+      for(const[k,label,desc,ic]of T){const l=make('label',{className:k===data.target?'on':''}),r=make('input',{type:'radio',name:'wzT',checked:k===data.target});
+        r.onchange=()=>{data.target=k;keep();grid.querySelectorAll('label').forEach(x=>x.classList.toggle('on',x===l))};
+        const i=Studio.iconNode(ic);l.append(r,make('div',{},make('b',{textContent:label}),make('small',{textContent:desc})),i);grid.append(l)}
+      box.append(grid)}},
+    {title:'Check',async draw(box,wiz){
+      box.append(make('h3',{textContent:'Checking the map for '+tname()}));const list=make('div');box.append(list);
+      const row=(level,text,fix)=>{const r=make('div',{className:'st-wz-check '+level});r.append(Studio.iconNode(level==='ok'?'check':level),make('span',{className:'t',textContent:text}));
+        if(fix){const b=make('button',{type:'button',textContent:fix[0]});b.onclick=()=>fix[1]();r.append(b)}list.append(r)};
+      const nm=$('pname').value.trim();
+      if(!nm||nm==='My terrain')row('warn','The map has no name of its own, so the files will be called '+fileName()+'.',['Name it',()=>{wiz.w.close();Studio.reveal($('pname'))}]);else row('ok','Map name: '+nm+'. Files start with '+fileName()+'.');
+      if(unreal()){const R=exportSize(),mpp=mapM()/(R-1);row(Math.abs(mpp-1)<.03?'ok':'info',`Landscape ${R} × ${R} pixels for a ${mapM()} m map (${mpp.toFixed(2)} m per pixel). import_settings.txt carries the scale.`);
+        const cf=typeof contentFolder==='function'?contentFolder():'';
+        if(sdk()&&cf==='/Game/TerrainToolBlockout')row('warn','The Unreal content folder is the default ('+cf+'). For an SDK mod it must be inside your mod’s folder, or the files are not packaged.',['Change it',()=>{wiz.w.close();Studio.reveal($('ueFolder'))}]);else if(cf)row('ok','Unreal content folder: '+cf);
+        if(desk&&desk.pluginInfo){let pi={};try{pi=await desk.pluginInfo()||{}}catch(e){}
+          if(pi.python||pi.native)row('ok','Unreal plugin installed'+(pi.python?' in '+pi.python:'')+(pi.native?' (native plugin built for '+pi.native+')':'')+'.');
+          else row('warn','The Unreal plugin is not installed yet. It brings in the colours, paint layers and plants for you.',['Install…',()=>desk.installPlugin()])}
+        else row('info','The Unreal plugin is installed from the desktop program (Studio > Install Unreal plugin). It brings in the colours, paint layers and plants.')}
+      else row('info','Importing into Easy Red 2 has not been checked in the game yet. Buildings, walls and plants cannot go into its map editor: only the ground does.');
+      probs.run();const pl=probs.list.filter(p=>p.level!=='info');
+      if(pl.length)row(pl.some(p=>p.level==='error')?'error':'warn',`${pl.length} thing${pl.length>1?'s':''} in the Problems panel: ${pl.slice(0,2).map(p=>p.text).join(' ')}`,['Show them',()=>{wiz.w.close();dock.show('problems')}]);else row('ok','No problems found in the map.');
+      const np=foliage.plants.length;if(unreal()&&np)row('ok',np.toLocaleString()+' painted plants'+(data.target==='ohd'?'. In Unreal 4.25 real Foliage-tool plants need the native plugin; without it they come in as one instanced actor per plant type.':'.'));
+      if(unsaved)row('info','The map is not saved to a file yet. Save it too, so you can change it later.',['Save',()=>save(false)])}},
+    {title:'Export',next:'Export',draw(box){
+      box.append(make('h3',{textContent:'What to export'}),P(desk&&Studio.pref('exportDir')&&!Studio.pref('exportAsk')?'The files go into '+Studio.pref('exportDir')+'.':'You choose where each file goes, or it goes to your Downloads folder.'));
+      picked.clear();for(const[id,label,on]of OUTS()){if(!$(id))continue;const c=make('input',{type:'checkbox',checked:on});if(on)picked.add(id);c.onchange=()=>c.checked?picked.add(id):picked.delete(id);
+        box.append(make('label',{className:'st-wz-check info',style:'cursor:pointer'},c,make('span',{className:'t',textContent:label})))}
+      if(data.files.length)box.append(P('Exported last time: '+data.files.map(f=>f.name).join(', ')))},
+      async go(wiz){
+        if(!picked.size){toastMsg('Tick at least one thing to export.');return false}
+        data.files=[];const ids=[...picked],stage=wiz.w.body.querySelector('.st-wz-body');const line=P('','');stage.append(line);
+        for(let i=0;i<ids.length;i++){line.textContent=`Making ${i+1} of ${ids.length}…`;const got=await catchExport(ids[i]);
+          for(const f of got)data.files.push({name:f.name,size:f.blob.size,blob:f.blob})}
+        if(!data.files.length){toastMsg('Nothing was made: see the message it gave.');return false}
+        data.files.forEach((f,k)=>setTimeout(()=>window.download(f.blob,f.name),k*400));return true}},
+    {title:'Import into '+(T.length>1?'the game':GAME),next:'Done',draw(box){
+      const names=data.files.map(f=>`${f.name}  (${sizeText(f.size)})`).join('\n');
+      box.append(make('h3',{textContent:'Saved. Now in '+tname()+':'}));if(names)box.append(make('div',{className:'st-wz-files',textContent:names}));
+      const zipName=(data.files.find(f=>/\.zip$/.test(f.name))||{}).name||'the landscape pack zip',paste=(data.files.find(f=>/paste/i.test(f.name))||{}).name,kit=data.files.find(f=>/kit/i.test(f.name));
+      const R=exportSize(),half=Math.round(mapM()*50),steps=[];
+      if(unreal()){
+        steps.push(['Install the Unreal plugin (once)','In this program use Studio > Install Unreal plugin… and choose your '+(sdk()?'SDK':'engine or project')+' folder. In Unreal, Edit > Plugins: tick <b>Terrain Tool Studio</b> and <b>Python Editor Script Plugin</b>, then restart.',desk&&desk.installPlugin?['Install now',()=>desk.installPlugin()]:null]);
+        steps.push(['Unzip the pack','Unzip <code>'+zipName+'</code> somewhere easy, such as your Desktop. Keep the files together.']);
+        if(sdk())steps.push(['Make your content folder','In the Content Browser make the folder <code>'+(typeof contentFolder==='function'?contentFolder():'/Game/YourMod')+'</code> inside your mod, if it is not there yet.']);
+        steps.push(['Import the landscape','Landscape mode (Shift+2) > New Landscape > Import from File, and pick <code>heightmap_'+R+'.r16</code>. Type in the numbers from <code>import_settings.txt</code> (Scale X and Y 100, Scale Z, section size and components), then press Import.']);
+        steps.push(['Put it in place','Select the landscape and set Details > Transform > Location X and Y to <code>-'+half+'</code>, so its corner sits at 0 and everything lines up.']);
+        steps.push(['Show the colours','Click the Terrain Tool toolbar button > Landscape layers, Browse to <code>albedo.png</code> and press Show albedo on landscape. Without the native plugin use the Terrain Tool menu > Paint the landscape from an export.']);
+        steps.push(['Paint the material layers','On the same tab pick your landscape material, check which material layer each colour paints, then press Paint with the material layers (needs the native plugin).']);
+        if(foliage.plants.length||allPlants().length)steps.push(['Place the plants','Terrain Tool window > Foliage tab > choose <code>foliage_instances.json</code>, pick a mesh for each plant type or leave the block-out, then press Accept.'+(data.target==='ohd'?' In 4.25 without the native plugin, plants arrive as one instanced actor per type.':'')]);
+        if(paste)steps.push(['Place buildings and walls','Open <code>'+paste+'</code> in Notepad, select all and copy, click in the Unreal viewport and press Ctrl+V.']);
+        else if(kit)steps.push(['Place buildings and walls','Unzip <code>'+kit.name+'</code>, import the FBX files in its Meshes folder into the content folder its READ ME names, then paste its paste_ files into the viewport.']);
+        steps.push(['Save','File > Save All.']);
+      }else{
+        steps.push(['Start a map of the same size','Open the Easy Red 2 map editor and start a new map of '+mapM()+' m.']);
+        steps.push(['Load the heightmap','Use the editor’s heightmap import and pick <code>'+((data.files.find(f=>/\.png$/.test(f.name))||{}).name||'the heightmap PNG')+'</code>. The file name records the map size, pixels and white height.']);
+        steps.push(['Set the height','If the editor asks for a height scale, use the white height in the file name.']);
+        steps.push(['Place the rest by hand','Buildings, walls and plants do not go into the in-game editor: use the overview map as your guide.']);
+      }
+      const done=data.done[data.target]||[],ol=make('ol',{className:'st-wz-steplist'});
+      steps.forEach(([title,html,act],i)=>{const li=make('li',{className:done.includes(i)?'done':''}),t=make('div',{className:'t'});t.innerHTML='<b>'+title+'.</b> '+html;
+        const c=make('input',{type:'checkbox',checked:done.includes(i)});c.onchange=()=>{const d=new Set(data.done[data.target]||[]);c.checked?d.add(i):d.delete(i);data.done[data.target]=[...d];keep();li.classList.toggle('done',c.checked)};
+        li.append(t);if(act){const b=make('button',{type:'button',textContent:act[0]});b.onclick=act[1];li.append(b)}li.append(make('label',{},c,'Done'));ol.append(li)});
+      box.append(ol,make('p',{className:'st-pf-note',textContent:'Your ticks are kept, so you can close this and come back with Export > Get it into '+GAME+'. The Unreal / SDK setup guide (Help menu) has the details and a troubleshooting table.'}))}}])}
+
+/* ----- search (Ctrl+K), icons, and the link to the start screen and tabs ----- */
+const where=t=>{const pg=t.closest('.page');const cat=t.closest('details.cat');const c=cat?cat.querySelector('summary').textContent.trim():'';
+  if(pg){const k=ORDER.find(k=>pages[k]===pg);return MODES[k][0]+(c?' › '+c:'')}
+  if(t.closest('#details'))return'Details'+(c?' › '+c:'');return''};
+Studio.decorate({'#newProj':'plus','#loadBtn':'open','#saveAs':'save','#rand':'dice','#scenGo':'wand','#yardAdd':'check','#fclearAll':'trash','#fue':'export','#fcsv':'list','#biomeGo':'paint','#biomeUndo':'undo','#biomeSave':'save','#biomeUpdate':'refresh','#biomeDelete':'trash','#biomeExport':'export','#biomeImport':'import','#addRule':'plus','#resetRules':'refresh','#brushReset':'refresh','#addType':'plus','#resetTypes':'refresh','#grow':'eye','#tidy':'hammer','#clearPlants':'trash','#layerDefaults':'wand','#layerNone':'clear','#t3d':'export','#csv':'list','#cmpSet':'keep','#cmpShow':'eye','#cmpForget':'trash','#ueHeight':'heightmap','#colorMap':'paint','#ueCopy':'file','#ovSave':'map','#exportGame':'heightmap','#png16':'heightmap','#export':'heightmap','#layerMap':'layers','#funity':'export','#fobj':'export','#fkit':'export','#uePack':'export','#raw':'heightmap'},modePanel);
+Studio.init({page:S.key,busy:$('busy'),
+  title:()=>($('pname').value||'Untitled')+' · '+GAME,dirty:()=>unsaved,
+  controls:()=>[modePanel,details],where,opens:p=>p===brushBox||p===plantBox,
+  reveal:t=>{const pg=t.closest('.page');
+    if(t.closest('#brushBox')&&brushBox.classList.contains('off'))showMode('sculpt',true);
+    else if(t.closest('#plantBox')&&plantBox.classList.contains('off'))showMode('foliage',true);
+    if(pg){const k=ORDER.find(k=>pages[k]===pg);if(k&&k!==mode)showMode(k,false);dock.show('modes')}
+    else if(t.closest('#details'))dock.show('details')},
+  help:()=>sections().map(([k,t])=>[k,'Help: '+t,()=>openHelp(k)]),
+  openFile:openFileHere,template:useTemplate,
+  beforeClose:async()=>{try{await autosave()}catch(e){}},
+  save:()=>save(false),saveAs:()=>save(true),open:()=>$('loadBtn').click(),wizard:exportWizard,undo:()=>undo(),redo:()=>redo(),shown:()=>schedule(),
+  commands:[...ORDER.map((k,i)=>({id:'mode:'+k,label:MODES[k][0]+' mode',group:'Modes',keys:'Shift+'+(i+1),svg:svg(k),run:()=>showMode(k,true)})),
+    ...[...frame.querySelectorAll('button[data-t]')].filter((b,i,a)=>a.findIndex(x=>x.dataset.t===b.dataset.t)===i).map(b=>({id:'tool:'+b.dataset.t,label:TITLE[b.dataset.t]||b.textContent.trim(),group:'Tools · '+(MODES[toolMode(b.dataset.t)]||['Build'])[0],svg:svg(b.dataset.t),desc:hints[b.dataset.t]||'',run:()=>setTool(b.dataset.t)})),
+    {id:'wizard',label:'Get it into '+GAME+' (guided export)',group:'Export',icon:'wand',run:exportWizard},
+    {id:'problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}}]});
 })();
 </script>
 </body>

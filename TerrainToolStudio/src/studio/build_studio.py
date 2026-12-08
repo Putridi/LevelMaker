@@ -70,7 +70,9 @@ open(os.path.join(HERE, 'studio.ico'), 'wb').write(head + blobs)
 ICON = '<link rel="icon" type="image/png" href="data:image/png;base64,%s">' % base64.b64encode(png(64)).decode()
 
 # ---- the pages ----
-css, js, dock = read(HERE + '/shell.css'), read(HERE + '/shell.js'), read(HERE + '/dock.js')
+css, js, dock, kit = read(HERE + '/shell.css'), read(HERE + '/shell.js'), read(HERE + '/dock.js'), read(HERE + '/studio.js')
+# the dialogs in dock.js and studio.js are plain script; they must not close the page's own script block
+assert '</script' not in dock and '</script' not in kit
 LAYOUT = '''<h2 id="studio">The editor layout</h2>
 <p>Terrain Tool Studio arranges the tool like a game engine editor. Where the rest of this guide mentions a section of the old sidebar, find it under the mode listed here.</p>
 <table>
@@ -141,13 +143,22 @@ EDITIONS = [('er2', 'Easy Red 2', 'ER2-Terrain-Tool', 'ER2 Terrain Tool.html'),
             ('squad', 'Squad SDK', 'Squad-Terrain-Tool', 'Squad Terrain Tool.html'),
             ('unreal', 'Unreal Engine 4 / 5', 'Unreal-Terrain-Tool', 'Unreal Terrain Tool.html')]
 files = ['index.html']
-write(OUT + '/index.html', read(HERE + '/index.html').replace('<!--ICON-->', ICON))
+write(OUT + '/index.html', read(HERE + '/index.html').replace('<!--ICON-->', ICON).replace('/*STUDIO*/', kit))
 for key, label, folder, name in EDITIONS:
     s = read(f'src/editions/{folder}/{name}')
     a = s.index('</head>')
     s = s[:a] + ICON + '\n<style>\n' + css + '</style>\n' + s[a:]
     b = s.rindex('</body>')
-    s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n<script>\n%s</script>\n" % (key, label, key, dock, js) + s[b:]
+    s = s[:b] + "<script>window.STUDIO={key:'%s',label:'%s',guide:'guide_%s.html'}</script>\n<script>\n%s</script>\n<script>\n%s</script>\n<script>\n%s</script>\n" % (key, label, key, dock, kit, js) + s[b:]
+    # a project file says which edition saved it, so a double-clicked file opens in the right one
+    app = 'er2terrain' if key == 'er2' else 'ohdterrain'
+    old = "const meta={app:'%s',version:4," % app
+    assert s.count(old) == 1, key
+    s = s.replace(old, "const meta={app:'%s',version:4,edition:'%s'," % (app, key))
+    # the cursor readout in the status bar uses the units chosen in Preferences
+    old = "if(p)$('info').textContent=`${Math.round(p[0]*cellM())} m, ${Math.round(p[1]*cellM())} m · height ${(getH(...p)*maxH()).toFixed(1)} m ("
+    assert s.count(old) == 1, key
+    s = s.replace(old, "if(p)$('info').textContent=`${Studio.len(p[0]*cellM(),0)}, ${Studio.len(p[1]*cellM(),0)} · height ${Studio.len(getH(...p)*maxH())} (")
     write(f'{OUT}/{key}.html', s)
     g = read(f'src/editions/{folder}/User Guide.html')
     mark = '<h2 id="start">'
@@ -169,7 +180,7 @@ lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'
 _py = read(os.path.join(HERE, '..', '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'))
 _col = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
 assert '`' not in _col and '${' not in _col and chr(92) not in _col
-page = read(HERE + '/maker.html').replace('/*DOCK*/', dock).replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
+page = read(HERE + '/maker.html').replace('/*DOCK*/', dock).replace('/*STUDIO*/', kit).replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))

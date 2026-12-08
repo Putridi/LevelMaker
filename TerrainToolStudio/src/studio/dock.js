@@ -263,7 +263,7 @@ const css=`
 body.dk-dragging,body.dk-dragging *{cursor:grabbing!important;user-select:none!important}
 `;
 const style=document.createElement('style');style.textContent=css+`
-.dk-ask{position:fixed;inset:0;z-index:100001;background:#0009;display:flex;align-items:center;justify-content:center}
+.dk-ask{position:fixed;inset:0;z-index:100030;background:#0009;display:flex;align-items:center;justify-content:center}
 .dk-ask>div{background:#242424;border:1px solid #3d3d3d;border-radius:6px;box-shadow:0 18px 50px #000;width:min(460px,92vw);padding:16px 18px;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif}
 .dk-ask p{margin:0 0 10px;white-space:pre-wrap;line-height:1.45;color:#ddd}
 .dk-ask input,.dk-ask textarea{width:100%;box-sizing:border-box;background:#0f0f0f;border:1px solid #3d3d3d;border-radius:3px;color:#eee;padding:6px 8px;font:inherit}

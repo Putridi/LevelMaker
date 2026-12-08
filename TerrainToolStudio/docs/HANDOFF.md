@@ -100,4 +100,50 @@ Test status at last full run: see the end of this file.
 - **Text questions inside the page (`askText`):** Electron does not support `window.prompt()` (it returns null at once), so every naming prompt in the desktop app silently did nothing: Save as piece, folders, rename, prefab, Array, Send to terrain library, Save to content browser, OBJ import. They now use `askText(question, default)` from `dock.js` (a Promise; in-page dialog). Fixed in `maker.html`, `shell.js`, `sites.js`. Checked in the browser (Chromium) only.
 
 
+## Professional pass: start screen, tabs, search, guided export, problems, desktop (latest)
+- **Shared kit `src/studio/studio.js`** (global `Studio`), injected into every edition by `build_studio.py`, at `/*STUDIO*/` in `maker.html` and `index.html`. It provides:
+  - commands with icons and shortcut keys (`Studio.menuSource`, `keyOf`, `tip`);
+  - the Ctrl+K search (`openPalette`, sources from `Studio.source`);
+  - the Preferences window (UI size, units, autosave, export folder, start-up, updates, shortcut editor; `studioPrefs`);
+  - progress with Cancel (`Studio.task`, `job`);
+  - the Problems list (`probs`);
+  - the guided export window (`Studio.wizard`);
+  - recent projects with thumbnails (`Studio.recent`, IndexedDB);
+  - modals, and a small toast for pages that have none.
+- **Tab host `src/studio/index.html`**: the start screen offers Continue, Recent, Tools and Templates (maps per game, Building Maker starts). Tools open in tabs, one iframe each, named `studio-tab-<key>-<n>`; a tab's page loads only when first shown.
+  - Tabs come back after a restart (Preferences > start-up). A crash leaves `studioSession.running` set, so the next start offers the unsaved work back.
+  - Shortcuts: Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+W / Ctrl+Shift+H.
+  - Messages from a tool to the host: `hello`, `state` (title, dirty), `open`, `home`, `key`, `recent`, `closed`. From the host to a tool: `shown`, `hidden`, `openRecent`, `openFile`, `template`, `cmd`, `closing`. All are posted with target `'*'`, because pages run from file://.
+- **Building Maker checks** (`window.makerChecks`, in the frame block of `maker.html`):
+  - `floating(it)`: groups of pieces not connected to the ground. Clusters made only of lights, decals or rebar are skipped; so are things hung just under a ceiling.
+  - `routes(it)`: walk from the door, outside or spawn marker to every room on a 1 m grid, with doors open.
+  - `run()`: fills the Problems panel (triangles, pieces, floating, missing stairs or doors, walking result).
+  - Calibrated: no floating warnings in any style, intact or damaged; every example plan and interior is fully walkable.
+- **Guided export** (Export > Get it into Unreal…, and the button on the menubar): where it goes, then checks, then export, then import steps with ticks (`studioWizard:<page>:<target>`).
+- **Desktop** (`desktop/main.js`, new `desktop/preload.js` exposing `window.studioDesk` to the page and to every tab):
+  - system save/open dialogs; Ctrl+S saves back to the same file;
+  - export folder, with or without asking; a second export gets " (2)" rather than overwriting;
+  - file association for `.er2terrain`, `.ohdterrain`, `.ttsproj`; File > Open recent and the system's recent list; a second launch hands its file to the running window;
+  - window size and place remembered (not on a screen that is gone); settings written atomically;
+  - a crashed page reloads; closing with unsaved work asks first;
+  - taskbar progress; auto-update from the `studio-latest` release (see `docs/RELEASES.md`; on a Mac it only offers the download page).
+- **Releases**: `release-studio.yml` versions branch builds as `major.minor.run_number` and uploads `latest*.yml` and `.blockmap` files. Windows signing is optional, through Azure Trusted Signing or a `.pfx` in secrets. See `docs/RELEASES.md`. No certificate has been bought, so nothing is signed yet.
+- **Fixed on the way:**
+  - search rows showed "null" where a command had no key;
+  - ER2 export crashed ("slow is not defined");
+  - bunker crates floated;
+  - the second room of the Russian house with an extension had the wrong size;
+  - dialogs opened behind the wizard;
+  - the toast sat behind windows;
+  - Escape went to the wrong frame;
+  - the start screen's messages went nowhere;
+  - the "Check for updates" search result showed nothing;
+  - on a Mac, a menu command after closing the window would have hit a destroyed window.
+- **Tests:**
+  - `run_tests.js` suites `studio kit: search, preferences, problems, wizard` and `studio host: tabs, start screen, recent` (22 checks, headless Chromium).
+  - `tests/desktop_tests.js` drives the real Electron program (32 checks: bridge, menus, export folder, Ctrl+S, recent, open-file, second launch, crash reload, window placement, close with unsaved work). It ran here under xvfb on Linux.
+  - Auto-update was tested end to end on Linux: a packaged 1.1.5 AppImage updated itself to a "1.1.6" served locally.
+  - **Not tested:** the Windows installer, Windows file association, jump list, Windows auto-update, any signing, and the Mac build.
+
+
 Test status: full suite 192 of 192 before the last small shell changes (help headings, layer chip tick); after them the `pages`, `terrain` (61) and new `dockable layout and help page` (17) suites pass. Total checks now 209. The dock and the in-page dialogs were checked in headless Chromium only, **not yet in the Electron desktop app**.

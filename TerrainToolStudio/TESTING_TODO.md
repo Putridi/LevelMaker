@@ -15,6 +15,19 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Squad SDK and Unreal Engine 4/5 are separate cards on the main menu; Squad export names say `_Squad_`.
 - [ ] New presets (37 templates, new room types, 7 themes) look right.
 
+## 1b. Start screen, tabs and the desktop program (Windows)
+- [ ] The installer runs; the program opens on the start screen (Continue / Recent / Tools / Templates).
+- [ ] Open two tools: they are tabs; Ctrl+Tab switches, Ctrl+W closes, a tab with unsaved work asks first.
+- [ ] Close and reopen the program: the tabs come back (Preferences > start-up "Continue").
+- [ ] Save a Building Maker project, then double-click the `.ttsproj` file in Explorer: it opens in the program (also with the program already open).
+- [ ] File > Open recent, and right-click the taskbar icon: the project is listed.
+- [ ] Ctrl+K search finds commands in every tool; shortcuts can be changed in Preferences > Keyboard.
+- [ ] Preferences > export folder with "do not ask": exports land there; a second export is called "(2)".
+- [ ] Export > Get it into Unreal… (guided): the check, export and import steps make sense for Unreal, OHD and Squad.
+- [ ] Problems panel (Building Maker): warnings click through to the building; "Check walking" finishes.
+- [ ] Auto-update: install one build from `studio-latest`, push a change, wait for the new build, start the program: after a short while it asks to restart, and the new version number shows in Help > About.
+- [ ] Windows SmartScreen warns (not signed yet); "More info > Run anyway" works.
+
 ## 2. Export
 - [ ] Set "Unreal content folder (inside your mod)" to `/Game/<Mod>/Maps/Environment`, then Export > Save landscape pack.
 - [ ] The zip has: heightmap, import_settings.txt, albedo.png, layers/ (`*.png`, `*.r8`, layers.json with colors + independent), foliage_instances.json, foliage_meshes/, content_folder.txt, and (OHD/Squad editions only) sdk.txt.

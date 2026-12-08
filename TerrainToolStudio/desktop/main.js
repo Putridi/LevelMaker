@@ -1,5 +1,5 @@
 // Terrain Tool Studio as a desktop program: one window, no browser toolbars, saves and opens through the system's own dialogs.
-const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, screen } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -7,7 +7,9 @@ const fs = require('fs');
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 const loadState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { return {}; } };
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// a second copy started with a file hands it to the running one (see 'second-instance') and stops
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
 // use the graphics card (Direct3D 11 on Windows) even on drivers Chromium is cautious about
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
@@ -15,7 +17,9 @@ app.commandLine.appendSwitch('enable-gpu-rasterization');
 // ----- Unreal plugin: copy the bundled plugin folder into an engine, SDK or project of the user's choice -----
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
 const loadSettings = () => { try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch (e) { return {}; } };
-const saveSettings = o => { try { fs.writeFileSync(settingsFile, JSON.stringify({ ...loadSettings(), ...o })); } catch (e) {} };
+// written to a temporary file and renamed, so a crash or power cut never leaves a half-written settings file
+const writeSafe = (file, text) => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); };
+const saveSettings = o => { try { writeSafe(settingsFile, JSON.stringify({ ...loadSettings(), ...o })); } catch (e) {} };
 const pluginSource = () => [path.join(process.resourcesPath || '', 'plugin', 'TerrainToolStudio'), path.join(__dirname, 'plugin', 'TerrainToolStudio')].find(p => fs.existsSync(p));
 // the chosen folder can be a project (has a .uproject), an engine or SDK root (has Engine/Plugins), or a Plugins folder itself
 function pluginTarget(dir) {
@@ -89,51 +93,211 @@ async function installNative() {
   spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), engine, project], { detached: true, stdio: 'ignore' }).unref();
 }
 
-let win;
+let win, pageReady = false;
+const pending = [];
+// a command for whichever tab is in front; the start screen (index.html) passes it on
+const send = (id, arg) => {
+  if (win && !win.isDestroyed() && pageReady) return win.webContents.send('studio-command', id, arg);
+  pending.push([id, arg]);
+  if ((!win || win.isDestroyed()) && app.isReady()) create(); // a Mac keeps running with no window
+};
+
+// ----- project files: opened from the system (double-click, Open with, the command line) -----
+const PROJECT = /\.(er2terrain|ohdterrain|ttsproj)$/i;
+const READABLE = /\.(er2terrain|ohdterrain|ttsproj|json|png|jpe?g)$/i;
+function remember(file) {
+  try { app.addRecentDocument(file); } catch (e) {}
+  const list = [file, ...(loadSettings().recent || []).filter(f => f !== file)].slice(0, 10);
+  saveSettings({ recent: list, lastDir: path.dirname(file) });
+  menu();
+}
+async function readFor(file) {
+  const data = await fs.promises.readFile(file);
+  if (PROJECT.test(file)) remember(file); else saveSettings({ lastDir: path.dirname(file) });
+  return { path: file, name: path.basename(file), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
+}
+async function openPath(file) {
+  try { send('openFile', await readFor(file)); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } }
+  catch (e) { dialog.showMessageBox(win, { type: 'error', message: 'Could not open ' + path.basename(file), detail: String(e.message || e) }); }
+}
+const fileArg = argv => argv.slice(1).find(a => PROJECT.test(a) && fs.existsSync(a));
+app.on('open-file', (e, file) => { e.preventDefault(); if (app.isReady()) openPath(file); else app.once('ready', () => setTimeout(() => openPath(file), 1500)); });
+
+// ----- what the pages may ask for (see preload.js) -----
+ipcMain.on('studio-version', e => { e.returnValue = app.getVersion(); });
+const unique = file => { if (!fs.existsSync(file)) return file; const ext = path.extname(file), base = file.slice(0, -ext.length); for (let i = 2; ; i++) { const f = `${base} (${i})${ext}`; if (!fs.existsSync(f)) return f; } };
+ipcMain.handle('studio-save', async (e, o) => {
+  const st = loadSettings(), folder = st.exportDir && fs.existsSync(st.exportDir) ? st.exportDir : null;
+  let file = o.path && PROJECT.test(o.path) ? o.path : null;
+  if (!file) {
+    if (o.export && folder && st.exportAsk === false) file = unique(path.join(folder, o.name));
+    else {
+      const r = await dialog.showSaveDialog(win, { defaultPath: path.join((o.export && folder) || st.lastDir || app.getPath('documents'), o.name), filters: [...(o.filters || []), { name: 'All files', extensions: ['*'] }] });
+      if (r.canceled || !r.filePath) return null;
+      file = r.filePath;
+    }
+  }
+  await fs.promises.writeFile(file, Buffer.from(o.data));
+  if (PROJECT.test(file)) remember(file); else saveSettings({ lastDir: path.dirname(file) });
+  return { path: file, name: path.basename(file) };
+});
+ipcMain.handle('studio-open', async (e, o) => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: (o && o.filters) || [], defaultPath: loadSettings().lastDir || undefined });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return readFor(r.filePaths[0]);
+});
+// only project and picture files, so a page cannot read anything else on the computer
+ipcMain.handle('studio-read', async (e, file) => { if (typeof file !== 'string' || !READABLE.test(file)) return null; try { return await readFor(file); } catch (err) { return null; } });
+ipcMain.on('studio-recent', (e, file) => { if (typeof file === 'string' && PROJECT.test(file)) remember(file); });
+ipcMain.on('studio-zoom', (e, f) => { const z = Math.max(.5, Math.min(3, +f || 1)); if (win) win.webContents.setZoomFactor(z); saveSettings({ zoom: z }); });
+ipcMain.on('studio-settings', (e, o) => { if (o && typeof o === 'object') saveSettings({ exportDir: String(o.exportDir || ''), exportAsk: o.exportAsk !== false, updates: o.updates !== false }); });
+ipcMain.handle('studio-folder', async (e, cur) => { const r = await dialog.showOpenDialog(win, { title: 'Where should exports go?', properties: ['openDirectory', 'createDirectory'], defaultPath: cur || undefined }); return r.canceled ? null : r.filePaths[0]; });
+ipcMain.on('studio-progress', (e, f) => { if (win) win.setProgressBar(f < 0 ? -1 : f > 1 ? 2 : f); });
+ipcMain.handle('studio-update', (e, manual) => checkUpdates(manual));
+ipcMain.handle('studio-plugin-info', () => ({ python: !!pluginSource(), native: !!nativeSource(), folder: loadSettings().pluginDir || '' }));
+ipcMain.on('studio-install-plugin', () => installPlugin());
+
+// ----- updates: new versions come from the "studio-latest" release on GitHub (see docs/RELEASES.md) -----
+let updater = null;
+try { updater = require('electron-updater').autoUpdater; } catch (e) { updater = null; }
+let updateNote = '';
+// a Mac only installs updates for a signed program, so there the check just offers the download page
+const RELEASE_PAGE = 'https://github.com/Putridi/LevelMaker/releases/tag/studio-latest';
+const selfInstall = process.platform !== 'darwin';
+let manualCheck = false;
+function offerDownload(v) {
+  if (!win) return;
+  dialog.showMessageBox(win, { type: 'info', buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1, title: 'New version',
+    message: 'Terrain Tool Studio ' + v + ' is out.', detail: 'Download it from the release page and install it over this one. Your settings and projects are kept.' })
+    .then(r => { if (r.response === 0) shell.openExternal(RELEASE_PAGE); });
+}
+function setupUpdates() {
+  if (!updater || !app.isPackaged) return;
+  updater.autoDownload = selfInstall; updater.autoInstallOnAppQuit = selfInstall;
+  updater.on('update-available', i => { updateNote = 'Version ' + i.version + (selfInstall ? ' is downloading.' : ' is on the release page.'); if (!selfInstall && !manualCheck) offerDownload(i.version); });
+  updater.on('update-not-available', () => { updateNote = 'You have the newest version.'; });
+  updater.on('error', err => { updateNote = 'Could not check for updates: ' + String(err && err.message || err).split('\n')[0]; });
+  updater.on('update-downloaded', i => {
+    updateNote = 'Version ' + i.version + ' is ready. It installs when you close the program.';
+    dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 1, cancelId: 1, title: 'Update ready',
+      message: 'Terrain Tool Studio ' + i.version + ' is ready to install.', detail: 'Restart now, or carry on: it installs when you close the program. Save your work first.' })
+      .then(r => { if (r.response === 0) updater.quitAndInstall(); });
+  });
+  if (loadSettings().updates !== false) setTimeout(() => updater.checkForUpdates().catch(() => {}), 10000);
+}
+async function checkUpdates(manual) {
+  if (!updater) return { text: 'Updates are not part of this build.' };
+  if (!app.isPackaged) return { text: 'Updates work in the installed program, not when it is run from the source folder.' };
+  manualCheck = true;
+  try {
+    const r = await updater.checkForUpdates();
+    const v = r && r.updateInfo && r.updateInfo.version;
+    const newer = r && r.isUpdateAvailable !== undefined ? r.isUpdateAvailable : !!(v && v !== app.getVersion());
+    const text = !newer ? 'You have the newest version (' + app.getVersion() + ').'
+      : selfInstall ? 'Version ' + v + ' is downloading. You are asked to restart when it is ready.' : 'Version ' + v + ' is on the release page.';
+    // on a Mac a newer version always offers the download page; the menu also says when there is nothing new
+    if (newer && !selfInstall && manual) offerDownload(v); else if (manual === 'menu') dialog.showMessageBox(win, { type: 'info', message: text });
+    return { text };
+  } catch (e) {
+    const text = 'Could not check: ' + String(e.message || e).split('\n')[0];
+    if (manual === 'menu') dialog.showMessageBox(win, { type: 'warning', message: text });
+    return { text };
+  } finally { manualCheck = false; }
+}
+
+// the saved size and place, but not the place if that screen is gone (a laptop away from its monitor): then centred
+function placement() {
+  const st = loadState(), o = { width: st.width > 200 ? st.width : 1480, height: st.height > 150 ? st.height : 920, max: !!st.max };
+  if (!Number.isFinite(st.x) || !Number.isFinite(st.y)) return o;
+  const seen = screen.getAllDisplays().some(d => { const a = d.workArea; return st.x + 100 < a.x + a.width && st.x + o.width - 100 > a.x && st.y >= a.y - 20 && st.y + 40 < a.y + a.height; });
+  return seen ? { ...o, x: st.x, y: st.y } : o;
+}
 function create() {
-  const st = loadState();
+  const st = placement();
   win = new BrowserWindow({
-    width: st.width || 1480, height: st.height || 920, x: st.x, y: st.y, minWidth: 900, minHeight: 600,
+    width: st.width, height: st.height, x: st.x, y: st.y, minWidth: 900, minHeight: 600,
     title: 'Terrain Tool Studio', backgroundColor: '#111111', show: false,
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
+    // the preload runs in every tab (iframe) too, so each tool can save and open through the system dialogs
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js'), nodeIntegrationInSubFrames: true }
   });
   if (st.max) win.maximize();
+  win.on('closed', () => { win = null; pageReady = false; });
   win.once('ready-to-show', () => { win.show(); setTimeout(askPluginOnce, 1200); });
+  win.webContents.on('did-start-loading', () => { pageReady = false; });
+  win.webContents.on('did-finish-load', () => {
+    const z = loadSettings().zoom; if (z) win.webContents.setZoomFactor(z);
+    setTimeout(() => { pageReady = true; for (const [id, arg] of pending.splice(0)) send(id, arg); }, 600);
+  });
+  const first = fileArg(process.argv);
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  if (first) openPath(first);
   // the editor warns before you leave with unsaved work; show that as a normal dialog
   win.webContents.on('will-prevent-unload', e => {
     const leave = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Stay', 'Leave'], defaultId: 0, cancelId: 0, title: 'Unsaved changes', message: 'You have changes that are not saved to a file.', detail: 'They are kept in the automatic backup, and File > Recover brings them back. Leave anyway?' });
     if (leave === 1) e.preventDefault();
   });
+  // if a page crashes, load the program again: the start screen offers the unsaved work back
+  win.webContents.on('render-process-gone', (e, d) => { if (d.reason !== 'clean-exit') setTimeout(() => { if (win && !win.isDestroyed()) win.loadFile(path.join(__dirname, 'app', 'index.html')); }, 500); });
   // links to websites open in the normal browser, everything else stays in the program
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (/^https?:/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.on('will-frame-navigate', e => { if (/^https?:/.test(e.url) && !e.isMainFrame) { e.preventDefault(); shell.openExternal(e.url); } });
+  // exports saved with the browser's download go to the export folder from Preferences
+  win.webContents.session.on('will-download', (e, item) => {
+    const s = loadSettings(), folder = s.exportDir && fs.existsSync(s.exportDir) ? s.exportDir : null;
+    if (folder && s.exportAsk === false) item.setSavePath(unique(path.join(folder, item.getFilename())));
+    else item.setSaveDialogOptions({ defaultPath: path.join(folder || s.lastDir || app.getPath('downloads'), item.getFilename()) });
+    item.once('done', (ev, state) => { if (state === 'completed') { try { saveSettings({ lastDir: path.dirname(item.getSavePath()) }); } catch (err) {} } });
+  });
   win.on('close', () => {
-    try { const b = win.getNormalBounds(); fs.writeFileSync(stateFile, JSON.stringify({ ...b, max: win.isMaximized() })); } catch (e) {}
+    try { const b = win.getNormalBounds(); writeSafe(stateFile, JSON.stringify({ ...b, max: win.isMaximized() })); } catch (e) {}
   });
 }
 
 function menu() {
-  const mac = process.platform === 'darwin';
+  const mac = process.platform === 'darwin', cmd = (id, arg) => () => send(id, arg);
+  const recent = (loadSettings().recent || []).filter(f => fs.existsSync(f));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
-    { label: '◂ Main menu', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
-    { label: 'Studio', submenu: [
-      { label: 'Main menu (choose a tool)', accelerator: 'CmdOrCtrl+Shift+H', click: () => win && win.loadFile(path.join(__dirname, 'app', 'index.html')) },
-      { label: 'Install Unreal plugin...', click: () => installPlugin() },
-      { label: 'Unreal / SDK setup guide', click: () => win && win.loadFile(path.join(__dirname, 'app', 'setup.html')) },
-      { label: 'Install native Unreal plugin (builds it for you)...', click: () => installNative() },
+    { label: 'File', submenu: [
+      { label: 'Start screen', accelerator: 'CmdOrCtrl+Shift+H', click: cmd('home') },
+      { label: 'Open...', accelerator: 'CmdOrCtrl+O', click: cmd('open') },
+      { label: 'Open recent', submenu: recent.length ? [...recent.map(f => ({ label: path.basename(f), sublabel: path.dirname(f), click: () => openPath(f) })), { type: 'separator' }, { label: 'Clear the list', click: () => { saveSettings({ recent: [] }); try { app.clearRecentDocuments(); } catch (e) {} menu(); } }] : [{ label: 'No recent projects', enabled: false }] },
+      { label: 'Save', accelerator: 'CmdOrCtrl+S', click: cmd('save') },
+      { label: 'Save as...', accelerator: 'CmdOrCtrl+Shift+S', click: cmd('saveAs') },
+      { type: 'separator' },
+      { label: 'Get it into the game (guided export)...', click: cmd('wizard') },
+      { type: 'separator' },
+      { label: 'Close tab', accelerator: 'CmdOrCtrl+W', click: cmd('closeTab') },
+      { label: 'Next tab', accelerator: 'Ctrl+Tab', click: cmd('nextTab') },
+      { label: 'Previous tab', accelerator: 'Ctrl+Shift+Tab', click: cmd('prevTab') },
+      { type: 'separator' },
+      { label: 'Preferences...', accelerator: 'CmdOrCtrl+,', click: cmd('prefs') },
       { type: 'separator' }, mac ? { role: 'close' } : { role: 'quit' } ] },
     { role: 'editMenu' },
-    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
-    { role: 'windowMenu' }
+    { label: 'View', submenu: [{ label: 'Search commands and settings...', accelerator: 'CmdOrCtrl+K', click: cmd('palette') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
+    { label: 'Unreal', submenu: [
+      { label: 'Install Unreal plugin...', click: () => installPlugin() },
+      { label: 'Install native Unreal plugin (builds it for you)...', click: () => installNative() },
+      { label: 'Unreal / SDK setup guide', click: cmd('go', 'setup.html') } ] },
+    { role: 'windowMenu' },
+    { label: 'Help', submenu: [
+      { label: 'Help for this tool', accelerator: 'F1', click: cmd('help') },
+      { label: 'Keyboard shortcuts...', click: cmd('prefs') },
+      { label: 'Check for updates...', click: () => checkUpdates('menu') },
+      { type: 'separator' },
+      { label: 'About Terrain Tool Studio', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Terrain Tool Studio ' + app.getVersion(), detail: 'Unofficial tools for Easy Red 2, Operation: Harsh Doorstop, Squad and Unreal Engine maps. Not affiliated with any game or engine maker.' + (updateNote ? '\n\n' + updateNote : '') }) } ] }
   ]));
 }
 
 app.whenReady().then(() => {
-  menu(); create();
+  if (!primary) return;
+  menu(); create(); setupUpdates();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) create(); });
 });
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (e, argv) => {
+  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  const f = fileArg(argv); if (f) openPath(f);
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
