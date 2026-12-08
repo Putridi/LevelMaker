@@ -3,6 +3,7 @@
 #  - Objectives get a capture order; the line of play joins them in order on the map.
 #  - Team main bases (main1, main2): areas the other team must not spawn in or need to cross.
 #  - Gameplay checks in the Team balance panel, and gameplay.json beside markers.csv in every export.
+import json
 path = 'er2-terrain-tool.html'
 s = open(path, encoding='utf-8', newline='').read()
 crlf = '\r\n' in s
@@ -39,7 +40,9 @@ rep("    if(k.radius>0)for(let i=0;i<32;i++){const a=i/32*6.2832;post(x+Math.cos
     "    else if(k.radius>0)for(let i=0;i<32;i++){const a=i/32*6.2832;post(x+Math.cos(a)*k.radius,y+Math.sin(a)*k.radius,size*.9,size*.6,t.colour)}}")
 # exports
 rep("const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()]]:[];",
-    "const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()],[dir+'gameplay.json',gameplayJSON()]]:[];\n"
+    "const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()],[dir+'gameplay.json',gameplayJSON()],[dir+'gameplay_setup.py',GAMEPLAY_SCRIPT]]:[];\n"
+    "// the Unreal script that reads gameplay.json (src/gameplay_setup.py)\n"
+    "const GAMEPLAY_SCRIPT=" + json.dumps(open('src/gameplay_setup.py', encoding='utf-8').read().replace('\r\n', '\n')).replace('</', '<\\/') + ";\n"
     r"""// objectives with a capture order, in that order
 const playLine=()=>features.markers.filter(k=>k.kind==='objective'&&k.order>0).sort((a,b)=>a.order-b.order);
 function objectiveHint(){const L=playLine();return L.length?'Line of play: '+L.map(k=>k.order+'. '+k.name).join(' → '):'Give objectives a capture order to draw the line of play between them.'}
@@ -64,6 +67,15 @@ function gameplayJSON(){const m=mapM(),mh=maxH(),cm=v=>+((v-m/2)*100).toFixed(1)
   return JSON.stringify({map_size_m:m,origin:'middle of the map',teams:[1,2].map(n=>({team:n,spawns:features.markers.filter(k=>k.kind==='spawn'+n).map(pt),main_bases:features.markers.filter(k=>k.kind==='main'+n).map(pt)})),
     vehicles:features.markers.filter(k=>k.kind==='vehicle').map(pt),objectives:features.markers.filter(k=>k.kind==='objective').map(k=>({...pt(k),order:k.order||0})),
     play_area:features.areas.map(a=>a.pts.map(q=>[cm(q[0]*m),cm(q[1]*m)])),balance:B,checks:gameplayChecks()},null,1)+'\n'}""")
+# the level READ ME says how to set up the match
+rep("""as actors, and adds plants and rocks as foliage.\n""",
+    """as actors, and adds plants and rocks as foliage.
+
+GAMEPLAY (if you placed spawns, objectives or a play area): run gameplay_setup.py the same way.
+It places Player Starts, trigger volumes for main bases and objectives (sized like the zones you
+drew, tagged with team and capture order), vehicle points and play area corners, all under
+TerrainTool/Gameplay, and lists any gameplay problems the terrain tool found.
+""")
 # checks in the Team balance panel
 rep("  rows.push(para('Click an objective on the map to show only its routes. Drag spawns and objectives to try other places.'),",
     "  {const C=gameplayChecks();rows.push(head('Gameplay checks'));if(!C.length)rows.push(para('No problems found: zones do not overlap, no spawn sits in an enemy main base, and the capture order is complete.'));else for(const t of C){const p=para(t);p.style.color='#ffb05c';rows.push(p)}}\n"

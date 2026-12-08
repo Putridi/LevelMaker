@@ -300,7 +300,7 @@ label b:empty{display:none}
 </details>
 
 <details open><summary>Roads, buildings and walls</summary>
-<div class="grid" data-tools><button data-t="froad">Road / track</button><button data-t="fwall">Wall / fence</button><button data-t="fsel">Select / move</button><button data-t="fhouse">Building</button><button data-t="fvillage">Village</button><button data-t="fsite">Site</button><button data-t="fgarage">Garages</button><button data-t="fdetail">Street details</button><button data-t="fdamage">Damage brush</button><button data-t="fbridge">Bridge</button><button data-t="ftrench">Trenches</button><button data-t="ffield">Fields</button><button data-t="fcity">City</button><button data-t="fforest">Forest</button><button data-t="fbase">Military base</button></div>
+<div class="grid" data-tools><button data-t="froad">Road / track</button><button data-t="fwall">Wall / fence</button><button data-t="fdam">Dam</button><button data-t="fsel">Select / move</button><button data-t="fhouse">Building</button><button data-t="fvillage">Village</button><button data-t="fsite">Site</button><button data-t="fgarage">Garages</button><button data-t="fdetail">Street details</button><button data-t="fdamage">Damage brush</button><button data-t="fbridge">Bridge</button><button data-t="ftrench">Trenches</button><button data-t="ffield">Fields</button><button data-t="fcity">City</button><button data-t="fforest">Forest</button><button data-t="fbase">Military base</button></div>
 <h3>Planning</h3>
 <div class="grid" data-tools><button data-t="fmark">Spawns / objectives</button><button data-t="fbound">Play boundary</button><button data-t="fbalance">Team balance</button><button data-t="flos">Sightline check</button></div>
 <div id="ffields"></div>
@@ -3283,10 +3283,10 @@ const defaultOpt=()=>({road:{...PATHS.road},track:{...PATHS.track},path:{...PATH
   plots:defaultPlots(),newRoadHouses:'none',trench:defaultTrench(),bridge:{style:'stone',width:7,arch:.8,thick:.9,rail:'solid',piers:12,lift:0},
   detail:DET.defaults(),garage:{align:true,angle:0,bays:10,lane:6,passage:4,density:.95,heightVar:.3,damage:0,paved:true,wall:'concrete',seed:5},site:{kind:'dock',size:1,seed:3,angle:0,lib:'',density:1,jitter:0,damage:0,roads:true,fences:true},village:{ruin:0,fields:false,fieldReach:90,place:'line',branchLen:80,layout:'plots',branches:2,style:'europe',density:.7,setback:3,walls:'style',margin:4,yardH:1.6,streets:true,scatter:true,maxSlope:16,blend:5,seed:7,join:true}});
 let features=emptyFeatures(),opt=defaultOpt(),draft=null,sel=null,drag=null;
-const FEATURE_TOOLS=['fdamage','fsel','froad','fwall','fhouse','fvillage','fsite','fgarage','fdetail','fbridge','ftrench','ffield','fcity','fforest','fbase','fmark','fbound','flos','fbalance'];
+const FEATURE_TOOLS=['fdamage','fsel','froad','fwall','fdam','fhouse','fvillage','fsite','fgarage','fdetail','fbridge','ftrench','ffield','fcity','fforest','fbase','fmark','fbound','flos','fbalance'];
 function ringTool(){return tool==='fdamage'||tool==='fvillage'&&opt.village.place==='circle'}
 Object.assign(hints,{fcity:'Click corners round the city, or drag to paint its edge. Right-click to finish; it closes itself.',fforest:'Click corners round the wood, or drag to paint its edge. Right-click to finish; it closes itself.',fbase:'Click to place a base. It turns to face a nearby road and links its gate to it.',fmark:'Click to place a spawn, objective or vehicle marker.',fbound:'Click corners round the play area, or drag, then right-click.',flos:'Click where you stand, then what you want to see.',fbalance:'Compares how long each team takes to reach every objective. Drag spawns and objectives to balance them.'});
-Object.assign(hints,{fdamage:'Brush across buildings to damage them: stronger in the middle of the brush. Shift-drag repairs. The Radius slider ([ and ]) sets the brush size.',fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',
+Object.assign(hints,{fdam:'Click across a valley from one side to the other, or drag to paint the line, then right-click. Move the mouse down to make the water deeper and click to set it.',fdamage:'Brush across buildings to damage them: stronger in the middle of the brush. Shift-drag repairs. The Radius slider ([ and ]) sets the brush size.',fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',
   froad:'Click points, or hold and drag to paint the line, on either view. Right-click to finish. Backspace removes a point, Esc cancels.',
   fwall:'Click corners, or hold and drag to paint the line. Right-click to finish where you are. Click the first point to close a loop.',
   fhouse:'Click to place one block-out building.',ffield:'Click corners round the farmland, or drag to paint its edge. Right-click to finish; it closes itself.',ftrench:'Click points or drag to paint the front line, then right-click. A support line, links and wire are added.',fbridge:'Click one bank, then the other (more points make a curve), then right-click. It can go straight over a road that crosses water.',fvillage:'Click points or drag to paint the main street, then right-click. Or switch Placement to a circle.',fdetail:'Click corners round an area, or drag to paint its edge. Right-click to finish: the roads inside fill with cars, lamps, benches, bins and more. Or cover the whole map.',fgarage:'Click corners round an area, or drag to paint its edge. Right-click to finish: it fills with rows of lock-up garages.',fsite:'Click the map to place a site, or set How to place it to Draw its area and click corners round it (right-click finishes). Pick which site on the left.'});
@@ -4062,6 +4062,146 @@ function shell(p,r){
 /* --- block-out pieces, shared by the 3D view and the exports --- */
 // Each piece is a box (or gable roof) of length x depth x height in metres. z0 and z1 are the ground
 // heights (0 to 1) at its two ends, so walls follow slopes; lift raises it above that ground.
+/* --- dams: drawn across a valley like a wall line, then dragged down to set how deep the water behind them is ---
+   A dam is a wall of kind 'dam' with a style (w.style), the water depth at its deepest point (w.depth) and the
+   side that holds the water (worked out from the ground, w.flip turns it round). The reservoir behind it is
+   filled from the ground heights up to the water level and exported as flat water pieces with no collision. */
+const DAM_STYLES={
+  auto:{label:'Match the area around it'},
+  gravity:{label:'Concrete gravity dam (spillway in the middle)',max:120,board:1.5},
+  arch:{label:'Concrete arch dam (curves into the water)',max:180,board:1.5},
+  earth:{label:'Earth embankment with a rock face and spillway',max:60,board:2},
+  stone:{label:'Old stone dam with buttresses and a weir',max:35,board:1},
+  timber:{label:'Timber mill dam with a sluice gate',max:4,board:.4},
+  gabion:{label:'Gabion steps (rock in wire cages)',max:8,board:.5}};
+// which dam each area theme gets when the style is left on "Match the area"
+const THEME_DAM={soviet:'gravity',industrial:'gravity',europe:'arch',usa:'earth',usarural:'earth',village:'earth',oldtown:'stone',italy:'stone',sovietrural:'timber',mideast:'gabion',africa:'gabion',military:'gabion'};
+const isDam=w=>w&&w.kind==='dam'&&w.style!==undefined;
+function damStyle(w){
+  if(w.style&&w.style!=='auto'&&DAM_STYLES[w.style])return w.style;
+  let th='';try{const m=mapM(),c=w.pts.reduce((s,q)=>[s[0]+q[0]/w.pts.length,s[1]+q[1]/w.pts.length],[0,0]),r=500/m;
+    th=DET.themeOf({pts:[[c[0]-r,c[1]-r],[c[0]+r,c[1]-r],[c[0]+r,c[1]+r],[c[0]-r,c[1]+r]]})}catch(e){}
+  return THEME_DAM[th]||'earth'}
+const damMax=w=>DAM_STYLES[damStyle(w)].max;
+const DAMCACHE=new Map();
+// everything about one dam: its line in metres, ground, water and crest heights, which side holds the water, the reservoir
+function damPlan(w){
+  const style=damStyle(w),key=[featVersion,mapM(),maxH(),N,JSON.stringify(w.pts),w.depth,w.flip,style,w.water].join('|');
+  const old=DAMCACHE.get(w);if(old&&old.key===key)return old;
+  const m=mapM(),mh=maxH(),S=DAM_STYLES[style],depth=clamp(w.depth||8,1,S.max);
+  let line=spline(w.pts,style==='timber'||style==='gabion'?3:5);
+  const g=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh;
+  // the lowest ground along the line is the bottom of the valley
+  let lo=1e9,at=0;line.forEach((q,i)=>{const h=g(q);if(h<lo){lo=h;at=i}});
+  const i0=Math.max(0,at-1),i1=Math.min(line.length-1,at+1),tx=line[i1][0]-line[i0][0],ty=line[i1][1]-line[i0][1],tl=Math.hypot(tx,ty)||1,nx=-ty/tl,ny=tx/tl;
+  // water lies on the side where the valley floor is higher (upstream), unless turned round
+  const probe=s=>[20,45,80].reduce((t,d)=>t+g([line[at][0]+nx*d*s,line[at][1]+ny*d*s]),0);
+  let side=probe(1)>=probe(-1)?1:-1;if(w.flip)side=-side;
+  const water=lo+depth,crest=water+S.board,warn=[];
+  // an arch dam bows into the water across the part of the valley it closes
+  if(style==='arch'&&line.length>2){let i0=line.findIndex(q=>g(q)<crest),i1=line.length-1;while(i1>0&&g(line[i1])>=crest)i1--;
+    i0=Math.max(0,i0-1);i1=Math.min(line.length-1,i1+1);
+    const A=line[i0],B=line[i1],cx=B[0]-A[0],cy=B[1]-A[1],chord=Math.hypot(cx,cy);
+    if(chord>4){const bow=chord*.12,n=Math.max(8,Math.ceil(chord/5)),px=-cy/chord*side,py=cx/chord*side,arc=[];
+      for(let k=0;k<=n;k++){const t=k/n,b=4*t*(1-t)*bow;arc.push([A[0]+cx*t+px*b,A[1]+cy*t+py*b])}
+      line=line.slice(0,i0).concat(arc,line.slice(i1+1))}}
+  const ends=[g(line[0]),g(line[line.length-1])];
+  if(Math.min(...ends)<water)warn.push(`One end of the dam is ${(water-Math.min(...ends)).toFixed(1)} m below the water: the water would run round it. Draw the dam further up the valley sides, or make it shallower.`);
+  if((w.depth||8)>S.max)warn.push(`${S.label.split(' (')[0]} dams are at most ${S.max} m deep here; pick another style for deeper water.`);
+  const plan={key,style,line,lo,water,crest,depth,side,warn,cells:null};
+  if(w.water!==false)fillReservoir(plan);
+  DAMCACHE.set(w,plan);return plan}
+// the reservoir: every bit of ground below the water that can be reached from the water side without crossing the dam
+function fillReservoir(P){
+  const m=mapM(),mh=maxH(),k=Math.max(1,Math.ceil((N-1)/360)),G=Math.floor((N-1)/k)+1,cs=m/(G-1),h=new Float32Array(G*G),wall=new Uint8Array(G*G),wet=new Uint8Array(G*G);
+  for(let j=0;j<G;j++)for(let i=0;i<G;i++)h[j*G+i]=heightAtM(Math.min(m,i*cs),Math.min(m,j*cs))*mh;
+  // the dam itself is a barrier two cells thick
+  for(let s=0;s<P.line.length-1;s++){const a=P.line[s],b=P.line[s+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(cs*.4)));
+    for(let t=0;t<=n;t++){const x=lerp(a[0],b[0],t/n)/cs,y=lerp(a[1],b[1],t/n)/cs;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const i=Math.round(x)+di,j=Math.round(y)+dj;if(i>=0&&j>=0&&i<G&&j<G&&Math.abs(i-x)+Math.abs(j-y)<1.6)wall[j*G+i]=1}}}
+  const q=[],most=200000;let edge=false,n=0;
+  const seed=(x,y)=>{const i=Math.round(x/cs),j=Math.round(y/cs);if(i<0||j<0||i>=G||j>=G)return;const c=j*G+i;if(!wall[c]&&!wet[c]&&h[c]<P.water){wet[c]=1;q.push(c)}};
+  for(let s=0;s<P.line.length-1;s++){const a=P.line[s],b=P.line[s+1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l*P.side,ny=(b[0]-a[0])/l*P.side;for(const d of[cs*2.5,cs*4])seed((a[0]+b[0])/2+nx*d,(a[1]+b[1])/2+ny*d)}
+  while(q.length&&n<most){const c=q.pop();n++;const i=c%G,j=(c-i)/G;if(i===0||j===0||i===G-1||j===G-1)edge=true;
+    for(const d of[c-1,c+1,c-G,c+G]){if(d<0||d>=G*G||(d===c-1&&i===0)||(d===c+1&&i===G-1))continue;if(!wall[d]&&!wet[d]&&h[d]<P.water){wet[d]=1;q.push(d)}}}
+  if(edge)P.warn.push('The water reaches the edge of the map: the dam does not close the valley, or the water is deeper than the hills round it.');
+  if(n>=most)P.warn.push('The reservoir is very large; only part of it is filled.');
+  P.cells={G,cs,wet,count:n};P.area=n*cs*cs;
+  const under=features.buildings.filter(b=>{const i=Math.round(b.u*m/cs),j=Math.round(b.v*m/cs);return i>=0&&j>=0&&i<G&&j<G&&wet[j*G+i]}).length;
+  if(under)P.warn.push(`${under} building${under===1?' is':'s are'} under the water.`)}
+// pieces for every dam: the structure in its style, and the water behind it
+function damPieces(out,w,name,n){
+  const P=damPlan(w),mh=maxH(),m=mapM(),g=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh,style=P.style,L=P.line,Hd=P.crest-P.lo,tag={dam:n};
+  const C={gravity:'#a9aba6',arch:'#b4b5ae',earth:'#6f7d4c',stone:'#978d7b',timber:'#7a5c3e',gabion:'#8d8573'}[style];
+  const add=o=>out.push({shape:'box',name,colour:C,lift:0,...tag,...o});
+  // the water: one flat piece for every run of wet cells along a row
+  if(P.cells&&P.cells.count){const{G,cs,wet}=P.cells,z=P.water/mh;
+    for(let j=0;j<G;j++){let i=0;while(i<G){if(!wet[j*G+i]){i++;continue}const i0=i;while(i<G&&wet[j*G+i])i++;const i1=i-1;
+      out.push({shape:'box',name:name+'_Water',x:(i0+i1)/2*cs,y:j*cs,z0:z,z1:z,len:(i1-i0+1)*cs+.05,depth:cs+.05,height:.15,lift:-.15,yaw:0,colour:'#3f6f8c',nocol:1,dam:n})}}}
+  let total=0;const run=[0];for(let s=1;s<L.length;s++){total+=Math.hypot(L[s][0]-L[s-1][0],L[s][1]-L[s-1][1]);run.push(total)}
+  // where the spillway or weir goes: the middle of the dam for concrete and stone, near one end for earth
+  const spill=s=>{const d=(run[s]+run[s+1])/2;if(style==='gravity'||style==='stone'||style==='timber')return Math.abs(d-total/2)<Math.max(4,total*.07);return false};
+  let lastLamp=-1e9,lastBut=-1e9,spillSeg=-1;
+  for(let s=0;s<L.length-1;s++){
+    const a=L[s],b=L[s+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+    const tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len,ux=-ty*P.side,uy=tx*P.side,dx=-ux,dy=-uy,yaw=Math.atan2(ty,tx),down=Math.atan2(dy,dx),up=Math.atan2(uy,ux);
+    const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(x<0||y<0||x>m||y>m)continue;
+    const low=Math.min(g(a),g(b));if(low>=P.crest-.2)continue;   // the dam runs into the hillside here
+    const tall=P.crest-low,sp=spill(s),top=sp?P.water-.1:P.crest,base=(low-2)/mh,H=top-low+2,at=(off,along=0)=>[x+dx*off+tx*along,y+dy*off+ty*along];
+    const piece=(o,off=0)=>{const[px,py]=at(off);add({x:px,y:py,z0:base,z1:base,yaw,len:len+.3,...o})};
+    // a sloping face: a wedge whose high edge is against the dam at offset 'from' and that falls away to 'width' further out
+    const face=(dir,from,width,height,colour)=>{if(width<.2)return;const c=dir>0?down:up,ox=dir>0?dx:ux,oy=dir>0?dy:uy;
+      add({shape:'wedge',x:x+ox*(from+width/2),y:y+oy*(from+width/2),z0:base,z1:base,yaw:c,len:width,depth:len+.3,height,colour:colour||C})};
+    const lift=v=>v-low+2;
+    if(style==='gravity'||style==='arch'){
+      const cw=style==='gravity'?Math.max(6,Hd*.08):Math.max(4,Hd*.035),slope=style==='gravity'?tall*.72:Math.max(0,tall*.2-cw*.3);
+      piece({depth:cw,height:H});face(1,cw/2,slope,H-1.2,sp?'#8e908b':null);
+      if(sp){// the spillway: water spills over a lowered crest under a road bridge
+        spillSeg=s;piece({depth:cw,height:.7,lift:lift(P.crest)-.7,colour:'#8f918c'});
+        for(const e of[-.45,.45]){const[px,py]=[x+tx*len*e,y+ty*len*e];add({x:px,y:py,z0:base,z1:base,yaw,len:.8,depth:cw,height:lift(P.crest)-.7})}}
+      else piece({depth:cw-1,height:.2,lift:H,colour:'#3c3e40'});
+      for(const e of[-1,1])piece({depth:.35,height:1.1,lift:sp?lift(P.crest):H},e*(cw/2-.18));
+      if(run[s]-lastLamp>30&&!sp){lastLamp=run[s];const[px,py]=at(-(cw/2-.6));add({x:px,y:py,z0:base,z1:base,yaw,len:.2,depth:.2,height:5,lift:H,colour:'#4b4f53'})}
+      if(style==='arch'&&s===Math.floor(L.length/2)){const[px,py]=at(-(cw/2+6));add({shape:'cyl',x:px,y:py,z0:base,z1:base,yaw,len:8,depth:8,height:H+.6,colour:'#9fa09a'})}}
+    else if(style==='earth'){
+      const cw=6;piece({depth:cw,height:H});face(-1,cw/2,tall*2.6,H-.3,'#7b766b');face(1,cw/2,tall*2.2,H-.3);piece({depth:4,height:.2,lift:H,colour:'#a39b88'})}
+    else if(style==='stone'){
+      const cw=Math.max(3,Hd*.1);piece({depth:cw,height:sp?lift(P.water):H});face(1,cw/2,tall*.45,(sp?lift(P.water):H)-.8);
+      if(!sp)for(let t=0;t<len;t+=2.4){const[px,py]=[x+tx*(t-len/2+.5)+dx*(cw/2-.3),y+ty*(t-len/2+.5)+dy*(cw/2-.3)];add({x:px,y:py,z0:base,z1:base,yaw,len:1,depth:.6,height:.9,lift:H})}
+      if(run[s]-lastBut>11&&tall>3){lastBut=run[s];add({shape:'wedge',x:x+dx*(cw/2+tall*.4),y:y+dy*(cw/2+tall*.4),z0:base,z1:base,yaw:down,len:tall*.8,depth:2.2,height:H-.5,colour:'#8a8170'})}}
+    else if(style==='timber'){
+      const cw=2.5+tall*.5,h=sp?lift(P.water)-.5:H;piece({depth:cw,height:h,colour:'#6b4f35'});face(-1,cw/2,tall*1.5,h-.2,'#5e4630');face(1,cw/2,tall*1.2,h-.4,'#857d6e');
+      if(sp){for(const e of[-.42,.42])add({x:x+tx*len*e,y:y+ty*len*e,z0:base,z1:base,yaw,len:.35,depth:.35,height:H+1.8,colour:'#5a4532'});piece({depth:.25,height:1.5,lift:lift(P.water)-.4,colour:'#4a3a2a'},-cw/2-.2)}
+      piece({depth:1.4,height:.12,lift:H,colour:'#8a6b4a'});piece({depth:.1,height:.1,lift:H+1.1,colour:'#5a4532'},.65)}
+    else{// gabion: steps of wire baskets, the top one level with the crest
+      const steps=Math.max(1,Math.ceil(tall));for(let k=0;k<steps;k++){const d=1.5+(steps-1-k)*1.1;piece({depth:d,height:1+(k?0:2),lift:k?k+2-(steps-tall):0,colour:k%2?'#857e6d':C},d/2-.75)}}
+  }
+  // earth dams get a concrete spillway chute down the side, near the end that is still part of the dam
+  if(style==='earth'&&L.length>2){let s=-1;for(let i=1;i<L.length-1&&s<0;i++)if(g(L[i])<P.crest-.5&&g(L[i])>P.lo+Hd*.35)s=i;
+    if(s>=0){const a=L[s],b=L[s+1],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1,dx=(b[1]-a[1])/len*P.side,dy=-(b[0]-a[0])/len*P.side,run2=(P.crest-g(a))*2.4+12,end=[a[0]+dx*run2,a[1]+dy*run2],yaw=Math.atan2(dy,dx);
+      const z0=(P.water-.4)/mh,z1=g(end)/mh,mx=(a[0]+end[0])/2,my=(a[1]+end[1])/2,nx=-dy,ny=dx;
+      add({x:mx,y:my,z0,z1,yaw,len:run2,depth:5,height:.6,lift:-.3,colour:'#9fa09a',name:name+'_Spillway'});
+      for(const e of[-1,1])add({x:mx+nx*e*2.6,y:my+ny*e*2.6,z0,z1,yaw,len:run2,depth:.4,height:1.6,lift:-.3,colour:'#9fa09a',name:name+'_Spillway'})}}
+}
+// the Dam tool's own settings and the selected dam's panel
+const damOpt=()=>opt.dam??={style:'auto',depth:12,water:true};
+function damFields(o,range,choose,button,head,tick,selected){
+  const P=selected?damPlan(o):null,para=t=>el('p',{textContent:t}),st=selected?damStyle(o):null;
+  const rows=[head(selected?'Selected dam':'New dam'),
+    choose('Style',Object.entries(DAM_STYLES).map(([k,v])=>[k,k==='auto'&&st&&o.style==='auto'?`${v.label} (${DAM_STYLES[st].label.split(' (')[0]})`:v.label]),o.style||'auto',v=>{o.style=v}),
+    range('Water depth at the dam',1,180,.5,o,'depth',' m'),
+    tick('Fill the reservoir behind it',(o.water??=true,o),'water')];
+  if(selected){rows.push(el('div',{className:'row'},button('Water on the other side',()=>change(()=>{o.flip=!o.flip}))),
+    para(`Water surface ${P.water.toFixed(1)} m, top of the dam ${P.crest.toFixed(1)} m, ${Math.round(P.crest-P.lo)} m tall from the valley floor.${P.area?` Reservoir about ${(P.area/1e4).toFixed(1)} hectares.`:''}`));
+    for(const t of P.warn){const p=para(t);p.style.color='#ffb05c';rows.push(p)}}
+  else rows.push(para('Click across the valley from one side to the other (or drag to paint the line), then right-click. Then move the mouse down to make the water deeper and click to set it. Esc keeps the depth from the slider.'),el('div',{className:'row'},button('Finish line',finishDraft)));
+  return rows}
+// after the line is drawn: the mouse sets the depth until the next click
+let damSet=null,damY=0;
+addEventListener('pointermove',e=>{damY=e.clientY;if(!damSet)return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
+  if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Water ${w.depth} m deep at the dam. Click to set it; Esc puts it back.`}},true);
+function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the water deeper, up for shallower. Click to set it.'}
+function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth=d.d0;damOpt().depth=d.w.depth;featVersion++;const was=shownNow();refresh(was);showFields();
+  $('hint').textContent=keep?`Dam set: water ${d.w.depth} m deep. Drag the depth slider to change it.`:'Depth left as it was.'}
 function wallPieces(out,line,kind,height,name){
   if(kind==='power')return powerPieces(out,line,height,name);
   const style=WALLS[kind],m=mapM(),crest=kind==='dam'?line.reduce((n,p)=>Math.max(n,heightAtM(...p)),0):0,step=kind==='fence'||kind==='picket'?2.5:kind==='hesco'?2.2:4;
@@ -4091,7 +4231,7 @@ function pieces(){
   });
   plotWalls().forEach((w,n)=>wallPieces(out,w.line,w.kind,w.height,`Plot${n}_${w.kind}`));
   bridgePieces(out);trenchPieces(out);fieldPieces(out);kerbPieces(out);railPieces(out);
-  features.walls.forEach((w,n)=>wallPieces(out,w.pts.map(p=>[p[0]*mapM(),p[1]*mapM()]),w.kind,w.height,`Wall${n}_${w.kind}`));
+  features.walls.forEach((w,n)=>isDam(w)?damPieces(out,w,`Wall${n}_dam`,n):wallPieces(out,w.pts.map(p=>[p[0]*mapM(),p[1]*mapM()]),w.kind,w.height,`Wall${n}_${w.kind}`));
   DET.lay(out);
   return out;
 }
@@ -5656,7 +5796,9 @@ function markerT3D(){
   return`Begin Map\n   Begin Level\n${actors.join('\n')}\n   End Level\nBegin Surface\nEnd Surface\nEnd Map\n`;
 }
 const hasMarkers=()=>features.markers.length||features.areas.length;
-const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()],[dir+'gameplay.json',gameplayJSON()]]:[];
+const markerFiles=dir=>hasMarkers()?[[dir+'markers.csv',markerCSV()],[dir+'paste_Markers.t3d.txt',markerT3D()],[dir+'gameplay.json',gameplayJSON()],[dir+'gameplay_setup.py',GAMEPLAY_SCRIPT]]:[];
+// the Unreal script that reads gameplay.json (src/gameplay_setup.py)
+const GAMEPLAY_SCRIPT="# Sets up the match from the terrain tool's gameplay.json in the level that is open in the Unreal editor.\n# For UE 4.26 or later and UE5 (Squad SDK and OHD too). Keep this file beside gameplay.json, open your level,\n# then Tools > Execute Python Script (UE5) or File > Execute Python Script (UE4) and choose this file.\n# Run it again at any time: it removes what it placed before and places everything again.\n#\n# What it places (all in the Outliner folder TerrainTool/Gameplay, all tagged TerrainToolGameplay):\n#   spawns        Player Start actors, tagged Team1 or Team2 and Spawn\n#   main bases    trigger volumes the size of the zone, tagged Team1 or Team2 and MainBase\n#   objectives    trigger volumes the size of the zone, tagged Objective and Order_<n> (0 = any order)\n#   vehicles      Target Points tagged Vehicle\n#   play area     Target Points at the corners, tagged PlayArea and PlayArea<n>_<corner>, in order\n# A game mode or level blueprint can find them with Get All Actors With Tag.\nimport json\nimport os\nimport unreal\n\n# ---- settings you can change -------------------------------------------------\nZONE_HEIGHT_CM = 4000      # how tall the trigger volumes are (they stand on the ground in the middle)\nSNAP_TO_GROUND = True      # trace down to whatever is under each point (landscape, buildings)\nPLAYER_STARTS = True       # False places Target Points for spawns instead of Player Starts\nROUND_ZONES = 'cylinder'   # 'cylinder' (a Trigger Capsule) or 'sphere' (a Trigger Sphere)\n# ------------------------------------------------------------------------------\n\nHERE = os.path.dirname(os.path.abspath(__file__))\nTAG = 'TerrainToolGameplay'\nFOLDER = 'TerrainTool/Gameplay'\n\n\ndef read():\n    with open(os.path.join(HERE, 'gameplay.json'), encoding='utf-8') as f:\n        return json.load(f)\n\n\ndef editor_world():\n    try:\n        return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()\n    except Exception:\n        return unreal.EditorLevelLibrary.get_editor_world()\n\n\ndef actors():\n    try:\n        return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()\n    except Exception:\n        return unreal.EditorLevelLibrary.get_all_level_actors()\n\n\ndef spawn(cls, location, yaw):\n    rotation = unreal.Rotator(roll=0, pitch=0, yaw=yaw)\n    try:\n        return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_class(cls, location, rotation)\n    except Exception:\n        return unreal.EditorLevelLibrary.spawn_actor_from_class(cls, location, rotation)\n\n\ndef destroy(actor):\n    try:\n        unreal.get_editor_subsystem(unreal.EditorActorSubsystem).destroy_actor(actor)\n    except Exception:\n        unreal.EditorLevelLibrary.destroy_actor(actor)\n\n\ndef clear():\n    old = [a for a in actors() if TAG in [str(t) for t in a.tags]]\n    for actor in old:\n        destroy(actor)\n    return len(old)\n\n\ndef ground(x, y, z):\n    \"\"\"the height of whatever is under x, y; z (from the terrain tool) when nothing is hit\"\"\"\n    if not SNAP_TO_GROUND:\n        return z\n    try:\n        world = editor_world()\n        hit = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(x, y, z + 50000), unreal.Vector(x, y, z - 50000),\n                                                     unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)\n        if hit is None:\n            return z\n        parts = unreal.GameplayStatics.break_hit_result(hit)\n        # (blocking hit, initial overlap, time, distance, location, impact point, ...)\n        if parts[0] and isinstance(parts[4], unreal.Vector):\n            return parts[4].z\n    except Exception as error:\n        unreal.log_warning('Terrain tool gameplay: could not trace to the ground (%s); using the terrain tool height.' % error)\n    return z\n\n\ndef finish(actor, label, tags, folder):\n    actor.set_actor_label(label)\n    actor.set_editor_property('tags', [TAG] + tags)\n    actor.set_folder_path(FOLDER + '/' + folder)\n    return actor\n\n\ndef point(item, cls, label, tags, folder, up=0):\n    x, y = item['x_cm'], item['y_cm']\n    z = ground(x, y, item['z_cm'])\n    actor = spawn(cls, unreal.Vector(x, y, z + up), item.get('yaw_deg', 0))\n    if actor is None:\n        unreal.log_warning('Terrain tool gameplay: could not place ' + label)\n        return None\n    return finish(actor, label, tags, folder)\n\n\ndef zone(item, label, tags, folder):\n    \"\"\"a trigger volume as big as the zone drawn in the terrain tool, standing on the ground\"\"\"\n    shape = item.get('zone') or {'shape': 'circle', 'radius_cm': 0}\n    x, y = item['x_cm'], item['y_cm']\n    z = ground(x, y, item['z_cm'])\n    half = ZONE_HEIGHT_CM / 2.0\n    if shape['shape'] == 'box':\n        actor = spawn(unreal.TriggerBox, unreal.Vector(x, y, z + half), shape.get('yaw_deg', 0))\n        if actor is None:\n            return None\n        box = actor.get_component_by_class(unreal.BoxComponent)\n        box.set_box_extent(unreal.Vector(shape['size_cm'][0] / 2.0, shape['size_cm'][1] / 2.0, half), True)\n    else:\n        radius = max(100.0, float(shape.get('radius_cm', 0)))\n        if ROUND_ZONES == 'sphere':\n            actor = spawn(unreal.TriggerSphere, unreal.Vector(x, y, z), 0)\n            if actor is None:\n                return None\n            actor.get_component_by_class(unreal.SphereComponent).set_sphere_radius(radius, True)\n        else:\n            actor = spawn(unreal.TriggerCapsule, unreal.Vector(x, y, z + half), 0)\n            if actor is None:\n                return None\n            actor.get_component_by_class(unreal.CapsuleComponent).set_capsule_size(radius, max(radius, half), True)\n    return finish(actor, label, tags, folder)\n\n\ndef clean(text):\n    out = ''.join(c if c.isalnum() else '_' for c in str(text)).strip('_')\n    return out or 'Point'\n\n\ndef main():\n    data = read()\n    removed = clear()\n    made = {'spawns': 0, 'bases': 0, 'objectives': 0, 'vehicles': 0, 'corners': 0}\n    for team in data.get('teams', []):\n        n = team['team']\n        for item in team.get('spawns', []):\n            cls = unreal.PlayerStart if PLAYER_STARTS else unreal.TargetPoint\n            actor = point(item, cls, 'TT_Team%d_Spawn_%s' % (n, clean(item['name'])), ['Team%d' % n, 'Spawn'], 'Team%d' % n, 100)\n            if actor is not None:\n                if PLAYER_STARTS:\n                    try:\n                        actor.set_editor_property('player_start_tag', 'Team%d' % n)\n                    except Exception:\n                        pass\n                made['spawns'] += 1\n        for item in team.get('main_bases', []):\n            if zone(item, 'TT_Team%d_MainBase_%s' % (n, clean(item['name'])), ['Team%d' % n, 'MainBase'], 'Team%d' % n):\n                made['bases'] += 1\n    for item in data.get('objectives', []):\n        order = int(item.get('order', 0))\n        label = 'TT_Objective_%s%s' % ('%02d_' % order if order else '', clean(item['name']))\n        if zone(item, label, ['Objective', 'Order_%d' % order, clean(item['name'])], 'Objectives'):\n            made['objectives'] += 1\n    for item in data.get('vehicles', []):\n        if point(item, unreal.TargetPoint, 'TT_Vehicle_' + clean(item['name']), ['Vehicle'], 'Vehicles', 50):\n            made['vehicles'] += 1\n    for n, area in enumerate(data.get('play_area', []), 1):\n        for k, (x, y) in enumerate(area, 1):\n            item = {'x_cm': x, 'y_cm': y, 'z_cm': 0, 'yaw_deg': 0}\n            if point(item, unreal.TargetPoint, 'TT_PlayArea%d_%02d' % (n, k), ['PlayArea', 'PlayArea%d_%d' % (n, k)], 'PlayArea', 200):\n                made['corners'] += 1\n    checks = data.get('checks', [])\n    for text in checks:\n        unreal.log_warning('Terrain tool gameplay check: ' + text)\n    message = ('Old gameplay actors removed: {}\\nSpawns: {}\\nMain bases: {}\\nObjectives: {}\\nVehicle points: {}\\nPlay area corners: {}'\n               .format(removed, made['spawns'], made['bases'], made['objectives'], made['vehicles'], made['corners']))\n    if checks:\n        message += '\\n\\nThe terrain tool found {} gameplay problem{} (see the Output Log):\\n- '.format(len(checks), '' if len(checks) == 1 else 's') + '\\n- '.join(checks[:6])\n    unreal.log('Terrain tool gameplay finished.\\n' + message)\n    unreal.EditorDialog.show_message('Terrain tool gameplay', message, unreal.AppMsgType.OK)\n    return made\n\n\nmain()\n";
 // objectives with a capture order, in that order
 const playLine=()=>features.markers.filter(k=>k.kind==='objective'&&k.order>0).sort((a,b)=>a.order-b.order);
 function objectiveHint(){const L=playLine();return L.length?'Line of play: '+L.map(k=>k.order+'. '+k.name).join(' → '):'Give objectives a capture order to draw the line of play between them.'}
@@ -5986,6 +6128,7 @@ function finishDraft(switching){
     else if(d.tool==='ftrench'){sel={type:'paths',o:trenchSystem(d.pts)}}
     else if(d.tool==='fbridge'){sel={type:'bridges',o:addBridge(d.pts)}}
     else if(d.tool==='fdetail'){const o=opt.detail.fill==='lot'?DET.addLot(d.pts,opt.lot||{}):DET.add(d.pts,opt.detail);sel=o?{type:'details',o}:null}
+    else if(d.tool==='fdam'){const o=damOpt(),w={kind:'dam',style:o.style,depth:o.depth,water:o.water!==false,height:3,pts:d.pts};features.walls.push(w);sel={type:'walls',o:w};damStart(w)}
     else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}
     else if(d.tool==='fsite'){placeSiteArea(d.pts);sel=null}
     else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}
@@ -6059,12 +6202,13 @@ function damageAt(u,v,repair){
     else if(hit>.1){const want=+clamp(.35+.65*hit).toFixed(2);if(want>now){b.ruin=want;n++}}}
   return n}
 function featureDown(p,e){
+  if(damSet){if(e.timeStamp-damSet.t0>250)damSet.down=true;return}
   editing=false;lastView=e.target;
   const u=p[0]/(N-1),v=p[1]/(N-1),m=mapM();
   if(tool==='froad'&&placeRound){placeRound=false;roundaboutAt(u,v);return}
   // the second half of a double-click on the start point must not begin a new line or drag the new one
   if(justClosed&&e.timeStamp-justClosed.time<500&&Math.hypot(justClosed.u-u,justClosed.v-v)*m<snapM()){justClosed=null;return}
-  if(tool==='froad'||tool==='fwall'||tool==='fgarage'||tool==='fdetail'||tool==='ffield'||tool==='fforest'||tool==='fcity'||tool==='fbound'||tool==='ftrench'||tool==='fbridge'||tool==='fvillage'&&opt.village.place==='line'||tool==='fsite'&&opt.site.place==='area'){
+  if(tool==='froad'||tool==='fwall'||tool==='fdam'||tool==='fgarage'||tool==='fdetail'||tool==='ffield'||tool==='fforest'||tool==='fcity'||tool==='fbound'||tool==='ftrench'||tool==='fbridge'||tool==='fvillage'&&opt.village.place==='line'||tool==='fsite'&&opt.site.place==='area'){
     if(closesLoop(u,v)){if(draft.tool==='fwall'){draft.pts.push(draft.pts[0].slice());draft.closed=true}justClosed={u,v,time:e.timeStamp};finishDraft();return}
     if(!draft||draft.tool!==tool){draft={tool,pts:[]};if(sel){sel=null;showFields()}}
     const last=draft.pts[draft.pts.length-1];
@@ -6107,7 +6251,7 @@ function featureDrag(p){
   else o.pts=drag.start.map((q,k)=>sel.side===undefined||k===sel.side||k===(sel.side+1)%o.pts.length?[clamp(q[0]+du),clamp(q[1]+dv)]:q.slice());
   featVersion++;
 }
-function featureUp(){if(drag&&drag.dmg){const d=drag;drag=null;if(!d.n)undoStack.pop();const was=shownNow();refresh(was);$('fnote').textContent=d.n?`${d.n} building${d.n>1?'s':''} ${d.repair?'repaired':'damaged'}. Undo puts them back.`:'No buildings under the brush.';showFields();return}if(MS.up())return;if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
+function featureUp(){if(damSet){if(damSet.down)damEnd(true);return}if(drag&&drag.dmg){const d=drag;drag=null;if(!d.n)undoStack.pop();const was=shownNow();refresh(was);$('fnote').textContent=d.n?`${d.n} building${d.n>1?'s':''} ${d.repair?'repaired':'damaged'}. Undo puts them back.`:'No buildings under the brush.';showFields();return}if(MS.up())return;if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
 // a road edited by hand is kept as it is: its field or village stops redrawing it
 function keepRoad(p){delete p.branchOf;delete p.base;delete p.forest;delete p.city;const f=p.field&&features.fields.find(f=>f.id===p.field);if(f){for(const o of features.paths)if(o.field===f.id)delete o.field;f.roads=0}}
 const TNAME={paths:'road',walls:'wall',buildings:'building',fields:'fields',forests:'wood',cities:'city',bases:'base',markers:'marker',bridges:'bridge',details:'street details',areas:'area',rows:'plot'};
@@ -6154,6 +6298,7 @@ const rotateSelected=deg=>{if(MS.active())return MS.turn(deg);if(sel&&!sel.o.pts
 function featureKey(e){
   if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
   const k=e.key.toLowerCase();
+  if(damSet&&(k==='escape'||k==='enter')){damEnd(k==='enter');e.preventDefault();return}
   if(draft){if(k==='enter')finishDraft();else if(k==='escape'){draft=null;schedule()}else if(k==='backspace'){draft.pts.pop();schedule()}else return;e.preventDefault();return}
   if(k==='escape'&&placing()){e.preventDefault();sel=null;setTool('fsel');return}
   if(FEATURE_TOOLS.includes(tool)&&MS.key(e,k))return;
@@ -6216,6 +6361,7 @@ function showFields(){
     else if(sel.type==='rows'){const p=sel.plot,depth={m:Math.round(plotDepth(p))},d=range('Garden depth',5,60,1,depth,'m',' m');d.querySelector('input').onchange=e=>change(()=>setDepth(p,+e.target.value));
       rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d)}
     else if(sel.type==='bridges'){rows.push(head('Selected bridge'),...bridgeFields(o))}
+    else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
       rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
@@ -6227,6 +6373,7 @@ function showFields(){
     if(sel.point!==undefined&&sel.type!=='fields')rows.push(el('div',{className:'row'},button('Delete whole line',()=>{delete sel.point;removeSelected()})));
   }else if(planned){}
   else if(tool==='froad'&&(opt.roadKind==='river'||opt.roadKind==='lake')){rows.push(head(opt.roadKind==='lake'?'New lake':'New river'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...riverFields(opt[opt.roadKind],opt.roadKind==='lake'),el('div',{className:'row'},button('Finish line',finishDraft)))}
+  else if(tool==='fdam')rows.push(...damFields(damOpt(),range,choose,button,head,tick,false));
   else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));
   else if(tool==='ffield'){rows.push(head('New farmland'),...fieldFields(opt.field),el('div',{className:'row'},button('Create fields',finishDraft)))}
   else if(tool==='froad'){rows.push(head('New roads and tracks'),choose('Kind',names(PATHS),opt.roadKind,v=>opt.roadKind=v),...pathFields(opt[opt.roadKind]),head('Roundabout'),range('Radius',8,40,1,(opt.round??={radius:14}),'radius',' m'),el('div',{className:'row'},button('Place a roundabout',()=>{placeRound=true;$('hint').textContent='Click the map where the roundabout should go.'})),head('Houses along new roads'),choose('Sides',sidesList,opt.newRoadHouses,v=>opt.newRoadHouses=v),...(opt.newRoadHouses!=='none'?plotFields(opt.plots):[]),
@@ -6654,11 +6801,12 @@ function unrealMeshes(){
   const m=mapM(),mh=maxH(),groups=new Map();
   for(const p of pieces()){
     if(p.det)continue;
-    const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bridge'),key=house||bridge?p.name:`W${Math.floor(p.x/100)}_${Math.floor(p.y/100)}`;
+    const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bridge'),dam=p.dam!==undefined,key=dam?`D${p.dam}${p.nocol?'W':''}`:house||bridge?p.name:`W${Math.floor(p.x/100)}_${Math.floor(p.y/100)}`;
     let g=groups.get(key);
     if(!g){
       if(house){const n=+p.name.slice(8).split('_')[0],b=features.buildings[n];g={name:`SM_TT_B${String(n).padStart(4,'0')}_${b.type}`,group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh+(b.lift||0),rot:b.rot,list:[]}}
       else if(bridge){g={name:'SM_TT_'+p.name,group:'Bridges',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
+      else if(dam){g={name:`SM_TT_Dam${p.dam}${p.nocol?'_Water':''}`,group:'Dams',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
       else{const x=(Math.floor(p.x/100)+.5)*100,y=(Math.floor(p.y/100)+.5)*100;g={name:`SM_TT_Walls_${key.slice(1)}`,group:'Walls',x,y,z:heightAtM(clamp(x,0,m),clamp(y,0,m))*mh,rot:0,list:[]}}
       groups.set(key,g);
     }
@@ -6667,7 +6815,7 @@ function unrealMeshes(){
   return[...groups.values()].map(g=>{
     const c=Math.cos(g.rot),s=Math.sin(g.rot);
     const parts=g.list.map(p=>{if(p.shape==='mesh')return MESHP.part(p,g.x,g.y,g.z,g.rot);const shape=solid(p.shape),k=Math.cos(p.yaw),n=Math.sin(p.yaw);
-      return{faces:shape.f,colour:p.colour,collide:p.shape!=='bank',points:shape.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth,dx=p.x+lx*k-ly*n-g.x,dy=p.y+lx*n+ly*k-g.y;
+      return{faces:shape.f,colour:p.colour,collide:p.shape!=='bank'&&!p.nocol,points:shape.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth,dx=p.x+lx*k-ly*n-g.x,dy=p.y+lx*n+ly*k-g.y;
         return[(dx*c+dy*s)*100,(-dx*s+dy*c)*100,(lerp(p.z0,p.z1,x+.5)*mh+(p.lift||0)+y*p.height-g.z)*100]})}});
     // positions match the landscape import settings: the map is centred on the world origin
     return{name:g.name,group:g.group,x:(g.x-m/2)*100,y:(g.y-m/2)*100,z:g.z*100,yaw:g.rot*57.29578,parts};
@@ -6768,6 +6916,11 @@ B. SCRIPT (UE 4.26 or later, UE5, Squad SDK)
 
 The script imports one mesh for each kind of thing into ${folder}, places buildings and walls
 as actors, and adds plants and rocks as foliage.
+
+GAMEPLAY (if you placed spawns, objectives or a play area): run gameplay_setup.py the same way.
+It places Player Starts, trigger volumes for main bases and objectives (sized like the zones you
+drew, tagged with team and capture order), vehicle points and play area corners, all under
+TerrainTool/Gameplay, and lists any gameplay problems the terrain tool found.
 
 SWAPPING IN YOUR OWN MESHES, either way:
  a) Put your mesh paths in swaps.json and run the script again. Walls and fences are stretched
@@ -7810,7 +7963,7 @@ const ICON={
   fhouse:'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',fvillage:'M2 12l5-4 5 4M3 11v8h8v-8M12 9l5-5 5 5M13 8v11h8V8',
   fbridge:'M2 9h20M4 9v11M20 9v11M4 17c3-9 13-9 16 0',ftrench:'M2 8h5v5h5V8h5v5h5M2 17h20',ffield:'M3 4h18v16H3zM3 11h10M13 4v16M13 14h8',
   fcity:'M3 21V9h6v12M9 21V3h7v18M16 21v-9h5v9M2 21h20M12 7h1M12 11h1M12 15h1',fforest:'M8 3l-5 8h3l-4 6h12l-4-6h3zM8 17v4M17 6l-3 5h2l-3 5h9l-3-5h2zM17 16v5',
-  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fdamage:'M4 20V9l5-4 4 3M13 8l3-2 4 3v11M9 20v-5h3M15 12l-2 3 3 1-1 4M4 20h16',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
+  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fdam:'M2 20h20M5 20l3-14h8l3 14M8 6h8M3 11c2 1 3-1 5 0M3 15c2 1 3-1 5 0',fdamage:'M4 20V9l5-4 4 3M13 8l3-2 4 3v11M9 20v-5h3M15 12l-2 3 3 1-1 4M4 20h16',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
   fbalance:'M12 4v17M7 21h10M4 7h16M4 7l-2 7h6zM20 7l-2 7h6z',flos:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
   plant:'M12 21v-9M12 12c-6 1-8-3-8-7 6 0 8 2 8 7zM12 14c5 1 8-2 8-6-6 0-8 2-8 6',unplant:'M5 19l9-14 6 5-6 9zM3 21h18M10 11l7 6',
   single:'M12 3l-6 9h4l-5 6h14l-5-6h4zM12 18v4',hedge:'M2 18c0-6 6-6 6-2 0-6 8-6 8 0 0-4 6-4 6 2z',
@@ -8110,7 +8263,7 @@ const GROUPS=[
   ['cities','Cities',o=>CITIES[o.preset].label],
   ['bases','Military bases',o=>(BASES[o.kind]||BASES[o.preset]||{label:'Base'}).label],
   ['paths','Roads, tracks and rivers',o=>isDug(o)?'Trench':PATHS[o.kind].label,o=>!o.city&&!o.base&&!o.forest],
-  ['walls','Walls and fences',o=>WALLS[o.kind].label,o=>!o.base],
+  ['walls','Walls and fences',o=>o.kind==='dam'&&o.style!==undefined&&typeof DAM_STYLES!=='undefined'?'Dam: '+DAM_STYLES[damStyle(o)].label.split(' (')[0]:WALLS[o.kind].label,o=>!o.base],
   ['bridges','Bridges',()=>'Bridge'],
   ['buildings','Buildings',o=>BUILD[o.type].label,o=>!o.city&&!o.base],
   ['fields','Farmland',o=>(FIELD_PRESETS[o.preset]||{label:'Farmland'}).label],

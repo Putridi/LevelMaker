@@ -517,6 +517,84 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();
   },
+  async 'terrain dams: styles, depth by dragging, reservoir'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      $('water').value = 0; features = emptyFeatures();
+      // a valley running along v, falling towards v = 0 (downstream)
+      const n = N; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 1.6) + v * .05; }
+      featVersion++; refresh && refresh();
+      setTool('fdam'); showFields(); const toolPanel = /New dam/.test($('ffields').textContent);
+      opt.dam = { style: 'gravity', depth: 10, water: true };
+      draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true);
+      await new Promise(r => setTimeout(r, 200));
+      const w = features.walls[0], started = !!damSet, d0 = w.depth;
+      // move the mouse down: the water gets deeper; click sets it
+      const move = y => dispatchEvent(new PointerEvent('pointermove', { clientY: y }));
+      move(300); damSet.y0 = 300; move(400); const deeper = w.depth;
+      featureDown([0, 0], { timeStamp: performance.now() + 1000, target: null }); featureUp();
+      const set = !damSet && w.depth === deeper;
+      const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
+      const water = all.filter(q => q.dam === 0 && q.nocol), body = all.filter(q => q.dam === 0 && !q.nocol);
+      const up = water.filter(q => q.y > .5 * m + 3).length, down = water.filter(q => q.y < .5 * m - 8).length;
+      const level = water.length ? water[0].z0 * mh : 0;
+      const crestTop = Math.max(...body.filter(q => q.len > .5 && q.depth > .5).map(q => q.z0 * mh + (q.lift || 0) + q.height));
+      sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Water surface/.test($('ffields').textContent);
+      // every style builds, and the theme picks one when left on Match the area
+      const styles = {};
+      for (const st of ['gravity', 'arch', 'earth', 'stone', 'timber', 'gabion']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[st].max); featVersion++; const q = pieces().filter(x => x.dam === 0 && !x.nocol); styles[st] = { n: q.length, wedge: q.some(x => x.shape === 'wedge'), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) }; }
+      w.style = 'auto'; for (let i = 0; i < 8; i++) features.buildings.push(makeBuilding('apartment', () => .5, .45 + i * .004, .42, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; const auto = damStyle(w);
+      w.style = 'gravity'; w.depth = 10; featVersion++;
+      const meshes = unrealMeshes(), dm = meshes.find(x => x.name === 'SM_TT_Dam0'), wm = meshes.find(x => x.name === 'SM_TT_Dam0_Water');
+      // flip puts the water on the other side
+      w.flip = true; featVersion++; const flipped = pieces().filter(q => q.dam === 0 && q.nocol && q.y < .5 * m - 8).length;
+      // Esc during the drag puts the depth back
+      w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 10;
+      return { toolPanel, started, d0, deeper, set, up, down, level, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.every(x => x.collide), wm: wm && wm.parts.every(x => !x.collide), group: dm && dm.group, flipped, back, warn: P.warn };
+    });
+    ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    ok('moving the mouse down makes the water deeper; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
+    ok('reservoir fills the higher (upstream) side only, flat at the water level', r.up > 20 && r.down === 0 && Math.abs(r.level - r.wat) < .05, r);
+    ok('dam top stands at the crest above the water', Math.abs(r.crestTop - r.crest) < 1.3 && r.crest > r.wat, r);
+    ok('every style builds clean pieces with sloping faces', Object.values(r.styles).every(s => s.n > 10 && !s.bad) && ['gravity', 'earth', 'stone', 'timber'].every(k => r.styles[k].wedge), r.styles);
+    ok('Match the area picks a concrete dam near Soviet blocks', r.auto === 'gravity', r.auto);
+    ok('export: one dam mesh with collision, one water mesh without', r.dm && r.wm && r.group === 'Dams', r);
+    ok('selected dam panel; water on the other side; Esc restores the depth', r.selPanel && r.flipped > 20 && r.back, r);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
+  },
+  async 'unreal gameplay script reads gameplay.json'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const files = await p.evaluate(() => { features = emptyFeatures();
+      features.markers.push({ id: newId(), kind: 'spawn1', u: .1, v: .1, rot: 0, radius: 25, name: 'Alpha camp' }, { id: newId(), kind: 'spawn2', u: .9, v: .9, rot: 1, radius: 25, name: 'Bravo' },
+        { id: newId(), kind: 'objective', u: .4, v: .5, rot: 0, radius: 40, name: 'Farm', order: 1 }, { id: newId(), kind: 'objective', u: .6, v: .5, rot: .5, radius: 40, name: 'Church', order: 2, zone: 'box', zw: 30, zd: 20 },
+        { id: newId(), kind: 'main1', u: .1, v: .1, rot: 0, radius: 90, name: 'M1' }, { id: newId(), kind: 'vehicle', u: .15, v: .12, rot: 0, radius: 0, name: 'Truck' });
+      features.areas.push({ id: newId(), pts: [[.05, .05], [.95, .05], [.95, .95], [.05, .95]] }); featVersion++;
+      return Object.fromEntries(markerFiles('').map(f => [f[0], f[1]])); });
+    await p.close();
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttgp-'));
+    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), t);
+    const run = ground => { const out = path.join(dir, 'placed.json');
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(path.join(dir, 'gameplay_setup.py'))})\nunreal.dump(${JSON.stringify(out)})`],
+        { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal'), MOCK_GROUND_CM: String(ground) } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    ok('gameplay_setup.py is written beside gameplay.json', !!files['gameplay_setup.py'] && !!files['gameplay.json']);
+    let r;
+    try { r = run(-1); } catch (e) { ok('gameplay_setup.py runs', false, String(e.stderr || e)); return; }
+    const by = c => r.placed.filter(a => a.cls === c), tag = t => r.placed.filter(a => a.tags.includes(t));
+    ok('spawns become Player Starts tagged with their team', by('PlayerStart').length === 2 && tag('Team1').some(a => a.cls === 'PlayerStart' && a.props.player_start_tag === 'Team1'), r.placed);
+    const church = r.placed.find(a => /Church/.test(a.label)), farm = r.placed.find(a => /Farm/.test(a.label));
+    ok('objectives become trigger volumes sized like their zones, with capture order', church && church.cls === 'TriggerBox' && church.size[1] === 1500 && church.size[2] === 1000 && church.tags.includes('Order_2')
+      && farm && farm.cls === 'TriggerCapsule' && farm.size[1] === 4000 && /^TT_Objective_01_Farm$/.test(farm.label), { church, farm });
+    ok('main base, vehicle point and play area corners', tag('MainBase').length === 1 && tag('Vehicle').length === 1 && tag('PlayArea').length === 4, r.placed.map(a => a.label));
+    ok('everything goes under TerrainTool/Gameplay with its own tag', r.placed.every(a => a.folder.startsWith('TerrainTool/Gameplay') && a.tags.includes('TerrainToolGameplay')));
+    ok('positions are Unreal centimetres from the middle of the map', Math.abs(farm.x - (-.1 * JSON.parse(files['gameplay.json']).map_size_m * 100)) < 1, farm);
+    const again = run(12345);
+    ok('snaps to the ground under each point when it can', again.placed.length === r.placed.length && again.placed.filter(a => a.cls === 'PlayerStart').every(a => a.z === 12345 + 100), again.placed.map(a => a.z));
+    ok('shows a summary at the end', r.log.some(t => /^DIALOG Old gameplay actors removed: 0\nSpawns: 2/.test(t)), r.log);
+  },
   async 'maker one-material colour atlas export'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');

@@ -90,3 +90,5 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `patch_gameplay.py`: marker zone shapes, capture order and line of play, main bases, `gameplayChecks`, `gameplayJSON` (written by `markerFiles`).
 - Shared Studio kit (`studio.js`): `keySheet` (? / F1), `tour`, `presets` with export/import commands.
 - `patch_atlas.py`: `FBX_ATLAS` / `atlasNew()` in the shared FBX writer: one material with a palette texture, colour UVs on channel 0, world UVs on channel 1.
+- `patch_dams.py` + `dams.js`: the Dam tool (dams are walls with a `style`), `damPlan` / `fillReservoir` / `damPieces`, depth set by moving the mouse after the line is drawn.
+- `gameplay_setup.py`: Unreal editor script written beside gameplay.json (embedded by `patch_gameplay.py`); tested against `tests/mock_unreal/unreal.py`.
