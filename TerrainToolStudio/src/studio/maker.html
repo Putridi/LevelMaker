@@ -1292,6 +1292,46 @@ try:
     colour_meshes(imported, DEST + "/Materials")
 except Exception as error:
     unreal.log_warning("Colours not applied: %s" % error)
+# one material for everything: exported with the colour atlas option, every mesh has one slot M_TT_Atlas and a
+# T_TT_Atlas.png beside it; the texture is imported once (no mipmaps, nearest filtering) and one material uses it
+atlas_png = None
+for d, _, fs in os.walk(ROOT):
+    if "T_TT_Atlas.png" in fs:
+        atlas_png = os.path.join(d, "T_TT_Atlas.png")
+        break
+if atlas_png:
+    try:
+        lib = unreal.EditorAssetLibrary
+        tt = unreal.AssetImportTask()
+        tt.filename = atlas_png; tt.destination_path = DEST + "/Materials"; tt.automated = True; tt.save = True; tt.replace_existing = True
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([tt])
+        tex = lib.load_asset(DEST + "/Materials/T_TT_Atlas")
+        tex.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
+        tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        lib.save_loaded_asset(tex)
+        mp = DEST + "/Materials/M_TT_AtlasMaster"
+        mat = lib.load_asset(mp) if lib.does_asset_exist(mp) else None
+        if mat is None:
+            mel = unreal.MaterialEditingLibrary
+            mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TT_AtlasMaster", DEST + "/Materials", unreal.Material, unreal.MaterialFactoryNew())
+            ts = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -400, 0)
+            ts.set_editor_property("texture", tex)
+            mel.connect_material_property(ts, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+            rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 250)
+            rough.set_editor_property("r", 0.9)
+            mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+            mel.recompile_material(mat)
+            lib.save_loaded_asset(mat)
+        for p in imported:
+            m = lib.load_asset(p)
+            if isinstance(m, unreal.StaticMesh):
+                for i, slot in enumerate(m.get_editor_property("static_materials")):
+                    if "Atlas" in str(slot.get_editor_property("material_slot_name")):
+                        m.set_material(i, mat)
+                lib.save_loaded_asset(m)
+        unreal.log("Colour atlas: one material for every mesh")
+    except Exception as error:
+        unreal.log_warning("Colour atlas material not made: %s" % error)
 if PLACE:
     x = 0.0
     for t in tasks:
@@ -1368,7 +1408,7 @@ function exportAll(){
   <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
   <label style="display:block;margin-bottom:10px">What to export<br><select id="pdScope" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="all">Everything: all ${items.length} in one zip (mass export)</option><option value="one">Only the selected one: ${(items[selected]&&items[selected].name)||'none selected'} (zip with its data)</option><option value="fbx">Only the selected one: just its .fbx file</option></select></label>
   <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
-  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="three">3 materials shared by every building (recommended)</option><option value="close">Merge close colours</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="three">3 materials shared by every building (recommended)</option><option value="close">Merge close colours</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option><option value="atlas">One material with a colour atlas texture (UVs done for you)</option></select></label>
   <label style="display:block;margin-bottom:10px" title="Only matters for destroyed buildings. Collision on every brick and shard makes big files and slow physics in the engine.">Debris collision<br><select id="pdDeb" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="big">Big lumps only (recommended)</option><option value="all">Every piece bigger than a brick</option><option value="none">None (debris is only for looks)</option></select></label>
   <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
   <div id="pdSize" style="min-height:18px;color:#c8c8c8;margin-bottom:6px"></div><div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
@@ -1380,8 +1420,8 @@ function exportAll(){
   const applyOpts=()=>{for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}};
   const build=async()=>{const scope=$d('pdScope').value,one=items[selected];applyOpts();const key=[scope,selected,$d('pdMesh').value,$d('pdGeo').checked,$d('pdMat').value,$d('pdDeb').value].join('|');
     if(key===cacheKey&&cacheBlob)return cacheBlob;
-    const list=scope==='all'?items:[one];PAL=paletteMap(list.map(it=>it.pieces),$d('pdMat').value);DEBCOL=DEBCOLS[$d('pdDeb').value]||DEBCOLS.big;
-    try{const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await Studio.task('Building the FBX pack…',()=>exportAllRun(list));if(!blob)return null;cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null}};
+    const list=scope==='all'?items:[one];PAL=paletteMap(list.map(it=>it.pieces),$d('pdMat').value);DEBCOL=DEBCOLS[$d('pdDeb').value]||DEBCOLS.big;FBX_ATLAS=$d('pdMat').value==='atlas'&&scope!=='fbx'?atlasNew():null;
+    try{const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await Studio.task('Building the FBX pack…',()=>exportAllRun(list));if(!blob)return null;cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null;FBX_ATLAS=null}};
   const mb=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
   const sizeIt=async()=>{const z=$d('pdSize');if(!z)return;if($d('pdScope').value!=='all'&&!items[selected]){z.textContent='';return}
     z.textContent='Working out the size…';try{const b=await build();if($d('pdSize'))z.textContent=b?'Size: '+mb(b.size):'Size: not worked out (cancelled)'}catch(e){z.textContent='Size: could not be worked out ('+((e&&e.message)||e)+')'}};
@@ -1405,6 +1445,10 @@ function exportAll(){
     }catch(e){console.error(e);$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='The FBX pack could not be made: '+((e&&e.message)||e);$d('pdSave').disabled=false}
   };
 }
+// the colour atlas as a PNG: 16 x 16 squares of 16 pixels, one colour each (nearest filtering keeps them crisp)
+async function atlasPNG(A){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#808080';g.fillRect(0,0,256,256);
+  for(const[col,i]of A.map){g.fillStyle=col;g.fillRect((i%16)*16,Math.floor(i/16)*16,16,16)}
+  return await new Promise(r=>c.toBlob(b=>r(b),'image/png'))}
 async function exportAllRun(list){list=list||items;
   OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
@@ -1435,6 +1479,7 @@ async function exportAllRun(list){list=list||items;
     if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(palApply(ps,PAL),optOn()))])}}
   files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+list.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
+  if(typeof FBX_ATLAS!=='undefined'&&FBX_ATLAS&&FBX_ATLAS.map.size){const png=await atlasPNG(FBX_ATLAS),dirs=new Set(files.filter(f=>/\.fbx$/i.test(f[0])).map(f=>f[0].replace(/[^/]*$/,'')));for(const d of dirs)files.push([d+FBX_ATLAS.file,png])}
   return await zip(files);
 }
 $('all').onclick=exportAll;
@@ -2698,8 +2743,8 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
         try{
           if(t==='library'){const it=cur();if(!it){msg.textContent='Select one building first (not the street preview), then go back.';return}$('toTerrain').click();msg.textContent='Choose a name in the window that opened. The building is then in the content browser of every terrain tool.';wiz.data.done=true;return}
           let mode='three',deb='big';try{const l=JSON.parse(localStorage.getItem('makerExport')||'{}');if(l.mat3)mode=l.mat3;if(l.deb)deb=l.deb}catch(e){}
-          PAL=paletteMap(items.map(it=>it.pieces),mode);DEBCOL=DEBCOLS[deb]||DEBCOLS.big;let blob=null;
-          try{blob=await Studio.task('Building the FBX pack…',()=>exportAllRun(items))}finally{PAL=null}
+          PAL=paletteMap(items.map(it=>it.pieces),mode);DEBCOL=DEBCOLS[deb]||DEBCOLS.big;FBX_ATLAS=mode==='atlas'?atlasNew():null;let blob=null;
+          try{blob=await Studio.task('Building the FBX pack…',()=>exportAllRun(items))}finally{PAL=null;FBX_ATLAS=null}
           if(!blob){msg.textContent='Cancelled. Press Back and Export again when you are ready.';return}
           const name=packFileName(),D=Studio.desk;let where='';
           if(D&&D.saveFile){const r=await D.saveFile({name,data:await blob.arrayBuffer(),filters:[{name:'Zip file',extensions:['zip']}],export:true});if(!r){msg.textContent='Not saved. Press Back and Export again.';return}where=r.path}

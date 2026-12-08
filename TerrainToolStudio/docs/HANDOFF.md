@@ -238,7 +238,7 @@ test status: full suite 192 of 192 before the last small shell changes (help hea
 ## Furnish every room (2026-12-08)
 - Building Maker right-click menu and Edit menu: **Furnish every room…** (`openFurnish`, `furnishNow` in maker.html; logic in `src/studio/furnish.js`). Works on any building with rooms: hollow generated buildings (Inside = Hollow) and custom plans.
 - Furniture stands against solid wall only, never across a door, tall pieces never in front of windows, and a clear zone is kept round each door. Pieces are ordinary pieces (`kind:'furniture'`, `auto:'furnish'`): move, turn, delete; Furnish again replaces only `auto` pieces. One undo step.
-- Materials: by default three shared colours (wood, dark, light), so the export adds at most three furniture materials. A single atlas material with UV-unwrapped furniture is NOT done (would need UVs in `fbxPack`); offered as a follow-up.
+- Materials: by default three shared colours (wood, dark, light), so the export adds at most three furniture materials. For one material for everything, use the export option below.
 - Your own furniture: name, size, mesh content path, room types (localStorage `studioMyFurniture`). Placed as grey boxes, left out of the FBX and listed in `Gameplay/<name>_props.csv`; the Unreal import script spawns the mesh at each row.
 - Tests: 'maker furnish every room' (12).
 
@@ -271,3 +271,10 @@ test status: full suite 192 of 192 before the last small shell changes (help hea
 ## Roof and facade editor (Building Maker, 2026-12-08)
 - **Roof and facade…** button above Roof in the Style box, and in the Edit menu (`openLook` in maker.html). Per style, stored in localStorage `studioLook` and passed as `P.look`; `withLook` in maker.js lays it over the style in `resolve`: roof shape, pitch, overhang, parapet, roof/wall/trim colours, window look, width, height, sill and spacing, shutters, door size, balconies, chimneys. Changes rebuild straight away; Back to the style as it was clears them. Building style presets include the look.
 - Tests: 'maker roof and facade editor' (5).
+
+## One material with a colour atlas (export option, 2026-12-08)
+- Building Maker export window and guided export, Materials: **One material with a colour atlas texture**. `src/patch_atlas.py` changes the shared `fbx()` writer: while `FBX_ATLAS` (from `atlasNew()`) is set, UV channel 0 of every face points at the middle of its colour's 16 px square in a 256 x 256 palette (up to 256 colours, close colours merged first as in "Merge close colours"), channel 1 ("World") keeps the old world-scale UVs, and each mesh gets one material `M_TT_Atlas` linked to the texture `T_TT_Atlas.png` (Texture and Video objects, declared in Definitions). `atlasPNG` in maker.html draws the PNG and `exportAllRun` writes it beside every folder that has FBX files.
+- The pack's `unreal_import.py` imports the PNG once (nearest filtering, no mipmaps), makes `M_TT_AtlasMaster` (texture to base colour, roughness 0.9) and puts it on every slot named M_TT_Atlas.
+- Not offered for a single FBX download (no place for the PNG); the terrain tool's exports do not use it.
+- Checked here: assimp reads one material with the texture and both UV channels. Not checked: the import in Unreal itself.
+- Tests: 'maker one-material colour atlas export' (6).

@@ -46,6 +46,7 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Harbour wall and Breakwater along a coast; a Pier from the shore out into the water.
 - [ ] Planning: give objectives a capture order and box zones, add main bases, read Gameplay checks; export and open gameplay.json.
 - [ ] Building Maker > Roof and facade…: change roof, colours and windows; save a building style preset and use it after a restart.
+- [ ] Building Maker export with Materials = One material with a colour atlas: run unreal_import.py and check every building uses M_TT_AtlasMaster and the colours look right (no bleeding between squares).
 
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).

@@ -89,3 +89,4 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `patch_infra.py`: railway path kind and `railPieces`; power line wall kind, `powerPieces`, `powerNetwork`; harbour wall and breakwater wall kinds (`LINE_ONLY`); pier bridge style. Car parks live in `details.js` (`parkLot`, `addLot`).
 - `patch_gameplay.py`: marker zone shapes, capture order and line of play, main bases, `gameplayChecks`, `gameplayJSON` (written by `markerFiles`).
 - Shared Studio kit (`studio.js`): `keySheet` (? / F1), `tour`, `presets` with export/import commands.
+- `patch_atlas.py`: `FBX_ATLAS` / `atlasNew()` in the shared FBX writer: one material with a palette texture, colour UVs on channel 0, world UVs on channel 1.

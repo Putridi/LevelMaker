@@ -517,6 +517,35 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();
   },
+  async 'maker one-material colour atlas export'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await build(p, 'european');
+    const r = await p.evaluate(async () => {
+      const it = cur(), plain = fbxOf(it);
+      FBX_ATLAS = atlasNew(); let files = null; const keep = zip; zip = async f => { files = f; return new Blob(['x']); };
+      let t = '';
+      try { t = fbxOf(it); await exportAllRun([it]); } finally { zip = keep; }
+      const A = FBX_ATLAS; FBX_ATLAS = null;
+      const mats = (t.match(/^ Material: /gm) || []).length, matNames = [...t.matchAll(/"Material::([^"]+)"/g)].map(m => m[1]);
+      const uv1 = /LayerElementUV: 1 \{/.test(t), tex = /RelativeFilename: "T_TT_Atlas.png"/.test(t) && /C: "OP",\d+,\d+, "DiffuseColor"/.test(t);
+      const defs = +(t.match(/ObjectType: "Texture" \{\s*Count: (\d+)/) || [0, 0])[1];
+      // every atlas UV sits in the middle of a used square
+      const uvBlock = (t.match(/LayerElementUV: 0 \{[\s\S]*?UV: \*\d+ \{\s*a: ([^\n]*)/) || [])[1] || '', vals = uvBlock.split(',').map(Number);
+      let inCell = true; for (let k = 0; k < vals.length; k += 2) { const u = vals[k] * 16 - .5, v = (1 - vals[k + 1]) * 16 - .5; if (Math.abs(u - Math.round(u)) > 1e-3 || Math.abs(v - Math.round(v)) > 1e-3) inCell = false; }
+      const png = files.filter(f => /T_TT_Atlas\.png$/.test(f[0])), fbxDirs = new Set(files.filter(f => /\.fbx$/.test(f[0])).map(f => f[0].replace(/[^/]*$/, '')));
+      const blob = png[0] && png[0][1], bmp = blob ? await createImageBitmap(blob) : null;
+      let colourOk = false; if (bmp) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const [col, i] = [...A.map][0], d = g.getImageData((i % 16) * 16 + 8, Math.floor(i / 16) * 16 + 8, 1, 1).data, hex = '#' + [...d].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join(''); colourOk = hex === col.toLowerCase(); }
+      const py = files.find(f => /unreal_import\.py$/.test(f[0]));
+      return { plainMats: (plain.match(/^ Material: /gm) || []).length, mats, matNames: [...new Set(matNames)], uv1, tex, defs, inCell, nVals: vals.length, colours: A.map.size, png: png.length, dirs: fbxDirs.size, colourOk, py: !!py && /T_TT_Atlas\.png/.test(py[1]) && /M_TT_AtlasMaster/.test(py[1]) };
+    });
+    ok('atlas export: one material instead of one per colour', r.plainMats > 1 && r.mats === 1 && r.matNames.join() === 'M_TT_Atlas', r);
+    ok('atlas export: texture linked to the material, declared in the file', r.tex && r.defs === 1, r);
+    ok('atlas export: colour UVs land in the middle of their square, world UVs kept on channel 1', r.inCell && r.nVals > 0 && r.uv1, r);
+    ok('atlas export: the palette PNG is written beside every FBX folder with the right colours', r.png >= 1 && r.png === r.dirs && r.colourOk, r);
+    ok('atlas export: the Unreal import script makes one material from it', r.py, r);
+    ok('normal exports are unchanged (no atlas left switched on)', await p.evaluate(() => FBX_ATLAS === null && !/M_TT_Atlas/.test(fbxOf(cur()))));
+    await p.close();
+  },
   async 'maker roof and facade editor'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     const r = await p.evaluate(async () => { $('style').value = 'european'; $('style').dispatchEvent(new Event('change')); $('roof').value = 'auto'; build();
