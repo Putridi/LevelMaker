@@ -87,6 +87,15 @@ rep("const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(se
 rep("const rotateSelected=deg=>{if(sel&&!sel.o.pts&&sel.type!=='rows'){const o=sel.o,base=sel.type==='bases';change(()=>{o.rot+=deg/57.2958;",
     "const rotateSelected=deg=>{if(sel&&!sel.o.pts&&sel.type!=='rows'){const o=sel.o,base=sel.type==='bases';change(()=>{o.rot+=deg/57.2958;if(sel.type==='buildings')handMoved(o);")
 
+# ---- sites drawn as an area, like fields ----
+rep("const isRegion=t=>t==='fwall'||", "const isRegion=t=>t==='fsite'&&opt.site&&opt.site.place==='area'||t==='fwall'||")
+rep("const NEEDS={", "const NEEDS={fsite:3,")
+rep("fsite:'Click the map to place a site: dock, quarry, timber yard, power plant, sewage works, hospital or radio mast. Pick which one on the left.'",
+    "fsite:'Click the map to place a site, or set How to place it to Draw its area and click corners round it (right-click finishes). Pick which site on the left.'")
+rep("||tool==='fvillage'&&opt.village.place==='line'){", "||tool==='fvillage'&&opt.village.place==='line'||tool==='fsite'&&opt.site.place==='area'){")
+rep("    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}",
+    "    else if(d.tool==='fsite'){placeSiteArea(d.pts);sel=null}\n    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}")
+
 if crlf:
     s = s.replace('\n', '\r\n')
 open(path, 'w', encoding='utf-8', newline='').write(s)

@@ -92,6 +92,18 @@ label.tick{grid-template-columns:20px 1fr}
 #prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
 #prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
 #ptb .g.prOff{display:none!important}
+#ptb .prHide{display:none!important}
+#ptb button.cat{display:inline-flex;align-items:center;gap:4px}
+#ptb button.cat .dd{opacity:.7;font-size:10px}
+#ptb .catOpt{display:inline-flex;gap:4px;align-items:center;margin-left:6px;padding-left:8px;border-left:1px solid #39424c}
+#ptb .catOpt:empty{display:none}
+#pHint{font-size:12px;color:#c9d4de;padding:2px 4px 0;min-height:16px}
+#pHint b{color:#fff}
+#pCatMenu{position:fixed;z-index:60;max-width:430px;background:#1d242b;border:1px solid #3d4752;border-radius:6px;box-shadow:0 6px 20px #0009;padding:4px;min-width:250px}
+#pCatMenu div{padding:6px 10px;border-radius:4px;cursor:pointer;color:#dde;font-size:12px}
+#pCatMenu div small{display:block;color:#8a97a4;font-size:11px;margin-top:1px}
+#pCatMenu div:hover,#pCatMenu div.on{background:#2a6df4;color:#fff}
+#pCatMenu div:hover small,#pCatMenu div.on small{color:#dbe6ff}
 #plan.lay .lo{display:flex}
 #pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
 
@@ -1631,7 +1643,7 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
     const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
 pc.addEventListener('pointermove',e=>{if(CUS.slot==='layout'&&!CUS.pan){layMove(e);return}if(CUS.sd){cusSelMove(e);return}
-  if(CUS.tpaint){const tp=CUS.tpaint,r=cusRaw(e),l=tp.pts[tp.pts.length-1];if(Math.hypot(r[0]-l[0],r[1]-l[1])>.25){tp.pts.push(r);if(Math.hypot(r[0]-tp.pts[0][0],r[1]-tp.pts[0][1])>.8)tp.on=true}CUS.hover=cusPt(e);cusDraw();return}if(CUS.pan){if(Math.hypot(e.clientX-CUS.pan.x,e.clientY-CUS.pan.y)>4)CUS.pan.moved=true;CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);cusDraw()});
+  if(CUS.tpaint){const tp=CUS.tpaint,r=cusRaw(e),l=tp.pts[tp.pts.length-1];if(Math.hypot(r[0]-l[0],r[1]-l[1])>.25){tp.pts.push(r);if(Math.hypot(r[0]-tp.pts[0][0],r[1]-tp.pts[0][1])>.8)tp.on=true}CUS.hover=cusPt(e);cusDraw();return}if(CUS.pan){if(Math.hypot(e.clientX-CUS.pan.x,e.clientY-CUS.pan.y)>4)CUS.pan.moved=true;CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);if(CUS.tool==='sel'&&CUS.slot!=='layout'){const h=gizHit(e);CUS.gizHot=h;pc.style.cursor=h?'pointer':cusPickAt(cusFl(),cusRaw(e))?'move':''}else pc.style.cursor='';cusDraw()});
 pc.addEventListener('pointerup',e=>{if(CUS.slot==='layout'&&!CUS.pan){layUp(e);return}if(CUS.sd){cusSelUp(e);return}if(CUS.pan){const pn=CUS.pan;CUS.pan=null;if(pn.btn===2&&!pn.moved&&CUS.tubeP){if(CUS.tubeP.length<2)$('pInfo').textContent='Add at least 2 points first. Esc cancels.';else cusTubeDone()}return}
   if(CUS.tpaint){const tp=CUS.tpaint;CUS.tpaint=null;if(tp.on&&CUS.tubeP){const tol=.75/CG,thin=q=>{if(q.length<3)return q;const a=q[0],b=q[q.length-1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey;let far=0,at=0;for(let i=1;i<q.length-1;i++){const t=L?Math.max(0,Math.min(1,((q[i][0]-a[0])*ex+(q[i][1]-a[1])*ey)/L)):0,d=Math.hypot(q[i][0]-a[0]-ex*t,q[i][1]-a[1]-ey*t);if(d>far){far=d;at=i}}return far>tol?thin(q.slice(0,at+1)).slice(0,-1).concat(thin(q.slice(at))):[a,b]};
     for(const q of thin(tp.pts).slice(1))CUS.tubeP.push([+q[0].toFixed(2),+q[1].toFixed(2)]);CUS.tAt=-1e9}cusDraw();return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
@@ -1657,7 +1669,55 @@ document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{if(CUS.tube
   // piece/layout mode and the interior theme group switch groups on and off: keep the tabs in step
   const mo=new MutationObserver(()=>ribbonSync());mo.observe($('plan'),{attributes:true,attributeFilter:['class']});for(const g of groups)mo.observe(g,{attributes:true,attributeFilter:['style']})})();
 
-$('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
+// ---- a simpler Draw row: one button per kind of thing, a drop-down where a kind has several,
+// the settings a tool needs next to it, and a line under the ribbon saying what the tool does ----
+const TOOLHELP={sel:'Click anything (stairs, furniture, a door, a marker) to pick it up and drag it. The red and green arrows move along one direction, the round handle or R turns it, arrow keys nudge. Drag on empty floor to box-select several things.',
+  room:'Drag a rectangle on the grid: a room with four walls.',wall:'Drag a straight wall.',
+  door:'Click on a wall to put a door in it.',dbl:'Click on a wall for a double door.',leaf:'Click on a wall for a door that starts shut (it opens in Walk test).',arch:'Click on a wall for an opening with no door.',bars:'Click on a wall for a barred opening: you can see through but not walk through.',glass:'Click on a wall for floor-to-ceiling glass.',
+  win:'Click on a wall to add a window.',big:'Click on a wall to add a wide window.',
+  stairU:'Click to place a U-shaped stair up to the next floor. R turns it before you place it. Move it later with Select / move.',stairS:'Click to place a straight stair up to the next floor. R turns it first.',ladder:'Click to place a ladder up to the next floor. R turns it first.',hatch:'On an upper floor: click to cut a hatch with a ladder down to the floor below.',
+  tube:'Click points along the tunnel, then Enter or double-click to finish. Pick its size in the box next to it.',
+  fur:'Pick a piece in the box next to it, then click to place it. R turns it first.',
+  cyc:'Click a door or window to change it to the next kind.',dmode:'Pick sliding, locked or breakable next to it, then click doors.',thick:'Pick a thickness next to it, then click walls.',soft:'Click walls to make them breakable for destruction (shown dashed red). Click again to make them solid.',
+  erase:'Click anything to delete it.',mark:'Pick a marker type, then click to place it.',label:'Pick a room type, then click rooms: they fill with matching furniture.',finish:'Click rooms to give them the floor, paint, skirting and ceiling chosen here.',unfinish:'Click a room to take its finishes off.',
+  low:'Drag along a line to draw a low wall, counter, railing or shelving.',wallitem:'Click next to a wall, on the side the item should hang.',measure:'Click two points to measure the distance between them.',plat:'Drag a raised platform, catwalk or gantry.'};
+(function(){const draw=[...document.querySelectorAll('#ptb .g')].find(g=>[...g.querySelectorAll('[data-t]')].some(b=>b.dataset.t==='room'));if(!draw)return;
+  const B=t=>draw.querySelector(`[data-t="${t}"]`)||document.querySelector(`#ptb [data-t="${t}"]`);
+  const CATS=[{n:'Select / move',t:['sel']},{n:'Room',t:['room']},{n:'Wall',t:['wall']},{n:'Doors',t:['door','dbl','leaf','arch','bars','glass']},{n:'Windows',t:['win','big']},
+    {n:'Stairs',t:['stairU','stairS','ladder','hatch']},{n:'Tunnel',t:['tube'],o:['pTubeR']},{n:'Furniture',t:['fur'],o:['pFur']},{n:'Change walls and doors',t:['cyc','dmode','thick','soft'],o:{dmode:['dmSel'],thick:['pWallT']}},{n:'Erase',t:['erase']}];
+  const NAME={door:'Door',dbl:'Double door',leaf:'Door (shut)',arch:'Archway (no door)',bars:'Bars',glass:'Observation glass',win:'Window',big:'Big window',stairU:'U-shaped stair',stairS:'Straight stair',ladder:'Ladder',hatch:'Floor hatch with ladder',
+    cyc:'Change a door or window kind',dmode:'Door behaviour (sliding, locked, breakable)',thick:'Wall thickness',soft:'Breakable wall'};
+  const last={},row=document.createElement('span'),opt=document.createElement('span');row.style.display='contents';opt.className='catOpt';
+  for(const el of [...draw.children])if(el.tagName!=='B')el.classList.add('prHide');
+  const optHome=new Map();for(const id of['pTubeR','pFur','dmSel','pWallT']){const el=$(id);if(el){optHome.set(id,el);el.classList.remove('prHide')}}
+  const nm=t=>{const b=B(t);return NAME[t]&&!/Viewport/.test(b?b.textContent:'')?NAME[t]:(b?b.textContent:t)};
+  const pick=t=>{const b=B(t);if(b)b.click()};
+  const close=()=>{const m=$('pCatMenu');if(m)m.remove()};
+  for(const c of CATS){const btn=document.createElement('button');btn.className='cat';btn.type='button';c.btn=btn;
+    btn.title=c.t.length>1?'Choose which, from the list':TOOLHELP[c.t[0]]||'';
+    btn.onclick=e=>{if(c.t.length===1){close();pick(c.t[0]);return}
+      if($('pCatMenu')){close();return}const m=document.createElement('div');m.id='pCatMenu';
+      for(const t of c.t){const d=document.createElement('div');d.dataset.tool=t;d.innerHTML=`${nm(t)}<small></small>`;d.querySelector('small').textContent=TOOLHELP[t]||'';if(CUS.tool===t)d.classList.add('on');d.onclick=()=>{close();last[c.n]=t;pick(t)};m.append(d)}
+      document.body.append(m);const r=btn.getBoundingClientRect();m.style.left=Math.min(r.left,innerWidth-m.offsetWidth-8)+'px';m.style.top=(r.bottom+4)+'px';e.stopPropagation()};
+    row.append(btn)}
+  draw.append(row,opt);
+  addEventListener('pointerdown',e=>{if(!e.target.closest('#pCatMenu')&&!e.target.closest('#ptb button.cat'))close()},true);
+  window.drawBarSync=()=>{const t=CUS.tool;opt.textContent='';
+    for(const c of CATS){const on=c.t.includes(t);if(on)last[c.n]=t;const cur=last[c.n]||c.t[0];c.btn.classList.toggle('on',on);
+      c.btn.innerHTML='';const lb=document.createElement('span');lb.textContent=c.t.length>1?(on?nm(t):c.n):(c.t[0]==='tube'||c.t[0]==='win'?nm(c.t[0]):c.n);c.btn.append(lb);
+      if(c.t.length>1){const d=document.createElement('span');d.className='dd';d.textContent='▾';c.btn.append(d)}
+      if(on&&c.o){const ids=Array.isArray(c.o)?c.o:c.o[t]||[];for(const id of ids)if(optHome.get(id))opt.append(optHome.get(id))}}
+    const h=$('pHint');if(h){const T=TOOLHELP[t];h.innerHTML='';if(T){const b=document.createElement('b');b.textContent=(nm(t)||t).replace(/^./,x=>x.toUpperCase())+': ';h.append(b,T)}}};
+  // the options that are not in use wait out of sight
+  const park=document.createElement('span');park.className='prHide';draw.append(park);const sync1=window.drawBarSync;window.drawBarSync=()=>{for(const el of optHome.values())park.append(el);sync1()};
+  const hint=document.createElement('div');hint.id='pHint';$('ptb').append(hint);
+  const sync0=cusSyncBar;cusSyncBar=function(){sync0.apply(this,arguments);drawBarSync()};drawBarSync();
+  // Array goes with the other editing tools, Templates with Auto layout
+  const ed=[...document.querySelectorAll('#ptb .g')].find(g=>g.querySelector('[data-t="sel"]'));if(ed&&$('pArray'))ed.append($('pArray'));
+  const sb=ed&&ed.querySelector('[data-t="sel"]');if(sb)sb.textContent='Select / move';
+  if($('pAuto')&&$('pTpl'))$('pAuto').parentNode.append($('pTpl'));
+  if($('pRot')){$('pRot').textContent='Turn (R)';$('pRot').title='Turns what you place next by 90 degrees, or the picked thing with Select / move'}})();
+$('pRot').onclick=()=>{if(CUS.tool==='sel'&&CUS.sel&&CUS.slot!=='layout'){cusPush();if(selRotate(CUS.sel))cusSave();else CUS.hist.pop()}else CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
 $('pDup').onclick=()=>{cusPush();const p=cusPlan(),f=p.floors[CUS.f],c=JSON.parse(JSON.stringify(f));c.stairs=[];if(CUS.f+1>=p.floors.length)p.floors.push(c);else p.floors[CUS.f+1]=c;CUS.f++;cusSave();cusSyncBar();cusDraw()};
@@ -1679,7 +1739,7 @@ $('cEdit').onclick=cusOpen;
 $('cExI').onchange=()=>{const v=$('cExI').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cExI').value='';$('cTheme').value=CUS.plan.theme||'ship';build()};
 $('cEx').onchange=()=>{const v=$('cEx').value;if(!v)return;CUS.plan=v==='blank'?cusNew():cusExample(v);CUS.f=0;cusSave();$('cEx').value='';build()};
 addEventListener('resize',()=>{if(CUS.open)cusDraw()});
-addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='backspace'&&CUS.tubeP){CUS.tubeP.pop();if(!CUS.tubeP.length)CUS.tubeP=null;cusDraw();e.preventDefault()}else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
+addEventListener('keydown',e=>{if(!CUS.open)return;const k=e.key.toLowerCase();if(k==='escape'){if(CUS.tubeP){CUS.tubeP=null;cusDraw()}else cusClose(false)}else if(k==='enter'&&CUS.tubeP)cusTubeDone();else if(k==='backspace'&&CUS.tubeP){CUS.tubeP.pop();if(!CUS.tubeP.length)CUS.tubeP=null;cusDraw();e.preventDefault()}else if(k==='r'&&!/INPUT|SELECT/.test(e.target.tagName)){if(CUS.tool==='sel'&&CUS.sel&&CUS.slot!=='layout'){cusPush();if(selRotate(CUS.sel))cusSave();else CUS.hist.pop()}else CUS.dir=(CUS.dir+1)%4;cusDraw()}else if((e.ctrlKey||e.metaKey)&&k==='z'){$('pUndo').click();e.preventDefault()}},true);
 
 build();
 
@@ -1694,7 +1754,7 @@ function cusSelIn(fl,r){const inn=(x,y)=>x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1,L=(a
 const selCount=S=>S?SELK.reduce((n,k)=>n+S[k].length,0):0;
 function selBox(S){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
   for(const r of S.rooms){const q=customRect(r);add(q.x0,q.y0);add(q.x1,q.y1)}for(const w of S.walls){add(w[0],w[1]);add(w[2],w[3])}
-  for(const k of['ops','stairs','items','marks'])for(const o of S[k])add(o.x,o.y);for(const t of S.tubes)for(const q of t.pts)add(q[0],q[1]);for(const o of S.plats){add(o.x0,o.y0);add(o.x1,o.y1)}return x0>x1?null:{x0,y0,x1,y1}}
+  for(const k of['ops','items','marks'])for(const o of S[k])add(o.x,o.y);for(const o of S.stairs){const q=stairBox(o);add(q.x0,q.y0);add(q.x1,q.y1)}for(const t of S.tubes)for(const q of t.pts)add(q[0],q[1]);for(const o of S.plats){add(o.x0,o.y0);add(o.x1,o.y1)}return x0>x1?null:{x0,y0,x1,y1}}
 function selShift(S,dx,dy){for(const r of S.rooms){r[0]+=dx;r[2]+=dx;r[1]+=dy;r[3]+=dy}for(const w of S.walls){w[0]+=dx;w[2]+=dx;w[1]+=dy;w[3]+=dy}
   for(const k of['ops','stairs','items','marks'])for(const o of S[k]){o.x+=dx;o.y+=dy}for(const t of S.tubes)for(const q of t.pts){q[0]+=dx;q[1]+=dy}for(const o of S.plats){o.x0+=dx;o.x1+=dx;o.y0+=dy;o.y1+=dy}}
 function selMirror(S,axis){const b=selBox(S);if(!b)return;const cx=b.x0+b.x1,cy=b.y0+b.y1,mx=x=>cx-x,my=y=>cy-y,X=axis==='x';
@@ -1707,21 +1767,58 @@ function selPaste(fl,C,at){const b=selBox(C);if(!b)return null;const dx=at[0]-b.
   for(const k of SELK){fl[k]=fl[k]||[];for(const o of N[k])fl[k].push(o)}return N}
 function selDelete(fl,S){for(const k of SELK){const set=new Set(S[k]);fl[k]=(fl[k]||[]).filter(o=>!set.has(o))}
   const ow=new Set(S.walls);fl.ops=fl.ops.filter(o=>!S.ops.includes(o))}
-function cusSelDown(e,p){const fl=cusFl(),raw=cusRaw(e),S=CUS.sel,b=S&&selBox(S);
-  if(b&&raw[0]>=b.x0-.3&&raw[0]<=b.x1+.3&&raw[1]>=b.y0-.3&&raw[1]<=b.y1+.3){cusPush();CUS.sd={mode:'move',last:p};return}
+// ---- Select / move: click anything to pick it up, drag it or the gizmo's arrows, R or the round handle turns it ----
+function stairBox(s){const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])];return{x0:Math.min(c[0][0],c[1][0])/CG,y0:Math.min(c[0][1],c[1][1])/CG,x1:Math.max(c[0][0],c[1][0])/CG,y1:Math.max(c[0][1],c[1][1])/CG}}
+const selEmpty=()=>({rooms:[],walls:[],ops:[],stairs:[],items:[],tubes:[],marks:[],plats:[]});
+const SELNAME={marks:'Marker',items:'Furniture',ops:'Opening',stairs:'Stair',plats:'Platform',rooms:'Room',walls:'Wall'};
+function cusPickAt(fl,raw){const E=selEmpty(),one=(k,o)=>{E[k].push(o);E.what=k;return E},near=.2+5/(CUS.zoom*CG),inB=q=>raw[0]>=q.x0&&raw[0]<=q.x1&&raw[1]>=q.y0&&raw[1]<=q.y1;let o;
+  if((o=(fl.marks||[]).find(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.6/CG+near)))return one('marks',o);
+  if((o=(fl.items||[]).find(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+near)))return one('items',o);
+  if((o=fl.ops.find(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.2)))return one('ops',o);
+  if((o=fl.stairs.find(s=>inB(stairBox(s)))))return one('stairs',o);
+  if((o=(fl.plats||[]).find(inB)))return one('plats',o);
+  return null}
+// the gizmo: red X arrow, green Y arrow, a square to move freely and a round handle that turns by 90 degrees
+function gizFrame(){const S=CUS.sel,b=S&&selBox(S);if(!b||CUS.tool!=='sel')return null;const Z=CUS.zoom*CG;return{cx:CUS.ox+(b.x0+b.x1)/2*Z,cy:CUS.oy+(b.y0+b.y1)/2*Z,L:56}}
+function gizHit(e){const f=gizFrame();if(!f)return null;const r=$('pc').getBoundingClientRect(),x=e.clientX-r.left-f.cx,y=e.clientY-r.top-f.cy;
+  if(Math.hypot(x-f.L*.62,y+f.L*.62)<9)return'rot';if(Math.abs(x)<8&&Math.abs(y)<8)return'xy';
+  if(x>8&&x<f.L+8&&Math.abs(y)<7)return'x';if(y>8&&y<f.L+8&&Math.abs(x)<7)return'y';return null}
+function gizDraw(g){const f=gizFrame();if(!f)return;const d=CUS.sd,hot=d&&d.mode==='move'?(d.axis||'xy'):CUS.gizHot,arrow=(dx,dy,col,k)=>{const c=hot===k?'#ffe14d':col;g.strokeStyle=c;g.fillStyle=c;g.lineWidth=3;g.beginPath();g.moveTo(f.cx,f.cy);g.lineTo(f.cx+dx*f.L,f.cy+dy*f.L);g.stroke();
+    g.beginPath();g.moveTo(f.cx+dx*(f.L+9),f.cy+dy*(f.L+9));g.lineTo(f.cx+dx*f.L-dy*6,f.cy+dy*f.L+dx*6);g.lineTo(f.cx+dx*f.L+dy*6,f.cy+dy*f.L-dx*6);g.closePath();g.fill()};
+  arrow(1,0,'#e5484d','x');arrow(0,1,'#30c060','y');g.fillStyle=hot==='xy'?'#ffe14d':'#f5c542';g.strokeStyle='#000';g.lineWidth=1;g.fillRect(f.cx-6,f.cy-6,12,12);g.strokeRect(f.cx-6,f.cy-6,12,12);
+  const rx=f.cx+f.L*.62,ry=f.cy-f.L*.62;g.strokeStyle=hot==='rot'?'#ffe14d':'#4aa8ff';g.lineWidth=2.5;g.beginPath();g.arc(rx,ry,7,.4,5.6);g.stroke();g.beginPath();g.moveTo(rx+7*Math.cos(5.6),ry+7*Math.sin(5.6));g.lineTo(rx+9,ry-7);g.lineTo(rx+2,ry-5);g.stroke()}
+// turns the selection a quarter turn round its middle; openings alone stay on their walls
+function selRotate(S){const b=selBox(S);if(!b)return false;if(!S.rooms.length&&!S.walls.length&&!S.stairs.length&&!S.items.length&&!S.marks.length&&!S.tubes.length&&!S.plats.length)return false;
+  const cx=Math.round((b.x0+b.x1)/2),cy=Math.round((b.y0+b.y1)/2),R=(x,y)=>[cx-(y-cy),cy+(x-cx)],box=(o,i0,i1,i2,i3)=>{const a=R(o[i0],o[i1]),c=R(o[i2],o[i3]);o[i0]=Math.min(a[0],c[0]);o[i1]=Math.min(a[1],c[1]);o[i2]=Math.max(a[0],c[0]);o[i3]=Math.max(a[1],c[1])};
+  for(const r of S.rooms)box(r,0,1,2,3);for(const w of S.walls)box(w,0,1,2,3);
+  for(const k of['ops','stairs','items','marks'])for(const o of S[k]){const q=R(o.x,o.y);o.x=q[0];o.y=q[1];if(k!=='ops'||o.dir!==undefined)o.dir=(((o.dir||0)+1)%4+4)%4;if(k==='ops')delete o.dir}
+  for(const t of S.tubes)for(const q of t.pts){const a=R(q[0],q[1]);q[0]=a[0];q[1]=a[1]}
+  for(const o of S.plats){const a=R(o.x0,o.y0),c=R(o.x1,o.y1);o.x0=Math.min(a[0],c[0]);o.y0=Math.min(a[1],c[1]);o.x1=Math.max(a[0],c[0]);o.y1=Math.max(a[1],c[1])}
+  // a stair turns round its own middle, so it stays where it was
+  if(S.stairs.length===1&&selCount(S)===1){const o=S.stairs[0],a=stairBox(o),mx=(b.x0+b.x1)/2,my=(b.y0+b.y1)/2,s=cusSnap();o.x+=Math.round((mx-(a.x0+a.x1)/2)/s)*s;o.y+=Math.round((my-(a.y0+a.y1)/2)/s)*s}
+  return true}
+function selSay(S){const n=selCount(S),k=S.what&&n===1?SELNAME[S.what]:null;$('pInfo').textContent=n?`${k||n+' items'} selected. Drag it or the arrows to move, R or the round handle turns it, Delete removes, Ctrl+C / Ctrl+V copy, Ctrl+D duplicates.`:''}
+function cusSelDown(e,p){const fl=cusFl(),raw=cusRaw(e),S=CUS.sel,b=S&&selBox(S),h=gizHit(e);
+  if(h==='rot'){cusPush();if(selRotate(S)){cusSave();cusDraw()}else{CUS.hist.pop();$('pInfo').textContent='Doors and windows turn with their wall: move them along it instead.'}return}
+  if(h){cusPush();CUS.sd={mode:'move',last:p,axis:h==='xy'?null:h,lock:opLock(fl,S)};return}
+  const inSel=b&&raw[0]>=b.x0-.3&&raw[0]<=b.x1+.3&&raw[1]>=b.y0-.3&&raw[1]<=b.y1+.3,pk=cusPickAt(fl,raw);
+  if(pk&&!(inSel&&selCount(S)>1)){CUS.sel=pk;selSay(pk);cusPush();CUS.sd={mode:'move',last:p,lock:opLock(fl,pk)};cusDraw();return}
+  if(inSel){cusPush();CUS.sd={mode:'move',last:p,lock:opLock(fl,S)};return}
   CUS.sel=null;CUS.sd={mode:'box',a:p,b:p};cusDraw()}
+function opLock(fl,S){if(!S||!S.ops.length||S.walls.length||S.rooms.length)return null;const o=S.ops[0],nw=cusNearWall(fl,o.x,o.y,.2);return nw?(nw.hor?'x':'y'):null}
 function cusSelMove(e){const p=cusPt(e),d=CUS.sd;CUS.hover=p;if(d.mode==='tpt'){d.tb.pts[d.i]=p;cusDraw();return}
   if(d.mode==='box'){d.b=p;const w=Math.abs(p[0]-d.a[0])*CG,h=Math.abs(p[1]-d.a[1])*CG;$('pInfo').textContent=`${w.toFixed(1)} × ${h.toFixed(1)} m selection`}
-  else{const dx=p[0]-d.last[0],dy=p[1]-d.last[1];if(dx||dy){selShift(CUS.sel,dx,dy);d.last=p}}cusDraw()}
+  else{const ax=d.axis||d.lock,dx=ax==='y'?0:p[0]-d.last[0],dy=ax==='x'?0:p[1]-d.last[1];if(dx||dy){selShift(CUS.sel,dx,dy);d.moved=true}d.last=[ax==='y'?d.last[0]:p[0],ax==='x'?d.last[1]:p[1]];const b=selBox(CUS.sel);if(b&&d.moved)$('pInfo').textContent=`Moved to ${(b.x0*CG).toFixed(1)}, ${(b.y0*CG).toFixed(1)} m`+(ax?` (${ax.toUpperCase()} only)`:'')}cusDraw()}
 function cusSelUp(e){const d=CUS.sd;CUS.sd=null;if(d.mode==='tpt'){cusSave();cusDraw();return}if(d.mode==='box'){const r={x0:Math.min(d.a[0],d.b[0]),y0:Math.min(d.a[1],d.b[1]),x1:Math.max(d.a[0],d.b[0]),y1:Math.max(d.a[1],d.b[1])};
-    const S=cusSelIn(cusFl(),r);CUS.sel=selCount(S)?S:null;$('pInfo').textContent=CUS.sel?`${selCount(S)} items selected. Drag to move, Ctrl+C to copy, Delete to remove, Mirror to flip.`:''}
-  else cusSave();cusDraw()}
+    const S=cusSelIn(cusFl(),r);CUS.sel=selCount(S)?S:null;if(!CUS.sel&&Math.abs(d.a[0]-d.b[0])+Math.abs(d.a[1]-d.b[1])<.01)$('pInfo').textContent='Click something to pick it up, or drag a box round several things.';else if(CUS.sel)selSay(S)}
+  else if(d.moved)cusSave();else CUS.hist.pop();cusDraw()}
 function cusDrawSel(g,X,Y,Z){const d=CUS.sd,S=CUS.sel;
   if(d&&d.mode==='box'){g.strokeStyle='#ffb04a';g.setLineDash([5,4]);g.lineWidth=1.5;g.fillStyle='rgba(255,176,74,.08)';const x=X(Math.min(d.a[0],d.b[0])),y=Y(Math.min(d.a[1],d.b[1])),w=Math.abs(d.a[0]-d.b[0])*Z,h=Math.abs(d.a[1]-d.b[1])*Z;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h);g.setLineDash([])}
   if(S){g.strokeStyle='#ffb04a';g.lineWidth=3;for(const w of S.walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
     for(const r of S.rooms){const q=customRect(r);g.fillStyle='rgba(255,176,74,.15)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
     for(const k of['ops','stairs','items','marks'])for(const o of S[k]){g.beginPath();g.arc(X(o.x),Y(o.y),6,0,6.3);g.stroke()}
-    for(const t of S.tubes)for(const q of t.pts){g.beginPath();g.arc(X(q[0]),Y(q[1]),6,0,6.3);g.stroke()}for(const o of S.plats)g.strokeRect(X(o.x0),Y(o.y0),(o.x1-o.x0)*Z,(o.y1-o.y0)*Z)}
+    for(const o of S.stairs){const q=stairBox(o);g.strokeRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+    for(const t of S.tubes)for(const q of t.pts){g.beginPath();g.arc(X(q[0]),Y(q[1]),6,0,6.3);g.stroke()}for(const o of S.plats)g.strokeRect(X(o.x0),Y(o.y0),(o.x1-o.x0)*Z,(o.y1-o.y0)*Z);gizDraw(g)}
   // room type labels
   const fl=cusFl();g.fillStyle='#cfe3f5';g.font='bold 11px sans-serif';for(const r of fl.rooms)if(r[4]){const q=customRect(r);g.fillText(RTYPES[r[4]]||r[4],X((q.x0+q.x1)/2)-28,Y((q.y0+q.y1)/2)+4)}}
 $('pMirX').onclick=()=>{if(!CUS.sel)return;cusPush();selMirror(CUS.sel,'x');cusSave();cusDraw()};
@@ -1764,6 +1861,8 @@ $('pPrefSel').onchange=()=>{const n=$('pPrefSel').value;if(!n)return;const C=pfG
 addEventListener('keydown',e=>{if(!CUS.open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
   if(c&&k==='c'&&CUS.sel){CUS.clip=selClone(CUS.sel);toast('Copied');e.preventDefault()}
   else if(c&&k==='v'&&CUS.clip){cusPush();CUS.sel=selPaste(cusFl(),CUS.clip,CUS.hover||[2,2]);cusSave();cusDraw();e.preventDefault()}
+  else if(c&&k==='d'&&CUS.sel&&CUS.slot!=='layout'){const b=selBox(CUS.sel);if(b){cusPush();const w=CUS.sel.what;CUS.sel=selPaste(cusFl(),selClone(CUS.sel),[b.x0+2,b.y0+2]);if(CUS.sel)CUS.sel.what=w;cusSave();cusDraw();toast('Duplicated')}e.preventDefault()}
+  else if(CUS.sel&&CUS.tool==='sel'&&CUS.slot!=='layout'&&/^arrow/.test(k)){const st=cusSnap(),dx=k==='arrowleft'?-st:k==='arrowright'?st:0,dy=k==='arrowup'?-st:k==='arrowdown'?st:0,lk=opLock(cusFl(),CUS.sel);cusPush();selShift(CUS.sel,lk==='y'?0:dx,lk==='x'?0:dy);cusSave();cusDraw();e.preventDefault()}
   else if(c&&k==='a'){const b=cusFl();CUS.sel=cusSelIn(b,{x0:-1e4,y0:-1e4,x1:1e4,y1:1e4});if(!selCount(CUS.sel))CUS.sel=null;cusDraw();e.preventDefault()}
   else if((k==='delete'||k==='backspace')&&CUS.sel){cusPush();selDelete(cusFl(),CUS.sel);CUS.sel=null;cusSave();cusDraw();e.preventDefault()}},true);
 

@@ -237,7 +237,7 @@ const SITES={
       M('warehouse',-len*.22,-58,0,36,18,8);B('warehouse',len*.22,-58,0,36,18,8);B('block',-len/2+8,-58,0,14,10,7);B('shed',len/2-6,-30,0,5,4,3);
       Wl('wire',1.8,[[-len/2-8,2],[-len/2-8,-70],[len/2+8,-70],[len/2+8,2]])}},
   quarry:{label:'Quarry',note:'A terraced pit dug into the ground (Undo brings the ground back), a haul track, crusher, conveyor, stockpiles, weighbridge huts and a rim fence.',
-    gen(S){const{B,M,Rd,Wl,s,r}=S,R=55+45*s,depth=Math.min(26,Math.max(8,maxH()*.25))*(.7+.3*s);
+    gen(S){const{B,M,Rd,Wl,s,r}=S,R=55+45*s,depth=S.depth>0?S.depth:Math.min(26,Math.max(8,maxH()*.25))*(.7+.3*s);
       digPit(S,R,depth);
       Rd('track',[[R*1.7,0],[R*1.1,0],[R*.55,0]]);
       M('crusher',-R*.08,0,0,13,11,12);B('conveyor',R*.1,R*.02,.5,26,1.2,5);
@@ -329,6 +329,7 @@ let lastSite=null;
 const SITE_FILLER=new Set(['stall','kiosk','busstop','container','logpile','timberstack','plane','baleheap','pylon','transformer','stockpile','coalpile','house','shed','garage','hangar','tank','openshed','shop']);
 // digs a terraced pit: stepped benches on the way down, with the floor eased towards the middle height
 function digPit(S,R,depth){
+  if(S.trial)return;
   strip();
   const cm=cellM(),mh=maxH(),dm=depth/mh,benches=4,c=Math.cos(S.rot),sn=Math.sin(S.rot),reach=R*1.2,h0=getH(S.X/cm,S.Y/cm);
   const i0=Math.max(0,Math.floor((S.X-reach)/cm)),i1=Math.min(N-1,Math.ceil((S.X+reach)/cm)),j0=Math.max(0,Math.floor((S.Y-reach)/cm)),j1=Math.min(N-1,Math.ceil((S.Y+reach)/cm));
@@ -340,6 +341,7 @@ function digPit(S,R,depth){
 }
 // levels a rectangle of ground (site frame) to the height at the site's middle, easing out over `ease` metres
 function levelPad(S,x0,x1,y0,y1,ease){
+  if(S.trial)return;
   strip();
   const cm=cellM(),c=Math.cos(S.rot),sn=Math.sin(S.rot),h0=getH(S.X/cm,S.Y/cm),R=Math.hypot(Math.max(Math.abs(x0),Math.abs(x1)),Math.max(Math.abs(y0),Math.abs(y1)))+ease;
   const i0=Math.max(0,Math.floor((S.X-R)/cm)),i1=Math.min(N-1,Math.ceil((S.X+R)/cm)),j0=Math.max(0,Math.floor((S.Y-R)/cm)),j1=Math.min(N-1,Math.ceil((S.Y+R)/cm));
@@ -348,7 +350,7 @@ function levelPad(S,x0,x1,y0,y1,ease){
     if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
-function placeSite(u,v){
+function placeSite(u,v,trial){
   const o=opt.site,site=SITES[o.kind];if(!site)return;
   const m=mapM(),id=newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
   const W=(lx,ly)=>[X+lx*c-ly*sn,Y+lx*sn+ly*c],ok=q=>q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6;
@@ -361,20 +363,50 @@ function placeSite(u,v){
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
   const M=(type,lx,ly,turn,w,d,h)=>{const key=o.lib&&'lib:'+o.lib,L=key&&BUILD[key];return L?B(key,lx,ly,turn,L.w[0],L.d[0],L.h):B(type,lx,ly,turn,w,d,h)};
-  const Rd=(kind,pts)=>{if(o.roads===false)return;const q=pts.map(p=>W(...p));if(q.every(ok)){const p=addStreet(q,kind);p.site=id}};
-  const Wl=(kind,height,pts)=>{if(o.fences===false)return;const q=pts.map(p=>W(...p).map(z=>clamp(z,6,m-6)/m));if(q.length<2)return;const w={kind,height,pts:q,site:id};features.walls.push(w)};
+  const Rd=(kind,pts)=>{if(o.roads===false||trial)return;const q=pts.map(p=>W(...p));if(q.every(ok)){const p=addStreet(q,kind);p.site=id}};
+  const Wl=(kind,height,pts)=>{if(o.fences===false||trial){if(trial)fenceKind=fenceKind||kind;return}const q=pts.map(p=>W(...p).map(z=>clamp(z,6,m-6)/m));if(q.length<2)return;const w={kind,height,pts:q,site:id};features.walls.push(w)};
   // roads go in first, because a new road clears whatever stands on it
   const n0=features.buildings.length;
-  site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id});
+  site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id,depth:o.kind==='quarry'?+(o.depth||0):0,trial});
+  if(trial)return id;
   ruinFrom(n0,o.damage,o.seed);
-  lastSite=id;
+  lastSite=id;return id;
+}
+let fenceKind=null;
+// A site drawn as an area: the site is turned to the area's longest side, made as big as fits inside it,
+// parts outside the outline are left out and the fence follows the outline.
+function placeSiteArea(pts){
+  const o=opt.site,m=mapM(),P=pts.map(q=>[q[0]*m,q[1]*m]),H0=hullOf(P);if(H0.length<3)return null;
+  // the smallest rectangle round the area, from its hull's edges
+  let best=null;for(let i=0;i<H0.length;i++){const a=H0[i],b=H0[(i+1)%H0.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-6)continue;const ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of H0){const x=q[0]*ux+q[1]*uy,y=-q[0]*uy+q[1]*ux;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+    const area=(x1-x0)*(y1-y0);if(!best||area<best.area){const cx=(x0+x1)/2,cy=(y0+y1)/2;best={area,ang:Math.atan2(uy,ux),X:cx*ux-cy*uy,Y:cx*uy+cy*ux,L:x1-x0,W:y1-y0}}}
+  if(!best)return null;let ang=best.ang;if(best.W>best.L)ang+=Math.PI/2;
+  const keep={angle:o.angle,size:o.size},u=best.X/m,v=best.Y/m,inside=b=>corners(b,0).every(q=>inPoly(q,P)),mid=b=>inPoly([b.u*m,b.v*m],P);
+  o.angle=((ang*57.2958)%360+360)%360;
+  // the largest size whose parts nearly all stand inside the outline
+  const tryAt=sz=>{o.size=sz;const n0=features.buildings.length;fenceKind=null;placeSite(u,v,true);const got=features.buildings.slice(n0);features.buildings.length=n0;
+    if(!got.length)return 0;const main=got.filter(b=>!SITE_FILLER.has(b.type));return(main.every(inside)?1:0)*(got.filter(mid).length/got.length)};
+  let size=.6;for(let sz=1.8;sz>=.6-1e-9;sz-=.1){if(tryAt(+sz.toFixed(1))>=.9){size=+sz.toFixed(1);break}}
+  o.size=size;fenceKind=null;const nt=features.buildings.length;placeSite(u,v,true);const fk=fenceKind;features.buildings.length=nt;
+  const n0=features.buildings.length,id=placeSite(u,v);
+  // leave out what does not fit, and put the fence along the outline instead of the site's own
+  features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
+  if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
+  Object.assign(o,keep);
+  $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
+  return id;
 }
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
 function siteFields(range,choose,button,head,tick){
   const o=opt.site;
+  if(!o.place)o.place='click';
   return[head('New site'),choose('Site',Object.entries(SITES).map(([k,v])=>[k,v.label]),o.kind,v=>o.kind=v),el('p',{textContent:SITES[o.kind].note}),
-    range('Size',.6,1.8,.1,o,'size'),range('Density of repeated parts',.1,1,.05,o,'density'),range('Position jitter',0,1,.05,o,'jitter'),range('Damaged / destroyed',0,1,.05,o,'damage'),
-    range('Rotation',0,359,1,o,'angle','°'),range('Layout seed',0,99,1,o,'seed'),tick('Roads and tracks',o,'roads'),tick('Fences and walls',o,'fences'),
+    choose('How to place it',[['click','Click the map (size from the slider)'],['area','Draw its area: it turns and sizes itself to fit']],o.place,v=>{o.place=v;draft=null}),
+    el('p',{textContent:o.place==='area'?'Click corners round the area, or drag to paint its edge. Right-click or Enter finishes. Parts that do not fit are left out and the fence follows your outline.':'Click the map where the middle of the site should be.'}),
+    ...(o.kind==='quarry'?[range('Quarry depth (0 = automatic)',0,80,1,o,'depth',' m')]:[]),
+    ...(o.place==='area'?[]:[range('Size',.6,1.8,.1,o,'size')]),range('Density of repeated parts',.1,1,.05,o,'density'),range('Position jitter',0,1,.05,o,'jitter'),range('Damaged / destroyed',0,1,.05,o,'damage'),
+    ...(o.place==='area'?[]:[range('Rotation',0,359,1,o,'angle','°')]),range('Layout seed',0,99,1,o,'seed'),tick('Roads and tracks',o,'roads'),tick('Fences and walls',o,'fences'),
     choose('Main building',[['','Procedural'],...libNames()],o.lib||'',v=>o.lib=v),
     el('div',{className:'row'},button('Refresh library buildings',refreshLibs)),libButtons(button),
     el('div',{className:'row'},button('Remove last site',()=>{if(lastSite)removeSite(lastSite);lastSite=null}),button('Remove all sites',()=>{if(!features.buildings.some(b=>b.site)&&!features.walls.some(w=>w.site))return;if(confirm('Remove every site?'))change(()=>{features.buildings=features.buildings.filter(b=>!b.site);features.paths=features.paths.filter(p=>!p.site);features.walls=features.walls.filter(w=>!w.site);sel=null})})),

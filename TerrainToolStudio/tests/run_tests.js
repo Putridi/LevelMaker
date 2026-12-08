@@ -296,7 +296,7 @@ const suites = {
     await p.close();
   },
 
-  async 'terrain gardens and hand-moved buildings'(b) {
+  async 'terrain gardens, sites by area and hand-moved buildings'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     await p.evaluate(() => { H.fill(.2); $('water').value = 0; });
     const road = (o) => p.evaluate((o) => {
@@ -327,6 +327,15 @@ const suites = {
       return { still, clash, row: !!b.row, hand: !!b.hand, n: features.buildings.length };
     });
     ok('a building moved by hand stays when its road moves, and new plots keep clear of it', kept.still && !kept.row && kept.hand && kept.clash === 0 && kept.n > 5, kept);
+    const area = await p.evaluate(() => { H.fill(.2); const out = {}; const m = mapM();
+      for (const k of ['dock', 'quarry', 'power', 'airport']) { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, seed: 3, size: 1, angle: 0, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true, place: 'area', depth: 0 });
+        const pts = [[.4, .45], [.62, .43], [.63, .55], [.41, .56]], P = pts.map(q => [q[0] * m, q[1] * m]), id = placeSiteArea(pts), bs = features.buildings.filter(b => b.site === id);
+        out[k] = { n: bs.length, out: bs.filter(b => !inPoly([b.u * m, b.v * m], P)).length, fence: features.walls.filter(w => w.site === id && w.pts.length === 5).length }; }
+      features = emptyFeatures(); opt.site.kind = 'dock'; placeSiteArea([[.5, .5], [.52, .5], [.52, .51], [.5, .51]]); out.smallNote = /smallest/.test($('fnote').textContent);
+      const k = Math.round(N / 2) * N + Math.round(N / 2), dig = d => { H.fill(.2); features = emptyFeatures(); Object.assign(opt.site, { kind: 'quarry', depth: d, place: 'click', size: 1 }); placeSite(.5, .5); return (.2 - H[k]) * maxH(); };
+      out.depth = [dig(10), dig(40)]; opt.site.place = 'click'; return out; });
+    ok('sites drawn as an area stay inside it with the fence on the outline', ['dock', 'quarry', 'power', 'airport'].every(k => area[k].n > 3 && area[k].out === 0 && area[k].fence === 1) && area.smallNote, area);
+    ok('quarry depth setting digs deeper', area.depth[1] > area.depth[0] * 3, area.depth);
     const giz = await p.evaluate(() => typeof GZ === 'object' && /handMoved/.test(document.documentElement.innerHTML));
     ok('gizmo, drag and turn mark buildings as moved by hand', giz);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
@@ -550,6 +559,46 @@ const suites = {
     await p.fill('.dk-ask input', 'Test piece'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
     await p.fill('.dk-ask input', 'Tests/A'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
     ok('maker: Save as piece asks for the name in the page (no prompt box)', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('studioPieceLib') || '{}')).some(x => x.name === 'Test piece' && x.folder === 'Tests/A')));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'maker plan editor: simple toolbar and moving stairs'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await p.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300);
+    await p.click('#tbPlan'); await p.waitForTimeout(500);
+    await p.evaluate(() => { const t = [...document.querySelectorAll('#ptb .prTab')].find(x => x.textContent === 'Draw'); t && t.click(); });
+    const bar = await p.evaluate(() => { const vis = [...document.querySelectorAll('#ptb .g:not(.prOff) button, #ptb .g:not(.prOff) select')].filter(e => e.offsetParent && !e.closest('#prPins')); return { n: vis.length, cats: [...document.querySelectorAll('#ptb button.cat')].map(b => b.textContent) }; });
+    ok('Draw row is short: at most 12 controls', bar.n <= 12, bar);
+    await p.click('#ptb button.cat:has-text("Stairs")'); await p.waitForTimeout(150);
+    const menu = await p.evaluate(() => [...document.querySelectorAll('#pCatMenu div')].map(d => d.dataset.tool));
+    ok('Stairs drop-down lists the stair tools with a line of help', menu.join() === 'stairU,stairS,ladder,hatch' && await p.evaluate(() => [...document.querySelectorAll('#pCatMenu small')].every(s => s.textContent.length > 10)), menu);
+    await p.click('#pCatMenu div[data-tool="stairS"]');
+    ok('choosing from the drop-down picks the tool and explains it', await p.evaluate(() => CUS.tool === 'stairS' && /straight stair/i.test($('pHint').textContent)));
+    await p.click('#ptb button.cat:has-text("Furniture")');
+    ok('furniture shows its piece list next to it, door behaviour hides', await p.evaluate(() => !!$('pFur').offsetParent && !$('dmSel').offsetParent));
+    await p.click('#ptb button.cat:has-text("Stairs")'); await p.click('#pCatMenu div[data-tool="stairS"]');
+    const r = await p.evaluate(() => { const c = $('pc').getBoundingClientRect(); return { x: c.left + CUS.ox, y: c.top + CUS.oy, Z: CUS.zoom * CG }; });
+    const at = (gx, gy) => [r.x + gx * r.Z, r.y + gy * r.Z];
+    await p.mouse.click(...at(6, 6));
+    const st = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return { x: s.x, y: s.y, b: stairBox(s) }; });
+    await p.click('#ptb button.cat:has-text("Select / move")');
+    const [cx, cy] = at((st.b.x0 + st.b.x1) / 2, (st.b.y0 + st.b.y1) / 2);
+    await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + r.Z * 4, cy + r.Z * 2, { steps: 6 }); await p.mouse.up();
+    const moved = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return { x: s.x, y: s.y }; });
+    ok('Select / move: drag a stair to move it', moved.x === st.x + 4 && moved.y === st.y + 2, [st, moved]);
+    const before = await p.evaluate(() => { const b = stairBox(cusFl().stairs.at(-1)); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; });
+    await p.keyboard.press('r');
+    const turned = await p.evaluate(() => { const s = cusFl().stairs.at(-1), b = stairBox(s); return { dir: s.dir, c: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] }; });
+    ok('R turns the picked stair round its middle', turned.dir === 1 && Math.hypot(turned.c[0] - before[0], turned.c[1] - before[1]) < 1.2, [before, turned]);
+    // the gizmo's red arrow moves along X only
+    const g = await p.evaluate(() => { const f = gizFrame(), c = $('pc').getBoundingClientRect(); return [c.left + f.cx + f.L * .7, c.top + f.cy]; });
+    const s0 = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return [s.x, s.y]; });
+    await p.mouse.move(g[0], g[1]); await p.mouse.down(); await p.mouse.move(g[0] + r.Z * 3, g[1] + r.Z * 3, { steps: 6 }); await p.mouse.up();
+    const s1 = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return [s.x, s.y]; });
+    ok('the red gizmo arrow moves along X only', s1[0] >= s0[0] + 2 && s1[1] === s0[1], [s0, s1]);
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(100);
+    ok('Undo puts it back', await p.evaluate(s0 => { const s = cusFl().stairs.at(-1); return s.x === s0[0] && s.y === s0[1]; }, s0));
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
