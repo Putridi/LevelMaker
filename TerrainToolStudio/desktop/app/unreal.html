@@ -3286,7 +3286,7 @@ let features=emptyFeatures(),opt=defaultOpt(),draft=null,sel=null,drag=null;
 const FEATURE_TOOLS=['fdamage','fsel','froad','fwall','fdam','fhouse','fvillage','fsite','fgarage','fdetail','fbridge','ftrench','ffield','fcity','fforest','fbase','fmark','fbound','flos','fbalance'];
 function ringTool(){return tool==='fdamage'||tool==='fvillage'&&opt.village.place==='circle'}
 Object.assign(hints,{fcity:'Click corners round the city, or drag to paint its edge. Right-click to finish; it closes itself.',fforest:'Click corners round the wood, or drag to paint its edge. Right-click to finish; it closes itself.',fbase:'Click to place a base. It turns to face a nearby road and links its gate to it.',fmark:'Click to place a spawn, objective or vehicle marker.',fbound:'Click corners round the play area, or drag, then right-click.',flos:'Click where you stand, then what you want to see.',fbalance:'Compares how long each team takes to reach every objective. Drag spawns and objectives to balance them.'});
-Object.assign(hints,{fdam:'Click across a valley from one side to the other, or drag to paint the line, then right-click. Move the mouse down to make the water deeper and click to set it.',fdamage:'Brush across buildings to damage them: stronger in the middle of the brush. Shift-drag repairs. The Radius slider ([ and ]) sets the brush size.',fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',
+Object.assign(hints,{fdam:'Click across a valley from one side to the other, or drag to paint the line, then right-click. Move the mouse down to make the dam taller and click to set it.',fdamage:'Brush across buildings to damage them: stronger in the middle of the brush. Shift-drag repairs. The Radius slider ([ and ]) sets the brush size.',fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',
   froad:'Click points, or hold and drag to paint the line, on either view. Right-click to finish. Backspace removes a point, Esc cancels.',
   fwall:'Click corners, or hold and drag to paint the line. Right-click to finish where you are. Click the first point to close a loop.',
   fhouse:'Click to place one block-out building.',ffield:'Click corners round the farmland, or drag to paint its edge. Right-click to finish; it closes itself.',ftrench:'Click points or drag to paint the front line, then right-click. A support line, links and wire are added.',fbridge:'Click one bank, then the other (more points make a curve), then right-click. It can go straight over a road that crosses water.',fvillage:'Click points or drag to paint the main street, then right-click. Or switch Placement to a circle.',fdetail:'Click corners round an area, or drag to paint its edge. Right-click to finish: the roads inside fill with cars, lamps, benches, bins and more. Or cover the whole map.',fgarage:'Click corners round an area, or drag to paint its edge. Right-click to finish: it fills with rows of lock-up garages.',fsite:'Click the map to place a site, or set How to place it to Draw its area and click corners round it (right-click finishes). Pick which site on the left.'});
@@ -4062,14 +4062,14 @@ function shell(p,r){
 /* --- block-out pieces, shared by the 3D view and the exports --- */
 // Each piece is a box (or gable roof) of length x depth x height in metres. z0 and z1 are the ground
 // heights (0 to 1) at its two ends, so walls follow slopes; lift raises it above that ground.
-/* --- dams: drawn across a valley like a wall line, then dragged down to set how deep the water behind them is ---
-   A dam is a wall of kind 'dam' with a style (w.style), the water depth at its deepest point (w.depth) and the
-   side that holds the water (worked out from the ground, w.flip turns it round). The reservoir behind it is
-   filled from the ground heights up to the water level and exported as flat water pieces with no collision. */
+/* --- dams: drawn across a valley like a wall line, then dragged down to set how tall they stand ---
+   A dam is a wall of kind 'dam' with a style (w.style), its height above the lowest ground under it (w.depth)
+   and an upstream side (worked out from the ground, w.flip turns it round). Only the dam is built: the water
+   is left to the engine, and the panel gives the height the water would stand at (the spillway level). */
 const DAM_STYLES={
   auto:{label:'Match the area around it'},
   gravity:{label:'Concrete gravity dam (spillway in the middle)',max:120,board:1.5},
-  arch:{label:'Concrete arch dam (curves into the water)',max:180,board:1.5},
+  arch:{label:'Concrete arch dam (curves upstream)',max:180,board:1.5},
   earth:{label:'Earth embankment with a rock face and spillway',max:60,board:2},
   stone:{label:'Old stone dam with buttresses and a weir',max:35,board:1},
   timber:{label:'Timber mill dam with a sluice gate',max:4,board:.4},
@@ -4082,23 +4082,23 @@ function damStyle(w){
   let th='';try{const m=mapM(),c=w.pts.reduce((s,q)=>[s[0]+q[0]/w.pts.length,s[1]+q[1]/w.pts.length],[0,0]),r=500/m;
     th=DET.themeOf({pts:[[c[0]-r,c[1]-r],[c[0]+r,c[1]-r],[c[0]+r,c[1]+r],[c[0]-r,c[1]+r]]})}catch(e){}
   return THEME_DAM[th]||'earth'}
-const damMax=w=>DAM_STYLES[damStyle(w)].max;
+const damMax=w=>{const S=DAM_STYLES[damStyle(w)];return S.max+S.board};
 const DAMCACHE=new Map();
-// everything about one dam: its line in metres, ground, water and crest heights, which side holds the water, the reservoir
+// everything about one dam: its line in metres, the valley floor, the crest and spillway heights, which side is upstream
 function damPlan(w){
-  const style=damStyle(w),key=[featVersion,mapM(),maxH(),N,JSON.stringify(w.pts),w.depth,w.flip,style,w.water].join('|');
+  const style=damStyle(w),key=[featVersion,mapM(),maxH(),N,JSON.stringify(w.pts),w.depth,w.flip,style].join('|');
   const old=DAMCACHE.get(w);if(old&&old.key===key)return old;
-  const m=mapM(),mh=maxH(),S=DAM_STYLES[style],depth=clamp(w.depth||8,1,S.max);
+  const m=mapM(),mh=maxH(),S=DAM_STYLES[style],tallest=S.max+S.board,depth=clamp(w.depth||8,1,tallest);
   let line=spline(w.pts,style==='timber'||style==='gabion'?3:5);
   const g=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh;
   // the lowest ground along the line is the bottom of the valley
   let lo=1e9,at=0;line.forEach((q,i)=>{const h=g(q);if(h<lo){lo=h;at=i}});
   const i0=Math.max(0,at-1),i1=Math.min(line.length-1,at+1),tx=line[i1][0]-line[i0][0],ty=line[i1][1]-line[i0][1],tl=Math.hypot(tx,ty)||1,nx=-ty/tl,ny=tx/tl;
-  // water lies on the side where the valley floor is higher (upstream), unless turned round
+  // upstream is the side where the valley floor is higher, unless turned round
   const probe=s=>[20,45,80].reduce((t,d)=>t+g([line[at][0]+nx*d*s,line[at][1]+ny*d*s]),0);
   let side=probe(1)>=probe(-1)?1:-1;if(w.flip)side=-side;
-  const water=lo+depth,crest=water+S.board,warn=[];
-  // an arch dam bows into the water across the part of the valley it closes
+  const crest=lo+depth,water=Math.max(lo+.3,crest-S.board),warn=[];
+  // an arch dam bows upstream across the part of the valley it closes
   if(style==='arch'&&line.length>2){let i0=line.findIndex(q=>g(q)<crest),i1=line.length-1;while(i1>0&&g(line[i1])>=crest)i1--;
     i0=Math.max(0,i0-1);i1=Math.min(line.length-1,i1+1);
     const A=line[i0],B=line[i1],cx=B[0]-A[0],cy=B[1]-A[1],chord=Math.hypot(cx,cy);
@@ -4106,37 +4106,15 @@ function damPlan(w){
       for(let k=0;k<=n;k++){const t=k/n,b=4*t*(1-t)*bow;arc.push([A[0]+cx*t+px*b,A[1]+cy*t+py*b])}
       line=line.slice(0,i0).concat(arc,line.slice(i1+1))}}
   const ends=[g(line[0]),g(line[line.length-1])];
-  if(Math.min(...ends)<water)warn.push(`One end of the dam is ${(water-Math.min(...ends)).toFixed(1)} m below the water: the water would run round it. Draw the dam further up the valley sides, or make it shallower.`);
-  if((w.depth||8)>S.max)warn.push(`${S.label.split(' (')[0]} dams are at most ${S.max} m deep here; pick another style for deeper water.`);
-  const plan={key,style,line,lo,water,crest,depth,side,warn,cells:null};
-  if(w.water!==false)fillReservoir(plan);
+  if(Math.min(...ends)<water)warn.push(`One end of the dam is ${(water-Math.min(...ends)).toFixed(1)} m below its spillway level: water would run round it. Draw the dam further up the valley sides, or make it lower.`);
+  if((w.depth||8)>tallest)warn.push(`${S.label.split(' (')[0]} dams are at most ${tallest} m tall here; pick another style for a taller dam.`);
+  const plan={key,style,line,lo,water,crest,depth,side,warn};
   DAMCACHE.set(w,plan);return plan}
-// the reservoir: every bit of ground below the water that can be reached from the water side without crossing the dam
-function fillReservoir(P){
-  const m=mapM(),mh=maxH(),k=Math.max(1,Math.ceil((N-1)/360)),G=Math.floor((N-1)/k)+1,cs=m/(G-1),h=new Float32Array(G*G),wall=new Uint8Array(G*G),wet=new Uint8Array(G*G);
-  for(let j=0;j<G;j++)for(let i=0;i<G;i++)h[j*G+i]=heightAtM(Math.min(m,i*cs),Math.min(m,j*cs))*mh;
-  // the dam itself is a barrier two cells thick
-  for(let s=0;s<P.line.length-1;s++){const a=P.line[s],b=P.line[s+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(cs*.4)));
-    for(let t=0;t<=n;t++){const x=lerp(a[0],b[0],t/n)/cs,y=lerp(a[1],b[1],t/n)/cs;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const i=Math.round(x)+di,j=Math.round(y)+dj;if(i>=0&&j>=0&&i<G&&j<G&&Math.abs(i-x)+Math.abs(j-y)<1.6)wall[j*G+i]=1}}}
-  const q=[],most=200000;let edge=false,n=0;
-  const seed=(x,y)=>{const i=Math.round(x/cs),j=Math.round(y/cs);if(i<0||j<0||i>=G||j>=G)return;const c=j*G+i;if(!wall[c]&&!wet[c]&&h[c]<P.water){wet[c]=1;q.push(c)}};
-  for(let s=0;s<P.line.length-1;s++){const a=P.line[s],b=P.line[s+1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l*P.side,ny=(b[0]-a[0])/l*P.side;for(const d of[cs*2.5,cs*4])seed((a[0]+b[0])/2+nx*d,(a[1]+b[1])/2+ny*d)}
-  while(q.length&&n<most){const c=q.pop();n++;const i=c%G,j=(c-i)/G;if(i===0||j===0||i===G-1||j===G-1)edge=true;
-    for(const d of[c-1,c+1,c-G,c+G]){if(d<0||d>=G*G||(d===c-1&&i===0)||(d===c+1&&i===G-1))continue;if(!wall[d]&&!wet[d]&&h[d]<P.water){wet[d]=1;q.push(d)}}}
-  if(edge)P.warn.push('The water reaches the edge of the map: the dam does not close the valley, or the water is deeper than the hills round it.');
-  if(n>=most)P.warn.push('The reservoir is very large; only part of it is filled.');
-  P.cells={G,cs,wet,count:n};P.area=n*cs*cs;
-  const under=features.buildings.filter(b=>{const i=Math.round(b.u*m/cs),j=Math.round(b.v*m/cs);return i>=0&&j>=0&&i<G&&j<G&&wet[j*G+i]}).length;
-  if(under)P.warn.push(`${under} building${under===1?' is':'s are'} under the water.`)}
-// pieces for every dam: the structure in its style, and the water behind it
+// pieces for every dam, in its style
 function damPieces(out,w,name,n){
   const P=damPlan(w),mh=maxH(),m=mapM(),g=q=>heightAtM(clamp(q[0],0,m),clamp(q[1],0,m))*mh,style=P.style,L=P.line,Hd=P.crest-P.lo,tag={dam:n};
   const C={gravity:'#a9aba6',arch:'#b4b5ae',earth:'#6f7d4c',stone:'#978d7b',timber:'#7a5c3e',gabion:'#8d8573'}[style];
   const add=o=>out.push({shape:'box',name,colour:C,lift:0,...tag,...o});
-  // the water: one flat piece for every run of wet cells along a row
-  if(P.cells&&P.cells.count){const{G,cs,wet}=P.cells,z=P.water/mh;
-    for(let j=0;j<G;j++){let i=0;while(i<G){if(!wet[j*G+i]){i++;continue}const i0=i;while(i<G&&wet[j*G+i])i++;const i1=i-1;
-      out.push({shape:'box',name:name+'_Water',x:(i0+i1)/2*cs,y:j*cs,z0:z,z1:z,len:(i1-i0+1)*cs+.05,depth:cs+.05,height:.15,lift:-.15,yaw:0,colour:'#3f6f8c',nocol:1,dam:n})}}}
   let total=0;const run=[0];for(let s=1;s<L.length;s++){total+=Math.hypot(L[s][0]-L[s-1][0],L[s][1]-L[s-1][1]);run.push(total)}
   // where the spillway or weir goes: the middle of the dam for concrete and stone, near one end for earth
   const spill=s=>{const d=(run[s]+run[s+1])/2;if(style==='gravity'||style==='stone'||style==='timber')return Math.abs(d-total/2)<Math.max(4,total*.07);return false};
@@ -4183,25 +4161,24 @@ function damPieces(out,w,name,n){
       for(const e of[-1,1])add({x:mx+nx*e*2.6,y:my+ny*e*2.6,z0,z1,yaw,len:run2,depth:.4,height:1.6,lift:-.3,colour:'#9fa09a',name:name+'_Spillway'})}}
 }
 // the Dam tool's own settings and the selected dam's panel
-const damOpt=()=>opt.dam??={style:'auto',depth:12,water:true};
+const damOpt=()=>opt.dam??={style:'auto',depth:14};
 function damFields(o,range,choose,button,head,tick,selected){
   const P=selected?damPlan(o):null,para=t=>el('p',{textContent:t}),st=selected?damStyle(o):null;
   const rows=[head(selected?'Selected dam':'New dam'),
     choose('Style',Object.entries(DAM_STYLES).map(([k,v])=>[k,k==='auto'&&st&&o.style==='auto'?`${v.label} (${DAM_STYLES[st].label.split(' (')[0]})`:v.label]),o.style||'auto',v=>{o.style=v}),
-    range('Water depth at the dam',1,180,.5,o,'depth',' m'),
-    tick('Fill the reservoir behind it',(o.water??=true,o),'water')];
-  if(selected){rows.push(el('div',{className:'row'},button('Water on the other side',()=>change(()=>{o.flip=!o.flip}))),
-    para(`Water surface ${P.water.toFixed(1)} m, top of the dam ${P.crest.toFixed(1)} m, ${Math.round(P.crest-P.lo)} m tall from the valley floor.${P.area?` Reservoir about ${(P.area/1e4).toFixed(1)} hectares.`:''}`));
+    range('Height above the valley floor',1,182,.5,o,'depth',' m')];
+  if(selected){rows.push(el('div',{className:'row'},button('Turn round (upstream face)',()=>change(()=>{o.flip=!o.flip}))),
+    para(`Top of the dam ${P.crest.toFixed(1)} m, ${Math.round(P.crest-P.lo)} m above the valley floor. Spillway level ${P.water.toFixed(1)} m: set your Unreal water to this height.`));
     for(const t of P.warn){const p=para(t);p.style.color='#ffb05c';rows.push(p)}}
-  else rows.push(para('Click across the valley from one side to the other (or drag to paint the line), then right-click. Then move the mouse down to make the water deeper and click to set it. Esc keeps the depth from the slider.'),el('div',{className:'row'},button('Finish line',finishDraft)));
+  else rows.push(para('Click across the valley from one side to the other (or drag to paint the line), then right-click. Then move the mouse down to make the dam taller, up for lower, and click to set it. Esc keeps the height from the slider.'),el('div',{className:'row'},button('Finish line',finishDraft)));
   return rows}
-// after the line is drawn: the mouse sets the depth until the next click
+// after the line is drawn: the mouse sets the height until the next click
 let damSet=null,damY=0;
 addEventListener('pointermove',e=>{damY=e.clientY;if(!damSet)return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
-  if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Water ${w.depth} m deep at the dam. Click to set it; Esc puts it back.`}},true);
-function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the water deeper, up for shallower. Click to set it.'}
+  if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Dam ${w.depth} m tall. Click to set it; Esc puts it back.`}},true);
+function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the dam taller, up for lower. Click to set it.'}
 function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth=d.d0;damOpt().depth=d.w.depth;featVersion++;const was=shownNow();refresh(was);showFields();
-  $('hint').textContent=keep?`Dam set: water ${d.w.depth} m deep. Drag the depth slider to change it.`:'Depth left as it was.'}
+  $('hint').textContent=keep?`Dam set: ${d.w.depth} m tall. Drag the height slider to change it.`:'Height left as it was.'}
 function wallPieces(out,line,kind,height,name){
   if(kind==='power')return powerPieces(out,line,height,name);
   const style=WALLS[kind],m=mapM(),crest=kind==='dam'?line.reduce((n,p)=>Math.max(n,heightAtM(...p)),0):0,step=kind==='fence'||kind==='picket'?2.5:kind==='hesco'?2.2:4;
@@ -6128,7 +6105,7 @@ function finishDraft(switching){
     else if(d.tool==='ftrench'){sel={type:'paths',o:trenchSystem(d.pts)}}
     else if(d.tool==='fbridge'){sel={type:'bridges',o:addBridge(d.pts)}}
     else if(d.tool==='fdetail'){const o=opt.detail.fill==='lot'?DET.addLot(d.pts,opt.lot||{}):DET.add(d.pts,opt.detail);sel=o?{type:'details',o}:null}
-    else if(d.tool==='fdam'){const o=damOpt(),w={kind:'dam',style:o.style,depth:o.depth,water:o.water!==false,height:3,pts:d.pts};features.walls.push(w);sel={type:'walls',o:w};damStart(w)}
+    else if(d.tool==='fdam'){const o=damOpt(),w={kind:'dam',style:o.style,depth:o.depth,height:3,pts:d.pts};features.walls.push(w);sel={type:'walls',o:w};damStart(w)}
     else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}
     else if(d.tool==='fsite'){placeSiteArea(d.pts);sel=null}
     else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}
@@ -6801,12 +6778,12 @@ function unrealMeshes(){
   const m=mapM(),mh=maxH(),groups=new Map();
   for(const p of pieces()){
     if(p.det)continue;
-    const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bridge'),dam=p.dam!==undefined,key=dam?`D${p.dam}${p.nocol?'W':''}`:house||bridge?p.name:`W${Math.floor(p.x/100)}_${Math.floor(p.y/100)}`;
+    const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bridge'),dam=p.dam!==undefined,key=dam?`D${p.dam}`:house||bridge?p.name:`W${Math.floor(p.x/100)}_${Math.floor(p.y/100)}`;
     let g=groups.get(key);
     if(!g){
       if(house){const n=+p.name.slice(8).split('_')[0],b=features.buildings[n];g={name:`SM_TT_B${String(n).padStart(4,'0')}_${b.type}`,group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh+(b.lift||0),rot:b.rot,list:[]}}
       else if(bridge){g={name:'SM_TT_'+p.name,group:'Bridges',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
-      else if(dam){g={name:`SM_TT_Dam${p.dam}${p.nocol?'_Water':''}`,group:'Dams',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
+      else if(dam){g={name:`SM_TT_Dam${p.dam}`,group:'Dams',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}
       else{const x=(Math.floor(p.x/100)+.5)*100,y=(Math.floor(p.y/100)+.5)*100;g={name:`SM_TT_Walls_${key.slice(1)}`,group:'Walls',x,y,z:heightAtM(clamp(x,0,m),clamp(y,0,m))*mh,rot:0,list:[]}}
       groups.set(key,g);
     }
@@ -6815,7 +6792,7 @@ function unrealMeshes(){
   return[...groups.values()].map(g=>{
     const c=Math.cos(g.rot),s=Math.sin(g.rot);
     const parts=g.list.map(p=>{if(p.shape==='mesh')return MESHP.part(p,g.x,g.y,g.z,g.rot);const shape=solid(p.shape),k=Math.cos(p.yaw),n=Math.sin(p.yaw);
-      return{faces:shape.f,colour:p.colour,collide:p.shape!=='bank'&&!p.nocol,points:shape.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth,dx=p.x+lx*k-ly*n-g.x,dy=p.y+lx*n+ly*k-g.y;
+      return{faces:shape.f,colour:p.colour,collide:p.shape!=='bank',points:shape.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth,dx=p.x+lx*k-ly*n-g.x,dy=p.y+lx*n+ly*k-g.y;
         return[(dx*c+dy*s)*100,(-dx*s+dy*c)*100,(lerp(p.z0,p.z1,x+.5)*mh+(p.lift||0)+y*p.height-g.z)*100]})}});
     // positions match the landscape import settings: the map is centred on the world origin
     return{name:g.name,group:g.group,x:(g.x-m/2)*100,y:(g.y-m/2)*100,z:g.z*100,yaw:g.rot*57.29578,parts};

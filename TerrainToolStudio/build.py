@@ -27,7 +27,7 @@ run('src/patch_damage.py')    # Damage brush for buildings
 run('src/patch_presets.py')   # saveable presets for villages, sites, buildings and towns
 run('src/patch_infra.py')     # railways, power lines, harbour walls, breakwaters and piers
 run('src/patch_gameplay.py')  # capture zone shapes, capture order, main bases, gameplay checks and gameplay.json
-run('src/patch_dams.py')     # Dam tool: styles per theme, depth set by dragging, reservoirs
+run('src/patch_dams.py')     # Dam tool: styles per theme, height set by dragging
 run('src/patch_atlas.py')     # one material with a colour atlas texture for an export (Building Maker option)
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition

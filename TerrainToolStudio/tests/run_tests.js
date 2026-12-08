@@ -517,7 +517,7 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();
   },
-  async 'terrain dams: styles, depth by dragging, reservoir'(b) {
+  async 'terrain dams: styles, height by dragging, no water'(b) {
     const p = await page(b, 'unreal.html', { wait: 2000 });
     const r = await p.evaluate(async () => {
       $('water').value = 0; features = emptyFeatures();
@@ -525,7 +525,7 @@ const suites = {
       const n = N; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 1.6) + v * .05; }
       featVersion++; refresh && refresh();
       setTool('fdam'); showFields(); const toolPanel = /New dam/.test($('ffields').textContent);
-      opt.dam = { style: 'gravity', depth: 10, water: true };
+      opt.dam = { style: 'gravity', depth: 10 };
       draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true);
       await new Promise(r => setTimeout(r, 200));
       const w = features.walls[0], started = !!damSet, d0 = w.depth;
@@ -535,32 +535,31 @@ const suites = {
       featureDown([0, 0], { timeStamp: performance.now() + 1000, target: null }); featureUp();
       const set = !damSet && w.depth === deeper;
       const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
-      const water = all.filter(q => q.dam === 0 && q.nocol), body = all.filter(q => q.dam === 0 && !q.nocol);
-      const up = water.filter(q => q.y > .5 * m + 3).length, down = water.filter(q => q.y < .5 * m - 8).length;
-      const level = water.length ? water[0].z0 * mh : 0;
+      const water = all.filter(q => /Water/.test(q.name) || q.nocol).length, body = all.filter(q => q.dam === 0);
       const crestTop = Math.max(...body.filter(q => q.len > .5 && q.depth > .5).map(q => q.z0 * mh + (q.lift || 0) + q.height));
-      sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Water surface/.test($('ffields').textContent);
+      sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Spillway level/.test($('ffields').textContent) && !/reservoir/i.test($('ffields').textContent);
       // every style builds, and the theme picks one when left on Match the area
       const styles = {};
-      for (const st of ['gravity', 'arch', 'earth', 'stone', 'timber', 'gabion']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[st].max); featVersion++; const q = pieces().filter(x => x.dam === 0 && !x.nocol); styles[st] = { n: q.length, wedge: q.some(x => x.shape === 'wedge'), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) }; }
+      for (const st of ['gravity', 'arch', 'earth', 'stone', 'timber', 'gabion']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[st].max); featVersion++; const q = pieces().filter(x => x.dam === 0); styles[st] = { n: q.length, wedge: q.some(x => x.shape === 'wedge'), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) }; }
       w.style = 'auto'; for (let i = 0; i < 8; i++) features.buildings.push(makeBuilding('apartment', () => .5, .45 + i * .004, .42, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
       featVersion++; const auto = damStyle(w);
       w.style = 'gravity'; w.depth = 10; featVersion++;
-      const meshes = unrealMeshes(), dm = meshes.find(x => x.name === 'SM_TT_Dam0'), wm = meshes.find(x => x.name === 'SM_TT_Dam0_Water');
-      // flip puts the water on the other side
-      w.flip = true; featVersion++; const flipped = pieces().filter(q => q.dam === 0 && q.nocol && q.y < .5 * m - 8).length;
+      const meshes = unrealMeshes(), dm = meshes.find(x => x.name === 'SM_TT_Dam0'), wm = meshes.some(x => /Water/.test(x.name)), damMeshes = meshes.filter(x => x.group === 'Dams').length;
+      // turning it round moves the sloping downstream face to the other side
+      const faceY = () => { const q = pieces().filter(x => x.dam === 0 && x.shape === 'wedge'); return q.reduce((t, x) => t + x.y, 0) / q.length - .5 * m; };
+      const y0 = faceY(); w.flip = true; featVersion++; const y1 = faceY(); const flipped = Math.sign(y0) !== Math.sign(y1);
       // Esc during the drag puts the depth back
       w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 10;
-      return { toolPanel, started, d0, deeper, set, up, down, level, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.every(x => x.collide), wm: wm && wm.parts.every(x => !x.collide), group: dm && dm.group, flipped, back, warn: P.warn };
+      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.every(x => x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
-    ok('moving the mouse down makes the water deeper; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
-    ok('reservoir fills the higher (upstream) side only, flat at the water level', r.up > 20 && r.down === 0 && Math.abs(r.level - r.wat) < .05, r);
-    ok('dam top stands at the crest above the water', Math.abs(r.crestTop - r.crest) < 1.3 && r.crest > r.wat, r);
+    ok('moving the mouse down makes the dam taller; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
+    ok('no water is made: only the dam', r.water === 0 && !r.wm && r.damMeshes === 1, r);
+    ok('dam top stands at the height set above the valley floor', Math.abs(r.crestTop - r.crest) < 1.3 && Math.abs(r.crest - r.lo - r.deeper) < .2, r);
     ok('every style builds clean pieces with sloping faces', Object.values(r.styles).every(s => s.n > 10 && !s.bad) && ['gravity', 'earth', 'stone', 'timber'].every(k => r.styles[k].wedge), r.styles);
     ok('Match the area picks a concrete dam near Soviet blocks', r.auto === 'gravity', r.auto);
-    ok('export: one dam mesh with collision, one water mesh without', r.dm && r.wm && r.group === 'Dams', r);
-    ok('selected dam panel; water on the other side; Esc restores the depth', r.selPanel && r.flipped > 20 && r.back, r);
+    ok('export: one dam mesh with collision', r.dm && r.group === 'Dams', r);
+    ok('selected dam panel; Turn round moves the downstream face; Esc restores the height', r.selPanel && r.flipped && r.back, r);
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();
   },

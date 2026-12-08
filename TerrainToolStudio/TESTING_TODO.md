@@ -200,4 +200,4 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Move a building next to a road with the gizmo, then move the road: the building should stay.
 - [ ] Site tool > How to place it > Draw its area: draw round some ground; quarry depth slider.
 - [ ] Unreal: export a map with spawns, objectives (one box zone), a main base and a play area; run gameplay_setup.py from the export folder. Check the Player Starts, trigger volumes (size and turn), tags and the summary window. Run it twice: nothing should be doubled.
-- [ ] Terrain tool > Build > Dam: draw across a valley, right-click, move the mouse down, click. Try each style, "Water on the other side", and check the dam and its water in the 3D view and after the Unreal kit import (water has no collision).
+- [ ] Terrain tool > Build > Dam: draw across a valley, right-click, move the mouse down, click. Try each style and "Turn round", check the dam in the 3D view and after the Unreal kit import, and put Unreal water at the spillway level shown in the panel.
