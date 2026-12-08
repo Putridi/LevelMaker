@@ -568,6 +568,81 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();
   },
+  // the game export: one mesh per building plus a collision mesh that follows its real shape, set up by unreal_import.py
+  async 'maker game export: collision mesh'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.evaluate(seed); await build(p, 'european');
+    const box = t => { const v = (t.match(/Vertices: \*\d+ \{\s*a: ([^}]*)\}/) || [0, ''])[1].split(',').map(Number), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i + 2 < v.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[i + k]); hi[k] = Math.max(hi[k], v[i + k]); } return { lo, hi }; };
+    const files = () => p.evaluate(() => { const it = items[selected], f = meshFiles(it, 'Buildings'), names = t => [...t.matchAll(/Model: \d+, "Model::([^"]+)"/g)].map(x => x[1]); return { mode: meshMode(), f: f.map(x => [x[0], names(x[1]), x[1]]) }; });
+    const a = await files();
+    ok('the game layout is the default', a.mode === 'game', a.mode);
+    ok('a building gives its mesh and a collision mesh beside it', a.f.length === 2 && a.f[1][0] === `Buildings/Collision/${a.f[0][1][0]}_Col.fbx`, a.f.map(x => [x[0], x[1]]));
+    ok('the building is one mesh with no UCX shapes', a.f[0][1].length === 1 && !a.f[0][1].some(n => /^UCX_/.test(n)), a.f[0][1]);
+    ok('the collision mesh is one mesh named <building>_Col', a.f[1][1].length === 1 && a.f[1][1][0] === a.f[0][1][0] + '_Col', a.f[1][1]);
+    { const R = box(a.f[0][2]), C = box(a.f[1][2]), inside = [0, 1, 2].every(k => C.lo[k] >= R.lo[k] - 5 && C.hi[k] <= R.hi[k] + 5), big = [0, 1].every(k => C.hi[k] - C.lo[k] > (R.hi[k] - R.lo[k]) * .8);
+      ok('the collision mesh sits on the building (same origin and axes, within 5 cm)', inside && big, { R, C }); }
+    const intact = await p.evaluate(() => collisionCheck(items[selected].pieces));
+    ok(`intact: collision matches the visible shape (${intact.rays} rays, ${intact.ghost} ghost, ${intact.hole} holes)`, intact.ghost === 0 && intact.hole === 0, intact);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 600; k++) s.step(1 / 70); });
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep').catch(() => {}); await p.waitForTimeout(400);
+    const ruin = await p.evaluate(() => collisionCheck(items[selected].pieces));
+    ok(`destroyed: nothing to get caught on, few gaps (${ruin.ghost} ghost, ${ruin.hole} of ${ruin.rays} rays through small debris)`, ruin.ghost === 0 && ruin.hole <= ruin.rays * .04, ruin);
+    ok('destroyed: the collision mesh is far lighter than the building', ruin.colTris < ruin.visTris * .4, ruin);
+    // the whole pack, run through unreal_import.py with a stand-in unreal module
+    const zipB64 = await p.evaluate(async () => { const blob = await exportAllRun([items[selected]]), u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttcol-')), zf = path.join(dir, 'pack.zip'), out = path.join(dir, 'placed.json');
+    fs.writeFileSync(zf, Buffer.from(zipB64, 'base64'));
+    execFileSync('python3', ['-c', `import zipfile\nzipfile.ZipFile(${JSON.stringify(zf)}).extractall(${JSON.stringify(path.join(dir, 'pack'))})`]);
+    let r;
+    try { execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(path.join(dir, 'pack', 'unreal_import.py'))})\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    catch (e) { ok('unreal_import.py runs', false, String(e.stderr || e).slice(-800)); return; }
+    const bld = r.meshes.filter(m => !/_Col$/.test(m.path)), col = r.meshes.filter(m => /_Col$/.test(m.path));
+    ok('import: the collision mesh goes into its own Collision folder', col.length === 1 && /\/Collision\//.test(col[0].path), r.meshes.map(m => m.path));
+    ok('import: the building uses its _Col mesh as complex collision, complex as simple', bld.length === 1 && bld[0].complex === col[0].path.split('/').pop() && bld[0].trace === 'complex_as_simple', bld);
+    ok('import: simple shapes the importer made by itself are removed', bld[0] && bld[0].simple === 0 && col[0].simple === 0, r.meshes);
+    ok('import: the collision mesh is not placed in the level', !r.placed.some(a => /_Col$/.test(a.label)) && r.placed.some(a => a.label === bld[0].path.split('/').pop()), r.placed.map(a => a.label));
+    const rep = fs.existsSync(path.join(dir, 'pack', 'collision_report.csv')) ? fs.readFileSync(path.join(dir, 'pack', 'collision_report.csv'), 'utf8') : '';
+    ok('import: collision_report.csv says the building is fine', /,yes\s*$/m.test(rep) && !/,NO\s*$/m.test(rep) && r.log.some(l => /Collision: 1 meshes checked, 0 need a look/.test(l)), rep + r.log.filter(l => /Collision/.test(l)).join('\n'));
+  },
+
+  // the terrain tool's Unreal level: bridges and dams collide with their own triangles, Building Maker buildings with their _Col mesh
+  async 'terrain unreal level collision'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const files = await p.evaluate(() => { $('water').value = 0; features = emptyFeatures(); const n = N;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 6) + (.5 - v) * .04; }
+      features.walls.push({ kind: 'dam', style: 'buttress', depth: 40, height: 3, pts: [[.43, .5], [.5, .5], [.57, .5]] });
+      features.buildings.push(makeBuilding('house', () => .5, .2, .2, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      // a Building Maker building in the library, with its full mesh and collision mesh
+      features.libs = { Test: { w: 8, d: 6, h: 6, ver: 7, parts: [['box', 0, 0, 0, 8, 6, 6, 0, '#aa8866']] } }; syncLib();
+      LIBFULL.set('Test', { ver: 7, fbx: '; FBX\nVertices: *24 {\n a: 0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,7,7,7\n}\nModel::SM_TT_Bld_libTest', col: '; FBX\nVertices: *9 {\n a: 0,0,0,1,1,1,2,2,2\n}\nModel::SM_TT_Bld_libTest_Col' });
+      const b2 = makeBuilding('house', () => .5, .8, .2, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); b2.type = 'lib:Test'; features.buildings.push(b2); featVersion++;
+      const meshes = unrealMeshes(), out = {};
+      for (const [n2, t] of unrealScriptFiles(meshes, '/Game/TT', 'L')) out[n2] = t;
+      return out; });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    const lvl = JSON.parse(files['L/level.json']), dams = lvl.library.filter(i => i.group === 'Dams'), lib = lvl.library.find(i => i.collision === 'mesh');
+    ok('dam pieces are in their own Dams group and use their own triangles as collision', dams.length >= 1 && dams.every(i => i.collision === 'complex'), lvl.library.map(i => [i.name, i.group, i.collision]));
+    ok('dam meshes carry no UCX shape that would fill in the vaults', dams.every(i => !/Model::UCX_/.test(files[`L/Meshes/${i.name}.fbx`])), dams.map(i => i.name));
+    ok('house meshes keep their exact UCX boxes', lvl.library.some(i => i.group === 'Buildings' && !i.collision && /Model::UCX_/.test(files[`L/Meshes/${i.name}.fbx`])), lvl.library.map(i => i.name));
+    ok('a library building brings its collision mesh, named after it', lib && files[`L/Meshes/Collision/${lib.name}_Col.fbx`] && files[`L/Meshes/Collision/${lib.name}_Col.fbx`].includes(`Model::${lib.name}_Col`), lib);
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttlvl-')), out = path.join(dir, 'r.json');
+    for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
+    let r;
+    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
+    const M = n2 => r.meshes.find(m => m.path.endsWith('/' + n2));
+    ok('dams: complex as simple, the importer\'s own simple shapes removed', dams.every(i => M(i.name) && M(i.name).trace === 'complex_as_simple' && M(i.name).simple === 0), dams.map(i => M(i.name)));
+    ok('library building: its _Col mesh is imported into Collision and set as complex collision', M(lib.name) && M(lib.name).complex === lib.name + '_Col' && M(lib.name).trace === 'complex_as_simple' && /\/TT\/Collision\//.test((M(lib.name + '_Col') || {}).path || ''), r.meshes);
+    const rep = fs.readFileSync(path.join(dir, 'L', 'collision_report.csv'), 'utf8');
+    ok('collision_report.csv lists every mesh and none needs a look', !/,NO\s*$/m.test(rep) && rep.trim().split('\n').length >= 4 && r.log.some(l => /collision: \d+ meshes checked, 0 need a look/.test(l)), rep);
+  },
+
   async 'unreal gameplay script reads gameplay.json'(b) {
     const p = await page(b, 'unreal.html', { wait: 2000 });
     const files = await p.evaluate(() => { features = emptyFeatures();

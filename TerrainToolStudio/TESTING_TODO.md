@@ -15,6 +15,15 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0a. Collision (new, UE 5.8)
+- [ ] Building Maker: destroy a building, keep it, Export FBX pack with Mesh layout "One mesh + collision mesh". Run unreal_import.py. Output Log shows "Collision check" lines and "0 need a look"; collision_report.csv is in the pack folder.
+- [ ] Open the building's Static Mesh: Collision Complexity = Use Complex Collision As Simple, Complex Collision Mesh = <Name>_Col. Show > Complex Collision matches the building (door and window gaps open).
+- [ ] Walk round and through the ruin with a character: no getting caught on nothing; small loose bits may be walk-through (Debris collision setting).
+- [ ] Shoot / line trace through a window and a doorway: they pass; walls and floors block.
+- [ ] Same with a Nanite-enabled import: collision still follows the _Col mesh.
+- [ ] Terrain tool: a dam and a bridge in the swappable level (build_level.py): walk under a bridge arch and between buttresses; the end dialog shows "Meshes whose collision needs a look: 0".
+- [ ] A Building Maker building sent to the terrain library again (so it carries its collision mesh), placed and built with build_level.py: its collision follows the building.
+
 ## 0b. Terrain multi-pick (no Unreal needed)
 - [ ] Select tool: drag a box over a village; drag one house and all move; W/E gizmo moves and turns the group.
 - [ ] Shift-click adds and removes; Delete removes all; Ctrl+D copies; right-click a picked house shows the group menu.

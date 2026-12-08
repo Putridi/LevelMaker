@@ -71,7 +71,7 @@ function withLook(S,L){S={...S,win:{...S.win}};
 /* ----- one building ----- */
 function makeBuilding(P,seed){
   const r=rngm(seed),S=resolve(P.style,P),pieces=[];
-  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
+  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,...(o.ecol?{ecol:true}:{}),kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
   const shell=!!P.interior||P.condition==='damaged'||P.condition==='ruin'||!!(P.blasts&&P.blasts.length),ops=[];
   const lo=Math.min(P.floors[0],P.floors[1]),hi=Math.max(P.floors[0],P.floors[1]);
   const floors=lo+Math.floor(r()*(hi-lo+1)),storey=S.storey*between(r,.96,1.04);
@@ -135,7 +135,7 @@ function makeBuilding(P,seed){
   const secDoors=[];if(P.style==='soviet')for(let i=1;i<sovN;i++){const x=front.x+((i+.5)/sovN-.5)*front.w;secDoors.push(x);ops.push({v:front,side:0,u:x-front.x,w:1.6,z0:0,z1:2.3})}
   if(P.detail>=2)put('box',doorX,fy,thr+dh,dw+.5,.3,.18,S.trim);
   if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2-.15,0,pw,pd+.3,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
-    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour);
+    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour,{ecol:true});
     for(let k=0;k<2;k++)put('box',doorX,fy+pd+.15+k*.3,0,dw+.6,.3,.2-k*.1,'#a8a69f',{collide:true})}
   else if(porch==='veranda'){put('box',front.x,fy+.55,0,front.w+.4,1.7,.55,'#8b6b4a',{collide:true});for(let k=-2;k<=2;k++)put('box',front.x+k*(front.w/4.4),fy+1.3,.55,.18,.18,front.top-.55,S.trim);
     for(let k=0;k<2;k++)put('box',doorX,fy+1.55+k*.28,0,dw+1,.28,.3-k*.12,'#a8a69f',{collide:true})}
@@ -383,7 +383,7 @@ function makeBuilding(P,seed){
       if((K==='european'||K==='british')&&style==='gable')for(const v of vols){if(v.w<v.d||v.top<storey*2)continue;const Sd=v.d,rise=Math.min(5.5,Sd*.5);if(rise<2.5)continue;
         const t=Sd*.2,zz=v.top+rise*(1-t/(Sd/2+oh))-.3;
         for(let k=0;k<(v.w>14?3:2);k++){const dx=((k+.5)/(v.w>14?3:2)-.5)*v.w*.7;
-          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
+          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall,{ecol:true});put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2,ecol:true});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
     if(K==='soviet'){
       // sections: one entrance with a canopy and a tall stair-window strip per staircase, and a band between floors
       const v=front,n=sovN;
@@ -408,7 +408,7 @@ function makeBuilding(P,seed){
       // dark timber base, posts holding up the deep eaves, and a small gabled genkan porch over the door
       for(const v of vols){if(v.z0)continue;put('box',v.x,v.y,0,v.w+.05,v.d+.05,.9,'#4a3a2a');
         for(const sx of[-1,1])for(const sy of[-1,1])put('box',v.x+sx*(v.w/2+.55),v.y+sy*(v.d/2+.55),0,.2,.2,v.top,S.trim)}
-      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
+      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0,ecol:true});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
     if(K==='african'||K==='mexican'){
       // lime-washed base, a shaded front veranda and painted shutters
       for(const v of vols)put('box',v.x,v.y,0,v.w+.06,v.d+.06,.7,'#e7dfcc');
@@ -987,7 +987,7 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:!!(p.collide||p.ecol)&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
 }
 
 /* ----- optimise for export: take out every face that is hidden inside another solid piece -----
@@ -1187,14 +1187,41 @@ function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],
 function palApply(pieces,map){if(!map)return pieces;return pieces.map(q=>{const c=map.get((q.kind==='glass'?'g':'')+q.colour);return c&&c!==q.colour?{...q,colour:c}:q})}
 // loose debris: bricks, shards and bars need no collision of their own in the engine. DEBCOL is the smallest loose piece (m³)
 // that keeps one: by default only big lumps you could stand on or hide behind
-const DEBCOLS={big:.5,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
+const DEBCOLS={big:.12,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
 const smallDebris=p=>{if(p.kind==='rubble'&&!p.mesh||p.kind==='rebar'||p.kind==='stud')return true;if(!(p.deb||p.mesh))return false;return p.len*p.depth*p.height<(p.deb?DEBCOL:.04)};
+// what gets collision in the engine: no markers or lights, and furniture only when it is big enough to stand on or hide behind
+const colBig=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
+const colKeep=p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&colBig(p);
+/* ----- game export: one mesh to look at and one light mesh for collision -----
+   The collision mesh is made of the same solids the building is made of (walls with their real door and window gaps, floors,
+   roofs, a ramp per stair flight, big rubble and furniture), boxes that line up merged into bigger ones. Unreal uses it as the
+   building's Complex Collision Mesh with "Use Complex Collision As Simple", so movement and traces follow the true shape
+   (no convex hulls that fill in gaps) without ever touching the detailed render triangles. */
+function collisionParts(pieces){return mergeBoxes(toParts(pieces).filter(colKeep)).map(h=>({points:h.points,faces:h.faces,colour:'#ff00ff',collide:false,kind:h.kind}))}
+/* ----- collision check: rays across the building, compared on the visible pieces and on the collision mesh -----
+   ghost: the collision is hit more than 10 cm before anything visible (you would be caught on nothing);
+   hole: a wall, floor, roof or column is hit but the collision is not (you would walk or shoot through it).
+   Stairs are left out of the ghost count: their collision is a smooth ramp over the step edges on purpose. */
+function collisionCheck(pieces){
+  const vis=toParts(pieces.filter(p=>!p.hide&&!p.swap)).filter(p=>p.kind!=='marker'&&p.kind!=='light');
+  const col=collisionParts(pieces.filter(p=>!p.hide&&!p.swap));
+  const tris=list=>{const T=[];for(const p of list)for(const f of p.faces)for(let k=1;k+1<f.length;k++)T.push([p.points[f[0]],p.points[f[k]],p.points[f[k+1]],p.kind||'']);return T};
+  const TV=tris(vis),TC=tris(col);
+  let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const t of TV)for(let i=0;i<3;i++)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],t[i][k]);hi[k]=Math.max(hi[k],t[i][k])}
+  const hit=(T,o,d)=>{let best=1e9,kind='';for(const t of T){const[a,b,c]=t,e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],p=[d[1]*e2[2]-d[2]*e2[1],d[2]*e2[0]-d[0]*e2[2],d[0]*e2[1]-d[1]*e2[0]],det=e1[0]*p[0]+e1[1]*p[1]+e1[2]*p[2];if(Math.abs(det)<1e-9)continue;const inv=1/det,s=[o[0]-a[0],o[1]-a[1],o[2]-a[2]],u=(s[0]*p[0]+s[1]*p[1]+s[2]*p[2])*inv;if(u<-1e-6||u>1+1e-6)continue;const q=[s[1]*e1[2]-s[2]*e1[1],s[2]*e1[0]-s[0]*e1[2],s[0]*e1[1]-s[1]*e1[0]],v=(d[0]*q[0]+d[1]*q[1]+d[2]*q[2])*inv;if(v<-1e-6||u+v>1+1e-6)continue;const t2=(e2[0]*q[0]+e2[1]*q[1]+e2[2]*q[2])*inv;if(t2>0&&t2<best){best=t2;kind=t[3]}}return[best,kind]};
+  let rays=0,ghost=0,hole=0;const gEx=[],hEx=[];const step=50;   // cm between rays
+  const STRUCT=['wall','slab','roof','col'];
+  for(const ax of[0,1])for(const dir of[1,-1])for(let z=lo[2]+30;z<hi[2];z+=step)for(let w=lo[1-ax]+10;w<hi[1-ax];w+=step){
+    const o=[0,0,z];o[ax]=dir>0?lo[ax]-100:hi[ax]+100;o[1-ax]=w;const d=[0,0,0];d[ax]=dir;
+    const[tv,kv]=hit(TV,o,d),[tc,kc]=hit(TC,o,d);rays++;
+    if(tc<1e9&&tc<tv-10&&kc!=='stair'){ghost++;if(gEx.length<6)gEx.push({o:o.map(Math.round),tc:Math.round(tc),tv:tv<1e9?Math.round(tv):null,kc,kv})}
+    if(tv<1e9&&STRUCT.includes(kv)&&!(tc<=tv+15)){hole++;if(hEx.length<6)hEx.push({o:o.map(Math.round),tv:Math.round(tv),tc:tc<1e9?Math.round(tc):null,kv})}}
+  return{rays,ghost,hole,visTris:TV.length,colTris:TC.length,gEx,hEx}}
 function compileExport(pieces,on){
   const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
   const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
   const order=[...MESH_GROUPS.map(g=>g[0]),'Props','Debris'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
-  const bigEnough=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
-  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&bigEnough(p)));
+  const hulls=mergeBoxes(base.filter(colKeep));
   const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
   compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
   return{parts:render,opts:{groups,hulls}}}

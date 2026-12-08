@@ -222,7 +222,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <button id="tbPlan" title="Open the plan editor for a custom building or interior level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 11h9M12 4v16M12 14h9"/></svg><span>Plan editor</span></button>
 <button id="tbPhys" title="Physics: bring the building down (Space pauses)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6 21V9l4-3v15M14 21V4l4 3v14M9 12h1M15 10h1M15 14h1"/></svg><span>Physics</span></button>
 <span class="space"></span>
-<label class="tbl" title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit.">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label>
+<label class="tbl" title="How the FBX is laid out. One mesh + collision mesh: each building is one mesh, and a second light mesh beside it is its collision (the import script sets it up), so collision follows the real shape. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit.">Mesh <select id="optMesh"><option value="game">One mesh + collision mesh (best for Unreal)</option><option value="compiled">Compiled (few meshes, UCX collision)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label>
 <label class="tbl" title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed."><input type="checkbox" id="optGeo" checked> Remove hidden faces</label>
 <button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M4 15v6h16v-6"/></svg><span>Export FBX pack</span></button>
 <button type="button" class="helpbtn" id="helpQ" title="Help for the panels, the controls and exporting">?</button>
@@ -1603,7 +1603,7 @@ function withLook(S,L){S={...S,win:{...S.win}};
 /* ----- one building ----- */
 function makeBuilding(P,seed){
   const r=rngm(seed),S=resolve(P.style,P),pieces=[];
-  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
+  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,...(o.ecol?{ecol:true}:{}),kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
   const shell=!!P.interior||P.condition==='damaged'||P.condition==='ruin'||!!(P.blasts&&P.blasts.length),ops=[];
   const lo=Math.min(P.floors[0],P.floors[1]),hi=Math.max(P.floors[0],P.floors[1]);
   const floors=lo+Math.floor(r()*(hi-lo+1)),storey=S.storey*between(r,.96,1.04);
@@ -1667,7 +1667,7 @@ function makeBuilding(P,seed){
   const secDoors=[];if(P.style==='soviet')for(let i=1;i<sovN;i++){const x=front.x+((i+.5)/sovN-.5)*front.w;secDoors.push(x);ops.push({v:front,side:0,u:x-front.x,w:1.6,z0:0,z1:2.3})}
   if(P.detail>=2)put('box',doorX,fy,thr+dh,dw+.5,.3,.18,S.trim);
   if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2-.15,0,pw,pd+.3,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
-    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour);
+    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour,{ecol:true});
     for(let k=0;k<2;k++)put('box',doorX,fy+pd+.15+k*.3,0,dw+.6,.3,.2-k*.1,'#a8a69f',{collide:true})}
   else if(porch==='veranda'){put('box',front.x,fy+.55,0,front.w+.4,1.7,.55,'#8b6b4a',{collide:true});for(let k=-2;k<=2;k++)put('box',front.x+k*(front.w/4.4),fy+1.3,.55,.18,.18,front.top-.55,S.trim);
     for(let k=0;k<2;k++)put('box',doorX,fy+1.55+k*.28,0,dw+1,.28,.3-k*.12,'#a8a69f',{collide:true})}
@@ -1915,7 +1915,7 @@ function makeBuilding(P,seed){
       if((K==='european'||K==='british')&&style==='gable')for(const v of vols){if(v.w<v.d||v.top<storey*2)continue;const Sd=v.d,rise=Math.min(5.5,Sd*.5);if(rise<2.5)continue;
         const t=Sd*.2,zz=v.top+rise*(1-t/(Sd/2+oh))-.3;
         for(let k=0;k<(v.w>14?3:2);k++){const dx=((k+.5)/(v.w>14?3:2)-.5)*v.w*.7;
-          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
+          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall,{ecol:true});put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2,ecol:true});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
     if(K==='soviet'){
       // sections: one entrance with a canopy and a tall stair-window strip per staircase, and a band between floors
       const v=front,n=sovN;
@@ -1940,7 +1940,7 @@ function makeBuilding(P,seed){
       // dark timber base, posts holding up the deep eaves, and a small gabled genkan porch over the door
       for(const v of vols){if(v.z0)continue;put('box',v.x,v.y,0,v.w+.05,v.d+.05,.9,'#4a3a2a');
         for(const sx of[-1,1])for(const sy of[-1,1])put('box',v.x+sx*(v.w/2+.55),v.y+sy*(v.d/2+.55),0,.2,.2,v.top,S.trim)}
-      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
+      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0,ecol:true});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
     if(K==='african'||K==='mexican'){
       // lime-washed base, a shaded front veranda and painted shutters
       for(const v of vols)put('box',v.x,v.y,0,v.w+.06,v.d+.06,.7,'#e7dfcc');
@@ -2519,7 +2519,7 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:!!(p.collide||p.ecol)&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
 }
 
 /* ----- optimise for export: take out every face that is hidden inside another solid piece -----
@@ -2719,14 +2719,41 @@ function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],
 function palApply(pieces,map){if(!map)return pieces;return pieces.map(q=>{const c=map.get((q.kind==='glass'?'g':'')+q.colour);return c&&c!==q.colour?{...q,colour:c}:q})}
 // loose debris: bricks, shards and bars need no collision of their own in the engine. DEBCOL is the smallest loose piece (m³)
 // that keeps one: by default only big lumps you could stand on or hide behind
-const DEBCOLS={big:.5,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
+const DEBCOLS={big:.12,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
 const smallDebris=p=>{if(p.kind==='rubble'&&!p.mesh||p.kind==='rebar'||p.kind==='stud')return true;if(!(p.deb||p.mesh))return false;return p.len*p.depth*p.height<(p.deb?DEBCOL:.04)};
+// what gets collision in the engine: no markers or lights, and furniture only when it is big enough to stand on or hide behind
+const colBig=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
+const colKeep=p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&colBig(p);
+/* ----- game export: one mesh to look at and one light mesh for collision -----
+   The collision mesh is made of the same solids the building is made of (walls with their real door and window gaps, floors,
+   roofs, a ramp per stair flight, big rubble and furniture), boxes that line up merged into bigger ones. Unreal uses it as the
+   building's Complex Collision Mesh with "Use Complex Collision As Simple", so movement and traces follow the true shape
+   (no convex hulls that fill in gaps) without ever touching the detailed render triangles. */
+function collisionParts(pieces){return mergeBoxes(toParts(pieces).filter(colKeep)).map(h=>({points:h.points,faces:h.faces,colour:'#ff00ff',collide:false,kind:h.kind}))}
+/* ----- collision check: rays across the building, compared on the visible pieces and on the collision mesh -----
+   ghost: the collision is hit more than 10 cm before anything visible (you would be caught on nothing);
+   hole: a wall, floor, roof or column is hit but the collision is not (you would walk or shoot through it).
+   Stairs are left out of the ghost count: their collision is a smooth ramp over the step edges on purpose. */
+function collisionCheck(pieces){
+  const vis=toParts(pieces.filter(p=>!p.hide&&!p.swap)).filter(p=>p.kind!=='marker'&&p.kind!=='light');
+  const col=collisionParts(pieces.filter(p=>!p.hide&&!p.swap));
+  const tris=list=>{const T=[];for(const p of list)for(const f of p.faces)for(let k=1;k+1<f.length;k++)T.push([p.points[f[0]],p.points[f[k]],p.points[f[k+1]],p.kind||'']);return T};
+  const TV=tris(vis),TC=tris(col);
+  let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const t of TV)for(let i=0;i<3;i++)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],t[i][k]);hi[k]=Math.max(hi[k],t[i][k])}
+  const hit=(T,o,d)=>{let best=1e9,kind='';for(const t of T){const[a,b,c]=t,e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],p=[d[1]*e2[2]-d[2]*e2[1],d[2]*e2[0]-d[0]*e2[2],d[0]*e2[1]-d[1]*e2[0]],det=e1[0]*p[0]+e1[1]*p[1]+e1[2]*p[2];if(Math.abs(det)<1e-9)continue;const inv=1/det,s=[o[0]-a[0],o[1]-a[1],o[2]-a[2]],u=(s[0]*p[0]+s[1]*p[1]+s[2]*p[2])*inv;if(u<-1e-6||u>1+1e-6)continue;const q=[s[1]*e1[2]-s[2]*e1[1],s[2]*e1[0]-s[0]*e1[2],s[0]*e1[1]-s[1]*e1[0]],v=(d[0]*q[0]+d[1]*q[1]+d[2]*q[2])*inv;if(v<-1e-6||u+v>1+1e-6)continue;const t2=(e2[0]*q[0]+e2[1]*q[1]+e2[2]*q[2])*inv;if(t2>0&&t2<best){best=t2;kind=t[3]}}return[best,kind]};
+  let rays=0,ghost=0,hole=0;const gEx=[],hEx=[];const step=50;   // cm between rays
+  const STRUCT=['wall','slab','roof','col'];
+  for(const ax of[0,1])for(const dir of[1,-1])for(let z=lo[2]+30;z<hi[2];z+=step)for(let w=lo[1-ax]+10;w<hi[1-ax];w+=step){
+    const o=[0,0,z];o[ax]=dir>0?lo[ax]-100:hi[ax]+100;o[1-ax]=w;const d=[0,0,0];d[ax]=dir;
+    const[tv,kv]=hit(TV,o,d),[tc,kc]=hit(TC,o,d);rays++;
+    if(tc<1e9&&tc<tv-10&&kc!=='stair'){ghost++;if(gEx.length<6)gEx.push({o:o.map(Math.round),tc:Math.round(tc),tv:tv<1e9?Math.round(tv):null,kc,kv})}
+    if(tv<1e9&&STRUCT.includes(kv)&&!(tc<=tv+15)){hole++;if(hEx.length<6)hEx.push({o:o.map(Math.round),tv:Math.round(tv),tc:tc<1e9?Math.round(tc):null,kv})}}
+  return{rays,ghost,hole,visTris:TV.length,colTris:TC.length,gEx,hEx}}
 function compileExport(pieces,on){
   const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
   const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
   const order=[...MESH_GROUPS.map(g=>g[0]),'Props','Debris'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
-  const bigEnough=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
-  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&bigEnough(p)));
+  const hulls=mergeBoxes(base.filter(colKeep));
   const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
   compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
   return{parts:render,opts:{groups,hulls}}}
@@ -3790,7 +3817,7 @@ async function groundLoad(){const id=$('cTer').value;$('cTerOpts').style.display
     const rock=Math.min(1,Math.hypot(nx,ny)*1.4),g=[84,112,66],r2=[126,118,104],col='#'+[0,1,2].map(k=>Math.round(g[k]*(1-rock)+r2[k]*rock).toString(16).padStart(2,'0')).join('');
     polys.push({pi:-1,pts:[a,d,c,b],colour:col,shade:.45+.7*lit,r:99})}
   GROUND.polys=polys;GROUND.key=id+'/'+fx+'/'+fy+'/'+span+'/'+(it&&it.ver||0);if(it)it.cache=null;show()}
-addEventListener('DOMContentLoaded',()=>{const om=$('optMesh');om.value=localStorage.getItem('studioMesh')||'compiled';om.onchange=()=>localStorage.setItem('studioMesh',om.value);$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
+addEventListener('DOMContentLoaded',()=>{const om=$('optMesh');om.value=localStorage.getItem('studioMesh2')||'game';om.onchange=()=>localStorage.setItem('studioMesh2',om.value);$('cTer').addEventListener('mousedown',terrainList);$('cTer').onchange=groundLoad;for(const k of['cTerX','cTerY','cTerS'])$(k).onchange=groundLoad});
 /* lit preview: each face is brightened by the lights near it, so rooms darken away from them */
 function litFn(item){if(!item.P||!item.P.interior||!$('cLit').checked)return null;
   if(!item.litL||item.litV!==item.pieces){item.litV=item.pieces;item.litStamp=(item.litStamp||0)+1;item.litL=item.pieces.filter(q=>q.kind==='light').map(q=>[q.x,q.y,q.z]);const g=new Map();item.litL.forEach(l=>{const k=Math.floor(l[0]/8)+','+Math.floor(l[1]/8);(g.get(k)||g.set(k,[]).get(k)).push(l)});item.litG=g;
@@ -3879,7 +3906,7 @@ function makeStreet(){const b=items.filter(i=>i.info.shape!=='kit'&&i.info.style
 // ---- view modes of the building viewport (Lit, Unlit, Clay, Wireframe, Collision) ----
 let VMODE=(()=>{try{return localStorage.getItem('studioViewMode')||'lit'}catch(e){return'lit'}})();
 // whether a piece gets collision in the export (the same test as compileExport)
-function pieceCollides(p){if(!p||p.collide===false||p.kind==='marker'||p.kind==='light')return false;if(typeof smallDebris==='function'&&smallDebris(p))return false;
+function pieceCollides(p){if(!p||(!p.collide&&!p.ecol)||p.kind==='marker'||p.kind==='light')return false;if(typeof smallDebris==='function'&&smallDebris(p))return false;
   if(p.kind==='furniture'||p.kind==='prop')return(p.len||0)*(p.depth||0)*(p.height||0)>=.25;return true}
 function vmCol(pl,item,lit){const m=VMODE;
   if(m==='unlit')return shadeHex(pl.colour,1);if(m==='clay')return shadeHex('#c8c3b8',pl.shade*lit);if(m==='wire')return GLR.ok&&!GLR.disabled?[24,28,34]:shadeHex('#39424c',pl.shade*1.4);
@@ -4426,14 +4453,23 @@ function csvRow(it){const f=it.info,c=triCount(it.pieces);return[it.name,f.style
 const HOW=`BUILDING PACK (FBX)
 
 Each .fbx is one block-out building: units are centimetres, the floor is at Z 0 and the building is centred on the origin.
-Flat colours come in as simple materials (M_TT_xxxxxx). Collision comes as UCX_ shapes: walls (with real door and window
-gaps), floors, roofs, one sloped ramp per stair flight and big furniture. Frames, windows, trims, door leaves and small props
-have none. unreal_import.py sets every mesh to "Use Simple Collision as Complex", so the engine never uses the render
-triangles for collision; set that yourself in the Static Mesh editor (Collision Complexity) if you import by hand.
+Flat colours come in as simple materials (M_TT_xxxxxx).
+
+COLLISION (layout "One mesh + collision mesh", the default)
+Each building is one mesh, Buildings/<Name>.fbx, and its collision is a second, light mesh, Buildings/Collision/<Name>_Col.fbx:
+walls (with their real door and window gaps), floors, roofs, one sloped ramp per stair flight, big rubble and big furniture.
+Frames, glass, trims, door leaves and small props have none. unreal_import.py does all of this for you and writes
+collision_report.csv. By hand, for each building:
+ a. Import both files (Combine Meshes off, Generate Missing Collision / Auto Generate Collision OFF).
+ b. Open <Name> in the Static Mesh editor. Collision menu > Remove Collision (so no automatic box or hull is left).
+ c. Details > Collision: Complex Collision Mesh = <Name>_Col, Collision Complexity = Use Complex Collision As Simple. Save.
+ d. Check it: Show > Complex Collision should match the building. Do not place <Name>_Col in the level.
+Other layouts carry UCX_ shapes inside the FBX instead; then set Collision Complexity to Use Simple Collision As Complex.
 
 UNREAL ENGINE (4, 5, Squad SDK, Operation: Harsh Doorstop)
  1. Content Browser > Import, pick all the .fbx files in the Buildings folder.
- 2. Leave "Combine Meshes" OFF. Keep Import Materials and Import Static Meshes ticked. Collision comes in with the mesh.
+ 2. Leave "Combine Meshes" OFF. Keep Import Materials and Import Static Meshes ticked. Then set up collision as above
+    (or run unreal_import.py, which imports everything and sets it up).
  3. Drag the meshes into the level. To swap a block-out for a finished building, select it, then Asset Actions > Replace
     References or change the Static Mesh in Details. Keep the same pivot (centre of the floor) so it sits in place.
 
@@ -4528,6 +4564,10 @@ def colour_meshes(paths, mat_folder):
     unreal.log('Terrain tool: %d meshes now use %d colour instances of %s' % (changed, len(made), master_path))
     return changed
 
+try:  # Unreal 5: use the classic FBX importer, which reads the files the way they are written (scale, collision)
+    unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
+except Exception:
+    pass
 tasks = []
 for d, _, fs in os.walk(ROOT):
     if os.path.basename(d) == "LODs":
@@ -4552,18 +4592,80 @@ for d, _, fs in os.walk(ROOT):
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 # every mesh, LODs included, then uses instances of one master material: one colour, one shared material
 imported = [p for t in tasks for p in t.imported_object_paths]
-# one light collision per building: the UCX_ shapes (walls, floors, roofs, a ramp per stair flight) are used for movement AND
-# traces, so the engine never has to use the render triangles (frames, trims, windows) as complex collision
+# COLLISION
+# Game layout: every building <Name> comes with <Name>_Col (Collision folder), a light mesh made of the building's own solids.
+# It becomes the building's Complex Collision Mesh and the building uses "Complex Collision As Simple", so walking and shooting
+# follow the true shape (door and window gaps stay open) and the detailed render triangles are never used for collision.
+# Any simple collision the importer made by itself is removed, because it would be used instead.
+# Other layouts (UCX_ shapes inside the FBX): those shapes are used for movement and traces (Simple Collision As Complex).
+sms = None
+try:
+    sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+except Exception:
+    sms = None
+def tt_call(name, *args):
+    for lib in (sms, getattr(unreal, "EditorStaticMeshLibrary", None)):
+        if lib is not None and hasattr(lib, name):
+            try:
+                return getattr(lib, name)(*args)
+            except Exception:
+                pass
+    return None
+meshes = {}
 for p in imported:
+    m = unreal.EditorAssetLibrary.load_asset(p)
+    if isinstance(m, unreal.StaticMesh):
+        meshes[m.get_name()] = m
+report = []
+for name, m in sorted(meshes.items()):
+    if name.endswith("_Col"):
+        continue
+    col = meshes.get(name + "_Col")
     try:
-        m = unreal.EditorAssetLibrary.load_asset(p)
-        if isinstance(m, unreal.StaticMesh):
-            bs = m.get_editor_property("body_setup")
+        bs = m.get_editor_property("body_setup")
+        if col is not None:
+            tt_call("remove_collisions", m)
+            tt_call("remove_collisions", col)
             if bs:
-                bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
-                unreal.EditorAssetLibrary.save_loaded_asset(m)
+                bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            m.set_editor_property("complex_collision_mesh", col)
+            unreal.EditorAssetLibrary.save_loaded_asset(col)
+        elif bs:
+            bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
+        unreal.EditorAssetLibrary.save_loaded_asset(m)
     except Exception as error:
-        unreal.log_warning("Collision setting not applied to %s: %s" % (p, error))
+        unreal.log_warning("Collision not set up on %s: %s" % (name, error))
+    # the check: what the engine will really use for this mesh
+    simple = tt_call("get_simple_collision_count", m) or 0
+    convex = tt_call("get_convex_collision_count", m) or 0
+    tris = tt_call("get_number_verts", m, 0)
+    ctris = tt_call("get_number_verts", col, 0) if col is not None else None
+    cm = None
+    try:
+        cm = m.get_editor_property("complex_collision_mesh")
+    except Exception:
+        pass
+    if col is not None:
+        state = "collision mesh %s" % (cm.get_name() if cm else "NOT SET")
+        good = cm is not None and simple == 0
+    else:
+        state = "%d simple shapes (%d convex)" % (simple, convex)
+        good = simple > 0
+    report.append((name, tris, ctris, state, good))
+    line = "Collision check %s: %s, %s render vertices%s" % (name, state, tris if tris is not None else "?", ", %s collision vertices" % ctris if ctris is not None else "")
+    if good:
+        unreal.log(line)
+    else:
+        unreal.log_warning(line + "  <- check this mesh in the Static Mesh editor (Show > Simple / Complex Collision)")
+try:
+    with open(os.path.join(ROOT, "collision_report.csv"), "w") as f:
+        f.write("mesh,render_vertices,collision_vertices,collision,ok\\n")
+        for r in report:
+            f.write("%s,%s,%s,%s,%s\\n" % (r[0], r[1] if r[1] is not None else "", r[2] if r[2] is not None else "", r[3], "yes" if r[4] else "NO"))
+except Exception as error:
+    unreal.log_warning("collision_report.csv not written: %s" % error)
+bad = [r[0] for r in report if not r[4]]
+unreal.log("Collision: %d meshes checked, %d need a look%s" % (len(report), len(bad), (": " + ", ".join(bad[:10])) if bad else ""))
 try:
     colour_meshes(imported, DEST + "/Materials")
 except Exception as error:
@@ -4613,7 +4715,7 @@ if PLACE:
     for t in tasks:
         for p in t.imported_object_paths:
             mesh = unreal.EditorAssetLibrary.load_asset(p)
-            if isinstance(mesh, unreal.StaticMesh):
+            if isinstance(mesh, unreal.StaticMesh) and not mesh.get_name().endswith("_Col"):
                 unreal.EditorLevelLibrary.spawn_actor_from_object(mesh, unreal.Vector(x, 0, 0))
                 b = mesh.get_bounds()
                 x += b.box_extent.x * 2 + 500
@@ -4655,15 +4757,20 @@ for jf in glob.glob(os.path.join(ROOT, "Gameplay", "*_lights.json")):
 unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
 const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
-const meshMode=()=>($('optMesh')&&$('optMesh').value)||'compiled';
+const meshMode=()=>($('optMesh')&&$('optMesh').value)||'game';
 // set while an export runs: one colour map for the whole pack, so every building reuses the same few materials
 let PAL=null;
 // o.noHull: no collision meshes (LOD copies: the engine takes collision from LOD 0)
 function fbxPack(name,pieces,o){const m=meshMode(),nh=o&&o.noHull;pieces=palApply(pieces,PAL);
+  if(m==='game')return fbx(name,exportParts(pieces,optOn()).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light').map(p=>({...p,collide:false})));   // its collision is the separate _Col mesh
   if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,nh?{...c.opts,hulls:[]}:c.opts)}
   if(m==='raw')return fbx(name,toParts(pieces).map(p=>nh?{...p,collide:false}:p),null,{raw:true});
   const ps=exportParts(pieces,optOn());return fbx(name,nh?ps.filter(p=>!p.hullOnly).map(p=>({...p,collide:false})):ps)}
-function fbxOf(it){return fbxPack(it.name,it.pieces.filter(p=>!p.swap))}
+function fbxOf(it){return fbxPack(it.name,it.pieces.filter(p=>!p.swap&&!p.hide))}
+// the collision mesh that goes with a building in the game layout: <name>_Col, one material, same origin as the building
+function colFbxOf(it){return fbx(it.name+'_Col',collisionParts(it.pieces.filter(p=>!p.swap&&!p.hide)))}
+// the files for one building: its mesh, and in the game layout its collision mesh in Collision/
+function meshFiles(it,dir){const f=[[`${dir}/${it.name}.fbx`,fbxOf(it)]];if(meshMode()==='game')f.push([`${dir}/Collision/${it.name}_Col.fbx`,colFbxOf(it)]);return f}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
 const FRACT={metal:{chunks:6,health:600,debris_cm:20,note:'bends and tears into a few big plates'},concrete:{chunks:14,health:450,debris_cm:25,note:'cracks into slabs and rubble'},brick:{chunks:30,health:300,debris_cm:12,note:'crumbles into many small bricks'},mudbrick:{chunks:22,health:220,debris_cm:15,note:'breaks into clods and dust'},stone:{chunks:12,health:700,debris_cm:30,note:'splits into heavy blocks'},drywall:{chunks:10,health:120,debris_cm:30,note:'tears into panels with dust'},wood:{chunks:16,health:180,debris_cm:18,note:'splinters into planks'},glass:{chunks:40,health:25,debris_cm:6,note:'shatters into shards'}};
@@ -4683,21 +4790,21 @@ function exportAll(){
   <div style="color:#999;margin-bottom:12px">${items.length} ${items.length===1?'item':'items'}, ${pieces.toLocaleString()} pieces. One zip: an FBX for each, simpler LOD copies, collision, room, door and nav lists, and an Unreal import script.</div>
   <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
   <label style="display:block;margin-bottom:10px">What to export<br><select id="pdScope" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="all">Everything: all ${items.length} in one zip (mass export)</option><option value="one">Only the selected one: ${(items[selected]&&items[selected].name)||'none selected'} (zip with its data)</option><option value="fbx">Only the selected one: just its .fbx file</option></select></label>
-  <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
+  <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="game">One mesh per building + a collision mesh that follows its real shape (recommended)</option><option value="compiled">Compiled: a few meshes per building with UCX collision (older engines)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
   <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="three">3 materials shared by every building (recommended)</option><option value="close">Merge close colours</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option><option value="atlas">One material with a colour atlas texture (UVs done for you)</option></select></label>
   <label style="display:block;margin-bottom:10px" title="Only matters for destroyed buildings. Collision on every brick and shard makes big files and slow physics in the engine.">Debris collision<br><select id="pdDeb" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="big">Big lumps only (recommended)</option><option value="all">Every piece bigger than a brick</option><option value="none">None (debris is only for looks)</option></select></label>
   <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
   <div id="pdSize" style="min-height:18px;color:#c8c8c8;margin-bottom:6px"></div><div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdCheck">Check size</button><button id="pdSave" class="main">Save as…</button></div></div>`;
   document.body.append(d);
-  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(last.mat3&&MATMODES[last.mat3])$d('pdMat').value=last.mat3;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh2)$d('pdMesh').value=last.mesh2;if(last.mat3&&MATMODES[last.mat3])$d('pdMat').value=last.mat3;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'&&$d('pdMesh').value!=='game'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};$d('pdMesh').addEventListener('change',sync);sync()}
   // the pack is built once for the size readout and the same file is saved, unless an option changes
   let cacheKey='',cacheBlob=null,sizeTimer=0;
   const applyOpts=()=>{for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}};
   const build=async()=>{const scope=$d('pdScope').value,one=items[selected];applyOpts();const key=[scope,selected,$d('pdMesh').value,$d('pdGeo').checked,$d('pdMat').value,$d('pdDeb').value].join('|');
     if(key===cacheKey&&cacheBlob)return cacheBlob;
     const list=scope==='all'?items:[one];PAL=paletteMap(list.map(it=>it.pieces),$d('pdMat').value);DEBCOL=DEBCOLS[$d('pdDeb').value]||DEBCOLS.big;FBX_ATLAS=$d('pdMat').value==='atlas'&&scope!=='fbx'?atlasNew():null;
-    try{const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await Studio.task('Building the FBX pack…',()=>exportAllRun(list));if(!blob)return null;cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null;FBX_ATLAS=null}};
+    try{const blob=scope==='fbx'?(meshMode()==='game'?await zip(meshFiles(one,'Buildings')):new Blob([fbxOf(one)],{type:'application/octet-stream'})):await Studio.task('Building the FBX pack…',()=>exportAllRun(list));if(!blob)return null;cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null;FBX_ATLAS=null}};
   const mb=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
   const sizeIt=async()=>{const z=$d('pdSize');if(!z)return;if($d('pdScope').value!=='all'&&!items[selected]){z.textContent='';return}
     z.textContent='Working out the size…';try{const b=await build();if($d('pdSize'))z.textContent=b?'Size: '+mb(b.size):'Size: not worked out (cancelled)'}catch(e){z.textContent='Size: could not be worked out ('+((e&&e.message)||e)+')'}};
@@ -4708,7 +4815,7 @@ function exportAll(){
   $d('pdSave').onclick=async()=>{
     const scope=$d('pdScope').value,one=items[selected];if(scope!=='all'&&!one){$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='Select a building in the list first.';return}
     const ext=scope==='fbx'?'.fbx':'.zip',name=($d('pdName').value.trim()||packFileName()).replace(/\.(zip|fbx)$/i,'')+ext,types=scope==='fbx'?[{description:'FBX model',accept:{'model/fbx':['.fbx']}}]:[{description:'Zip file',accept:{'application/zip':['.zip']}}];
-    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked,mat3:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
+    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh2:$d('pdMesh').value,geo:$d('pdGeo').checked,mat3:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
     let handle=null;
     if(window.showSaveFilePicker&&!/Electron/i.test(navigator.userAgent)){try{handle=await showSaveFilePicker({suggestedName:name,types})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
     $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));
@@ -4728,7 +4835,7 @@ async function atlasPNG(A){const c=document.createElement('canvas');c.width=c.he
 async function exportAllRun(list){list=list||items;
   OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
-  for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push([`${dir}/${it.name}.fbx`,fbxOf(it)])}
+  for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push(...meshFiles(it,dir))}
   if(J)J.set(.6,'LODs, rooms and gameplay lists');
   // your own furniture: where each piece goes, for the import script to place your mesh there
   for(const it of list){const S=it.pieces.filter(p=>p.swap!==undefined);if(!S.length)continue;const f2=v=>(+v).toFixed(2);
@@ -4791,7 +4898,7 @@ $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(stree
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
   const csv='name,x_m,y_m,rotation_deg\r\n'+street.place.map(q=>[q.name,q.x.toFixed(2),q.y.toFixed(2),q.rot].join(',')).join('\r\n')+'\r\n';
   download(await zip([['Street/'+street.name+'.fbx',fbxPack(street.name,street.pieces)],['Street/placements.csv',csv],['Street/README.txt','One mesh with the road, pavements and every building in place (centimetres, road along X). placements.csv lists where each building from the pack sits so you can use the individual meshes instead.\r\n']]),street.name+'.zip')};
-$('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
+$('one').onclick=async()=>{const it=items[selected];if(!it)return;if(meshMode()==='game')download(await zip(meshFiles(it,'Buildings')),it.name+'.zip');else download(new Blob([fbxOf(it)],{type:'text/plain'}),it.name+'.fbx')};
 
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
@@ -5308,9 +5415,9 @@ function bakeForTerrain(it,cap){
 }
 // the full-detail mesh goes along too (IndexedDB, it can be large): the terrain tool's exports use it for this building
 function blSaveFull(n,it,[cx,cy,z0],ver){try{
-  const text=fbxPack('SM_TT_Bld_lib'+n.replace(/[^A-Za-z0-9]+/g,''),it.pieces.map(p=>({...p,x:p.x-cx,y:p.y-cy,z:p.z-z0})));
+  const nm='SM_TT_Bld_lib'+n.replace(/[^A-Za-z0-9]+/g,''),moved=it.pieces.filter(p=>!p.hide&&!p.swap).map(p=>({...p,x:p.x-cx,y:p.y-cy,z:p.z-z0})),text=fbxPack(nm,moved),col=fbx(nm+'_Col',collisionParts(moved));
   const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
-  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,ver},n);tx.oncomplete=()=>db.close()}}
+  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,col,ver},n);tx.oncomplete=()=>db.close()}}
   catch(e){console.error('full mesh for the terrain library not saved',e)}}
 $('toTerrain').onclick=async()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
   const n=((await askText('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,'')))||'').trim().slice(0,40);if(!n)return;

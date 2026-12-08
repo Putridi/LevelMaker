@@ -92,3 +92,7 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `patch_atlas.py`: `FBX_ATLAS` / `atlasNew()` in the shared FBX writer: one material with a palette texture, colour UVs on channel 0, world UVs on channel 1.
 - `patch_dams.py` + `dams.js`: the Dam tool (dams are walls with a `style`), `damPlan` / `damPieces` (swept closed meshes via `DMESH`, with convex hulls exported as UCX), height set by moving the mouse after the line is drawn; no water is built.
 - `gameplay_setup.py`: Unreal editor script written beside gameplay.json (embedded by `patch_gameplay.py`); tested against `tests/mock_unreal/unreal.py`.
+
+## Collision for the engines
+- Building Maker: `colKeep` / `collisionParts` / `mergeBoxes` make the collision solids; layout `game` (default) writes them as a separate `<Name>_Col` mesh that unreal_import.py sets as the Complex Collision Mesh (complex as simple). Layouts compiled / single / raw still write UCX_ shapes. `collisionCheck` compares collision with the visible pieces by ray casting.
+- Terrain level: `src/patch_collision.py` marks library items `collision:'complex'` (bridges, dams: own triangles) or `'mesh'` (library buildings with `_Col`); `setup_collision()` in build_level.py applies it and writes collision_report.csv.

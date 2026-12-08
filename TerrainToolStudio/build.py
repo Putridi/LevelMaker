@@ -29,6 +29,7 @@ run('src/patch_infra.py')     # railways, power lines, harbour walls, breakwater
 run('src/patch_gameplay.py')  # capture zone shapes, capture order, main bases, gameplay checks and gameplay.json
 run('src/patch_dams.py')     # Dam tool: styles per theme, height set by dragging
 run('src/patch_atlas.py')     # one material with a colour atlas texture for an export (Building Maker option)
+run('src/patch_collision.py') # bridges and dams collide with their own shape; library buildings bring their collision mesh
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition

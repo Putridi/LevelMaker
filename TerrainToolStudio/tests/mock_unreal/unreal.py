@@ -87,7 +87,135 @@ class UnrealEditorSubsystem:
         return 'world'
 
 
-_subs = {EditorActorSubsystem: EditorActorSubsystem(), UnrealEditorSubsystem: UnrealEditorSubsystem()}
+# ----- asset import (enough for the Building Maker's unreal_import.py) -----
+ASSETS = {}
+# like Unreal's importer, each imported mesh starts with one simple box it made by itself (the script must take it away
+# where a collision mesh is used)
+AUTO_SIMPLE = int(os.environ.get('MOCK_AUTO_SIMPLE', '1'))
+
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+    def set_editor_property(self, name, value):
+        setattr(self, name, value)
+
+    def get_editor_property(self, name):
+        return getattr(self, name, None)
+
+
+class CollisionTraceFlag:
+    CTF_USE_DEFAULT = 'default'
+    CTF_USE_SIMPLE_AS_COMPLEX = 'simple_as_complex'
+    CTF_USE_COMPLEX_AS_SIMPLE = 'complex_as_simple'
+
+
+class FBXImportType:
+    FBXIT_STATIC_MESH = 'static'
+
+
+class MaterialSearchLocation:
+    ALL_ASSETS = 'all'
+
+
+class StaticMesh(_Obj):
+    def __init__(self, path, verts):
+        super().__init__(body_setup=_Obj(collision_trace_flag=CollisionTraceFlag.CTF_USE_DEFAULT), complex_collision_mesh=None,
+                         static_materials=[])
+        self.path, self.verts, self.simple = path, verts, AUTO_SIMPLE
+
+    def get_name(self):
+        return self.path.rsplit('/', 1)[-1]
+
+    def get_bounds(self):
+        return _Obj(box_extent=Vector(100, 100, 100))
+
+    def info(self):
+        c = self.complex_collision_mesh
+        return {'path': self.path, 'trace': self.body_setup.collision_trace_flag, 'complex': c.get_name() if c else None,
+                'simple': self.simple, 'verts': self.verts}
+
+
+class AssetImportTask(_Obj):
+    def __init__(self):
+        super().__init__(imported_object_paths=[])
+
+
+class FbxImportUI(_Obj):
+    def __init__(self):
+        super().__init__(static_mesh_import_data=_Obj(), texture_import_data=_Obj())
+
+
+class _AssetTools:
+    def import_asset_tasks(self, tasks):
+        for t in tasks:
+            name = getattr(t, 'destination_name', None) or os.path.splitext(os.path.basename(t.filename))[0]
+            path = t.destination_path + '/' + name
+            text = open(t.filename, encoding='utf-8', errors='replace').read()
+            if t.filename.lower().endswith('.fbx'):
+                import re
+                v = re.search(r'Vertices: \*(\d+)', text)
+                ASSETS[path] = StaticMesh(path, int(v.group(1)) // 3 if v else 0)
+                ASSETS[path].ucx = text.count('Model::UCX_')
+            else:
+                ASSETS[path] = _Obj(path=path)
+            t.imported_object_paths = [path]
+
+
+class AssetToolsHelpers:
+    @staticmethod
+    def get_asset_tools():
+        return _AssetTools()
+
+
+class EditorAssetLibrary:
+    @staticmethod
+    def load_asset(path):
+        return ASSETS.get(path)
+
+    @staticmethod
+    def save_loaded_asset(asset):
+        return True
+
+    @staticmethod
+    def does_asset_exist(path):
+        return path in ASSETS
+
+
+class StaticMeshEditorSubsystem:
+    def remove_collisions(self, m):
+        m.simple = 0
+        return True
+
+    def get_simple_collision_count(self, m):
+        return m.simple + getattr(m, 'ucx', 0) if m.simple >= 0 else 0
+
+    def get_convex_collision_count(self, m):
+        return getattr(m, 'ucx', 0)
+
+    def get_number_verts(self, m, lod):
+        return m.verts
+
+
+class _Placed(Actor):
+    def __init__(self, location, rotation, obj=None):
+        super().__init__(location, rotation)
+        self.label = obj.get_name() if obj is not None and hasattr(obj, 'get_name') else ''
+
+
+class EditorLevelLibrary:
+    @staticmethod
+    def spawn_actor_from_object(obj, location, rotation=None):
+        return _Placed(location, rotation or Rotator(), obj)
+
+    @staticmethod
+    def spawn_actor_from_class(cls, location, rotation=None):
+        return cls(location, rotation or Rotator())
+
+
+_subs = {EditorActorSubsystem: EditorActorSubsystem(), UnrealEditorSubsystem: UnrealEditorSubsystem(),
+         StaticMeshEditorSubsystem: StaticMeshEditorSubsystem()}
 
 
 def get_editor_subsystem(cls):
@@ -106,6 +234,10 @@ GROUND_CM = float(os.environ.get('MOCK_GROUND_CM', '-1'))
 
 
 class SystemLibrary:
+    @staticmethod
+    def execute_console_command(world, command):
+        LOG.append('CONSOLE ' + command)
+
     @staticmethod
     def line_trace_single(*args):
         return None if GROUND_CM < 0 else ('hit', args[1].x, args[1].y)
@@ -137,4 +269,5 @@ class EditorDialog:
 
 def dump(path):
     with open(path, 'w', encoding='utf-8') as f:
-        json.dump({'placed': [a.info() for a in PLACED], 'log': LOG}, f, indent=1)
+        json.dump({'placed': [a.info() for a in PLACED], 'log': LOG,
+                   'meshes': [m.info() for m in ASSETS.values() if isinstance(m, StaticMesh)]}, f, indent=1)
