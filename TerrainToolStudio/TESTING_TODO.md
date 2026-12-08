@@ -15,6 +15,11 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0b. Terrain multi-pick (no Unreal needed)
+- [ ] Select tool: drag a box over a village; drag one house and all move; W/E gizmo moves and turns the group.
+- [ ] Shift-click adds and removes; Delete removes all; Ctrl+D copies; right-click a picked house shows the group menu.
+- [ ] Drag a single house near a road: it lines up with the road edge; near another house it slides against it. Alt stops the snapping.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).

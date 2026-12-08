@@ -348,6 +348,63 @@ const suites = {
     ok('gizmo, drag and turn mark buildings as moved by hand', giz);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
   },
+  async 'terrain multi-pick, snapping and lining up'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const setup = (list) => p.evaluate((list) => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      for (const [u, v, r] of list) features.buildings.push(makeBuilding('house', () => .5, u, v, r || 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; sel = null; setTool('fsel'); showFields(); VP.layout('top'); schedule(); }, list);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    const dragFrom = async (a, c, opts = {}) => { await p.mouse.move(a[0], a[1]); if (opts.shift) await p.keyboard.down('Shift'); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a[0] + (c[0] - a[0]) * k / 6, a[1] + (c[1] - a[1]) * k / 6); await p.mouse.up(); if (opts.shift) await p.keyboard.up('Shift'); await p.waitForTimeout(300); };
+    await setup([[.47, .5], [.5, .5], [.53, .5]]); await p.waitForTimeout(400);
+    // zoom so the three houses are well apart on screen
+    await p.evaluate(() => { v2.x = .5; v2.y = .5; v2.z = Math.max(v2.z, 6); schedule(); }); await p.waitForTimeout(300);
+    await dragFrom(await scr(.44, .47), await scr(.56, .53));
+    const boxed = await p.evaluate(() => ({ n: MS.items.length, type: sel && sel.type, panel: /3 picked/.test($('ffields').textContent) }));
+    ok('dragging a box on empty ground picks everything inside it', boxed.n === 3 && boxed.type === 'group' && boxed.panel, boxed);
+    const before = await p.evaluate(() => features.buildings.map(b => [b.u, b.v]));
+    await dragFrom(await scr(.5, .5), await scr(.5, .52));
+    const moved = await p.evaluate((before) => { const d = features.buildings.map((b, i) => [b.u - before[i][0], b.v - before[i][1]]); return { d, still: MS.active(), hand: features.buildings.every(b => b.hand) }; }, before);
+    ok('dragging one of them moves them all by the same amount', moved.d.every(q => Math.abs(q[0]) < 1e-6 && q[1] > .01 && Math.abs(q[1] - moved.d[0][1]) < 1e-6) && moved.still, moved);
+    const turned = await p.evaluate(() => { const c = [MS.items.reduce((a, it) => a + it.o.u, 0) / 3, MS.items.reduce((a, it) => a + it.o.v, 0) / 3]; MS.turn(90); return new Promise(r => setTimeout(() => r({ rot: features.buildings.map(b => +b.rot.toFixed(3)), du: Math.abs(features.buildings[0].u - c[0]), dv: Math.abs(features.buildings[0].v - c[1]) }), 300)); });
+    ok('Turn 90° turns the group about its middle', turned.rot.every(r => Math.abs(r - 1.571) < .01) && turned.du < 1e-3 && turned.dv > .02, turned);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    await setup([[.47, .5], [.5, .5], [.53, .5]]); await p.evaluate(() => { v2.x = .5; v2.y = .5; schedule(); }); await p.waitForTimeout(300);
+    await p.mouse.click(...await scr(.47, .5)); await p.keyboard.down('Shift'); await p.mouse.click(...await scr(.53, .5)); await p.keyboard.up('Shift'); await p.waitForTimeout(250);
+    const two = await p.evaluate(() => MS.items.length);
+    await p.keyboard.down('Shift'); await p.mouse.click(...await scr(.53, .5)); await p.keyboard.up('Shift'); await p.waitForTimeout(250);
+    const back = await p.evaluate(() => ({ group: MS.active(), single: sel && sel.type === 'buildings' }));
+    ok('Shift-click adds one, Shift-click again takes it away', two === 2 && !back.group && back.single, [two, back]);
+    await p.evaluate(() => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); }); await p.waitForTimeout(200);
+    await p.mouse.move(...await scr(.6, .6)); await p.keyboard.press('Delete'); await p.waitForTimeout(500);
+    const del = await p.evaluate(() => features.buildings.length);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    ok('Delete removes all picked, Undo brings them back', del === 0 && await p.evaluate(() => features.buildings.length === 3), del);
+    await p.evaluate(() => { sel = null; }); await p.keyboard.press('Control+a'); await p.waitForTimeout(200);
+    ok('Ctrl+A picks every building and wall', await p.evaluate(() => MS.items.length === 3));
+    await p.keyboard.press('Control+d'); await p.waitForTimeout(500);
+    ok('Ctrl+D copies the picked things and picks the copies', await p.evaluate(() => features.buildings.length === 6 && MS.items.length === 3 && MS.items.every((it, i) => it.o !== features.buildings[i])));
+    // lining up and spacing out
+    await setup([[.45, .5], [.47, .505], [.52, .497], [.55, .502]]);
+    const lined = await p.evaluate(() => new Promise(r => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); MS.state.snap = false;
+      $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Put in a line') b.click(); });
+      setTimeout(() => { $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Space out evenly') b.click(); }); }, 300);
+      setTimeout(() => { const P = features.buildings.map(b => [b.u, b.v]).sort((a, b) => a[0] - b[0]), gaps = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], q[1] - P[i][1])); r({ gaps }); }, 700); }));
+    ok('Put in a line, then Space out evenly, gives equal gaps', Math.max(...lined.gaps) - Math.min(...lined.gaps) < 1e-4, lined.gaps);
+    const inLine = await p.evaluate(() => new Promise(r => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Put in a line') b.click(); });
+      setTimeout(() => { const vs = features.buildings.map(b => b.v); r(Math.max(...vs) - Math.min(...vs)); }, 400); }));
+    ok('Put in a line lines them up', inLine < .004, inLine);
+    // snapping to a road and to another building
+    const snaps = await p.evaluate(() => { H.fill(.2); features = emptyFeatures(); const m = mapM();
+      const road = { ...opt.road, kind: 'road', pts: [[.3, .5], [.7, .5]], id: 'rs' }; features.paths.push(road);
+      const b = makeBuilding('house', () => .5, .5, .5 + (road.width / 2 + 2 + 5 + 1.2) / m, .4, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); b.d = 10; features.buildings.push(b); featVersion++;
+      MS.state.snap = true; const s1 = MS.snapB(b); const off = (b.v - .5) * m, want = road.width / 2 + Math.max(1, +(opt.house && opt.house.margin) || 2) + b.d / 2;
+      const a = makeBuilding('house', () => .5, .4, .4, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }), c = makeBuilding('house', () => .5, .4 + (a.w / 2 + 8 / 2 + .8) / m, .4 + .5 / m, .1, { blend: 2, yard: 'none', margin: 0, yardH: 1 });
+      a.w = 10; a.d = 8; c.w = 8; c.d = 8; features.buildings.push(a, c); const s2 = MS.snapB(c);
+      return { s1: !!s1, off, want, rot: Math.abs(Math.sin(b.rot)), s2: !!s2, gap: ((c.u - a.u) * m), wantGap: a.w / 2 + c.w / 2, crot: c.rot, dv: Math.abs(c.v - a.v) * m }; });
+    ok('a building dragged near a road lines up with its edge', snaps.s1 && Math.abs(snaps.off - snaps.want) < .05 && snaps.rot < .01, snaps);
+    ok('a building dragged near another turns to match and touches it', snaps.s2 && Math.abs(snaps.gap - snaps.wantGap) < .05 && Math.abs(snaps.crot) < 1e-6 && snaps.dv < .05, snaps);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+  },
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);

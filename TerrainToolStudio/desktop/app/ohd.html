@@ -1019,7 +1019,7 @@ const GZ=(()=>{
   let hot=null,drag=null,tip='',rmb=false;
   // what the gizmo can work on
   const target=()=>{if(tool!=='fsel'||!sel||sel.point!==undefined||!sel.o||sel.o.pts||sel.o.u===undefined)return null;
-    if(!['buildings','bases','markers'].includes(sel.type))return null;return sel.o};
+    if(!['buildings','bases','markers','group'].includes(sel.type))return null;return sel.o};
   const angleKey=o=>'rot' in o?'rot':'yaw' in o?'yaw':null;
   const canScale=o=>sel.type==='buildings'&&o.w!==undefined;
   const canLift=()=>sel.type==='buildings';
@@ -1087,7 +1087,7 @@ const GZ=(()=>{
   function begin(e,view){
     const o=target();if(!o||e.button!==0)return false;const cv=view==='2d'?map:glc,f=frame(view),p=devPt(e,cv),k=handleAt(f,p);if(!k)return false;
     e.preventDefault();e.stopPropagation();
-    pushUndo();
+    pushUndo();if(sel.type==='group')MS.grab();
     let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
     drag={k,view,cv,f,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
     if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
@@ -1105,19 +1105,23 @@ const GZ=(()=>{
       if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
       else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
       else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
-        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}
+      // a building dragged freely snaps to roads and buildings near it (Alt: no snapping)
+      if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
     else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
       if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
       const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°`}
     else if(st.mode==='scale'){
       if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
       else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+    if(sel.type==='group'&&typeof MS!=='undefined')MS.apply();
     featVersion++;schedule()}
   function end(e){
     removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
     if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
     // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
     if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
+    if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
     const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
 
   // handles take the pointer before the tools do
@@ -1141,6 +1145,154 @@ const GZ=(()=>{
     if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
   },true);
   return{draw2d,draw3d,state:st,setMode,target};
+})();
+
+/* --- picking several things at once, and snapping / lining them up (Select / move tool) --- */
+// Shift-click adds or takes away one thing; dragging on empty ground in the top view draws a box and picks
+// everything whose middle is inside it (Shift adds to what is picked). Ctrl+A picks every building and wall.
+// Several picked things are sel={type:'group',o:proxy}: the proxy sits at their middle, so the gizmo moves
+// and turns it, and MS.apply() carries every member along. Dragging any member drags them all.
+// Snapping: a building dragged near a road lines up with the road's edge, and near another building it
+// turns to match and slides against it. Hold Alt while dragging for no snapping.
+const MS=(()=>{
+  const KINDS=['buildings','walls','markers','bases','bridges','details'];
+  const st={snap:true};try{Object.assign(st,JSON.parse(localStorage.getItem('studioSnap')||'{}'))}catch(e){}
+  const save=()=>{try{localStorage.setItem('studioSnap',JSON.stringify(st))}catch(e){}};
+  let items=[],proxy=null,start=null,box=null,ev=null;
+  addEventListener('pointermove',e=>ev=e,true);addEventListener('pointerdown',e=>ev=e,true);
+  const active=()=>!!(sel&&sel.type==='group'&&sel.o===proxy&&list().length>1);
+  const alive=it=>(features[it.type]||[]).includes(it.o);
+  const list=()=>{items=items.filter(alive);return items};
+  const mid=o=>{if(!o.pts)return[o.u,o.v];const P=o.closed?o.pts.slice(0,-1):o.pts;let u=0,v=0;for(const q of P){u+=q[0];v+=q[1]}return[u/P.length,v/P.length]};
+    // whole things only (not one point of a line), of the kinds that can move together
+  const whole=h=>h&&KINDS.includes(h.type)&&!(h.type==='walls'&&h.o.base)&&!(h.type==='details'&&h.o.owner)?{type:h.type,o:h.o}:null;
+  function set(next){
+    const seen=new Set();items=next.filter(it=>it&&alive(it)&&!seen.has(it.o)&&seen.add(it.o));
+    if(!items.length)sel=null;
+    else if(items.length===1)sel={type:items[0].type,o:items[0].o};
+    else{let u=0,v=0;for(const it of items){const c=mid(it.o);u+=c[0];v+=c[1]}proxy={u:u/items.length,v:v/items.length,rot:0};sel={type:'group',o:proxy}}
+    featVersion++;showFields();schedule()}
+  const current=()=>active()?list().slice():sel&&whole(sel)&&sel.point===undefined?[whole(sel)]:[];
+  // remembers where everything was when a move starts
+  function grab(){start={c:[proxy.u,proxy.v,proxy.rot],all:list().map(it=>({it,u:it.o.u,v:it.o.v,rot:it.o.rot,yaw:it.o.yaw,pts:it.o.pts&&it.o.pts.map(q=>q.slice())}))}}
+  function apply(){
+    if(!start)return;const[cu,cv,cr]=start.c,du=proxy.u-cu,dv=proxy.v-cv,da=proxy.rot-cr,co=Math.cos(da),si=Math.sin(da);
+    const tf=(u,v)=>{const x=u-cu,y=v-cv;return[clamp(cu+du+x*co-y*si),clamp(cv+dv+x*si+y*co)]};
+    for(const s of start.all){const o=s.it.o;if(s.pts)o.pts=s.pts.map(q=>tf(q[0],q[1]));else{[o.u,o.v]=tf(s.u,s.v);if(s.rot!==undefined)o.rot=s.rot+da;else if(s.yaw!==undefined)o.yaw=s.yaw+da}}
+    featVersion++}
+  // after a move: buildings leave their plots, bases lay out their walls again
+  function settle(all){for(const it of all){if(it.type==='buildings')handMoved(it.o);else if(it.type==='bases'){it.o.face=false;relayoutBase(it.o)}}}
+  function done(){if(start){settle(start.all.map(s=>s.it));start=null}}
+
+  /* ---- snapping ---- */
+  // the nearest road edge: where to stand the building and which way it faces
+  function roadSnap(b,reach){
+    const m=mapM(),X=b.u*m,Y=b.v*m,gap=Math.max(1,+(opt.house&&opt.house.margin)||2);let best=null;
+    for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const a=s.line[j],c=s.line[j+1],tx=c[0]-a[0],ty=c[1]-a[1],L=Math.hypot(tx,ty)||1;
+      const t=Math.max(0,Math.min(1,((X-a[0])*tx+(Y-a[1])*ty)/(L*L))),qx=a[0]+tx*t,qy=a[1]+ty*t,side=(tx*(Y-a[1])-ty*(X-a[0]))>0?1:-1;
+      const nx=-ty/L*side,ny=tx/L*side,want=s.half+gap+b.d/2,d=Math.hypot(X-qx,Y-qy);
+      if(Math.abs(d-want)<reach&&(!best||Math.abs(d-want)<best.err))best={err:Math.abs(d-want),u:(qx+nx*want)/m,v:(qy+ny*want)/m,rot:Math.atan2(-ty*side,-tx*side)}}
+    return best}
+  // another building close by: turn to match it and slide so the walls touch
+  function buildingSnap(b,reach){
+    const m=mapM();let best=null;
+    for(const o of features.buildings){if(o===b||items.some(it=>it.o===o))continue;const D=Math.hypot(o.u-b.u,o.v-b.v)*m;if(D>(o.w+o.d+b.w+b.d)/2+reach)continue;
+      // the turn of b that is closest to o's, in quarter turns
+      const q=Math.round((b.rot-o.rot)/(Math.PI/2)),rot=o.rot+q*Math.PI/2,swap=Math.abs(q)%2===1,bw=swap?b.d:b.w,bd=swap?b.w:b.d;
+      if(Math.abs(Math.atan2(Math.sin(b.rot-rot),Math.cos(b.rot-rot)))>.26)continue;
+      const[lx,ly]=toLocal(o,b.u*m,b.v*m),sx=o.w/2+bw/2,sy=o.d/2+bd/2;
+      for(const[ax,want]of[[0,Math.sign(lx||1)*sx],[1,Math.sign(ly||1)*sy]]){const now=ax?ly:lx,other=ax?lx:ly,room=ax?sx:sy;
+        if(Math.abs(Math.abs(now)-Math.abs(want))>reach||Math.abs(other)>room)continue;const err=Math.abs(now-want);
+        // line up the fronts as well when they are nearly level
+        let o2=other;const edge=ax?(o.w-bw)/2:(o.d-bd)/2;for(const e2 of[edge,-edge,0])if(Math.abs(other-e2)<reach*.6)o2=e2;
+        const L=ax?[o2,want]:[want,o2],c=Math.cos(o.rot),s=Math.sin(o.rot);
+        if(!best||err<best.err)best={err,u:o.u+(L[0]*c-L[1]*s)/m,v:o.v+(L[0]*s+L[1]*c)/m,rot}}}
+    return best}
+  // called while a single building is dragged; Alt stops it
+  function snapB(b){
+    if(!st.snap||ev&&ev.altKey||!b||b.w===undefined)return null;
+    const reach=Math.max(1.5,reachM()*.6),s=buildingSnap(b,reach)||roadSnap(b,reach*1.6);
+    if(s){b.u=clamp(s.u);b.v=clamp(s.v);b.rot=s.rot;featVersion++}return s}
+
+  /* ---- lining up ---- */
+  // the main direction of the picked things, and where each sits along it
+  function axis(all){const C=all.map(it=>mid(it.o)),n=C.length;let mu=0,mv=0;for(const c of C){mu+=c[0]/n;mv+=c[1]/n}
+    let a=0,b=0,c=0;for(const p of C){const x=p[0]-mu,y=p[1]-mv;a+=x*x;b+=x*y;c+=y*y}
+    const ang=.5*Math.atan2(2*b,a-c),dx=Math.cos(ang),dy=Math.sin(ang);return{C,mu,mv,dx,dy,ang,t:C.map(p=>(p[0]-mu)*dx+(p[1]-mv)*dy)}}
+  const moveTo=(o,u,v)=>{const c=mid(o),du=u-c[0],dv=v-c[1];if(o.pts)o.pts=o.pts.map(q=>[clamp(q[0]+du),clamp(q[1]+dv)]);else{o.u=clamp(u);o.v=clamp(v)}};
+  function lineUp(){const all=current();if(all.length<2)return;change(()=>{const A=axis(all);all.forEach((it,i)=>moveTo(it.o,A.mu+A.dx*A.t[i],A.mv+A.dy*A.t[i]));settle(all);set(all)})}
+  function spaceOut(){const all=current();if(all.length<3)return;change(()=>{const A=axis(all),order=all.map((it,i)=>i).sort((i,j)=>A.t[i]-A.t[j]),lo=A.t[order[0]],hi=A.t[order[order.length-1]];
+    order.forEach((i,k)=>{const t=lo+(hi-lo)*k/(order.length-1),c=A.C[i],off=(c[0]-A.mu)*-A.dy+(c[1]-A.mv)*A.dx;moveTo(all[i].o,A.mu+A.dx*t-A.dy*off,A.mv+A.dy*t+A.dx*off)});settle(all);set(all)})}
+  function faceSame(){const all=current().filter(it=>it.o.rot!==undefined);if(all.length<2)return;change(()=>{const r=all[0].o.rot;for(const it of all)it.o.rot=r;settle(all);set(current())})}
+  // a terrace: buildings side by side along the line, walls touching
+  function closeGaps(){const all=current().filter(it=>it.type==='buildings');if(all.length<2)return;change(()=>{const A=axis(all),m=mapM(),order=all.map((it,i)=>i).sort((i,j)=>A.t[i]-A.t[j]);
+    let t=A.t[order[0]]*m-all[order[0]].o.w/2;for(const i of order){const b=all[i].o;b.rot=A.ang;t+=b.w/2;moveTo(b,A.mu+A.dx*t/m,A.mv+A.dy*t/m);t+=b.w/2}settle(all);set(current())})}
+  function toRoad(){const all=current().filter(it=>it.type==='buildings');if(!all.length)return;let n=0;change(()=>{for(const it of all){const s=roadSnap(it.o,1e4);if(s){it.o.u=clamp(s.u);it.o.v=clamp(s.v);it.o.rot=s.rot;n++}}settle(all);set(current())});
+    $('fnote').textContent=n?`${n} building${n>1?'s':''} moved to the nearest road's edge.`:'No road found.'}
+
+  /* ---- the Select tool's pointer and keys ---- */
+  // true when the click was used here
+  function down(u,v,e){
+    if(tool!=='fsel')return false;const h=hitTest(u,v),w=whole(h);
+    if(e.shiftKey&&w){const now=current(),at=now.findIndex(it=>it.o===w.o);if(at>=0)now.splice(at,1);else now.push(w);set(now);return true}
+    if(active()&&w&&items.some(it=>it.o===w.o)){editing=true;drag={group:true,u,v,moved:false};return true}
+    if(!h&&e.target===map){if(!e.shiftKey&&sel){sel=null;showFields()}editing=true;drag={box:true,a:[u,v],b:[u,v],add:e.shiftKey?current():[]};box=drag;schedule();return true}
+    return false}
+  function move(p){
+    if(!drag||!p)return false;const u=p[0]/(N-1),v=p[1]/(N-1);
+    if(drag.box){drag.b=[u,v];schedule();return true}
+    if(drag.group){const du=u-drag.u,dv=v-drag.v;if(!drag.moved){if(Math.hypot(du,dv)*mapM()<1)return true;pushUndo();drag.moved=true;grab()}
+      proxy.u=start.c[0]+du;proxy.v=start.c[1]+dv;apply();schedule();return true}
+    return false}
+  function up(){
+    if(!drag)return false;
+    if(drag.box){const d=drag;drag=null;box=null;const lo=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],hi=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])];
+      if((hi[0]-lo[0])*mapM()<1&&(hi[1]-lo[1])*mapM()<1){set(d.add);return true}
+      const pick=d.add.slice(),inBox=c=>c[0]>=lo[0]&&c[0]<=hi[0]&&c[1]>=lo[1]&&c[1]<=hi[1];
+      for(const type of KINDS)for(const o of features[type]){const w=whole({type,o});if(w&&inBox(mid(o))&&!(type==='markers'&&!opt.mark.show))pick.push(w)}
+      set(pick);$('fnote').textContent=pick.length?`${pick.length} picked. Drag any of them, or use the gizmo, to move them together.`:'Nothing inside the box.';return true}
+    if(drag.group){const moved=drag.moved;drag=null;if(moved){const was=shownNow();done();refresh(was);clearUnder()}set(list());return true}
+    return false}
+  function key(e,k){
+    if(tool!=='fsel')return false;
+    if((e.ctrlKey||e.metaKey)&&k==='a'){e.preventDefault();set(['buildings','walls'].flatMap(type=>features[type].map(o=>whole({type,o}))));return true}
+    if(!active())return false;
+    if(k==='delete'||k==='backspace'){e.preventDefault();remove();return true}
+    if(k==='escape'){set([]);return true}
+    if((e.ctrlKey||e.metaKey)&&k==='d'){e.preventDefault();duplicate();return true}
+    return false}
+  function remove(){const all=list().slice();change(()=>{for(const it of all){if(it.type==='bases'){strip();dropBase(it.o)}features[it.type]=features[it.type].filter(o=>o!==it.o)}items=[];sel=null})}
+  function duplicate(){const all=list().filter(it=>it.type!=='bases'),m=mapM();let span=0;for(const it of all)if(it.o.w)span=Math.max(span,it.o.w);change(()=>{const off=(span+4)/m,made=[];
+    for(const it of all){const c=JSON.parse(JSON.stringify(it.o));delete c.row;delete c.plot;delete c.id;if(c.pts)c.pts=c.pts.map(q=>[clamp(q[0]+off),q[1]]);else c.u=clamp(c.u+off);
+      features[it.type].push(c);made.push({type:it.type,o:c})}set(made)})}
+  function turn(deg){if(!active())return rotateSelected(deg);change(()=>{grab();proxy.rot+=deg/57.2958;apply();done();set(list())})}
+
+  /* ---- drawing and the settings panel ---- */
+  function paint(c,at,px){
+    const m=mapM(),ring=P=>{c.beginPath();P.forEach((q,k)=>c[k?'lineTo':'moveTo'](...at(q)));c.closePath()};
+    if(active())for(const it of list()){const o=it.o;c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;
+      if(it.type==='buildings'||it.type==='bases'){ring(corners(o,.8));c.stroke()}
+      else if(it.type==='markers'){const[x,y]=at([o.u*m,o.v*m]);c.beginPath();c.arc(x,y,13*px,0,7);c.stroke()}
+      else{c.beginPath();o.pts.forEach((q,k)=>c[k?'lineTo':'moveTo'](...at([q[0]*m,q[1]*m])));if(it.type==='details')c.closePath();c.stroke()}}}
+  function paintBox(c){if(!box)return;const a=toScreen([box.a[0]*(N-1),box.a[1]*(N-1)]),b=toScreen([box.b[0]*(N-1),box.b[1]*(N-1)]);
+    c.fillStyle='#2a6df422';c.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);c.setLineDash([6,4]);c.strokeStyle='#7fb0ff';c.lineWidth=1.5*devicePixelRatio;c.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);c.setLineDash([])}
+  // the panel for several picked things; for one building it adds the snapping tools to the usual fields
+  function fields(rows,el,button){
+    const all=list(),count={};for(const it of all)count[it.type]=(count[it.type]||0)+1;
+    const said=Object.entries(count).map(([t,n])=>`${n} ${TNAME[t]||t}${n>1&&!/s$/.test(TNAME[t]||t)?'s':''}`).join(', ');
+    rows.push(el('h3',{textContent:`${all.length} picked`}),el('p',{textContent:said+'. Drag any of them, or use the gizmo (W move, E turn), to move them together. Shift-click adds or takes one away.'}));
+    rows.push(el('div',{className:'row'},button('Turn 90°',()=>turn(90)),button('Turn −90°',()=>turn(-90)),button('Copy  (Ctrl+D)',duplicate)));
+    rows.push(el('h3',{textContent:'Line up'}));
+    rows.push(el('div',{className:'row'},button('Put in a line',lineUp),button('Space out evenly',spaceOut)));
+    rows.push(el('div',{className:'row'},button('Face the same way',faceSame),button('Side by side, no gaps',closeGaps)));
+    rows.push(el('div',{className:'row'},button('Move to the road edge',toRoad)));
+    rows.push(snapTick(el));
+    rows.push(el('div',{className:'row'},button('Delete all  (Del)',remove),button('Pick nothing  (Esc)',()=>set([]))))}
+  function snapTick(el){const i=el('input',{type:'checkbox',checked:st.snap});i.onchange=()=>{st.snap=i.checked;save()};
+    return el('label',{title:'A building dragged near a road lines up with its edge; near another building it turns to match and slides against it. Hold Alt while dragging to place it freely.'},el('span',{textContent:'Snap to roads and buildings (Alt = off)'}),i)}
+  function buildingTools(rows,el,button){rows.push(el('div',{className:'row'},button('Move to the road edge',toRoad)),snapTick(el))}
+  return{active,set,current,grab,apply,done,down,move,up,key,paint,paintBox,fields,buildingTools,snapB,turn,remove,duplicate,state:st,
+    get items(){return list()},whole};
 })();
 
 function labels(){
@@ -3051,7 +3203,7 @@ let features=emptyFeatures(),opt=defaultOpt(),draft=null,sel=null,drag=null;
 const FEATURE_TOOLS=['fsel','froad','fwall','fhouse','fvillage','fsite','fgarage','fdetail','fbridge','ftrench','ffield','fcity','fforest','fbase','fmark','fbound','flos','fbalance'];
 function ringTool(){return tool==='fvillage'&&opt.village.place==='circle'}
 Object.assign(hints,{fcity:'Click corners round the city, or drag to paint its edge. Right-click to finish; it closes itself.',fforest:'Click corners round the wood, or drag to paint its edge. Right-click to finish; it closes itself.',fbase:'Click to place a base. It turns to face a nearby road and links its gate to it.',fmark:'Click to place a spawn, objective or vehicle marker.',fbound:'Click corners round the play area, or drag, then right-click.',flos:'Click where you stand, then what you want to see.',fbalance:'Compares how long each team takes to reach every objective. Drag spawns and objectives to balance them.'});
-Object.assign(hints,{fsel:'Click a road, wall or building to select it. Drag a point or building to move it. W move, E rotate, R scale with the gizmo. Delete removes.',
+Object.assign(hints,{fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',
   froad:'Click points, or hold and drag to paint the line, on either view. Right-click to finish. Backspace removes a point, Esc cancels.',
   fwall:'Click corners, or hold and drag to paint the line. Right-click to finish where you are. Click the first point to close a loop.',
   fhouse:'Click to place one block-out building.',ffield:'Click corners round the farmland, or drag to paint its edge. Right-click to finish; it closes itself.',ftrench:'Click points or drag to paint the front line, then right-click. A support line, links and wire are added.',fbridge:'Click one bank, then the other (more points make a curve), then right-click. It can go straight over a road that crosses water.',fvillage:'Click points or drag to paint the main street, then right-click. Or switch Placement to a circle.',fdetail:'Click corners round an area, or drag to paint its edge. Right-click to finish: the roads inside fill with cars, lamps, benches, bins and more. Or cover the whole map.',fgarage:'Click corners round an area, or drag to paint its edge. Right-click to finish: it fills with rows of lock-up garages.',fsite:'Click the map to place a site, or set How to place it to Draw its area and click corners round it (right-click finishes). Pick which site on the left.'});
@@ -5761,11 +5913,13 @@ function featureDown(p,e){
     if(h.face)for(const s of streetList())for(let j=0;j<s.line.length-1;j++){const q=s.line[j],d=Math.hypot(q[0]-u*m,q[1]-v*m);if(d<best){best=d;const n=s.line[j+1],tx=n[0]-q[0],ty=n[1]-q[1],side=(tx*(v*m-q[1])-ty*(u*m-q[0]))>0?1:-1;rot=Math.atan2(-ty*side,-tx*side)}}
     change(()=>{const b={type:h.type,u,v,rot,w:h.w,d:h.d,h:h.h,roof:h.roof,blend:h.blend,yard:h.yard,margin:h.margin,yardH:h.yardH,gate:h.gate,ruin:h.ruin||0};features.buildings.push(b);sel={type:'buildings',o:b}});return;
   }
+  if(MS.down(u,v,e))return;
   sel=hitTest(u,v);showFields();
   if(sel&&sel.type!=='rows'){editing=true;drag={u,v,moved:false,start:sel.o.pts?sel.o.pts.map(q=>q.slice()):[sel.o.u,sel.o.v]}}
   schedule();
 }
 function featureDrag(p){
+  if(MS.move(p))return;
   if(drag&&drag.sight){if(p)sight.b=[p[0]/(N-1),p[1]/(N-1)];return}
   if(drag&&drag.paint){
     if(!p||!draft)return;const q=[p[0]/(N-1),p[1]/(N-1)],far=o=>Math.hypot(q[0]-o[0],q[1]-o[1])*mapM();
@@ -5776,12 +5930,12 @@ function featureDrag(p){
   const du=p[0]/(N-1)-drag.u,dv=p[1]/(N-1)-drag.v;
   if(!drag.moved){if(Math.hypot(du,dv)*mapM()<1)return;pushUndo();drag.moved=true}
   const o=sel.o;
-  if(!o.pts){o.u=clamp(drag.start[0]+du);o.v=clamp(drag.start[1]+dv)}
+  if(!o.pts){o.u=clamp(drag.start[0]+du);o.v=clamp(drag.start[1]+dv);if(sel.type==='buildings'){if(drag.rot0===undefined)drag.rot0=o.rot;o.rot=drag.rot0;MS.snapB(o)}}
   else if(sel.point!==undefined){const end=o.pts.length-1,q=[clamp(drag.start[sel.point][0]+du),clamp(drag.start[sel.point][1]+dv)];o.pts[sel.point]=q;if(o.closed&&(sel.point===0||sel.point===end))o.pts[0]=q,o.pts[end]=q.slice()}
   else o.pts=drag.start.map((q,k)=>sel.side===undefined||k===sel.side||k===(sel.side+1)%o.pts.length?[clamp(q[0]+du),clamp(q[1]+dv)]:q.slice());
   featVersion++;
 }
-function featureUp(){if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
+function featureUp(){if(MS.up())return;if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
 // a road edited by hand is kept as it is: its field or village stops redrawing it
 function keepRoad(p){delete p.branchOf;delete p.base;delete p.forest;delete p.city;const f=p.field&&features.fields.find(f=>f.id===p.field);if(f){for(const o of features.paths)if(o.field===f.id)delete o.field;f.roads=0}}
 const TNAME={paths:'road',walls:'wall',buildings:'building',fields:'fields',forests:'wood',cities:'city',bases:'base',markers:'marker',bridges:'bridge',details:'street details',areas:'area',rows:'plot'};
@@ -5794,6 +5948,7 @@ function mapMenu(x,y,items){let m=document.getElementById('mapMenu');if(m)m.pare
   setTimeout(()=>addEventListener('pointerdown',function f(e){if(!m.contains(e.target)){m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',f,true)}},true),0)}
 // right-click without dragging: picks what is under the pointer and offers what can be done with it
 function mapContext(e,p){if(!p||!FEATURE_TOOLS.includes(tool))return false;const h=hitTest(p[0]/(N-1),p[1]/(N-1));if(!h)return false;
+  if(MS.active()&&MS.items.some(it=>it.o===h.o)){const n=MS.items.length;mapMenu(e.clientX,e.clientY,[['Turn 90°',()=>MS.turn(90)],['Turn −90°',()=>MS.turn(-90)],['Copy all  (Ctrl+D)',MS.duplicate],null,[`Delete all ${n} picked  (Del)`,MS.remove,true]]);return true}
   const whole={type:h.type,o:h.o};if(h.type==='rows')whole.plot=h.plot;sel=whole;showFields();schedule();
   const nm=TNAME[h.type]||'this',items=[];
   if(h.type==='buildings'){items.push(['Duplicate  (Ctrl+D)',()=>change(()=>{const b=JSON.parse(JSON.stringify(h.o));delete b.row;delete b.plot;b.u=clamp(b.u+(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})],
@@ -5823,19 +5978,20 @@ function addPoint(){
     P.splice(k+1,0,[(P[k][0]+next[0])/2,(P[k][1]+next[1])/2]);if(s.type==='forests')relayoutForest(s.o);if(s.type==='cities')relayoutCity(s.o);if(s.type==='fields'){const sides=s.o.sides||(s.o.sides=[]);while(sides.length<P.length-1)sides.push('');sides.splice(k+1,0,sides[k]);relayoutField(s.o)}
     if(s.type==='paths'){keepRoad(s.o);relayout(s.o)}sel={type:s.type,o:s.o,point:k+1}});
 }
-const rotateSelected=deg=>{if(sel&&!sel.o.pts&&sel.type!=='rows'){const o=sel.o,base=sel.type==='bases';change(()=>{o.rot+=deg/57.2958;if(sel.type==='buildings')handMoved(o);if(base){o.face=false;relayoutBase(o)}})}};
+const rotateSelected=deg=>{if(MS.active())return MS.turn(deg);if(sel&&!sel.o.pts&&sel.type!=='rows'){const o=sel.o,base=sel.type==='bases';change(()=>{o.rot+=deg/57.2958;if(sel.type==='buildings')handMoved(o);if(base){o.face=false;relayoutBase(o)}})}};
 function featureKey(e){
   if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
   const k=e.key.toLowerCase();
   if(draft){if(k==='enter')finishDraft();else if(k==='escape'){draft=null;schedule()}else if(k==='backspace'){draft.pts.pop();schedule()}else return;e.preventDefault();return}
   if(k==='escape'&&placing()){e.preventDefault();sel=null;setTool('fsel');return}
+  if(FEATURE_TOOLS.includes(tool)&&MS.key(e,k))return;
   if(!sel||!FEATURE_TOOLS.includes(tool))return;
   if(k==='delete'||k==='backspace'){e.preventDefault();removeSelected()}else if(k==='escape'){sel=null;showFields();schedule()}
 }
 
 /* --- settings panel: edits the selection, or the settings for the next thing placed --- */
 function showFields(){
-  const box=$('ffields');if(sel&&!features[sel.type].includes(sel.o))sel=null;
+  const box=$('ffields');if(sel&&(sel.type==='group'?!MS.active():!features[sel.type].includes(sel.o)))sel=null;
   const own={fforest:'forests',fcity:'cities',fbase:'bases',fdetail:'details'},live=sel&&(tool==='fsel'||tool==='fhouse'||own[tool]===sel.type);
   const apply=fn=>{if(live)change(()=>{fn();if(sel&&sel.type==='paths')relayout(sel.o);else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases')relayoutBase(sel.o);else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o)});else{fn();touch();showFields();schedule()}};
   const range=(text,min,max,step,o,k,unit='')=>{const i=el('input',{type:'range',min,max,step}),b=el('b');i.value=o[k];b.textContent=+(+o[k]).toFixed(1)+unit;i.oninput=()=>b.textContent=i.value+unit;i.onchange=()=>apply(()=>o[k]=+i.value);return el('label',{},el('span',{textContent:text}),i,b)};
@@ -5871,7 +6027,8 @@ function showFields(){
     head('Roads and villages'),choose('Village style',names(STYLES),f.region||'valley',v=>f.region=v),range('Dirt roads through it',0,10,1,f,'roads'),range('Village clusters',0,12,1,f,'clusters'),...libFields(range,choose,f),range('Houses per cluster',2,20,1,f,'houses'),range('Lone walled compounds',0,20,1,f,'lone'),
     head('Planting'),range('Tree lines',0,1,.05,f,'lines'),choose('Trees in lines',TREE_NAMES,f.lineTree||'poplar',v=>f.lineTree=v),range('Tree spacing',2,15,.5,f,'spacing',' m'),range('Orchards',0,1,.05,f,'orchard'),choose('Orchard trees',TREE_NAMES,f.orchardTree||'fruit',v=>f.orchardTree=v),range('Scattered trees',0,1,.05,f,'scatter'),...mix,range('Layout seed',0,99,1,f,'seed')]};
   const rows=[],planned=cityPanel({range,choose,tick,button,head,apply,names},live,rows)||planPanel({range,choose,tick,button,head,apply,names},live,rows)||DET.panel({range,choose,tick,button,head,apply,names},live,rows);
-  if(live){
+  if(live&&MS.active())MS.fields(rows,el,button);
+  else if(live){
     const o=sel.o;
     if(planned){}
     else if(sel.type==='paths'&&isTrench(o)){rows.push(head('Selected trench'),...trenchFields(o,false))}
@@ -5890,6 +6047,7 @@ function showFields(){
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
       rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
+    if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));
     if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));
     if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another',()=>{sel=null;showFields();schedule()})));
@@ -5927,7 +6085,7 @@ function drawFeatures(c){
   const stamp=[featVersion,map.width,map.height,v2.x,v2.y,v2.z,tool,mapM(),N,sel&&sel.point,opt.mark.show].join();
   if(stamp!==layerStamp||layerPick!==(sel&&(sel.plot||sel.o))){layerStamp=stamp;layerPick=sel&&(sel.plot||sel.o);featureLayer.width=map.width;featureLayer.height=map.height;paintFeatures(featureLayer.getContext('2d'))}
   c.drawImage(featureLayer,0,0);
-  paintSight(c);paintBalance(c);
+  paintSight(c);paintBalance(c);MS.paintBox(c);
   if(draft){const m=mapM(),at=q=>toScreen([q[0]*(N-1),q[1]*(N-1)]),{pts,snap}=draftLine();
     if(pts.length>1){c.beginPath();spline(pts,3,isRegion(draft.tool)).forEach((q,k)=>c[k?'lineTo':'moveTo'](...at([q[0]/m,q[1]/m])));c.strokeStyle='#ffdd55';c.lineWidth=2.5*devicePixelRatio;c.stroke()}
     for(const q of draft.pts){const[x,y]=at(q);c.beginPath();c.arc(x,y,4*devicePixelRatio,0,7);c.fillStyle='#fff';c.fill();c.strokeStyle='#000';c.lineWidth=1;c.stroke()}
@@ -5961,6 +6119,7 @@ function paintFeatures(c){
     for(const f of features.forests){const picked=sel&&sel.o===f;c.setLineDash([6*px,4*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#b8f0a0aa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
     if(tool==='fsel'&&opt.mark.show)for(const a of features.areas)dots(a.pts,sel&&sel.o===a?sel.point:-1);
   }
+  MS.paint(c,at,px);
   if(opt.mark.show){paintMarks(c,at,px,s);if(sel&&sel.type==='markers'){const[x,y]=at([sel.o.u*m,sel.o.v*m]);c.beginPath();c.arc(x,y,13*px,0,7);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
 }
 

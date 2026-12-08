@@ -12,7 +12,7 @@ const GZ=(()=>{
   let hot=null,drag=null,tip='',rmb=false;
   // what the gizmo can work on
   const target=()=>{if(tool!=='fsel'||!sel||sel.point!==undefined||!sel.o||sel.o.pts||sel.o.u===undefined)return null;
-    if(!['buildings','bases','markers'].includes(sel.type))return null;return sel.o};
+    if(!['buildings','bases','markers','group'].includes(sel.type))return null;return sel.o};
   const angleKey=o=>'rot' in o?'rot':'yaw' in o?'yaw':null;
   const canScale=o=>sel.type==='buildings'&&o.w!==undefined;
   const canLift=()=>sel.type==='buildings';
@@ -80,7 +80,7 @@ const GZ=(()=>{
   function begin(e,view){
     const o=target();if(!o||e.button!==0)return false;const cv=view==='2d'?map:glc,f=frame(view),p=devPt(e,cv),k=handleAt(f,p);if(!k)return false;
     e.preventDefault();e.stopPropagation();
-    pushUndo();
+    pushUndo();if(sel.type==='group')MS.grab();
     let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
     drag={k,view,cv,f,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
     if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
@@ -98,19 +98,23 @@ const GZ=(()=>{
       if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
       else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
       else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
-        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}
+      // a building dragged freely snaps to roads and buildings near it (Alt: no snapping)
+      if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
     else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
       if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
       const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°`}
     else if(st.mode==='scale'){
       if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
       else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+    if(sel.type==='group'&&typeof MS!=='undefined')MS.apply();
     featVersion++;schedule()}
   function end(e){
     removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
     if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
     // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
     if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
+    if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
     const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
 
   // handles take the pointer before the tools do
