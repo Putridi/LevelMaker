@@ -6473,19 +6473,22 @@ function solid(shape){
 }
 // Text FBX in centimetres, Z up. parts are {points:[[x,y,z]] in Unreal axes, faces, colour}.
 // One render mesh plus a UCX_ box per piece, which Unreal reads as the mesh's collision.
+let FBX_ATLAS=null;
+// a palette of up to 256 colours, 16 x 16 squares; each new colour takes the next square
+function atlasNew(){const map=new Map();return{map,file:'T_TT_Atlas.png',cell(c){let i=map.get(c);if(i===undefined){i=Math.min(255,map.size);map.set(c,i)}return[+((i%16+.5)/16).toFixed(5),+(1-(Math.floor(i/16)+.5)/16).toFixed(5)]}}}
 function fbx(name,parts,extras,opts){
-  const objects=[],links=[];let id=1000;
+  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS;
   // small files: a corner shared by several faces is written once, and normals and UVs are tables with an index per corner
   // (collision meshes, UCX_, carry no UVs: the engine only reads their points)
   const mesh=(label,list,colours)=>{
-    const hull=/^UCX_/.test(label),points=[],pix=new Map(),index=[],normals=[],nix=new Map(),nidx=[],uvs=[],uix=new Map(),uidx=[],mats=[];
+    const hull=/^UCX_/.test(label),points=[],pix=new Map(),index=[],normals=[],nix=new Map(),nidx=[],uvs=[],uix=new Map(),uidx=[],mats=[],uvs2=[],uix2=new Map(),uidx2=[];
     const tab=(arr,map,vals)=>{const k=vals.join(',');let i=map.get(k);if(i===undefined){i=arr.length/vals.length;arr.push(...vals);map.set(k,i)}return i};
     for(const p of list){const P=p.points.map(q=>[q[0],-q[1],q[2]]),ids0=P.map(q=>tab(points,pix,[+q[0].toFixed(1),+q[1].toFixed(1),+q[2].toFixed(1)]));   // centimetres to the millimetre   // Unreal flips Y on import
       for(const face of p.faces){if(face.length<3)continue;const[a,b,c]=[P[face[0]],P[face[1]],P[face[2]]],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
         const ids=[],src=[];for(const k of face){const i=ids0[k];if(ids.length&&ids[ids.length-1]===i)continue;ids.push(i);src.push(P[k])}if(ids.length>2&&ids[0]===ids[ids.length-1]){ids.pop();src.pop()}if(ids.length<3)continue;
         const n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1,flat=Math.abs(n[2])/l>.5,side=Math.abs(n[0])>Math.abs(n[1]),ni=tab(normals,nix,n.map(v=>+(v/l).toFixed(4)));
-        ids.forEach((k,j)=>{index.push(j===ids.length-1?-k-1:k);nidx.push(ni);if(!hull){const q=src[j];uidx.push(tab(uvs,uix,[+((flat||!side?q[0]:q[1])/100).toFixed(3),+((flat?q[1]:q[2])/100).toFixed(3)]))}});
-        if(colours)mats.push(colours.indexOf(p.colour))}}
+        ids.forEach((k,j)=>{index.push(j===ids.length-1?-k-1:k);nidx.push(ni);if(!hull){const q=src[j],wuv=[+((flat||!side?q[0]:q[1])/100).toFixed(3),+((flat?q[1]:q[2])/100).toFixed(3)];if(AT){uidx.push(tab(uvs,uix,AT.cell(p.colour)));uidx2.push(tab(uvs2,uix2,wuv))}else uidx.push(tab(uvs,uix,wuv))}});
+        if(colours)mats.push(AT?0:colours.indexOf(p.colour))}}
     const list_=(key,v)=>`${key}: *${v.length} {\n a: ${v.join(',')}\n }`,g=id++,m=id++;
     const layer=(type,key,body)=>`  LayerElement${type}: 0 {\n   Version: 101\n   Name: ""\n   MappingInformationType: "${key}"\n   ${body}\n  }`;
     objects.push(` Geometry: ${g}, "Geometry::${label}", "Mesh" {
@@ -6496,12 +6499,13 @@ function fbx(name,parts,extras,opts){
   GeometryVersion: 124
 ${layer('Normal','ByPolygonVertex',`ReferenceInformationType: "IndexToDirect"\n   ${list_('Normals',normals)}\n   ${list_('NormalsIndex',nidx)}`)}
 ${hull?'':layer('UV','ByPolygonVertex',`ReferenceInformationType: "IndexToDirect"\n   ${list_('UV',uvs)}\n   ${list_('UVIndex',uidx)}`)}
+${AT&&!hull?layer('UV','ByPolygonVertex',`ReferenceInformationType: "IndexToDirect"\n   ${list_('UV',uvs2)}\n   ${list_('UVIndex',uidx2)}`).replace('LayerElementUV: 0','LayerElementUV: 1').replace('Name: ""','Name: "World"'):''}
 ${colours?layer('Material','ByPolygon',`ReferenceInformationType: "IndexToDirect"\n   ${list_('Materials',mats)}`):''}
   Layer: 0 {
    Version: 100
 ${['Normal',...(hull?[]:['UV']),...(colours?['Material']:[])].map(t=>`   LayerElement:  {\n    Type: "LayerElement${t}"\n    TypedIndex: 0\n   }`).join('\n')}
   }
- }
+${AT&&!hull?'  Layer: 1 {\n   Version: 100\n   LayerElement:  {\n    Type: "LayerElementUV"\n    TypedIndex: 1\n   }\n  }\n':''} }
  Model: ${m}, "Model::${label}", "Mesh" {
   Version: 232
   Properties70:  {
@@ -6513,7 +6517,12 @@ ${['Normal',...(hull?[]:['UV']),...(colours?['Material']:[])].map(t=>`   LayerEl
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const matIds=new Map(),addMat=(cs,model)=>{for(const c of cs){let m=matIds.get(c);if(m===undefined){const q=rgb(c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
+  const matIds=new Map(),addMat=(cs,model)=>{if(AT)cs=cs.length?['atlas']:[];for(const c of cs){let m=matIds.get(c);if(m===undefined&&c==='atlas'){m=id++;matIds.set(c,m);const t=id++,v=id++,f=AT.file;
+    objects.push(` Material: ${m}, "Material::M_TT_Atlas", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",1,1,1\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`,
+      ` Texture: ${t}, "Texture::T_TT_Atlas", "" {\n  Type: "TextureVideoClip"\n  Version: 202\n  TextureName: "Texture::T_TT_Atlas"\n  Media: "Video::T_TT_Atlas"\n  FileName: "${f}"\n  RelativeFilename: "${f}"\n  ModelUVTranslation: 0,0\n  ModelUVScaling: 1,1\n  Texture_Alpha_Source: "None"\n  Cropping: 0,0,0,0\n }`,
+      ` Video: ${v}, "Video::T_TT_Atlas", "Clip" {\n  Type: "Clip"\n  Properties70:  {\n   P: "Path", "KString", "XRefUrl", "", "${f}"\n  }\n  UseMipMap: 0\n  Filename: "${f}"\n  RelativeFilename: "${f}"\n }`);
+    links.push(` C: "OP",${t},${m}, "DiffuseColor"`,` C: "OO",${v},${t}`)}
+    if(m===undefined){const q=rgb(c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
     objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`)}links.push(` C: "OO",${m},${model}`)}};
   if(opts&&opts.groups){// compiled: a few meshes by kind, each with its own collision hulls
     for(const g of opts.groups){const cs=[...new Set(g.parts.map(p=>p.colour))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
@@ -6524,7 +6533,7 @@ ${['Normal',...(hull?[]:['UV']),...(colours?['Material']:[])].map(t=>`   LayerEl
     parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
-  const all=objects.join('\n'),nM=(all.match(/^ Model: /gm)||[]).length,nMat=(all.match(/^ Material: /gm)||[]).length;   // Geometry and Model are pushed together, so count lines, not entries
+  const all=objects.join('\n'),nM=(all.match(/^ Model: /gm)||[]).length,nMat=(all.match(/^ Material: /gm)||[]).length,nTex=(all.match(/^ Texture: /gm)||[]).length;   // Geometry and Model are pushed together, so count lines, not entries
   return`; FBX 7.4.0 project file
 FBXHeaderExtension:  {
  FBXHeaderVersion: 1003
@@ -6561,7 +6570,7 @@ References:  {
 }
 Definitions:  {
  Version: 100
- Count: ${1+nM*2+nMat}
+ Count: ${1+nM*2+nMat+nTex*2}
  ObjectType: "GlobalSettings" {
   Count: 1
  }
@@ -6594,7 +6603,7 @@ Definitions:  {
    }
   }
  }
- ObjectType: "Material" {
+${nTex?` ObjectType: "Texture" {\n  Count: ${nTex}\n }\n ObjectType: "Video" {\n  Count: ${nTex}\n }\n`:''} ObjectType: "Material" {
   Count: ${nMat}
   PropertyTemplate: "FbxSurfaceLambert" {
    Properties70:  {
