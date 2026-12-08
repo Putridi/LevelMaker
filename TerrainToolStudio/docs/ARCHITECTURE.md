@@ -71,3 +71,10 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
   - `unrealMeshes` skips `det` pieces;
   - the 2D map skips detail parts smaller than a pixel.
 - **UI:** `DET.panel(kit,live,rows)` serves both the selected area (`sel.type==='details'`) and the `fdetail` tool. The `controls()` sliders call `apply`, which runs `change()`. Note that `change()` is asynchronous (it waits for `busy()`), so code that selects a new area does it inside the `change` callback.
+
+### Building Maker notes (2026-12-08)
+- Physics sleep: a body only sleeps if it had a contact in the last 0.15 s (`b.tc`, set from the contact list each step). `gf`/`gfr`/`nb0`/`touch0` mark parts that hung or leaned at the start; `settleStress` drops them once what held them is gone.
+- `#phWith` is the one destroy list; hidden `#phTool`/`#phObj` are driven from it by `phWith()`.
+- Walk mode keyboard: `Studio.grabKeys(on)` posts `{t:'grab'}` to the tab host, which then ignores Ctrl+W / close-tab for that tab.
+- Export: `mergeBoxes` (cm) joins stair steps into one sloped 8-point hull per flight; `MATMODES.three` gives 2 building colours + glass; `UE_PY` sets `CTF_USE_SIMPLE_AS_COMPLEX`.
+- `makeBuilding.doorways` lists interior doorways; a post-pass cuts thin partitions in front of them.

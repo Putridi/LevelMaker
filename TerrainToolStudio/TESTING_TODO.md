@@ -143,3 +143,13 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Unreal: export the level and run the level script. Check that `SM_TT_Det_` meshes appear once each in the content folder, the copies sit on the ground facing along the roads, and the colours are right.
 - [ ] OHD/Squad: the block-out paste includes the details as blocks. Check that the number of actors is still workable.
 - [ ] ER2/Unity: the details come in, but wheels and cabs are cubes there for now. Say if that is a problem.
+
+## 10. Building Maker fixes from 2026-12-08 (check on the PC)
+- [ ] Export a destroyed Soviet block to Unreal: the Static Mesh editor should show Collision Complexity "Use Simple Collision As Complex"; walk up the stairs in first and third person (stairs are sloped hulls now).
+- [ ] Export several variants with "3 materials shared by every building": Unreal should get only 3 materials.
+- [ ] Desktop app: in walk mode, Ctrl+W should crouch and walk, not close the tab.
+- [ ] Walk mode: click Walk, the cursor shows a little person, click a spot to start there.
+- [ ] Remove doors and glass: window holes should be open (only a frame ring left).
+- [ ] Physics: shell and collapse a big block, look for parts hanging in the air.
+- [ ] Variants panel: right-click a thumbnail, try rename, duplicate, copy/paste, delete, export this one.
+- [ ] Custom house editor: stairs end on a landing at the floor above.

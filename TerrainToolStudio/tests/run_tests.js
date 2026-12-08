@@ -270,6 +270,32 @@ const suites = {
     await p.close();
   },
 
+  async 'maker variants right-click menu'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; build(); }); await p.waitForTimeout(400);
+    const thumbs = await p.$$('#gallery canvas');
+    await thumbs[1].click({ button: 'right' }); await p.waitForTimeout(100);
+    const labels = await p.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
+    ok('variants: right-click shows rename, duplicate, copy, paste, export and delete', ['Rename…', 'Duplicate', 'Copy', 'Paste after this one', 'Export this one…', 'Delete'].every(l => labels.includes(l)), labels);
+    const click = async l => { await p.evaluate(l => [...document.querySelectorAll('#ctx button')].find(x => x.textContent.startsWith(l)).click(), l); await p.waitForTimeout(150); };
+    const n0 = await p.evaluate(() => items.length), name1 = await p.evaluate(() => items[1].name);
+    await click('Duplicate');
+    const d = await p.evaluate(() => ({ n: items.length, name: items[2].name, sel: selected, same: items[2].pieces !== items[1].pieces && items[2].pieces.length === items[1].pieces.length }));
+    ok('variants: Duplicate adds a separate copy next to it', d.n === n0 + 1 && d.name === name1 + '_Copy' && d.sel === 2 && d.same, d);
+    await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Copy');
+    await (await p.$$('#gallery canvas'))[3].click({ button: 'right' }); await click('Paste after');
+    ok('variants: Copy then Paste adds it at the end', await p.evaluate(() => items.length === 5 && items[4].name.endsWith('_Copy')));
+    await (await p.$$('#gallery canvas'))[4].click({ button: 'right' }); await click('Delete');
+    ok('variants: Delete removes it', await p.evaluate(() => items.length === 4));
+    await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Rename');
+    await p.fill('#vrIn', 'My house'); await p.keyboard.press('Enter');
+    ok('variants: Rename sets the mesh name', await p.evaluate(() => items[0].name === 'SM_My_house'));
+    await (await p.$$('#gallery canvas'))[1].click({ button: 'right' }); await click('Export this one');
+    ok('variants: Export this one opens the export window for it', await p.evaluate(() => { const d = document.getElementById('packDlg'); const v = d && d.querySelector('#pdScope').value; if (d) d.parentNode.removeChild(d); return v === 'one' && selected === 1 }));
+    ok('variants: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);
