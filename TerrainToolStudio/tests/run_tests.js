@@ -197,6 +197,50 @@ const suites = {
     await p.close();
   },
 
+  // blasts make fire, smoke, flashes and flying chips within a fixed budget; the effects never change what the parts do;
+  // the broad phase (grid plus a list of big parts) finds every pair whose boxes touch; a hinged floor swings about its edge
+  async 'maker physics effects and broad phase'(b) {
+    const run = async pmax => { const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european', [3, 3]);
+      const r = await p.evaluate(pmax => { const rs = () => { let q = 777; Math.random = () => (q = q * 16807 % 2147483647) / 2147483647; }; rs(); $('phBtn').click(); PHY.running = false;
+        rs(); let fk = 0; performance.now = () => (fk += .0005); const s = PHY.sim; s.pmax = pmax;
+        const w = s.bodies.filter(x => x.static && x.kind === 'wall' && x.pos[2] < 2); let c = w[0]; for (const x of w) if (x.pos[0] < c.pos[0]) c = x;
+        s.explode([c.pos[0] - .4, c.pos[1], c.pos[2]], 80, 9);
+        const kinds = {}; for (const d of s.dust) kinds[d.k] = (kinds[d.k] || 0) + 1;
+        let most = s.dust.length, bad = 0, chips = 0;
+        for (let k = 0; k < 200; k++) { s.step(1 / 70); if (s.dust.length > most) most = s.dust.length; for (const d of s.dust) { if (!Number.isFinite(d.x + d.y + d.z)) bad++; if (d.k === 'chip') chips = Math.max(chips, d.z) } }
+        s.collapse(0); let miss = 0, tot = 0, big = 0;
+        for (let k = 0; k < 700; k++) { if (k % 35 === 0) s.pairCheck = true; s.step(1 / 70); if (s.pairCheck && s.pairCheck.tot !== undefined) { miss += s.pairCheck.miss; tot += s.pairCheck.tot; big = Math.max(big, s.pairCheck.big); } s.pairCheck = null; if (s.dust.length > most) most = s.dust.length; }
+        let h = 0; for (const x of s.bodies) if (!x.gone) h += x.pos[0] * 1.3 + x.pos[1] * 1.7 + x.pos[2] * 2.1;
+        return { kinds, most, bad, miss, tot, big, h, n: s.bodies.filter(x => !x.gone).length }; }, pmax);
+      r.errors = p.errors.slice(0, 2); await p.close(); return r; };
+    const a = await run(340), z = await run(0);
+    ok('blast effects: a blast makes a flash, fire, smoke, sparks and chips', a.kinds.flash >= 1 && a.kinds.fire >= 5 && a.kinds.smoke >= 5 && a.kinds.spark >= 3 && a.kinds.chip >= 10, a.kinds);
+    ok(`blast effects: never more than 340 particles at once (most ${a.most})`, a.most <= 340 && a.most > 50, a.most);
+    ok('blast effects: particles stay finite', a.bad === 0, a.bad);
+    ok('blast effects: with effects off nothing is made', z.most === 0, z.most);
+    ok('blast effects: the parts end up in the same places with or without effects', a.n === z.n && Math.abs(a.h - z.h) < 1e-6 * Math.max(1, Math.abs(a.h)), { a: [a.n, a.h], z: [z.n, z.h] });
+    ok(`broad phase: every pair of touching boxes is looked at (${a.tot} pairs, ${a.big} big parts, ${a.miss} missed)`, a.tot > 500 && a.miss === 0, { tot: a.tot, miss: a.miss, big: a.big });
+    ok('broad phase: big parts were in the list during the collapse', a.big > 0, a.big);
+    ok('blast effects: no page errors', !a.errors.length && !z.errors.length, [a.errors, z.errors]);
+    {const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european');
+      const r = await p.evaluate(() => { $('phBtn').click(); PHY.running = false; const s = PHY.sim;
+        const X = s.addObject('slab', 80, 0, 6, 0); for (let k = 0; k < 2; k++) s.step(1 / 70);
+        const z0 = X.bb[2], ang = () => 2 * Math.acos(Math.min(1, Math.abs(X.q[0] * q0[0] + X.q[1] * q0[1] + X.q[2] * q0[2] + X.q[3] * q0[3])));
+        const p1 = [X.bb[0], X.bb[1], z0], p2 = [X.bb[0], X.bb[4], z0], q0 = X.q.slice(), c0 = X.pos.slice(); X.v = [0, 0, 0]; X.w = [0, 0, 0];
+        const H = s.addHinge(X, p1, p2, []); let err = 0, a1 = 0;
+        for (let k = 0; k < 28; k++) { s.step(1 / 70); if (!X.hinged) break; a1 = ang();
+          for (let i = 0; i < 2; i++) { const la = H.la[i], R = X.R, w = [X.pos[0] + R[0] * la[0] + R[1] * la[1] + R[2] * la[2], X.pos[1] + R[3] * la[0] + R[4] * la[1] + R[5] * la[2], X.pos[2] + R[6] * la[0] + R[7] * la[1] + R[8] * la[2]]; err = Math.max(err, Math.hypot(w[0] - H.wa[i][0], w[1] - H.wa[i][1], w[2] - H.wa[i][2])); } }
+        const held = !!X.hinged, d = Math.hypot(X.pos[0] - p1[0], X.pos[2] - p1[2]), d0 = Math.hypot(c0[0] - p1[0], c0[2] - p1[2]);
+        let last = a1, t = 28; for (; t < 210 && X.hinged; t++) { s.step(1 / 70); if (X.hinged) last = ang(); }
+        return { held, a1, err, d, d0, let: !X.hinged, last, secs: +(t / 70).toFixed(2) }; });
+      ok(`hinge: a floor held along one edge swings down about it (${(r.a1 * 57.3).toFixed(0)} degrees, edge moved ${(r.err * 100).toFixed(1)} cm)`, r.held && r.a1 > .15 && r.a1 < 1.06 && r.err < .12 && Math.abs(r.d - r.d0) < .15, r);
+      ok(`hinge: it lets go once it has turned far enough (${(r.last * 57.3).toFixed(0)} degrees after ${r.secs} s)`, r.let && r.last > .9, r);
+      ok('hinge: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();}
+  },
+
   // after physics: keep the result, keep it as a copy, or go back to the intact building; and lighter exports
   async 'maker keep or put back, lighter exports'(b) {
     {const p = await page(b, 'maker.html', { gl: false });

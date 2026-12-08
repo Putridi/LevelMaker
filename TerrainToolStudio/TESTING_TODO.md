@@ -96,6 +96,12 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] In the Building Maker, collapse a house with balconies, parapets and roof ledges: they now break into short lengths (about 2 m) instead of staying one long bar.
 - [ ] Check the cut pieces have no visible seams before the collapse, and that the sim still runs at a good frame rate.
 
+## 2d. Destruction effects and speed (new, no Unreal needed)
+- [ ] Building Maker > Destroy with > Artillery shell, click a wall: a white flash, a fireball that boils up and turns to dark smoke, sparks, and chips in the wall's colour that bounce and settle. Try it with Simulation > Smoke and fire on (smoke lasts longer) and off.
+- [ ] Collapse a 5-storey block: floors coming down blow dust out sideways; light bits under a falling floor get crushed or squeezed out; a floor left sitting on one wall swings down about it before it falls.
+- [ ] Frame rate during a big collapse on your PC (the effects only show in the software view; the GPU view switches off while physics runs). Note the fps at the worst moment.
+- [ ] Particles hide behind walls (they are depth tested) and show against the sky.
+
 ## 3. Python plugin only (no compiling)
 - [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
 - [ ] Import FBX: files land under `<content folder>/Meshes` and materials under `/Foliage`.
