@@ -89,7 +89,8 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - `patch_infra.py`: railway path kind and `railPieces`; power line wall kind, `powerPieces`, `powerNetwork`; harbour wall and breakwater wall kinds (`LINE_ONLY`); pier bridge style. Car parks live in `details.js` (`parkLot`, `addLot`).
 - `patch_gameplay.py`: marker zone shapes, capture order and line of play, main bases, `gameplayChecks`, `gameplayJSON` (written by `markerFiles`).
 - Shared Studio kit (`studio.js`): `keySheet` (? / F1), `tour`, `presets` with export/import commands.
-- `patch_atlas.py`: `FBX_ATLAS` / `atlasNew()` in the shared FBX writer: one material with a palette texture, colour UVs on channel 0, world UVs on channel 1.
+- `patch_atlas.py`: `FBX_ATLAS` / `atlasNew()` in the shared FBX writer: one material with a palette texture, colour UVs on channel 0, world UVs on channel 1. The palette is fixed (4096 colours, `atlasRGB` / `atlasCanvas` / `atlasPNGBytes`), so every export shares one texture and one material.
+- `patch_materials.py` (after `patch_perf.py`): the terrain level's meshes are written with the atlas, the PNG goes in the zip once, and build_level.py's `setup_atlas` makes `M_TT_AtlasMaster`.
 - `patch_dams.py` + `dams.js`: the Dam tool (dams are walls with a `style`), `damPlan` / `damPieces` (swept closed meshes via `DMESH`, with convex hulls exported as UCX), height set by moving the mouse after the line is drawn; no water is built.
 - `gameplay_setup.py`: Unreal editor script written beside gameplay.json (embedded by `patch_gameplay.py`); tested against `tests/mock_unreal/unreal.py`.
 

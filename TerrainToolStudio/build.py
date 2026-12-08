@@ -31,6 +31,7 @@ run('src/patch_dams.py')     # Dam tool: styles per theme, height set by draggin
 run('src/patch_atlas.py')     # one material with a colour atlas texture for an export (Building Maker option)
 run('src/patch_collision.py') # bridges and dams collide with their own shape; library buildings bring their collision mesh
 run('src/patch_perf.py')      # speed-ups for big maps (same results)
+run('src/patch_materials.py') # terrain level meshes share the one colour atlas material
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition

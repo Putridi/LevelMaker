@@ -18,8 +18,18 @@ def rep(old, new, count=1):
 
 rep("function fbx(name,parts,extras,opts){\n  const objects=[],links=[];let id=1000;",
     "let FBX_ATLAS=null;\n"
-    "// a palette of up to 256 colours, 16 x 16 squares; each new colour takes the next square\n"
-    "function atlasNew(){const map=new Map();return{map,file:'T_TT_Atlas.png',cell(c){let i=map.get(c);if(i===undefined){i=Math.min(255,map.size);map.set(c,i)}return[+((i%16+.5)/16).toFixed(5),+(1-(Math.floor(i/16)+.5)/16).toFixed(5)]}}}\n"
+    "// ONE fixed palette for every export from both tools: each colour is rounded to 16 steps of red, green and blue\n"
+    "// (4096 colours, at most 8 of 255 off per channel) and has its own 16 px square in a 1024 px texture, so every\n"
+    "// building, library item and terrain level shares the same T_TT_Atlas texture and one material\n"
+    "const ATLAS_G=64,ATLAS_PX=16;\n"
+    "function atlasRGB(c){let h=String(c||'').trim().replace('#','');if(h.length===3)h=h.split('').map(x=>x+x).join('');const n=/^[0-9a-f]{6}/i.test(h)?parseInt(h.slice(0,6),16):0x808080;return[(n>>16)&255,(n>>8)&255,n&255]}\n"
+    "function atlasNew(){const map=new Map(),q=c=>atlasRGB(c).map(v=>Math.round(v/17));return{map,G:ATLAS_G,file:'T_TT_Atlas.png',\n"
+    "  index(c){const[r,g,b]=q(c);return r+g*16+b*256},quant(c){return'#'+q(c).map(v=>(v*17).toString(16).padStart(2,'0')).join('')},\n"
+    "  cell(c){const i=this.index(c);if(!map.has(c))map.set(c,i);return[+((i%ATLAS_G+.5)/ATLAS_G).toFixed(6),+(1-(Math.floor(i/ATLAS_G)+.5)/ATLAS_G).toFixed(6)]}}}\n"
+    "// the whole palette as a canvas (the same picture every time)\n"
+    "function atlasCanvas(){const S=ATLAS_G*ATLAS_PX,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');\n"
+    "  for(let i=0;i<4096;i++){g.fillStyle='rgb('+(i%16)*17+','+((i>>4)%16)*17+','+(i>>8)*17+')';g.fillRect((i%ATLAS_G)*ATLAS_PX,Math.floor(i/ATLAS_G)*ATLAS_PX,ATLAS_PX,ATLAS_PX)}return c}\n"
+    "function atlasPNGBytes(){const d=atlasCanvas().toDataURL('image/png'),b=atob(d.slice(d.indexOf(',')+1)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}\n"
     "function fbx(name,parts,extras,opts){\n  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS;")
 rep("const hull=/^UCX_/.test(label),points=[],pix=new Map(),index=[],normals=[],nix=new Map(),nidx=[],uvs=[],uix=new Map(),uidx=[],mats=[];",
     "const hull=/^UCX_/.test(label),points=[],pix=new Map(),index=[],normals=[],nix=new Map(),nidx=[],uvs=[],uix=new Map(),uidx=[],mats=[],uvs2=[],uix2=new Map(),uidx2=[];")

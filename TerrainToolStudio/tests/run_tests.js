@@ -621,7 +621,7 @@ const suites = {
       LIBFULL.set('Test', { ver: 7, fbx: '; FBX\nVertices: *24 {\n a: 0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,7,7,7\n}\nModel::SM_TT_Bld_libTest', col: '; FBX\nVertices: *9 {\n a: 0,0,0,1,1,1,2,2,2\n}\nModel::SM_TT_Bld_libTest_Col' });
       const b2 = makeBuilding('house', () => .5, .8, .2, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); b2.type = 'lib:Test'; features.buildings.push(b2); featVersion++;
       const meshes = unrealMeshes(), out = {};
-      for (const [n2, t] of unrealScriptFiles(meshes, '/Game/TT', 'L')) out[n2] = t;
+      for (const [n2, t] of unrealScriptFiles(meshes, '/Game/TT', 'L')) { if (t instanceof Uint8Array) { let b = ''; for (let i = 0; i < t.length; i++) b += String.fromCharCode(t[i]); out[n2] = { b64: btoa(b) }; } else out[n2] = t; }
       return out; });
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
@@ -632,7 +632,10 @@ const suites = {
     ok('a library building brings its collision mesh, named after it', lib && files[`L/Meshes/Collision/${lib.name}_Col.fbx`] && files[`L/Meshes/Collision/${lib.name}_Col.fbx`].includes(`Model::${lib.name}_Col`), lib);
     const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttlvl-')), out = path.join(dir, 'r.json');
-    for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
+    for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
+    const png = files['L/Meshes/T_TT_Atlas.png'], own = lvl.library.filter(i => !i.ref && !i.collision);
+    ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
+    ok('the level\'s own meshes all use the one atlas material', own.length > 0 && own.every(i => /"Material::M_TT_Atlas"/.test(files[`L/Meshes/${i.name}.fbx`]) && (files[`L/Meshes/${i.name}.fbx`].match(/^ Material: /gm) || []).length === 1), own.map(i => i.name));
     let r;
     try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
@@ -640,6 +643,8 @@ const suites = {
     ok('dams: complex as simple, the importer\'s own simple shapes removed', dams.every(i => M(i.name) && M(i.name).trace === 'complex_as_simple' && M(i.name).simple === 0), dams.map(i => M(i.name)));
     ok('library building: its _Col mesh is imported into Collision and set as complex collision', M(lib.name) && M(lib.name).complex === lib.name + '_Col' && M(lib.name).trace === 'complex_as_simple' && /\/TT\/Collision\//.test((M(lib.name + '_Col') || {}).path || ''), r.meshes);
     const rep = fs.readFileSync(path.join(dir, 'L', 'collision_report.csv'), 'utf8');
+    const own2 = own.map(i => M(i.name)).filter(Boolean);
+    ok('build_level.py puts M_TT_AtlasMaster in every atlas slot', own2.length === own.length && own2.every(m => m.materials.length === 1 && m.materials[0] === 'M_TT_AtlasMaster') && r.log.some(l => /share the one atlas material/.test(l)), { meshes: own2.slice(0, 3), log: r.log.filter(l => /atlas|colour/i.test(l)) });
     ok('collision_report.csv lists every mesh and none needs a look', !/,NO\s*$/m.test(rep) && rep.trim().split('\n').length >= 4 && r.log.some(l => /collision: \d+ meshes checked, 0 need a look/.test(l)), rep);
   },
 
@@ -688,10 +693,10 @@ const suites = {
       const defs = +(t.match(/ObjectType: "Texture" \{\s*Count: (\d+)/) || [0, 0])[1];
       // every atlas UV sits in the middle of a used square
       const uvBlock = (t.match(/LayerElementUV: 0 \{[\s\S]*?UV: \*\d+ \{\s*a: ([^\n]*)/) || [])[1] || '', vals = uvBlock.split(',').map(Number);
-      let inCell = true; for (let k = 0; k < vals.length; k += 2) { const u = vals[k] * 16 - .5, v = (1 - vals[k + 1]) * 16 - .5; if (Math.abs(u - Math.round(u)) > 1e-3 || Math.abs(v - Math.round(v)) > 1e-3) inCell = false; }
+      let inCell = true; for (let k = 0; k < vals.length; k += 2) { const u = vals[k] * 64 - .5, v = (1 - vals[k + 1]) * 64 - .5; if (Math.abs(u - Math.round(u)) > 1e-3 || Math.abs(v - Math.round(v)) > 1e-3) inCell = false; }
       const png = files.filter(f => /T_TT_Atlas\.png$/.test(f[0])), fbxDirs = new Set(files.filter(f => /\.fbx$/.test(f[0])).map(f => f[0].replace(/[^/]*$/, '')));
       const blob = png[0] && png[0][1], bmp = blob ? await createImageBitmap(blob) : null;
-      let colourOk = false; if (bmp) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const [col, i] = [...A.map][0], d = g.getImageData((i % 16) * 16 + 8, Math.floor(i / 16) * 16 + 8, 1, 1).data, hex = '#' + [...d].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join(''); colourOk = hex === col.toLowerCase(); }
+      let colourOk = false; if (bmp) { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); colourOk = bmp.width === 1024; for (const [col, i] of [...A.map].slice(0, 12)) { const d = g.getImageData((i % 64) * 16 + 8, Math.floor(i / 64) * 16 + 8, 1, 1).data, hex = '#' + [...d].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join(''), [r, gg, bb] = atlasRGB(col); if (hex !== A.quant(col) || Math.abs(d[0] - r) > 8 || Math.abs(d[1] - gg) > 8 || Math.abs(d[2] - bb) > 8) colourOk = false; } }
       const py = files.find(f => /unreal_import\.py$/.test(f[0]));
       return { plainMats: (plain.match(/^ Material: /gm) || []).length, mats, matNames: [...new Set(matNames)], uv1, tex, defs, inCell, nVals: vals.length, colours: A.map.size, png: png.length, dirs: fbxDirs.size, colourOk, py: !!py && /T_TT_Atlas\.png/.test(py[1]) && /M_TT_AtlasMaster/.test(py[1]) };
     });
@@ -701,6 +706,15 @@ const suites = {
     ok('atlas export: the palette PNG is written beside every FBX folder with the right colours', r.png >= 1 && r.png === r.dirs && r.colourOk, r);
     ok('atlas export: the Unreal import script makes one material from it', r.py, r);
     ok('normal exports are unchanged (no atlas left switched on)', await p.evaluate(() => FBX_ATLAS === null && !/M_TT_Atlas/.test(fbxOf(cur()))));
+    // a lone FBX file has no room for the atlas picture: with the atlas chosen (the default) it keeps to a few shared materials
+    const one = await p.evaluate(async () => {
+      localStorage.removeItem('makerExport'); $('optMesh').value = 'single'; const real = window.download; let got = null;
+      window.download = (blob, name) => { got = { blob, name }; };
+      try { $('one').click(); for (let i = 0; i < 50 && !got; i++) await new Promise(r => setTimeout(r, 50)); } finally { window.download = real; $('optMesh').value = 'game'; }
+      const t = got ? await got.blob.text() : '', plain = fbxOf(cur());
+      return { name: got && got.name, mats: new Set([...t.matchAll(/"Material::([^"]+)"/g)].map(m => m[1])).size, plain: new Set([...plain.matchAll(/"Material::([^"]+)"/g)].map(m => m[1])).size, pal: PAL === null };
+    });
+    ok('a single FBX download keeps to at most 8 shared materials', /\.fbx$/.test(one.name || '') && one.mats >= 1 && one.mats <= 8 && one.mats < one.plain && one.pal, one);
     await p.close();
   },
   async 'maker roof and facade editor'(b) {

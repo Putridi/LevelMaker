@@ -120,10 +120,13 @@ class MaterialSearchLocation:
 
 
 class StaticMesh(_Obj):
-    def __init__(self, path, verts):
+    def __init__(self, path, verts, slots=()):
         super().__init__(body_setup=_Obj(collision_trace_flag=CollisionTraceFlag.CTF_USE_DEFAULT), complex_collision_mesh=None,
-                         static_materials=[])
+                         static_materials=[_Obj(material_slot_name=n, material_interface=None) for n in slots])
         self.path, self.verts, self.simple = path, verts, AUTO_SIMPLE
+
+    def set_material(self, i, mat):
+        self.static_materials[i].material_interface = mat
 
     def get_name(self):
         return self.path.rsplit('/', 1)[-1]
@@ -134,7 +137,8 @@ class StaticMesh(_Obj):
     def info(self):
         c = self.complex_collision_mesh
         return {'path': self.path, 'trace': self.body_setup.collision_trace_flag, 'complex': c.get_name() if c else None,
-                'simple': self.simple, 'verts': self.verts}
+                'simple': self.simple, 'verts': self.verts,
+                'materials': [s.material_interface.get_name() if s.material_interface else None for s in self.static_materials]}
 
 
 class AssetImportTask(_Obj):
@@ -156,11 +160,18 @@ class _AssetTools:
             if t.filename.lower().endswith('.fbx'):
                 import re
                 v = re.search(r'Vertices: \*(\d+)', text)
-                ASSETS[path] = StaticMesh(path, int(v.group(1)) // 3 if v else 0)
+                slots = list(dict.fromkeys(re.findall(r'"Material::([^"]+)"', text)))
+                ASSETS[path] = StaticMesh(path, int(v.group(1)) // 3 if v else 0, slots)
                 ASSETS[path].ucx = text.count('Model::UCX_')
             else:
                 ASSETS[path] = _Obj(path=path)
             t.imported_object_paths = [path]
+
+
+    def create_asset(self, name, folder, cls, factory=None):
+        path = folder + '/' + name
+        ASSETS[path] = cls(path)
+        return ASSETS[path]
 
 
 class AssetToolsHelpers:
@@ -271,3 +282,67 @@ def dump(path):
     with open(path, 'w', encoding='utf-8') as f:
         json.dump({'placed': [a.info() for a in PLACED], 'log': LOG,
                    'meshes': [m.info() for m in ASSETS.values() if isinstance(m, StaticMesh)]}, f, indent=1)
+
+
+# materials and textures, enough for the colour and atlas set-up of the level scripts
+class _Mat(_Obj):
+    def __init__(self, path):
+        super().__init__(path=path)
+
+    def get_name(self):
+        return self.path.rsplit('/', 1)[-1]
+
+
+class Material(_Mat): pass
+class MaterialInstanceConstant(_Mat): pass
+class MaterialFactoryNew(_Obj): pass
+class MaterialInstanceConstantFactoryNew(_Obj): pass
+class MaterialExpressionVectorParameter(_Obj): pass
+class MaterialExpressionScalarParameter(_Obj): pass
+class MaterialExpressionTextureSample(_Obj): pass
+class MaterialExpressionConstant(_Obj): pass
+
+
+class MaterialProperty:
+    MP_BASE_COLOR = 'base_color'
+    MP_ROUGHNESS = 'roughness'
+
+
+class LinearColor:
+    def __init__(self, r=0, g=0, b=0, a=1):
+        self.r, self.g, self.b, self.a = r, g, b, a
+
+
+class TextureFilter:
+    TF_NEAREST = 'nearest'
+
+
+class TextureMipGenSettings:
+    TMGS_NO_MIPMAPS = 'none'
+
+
+class MaterialEditingLibrary:
+    @staticmethod
+    def create_material_expression(mat, cls, x=0, y=0):
+        e = cls()
+        mat.__dict__.setdefault('expressions', []).append(e)
+        return e
+
+    @staticmethod
+    def connect_material_property(expr, output, prop):
+        expr.connected = prop
+        return True
+
+    @staticmethod
+    def recompile_material(mat):
+        return True
+
+    @staticmethod
+    def set_material_instance_parent(inst, parent):
+        inst.parent = parent
+
+    @staticmethod
+    def set_material_instance_vector_parameter_value(inst, name, value):
+        inst.__dict__.setdefault('vectors', {})[name] = value
+        return True
+
