@@ -20,6 +20,14 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Shift-click adds and removes; Delete removes all; Ctrl+D copies; right-click a picked house shows the group menu.
 - [ ] Drag a single house near a road: it lines up with the road edge; near another house it slides against it. Alt stops the snapping.
 
+## 0c. History lists
+- [ ] Terrain: place a few things, Edit > History… (or Ctrl+H) names each step; click an old one, then a ↷ one.
+- [ ] Building Maker: History button beside Undo / Redo; plan editor: Redo and History buttons, Ctrl+Y.
+
+## 0d. Layout to terrain, damage brush
+- [ ] Plan editor Layout tab: Send to terrain…, name it, then place it in the terrain tool from the library.
+- [ ] Terrain Build tools > Damage brush: brush across a village, Shift-brush to repair, export and check ruins in Unreal.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).

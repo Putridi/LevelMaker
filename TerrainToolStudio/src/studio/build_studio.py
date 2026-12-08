@@ -180,7 +180,7 @@ lib = '\n'.join([between('const CRC=', '\n'), between('function download(', '\n'
 _py = read(os.path.join(HERE, '..', '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'))
 _col = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
 assert '`' not in _col and '${' not in _col and chr(92) not in _col
-page = read(HERE + '/maker.html').replace('/*DOCK*/', dock).replace('/*STUDIO*/', kit).replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
+page = read(HERE + '/maker.html').replace('/*DOCK*/', dock).replace('/*STUDIO*/', kit).replace('#TT_COLOURS#', _col).replace('<!--ICON-->', ICON).replace('/*LIB*/', lib).replace('/*HISTORY*/', read(HERE + '/../history.js')).replace('/*MAKER*/', read(HERE + '/maker.js') + chr(10) + read(HERE + '/physics.js') + chr(10) + read(HERE + '/glview.js'))
 write(OUT + '/maker.html', page)
 files.append('maker.html')
 write(OUT + '/setup.html', read(HERE + '/setup_guide.html'))

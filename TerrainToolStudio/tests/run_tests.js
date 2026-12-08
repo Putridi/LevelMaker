@@ -405,6 +405,65 @@ const suites = {
     ok('a building dragged near another turns to match and touches it', snaps.s2 && Math.abs(snaps.gap - snaps.wantGap) < .05 && Math.abs(snaps.crot) < 1e-6 && snaps.dv < .05, snaps);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 3));
   },
+  async 'history lists in both tools'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++; undoStack = []; redoStack = []; setTool('fhouse'); VP.layout('top'); v2.x = .5; v2.y = .5; schedule(); });
+    await p.waitForTimeout(400);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    for (const u of [.4, .5, .6]) { await p.mouse.click(...await scr(u, .5)); await p.waitForTimeout(350); }
+    const made = await p.evaluate(() => ({ n: features.buildings.length, labels: undoStack.map(e => e.label), times: undoStack.every(e => /\d\d:\d\d:\d\d/.test(e.time)) }));
+    ok('terrain: each step keeps a name and a time', made.n === 3 && made.labels.length === 3 && made.labels.every(l => l && l !== 'Edit') && made.times, made);
+    await p.mouse.move(5, 5); await p.keyboard.press('Control+h'); await p.waitForTimeout(200);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.plist button')].map(d => d.textContent));
+    ok('terrain: Ctrl+H lists the steps with their names', rows.length === 3 && rows.every(r => /go back/.test(r) && !/^Edit/.test(r)), rows);
+    await p.evaluate(() => [...document.querySelectorAll('.plist button')].at(-1).click()); await p.waitForTimeout(700);
+    ok('terrain: clicking the oldest step goes back to before it', await p.evaluate(() => features.buildings.length === 0 && redoStack.length === 3));
+    await p.evaluate(() => window.openHistory()); await p.waitForTimeout(200);
+    const fut = await p.evaluate(() => [...document.querySelectorAll('.plist button')].filter(d => /↷/.test(d.textContent)).map(d => d.textContent));
+    await p.evaluate(() => document.querySelectorAll('.plist button')[0].click()); await p.waitForTimeout(700);
+    ok('terrain: undone steps are listed and redo forward to the one clicked', fut.length === 3 && /redo 3 steps/.test(fut[0]) && await p.evaluate(() => features.buildings.length === 3 && redoStack.length === 0), fut);
+    ok('terrain: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    const m = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await m.waitForTimeout(600);
+    const mk = await m.evaluate(async () => { const it = cur(); if (!it) return { none: true }; const n0 = it.pieces.length;
+      $('undo').focus(); mutate(it => it.pieces.pop()); mutate(it => it.pieces.pop()); mutate(it => it.pieces.pop());
+      openHistory($('histBtn')); const rows = [...document.querySelectorAll('#histMenu .hrow')].map(d => d.textContent);
+      document.querySelectorAll('#histMenu .hrow')[1].click(); const after = it.pieces.length;
+      openHistory($('histBtn')); const fut = document.querySelectorAll('#histMenu .hrow.future').length; document.querySelectorAll('#histMenu .hrow.future')[1].click();
+      return { n0, rows: rows.length, after, fut, end: it.pieces.length, labels: (it.undoL || []).map(l => l.label) }; });
+    ok('maker: History lists the steps; clicking goes back and forward', !mk.none && mk.rows === 4 && mk.after === mk.n0 - 1 && mk.fut === 2 && mk.end === mk.n0 - 3, mk);
+    await m.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await m.waitForTimeout(300);
+    await m.click('#tbPlan'); await m.waitForTimeout(500);
+    const pl = await m.evaluate(() => { const f = () => JSON.stringify(CUS.plan); const a = f(); cusPush(); cusFl().rooms.push({ x: 1, y: 1, w: 3, h: 3 }); cusSave(); const b2 = f();
+      $('pUndo').click(); const undone = f() === a; cusRedo(); const redone = f() === b2;
+      $('pHist').click(); const rows = [...document.querySelectorAll('#histMenu .hrow')].map(d => d.textContent); document.querySelectorAll('#histMenu .hrow')[0].click();
+      return { undone, redone, rows, back: f() === a, fut: CUS.fut.length }; });
+    ok('plan editor: Undo, Redo and its History list', pl.undone && pl.redone && pl.rows.length === 2 && pl.back && pl.fut === 1, pl);
+    ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+  },
+  async 'terrain damage brush'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      for (let i = 0; i < 7; i++) features.buildings.push(makeBuilding('house', () => .5, .44 + i * .02, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; setTool('fdamage'); showFields(); VP.layout('top'); v2.x = .5; v2.y = .5; $('radius').value = 560; labels(); schedule(); });
+    await p.waitForTimeout(400);
+    const info = await p.evaluate(() => ({ R: radiusM(), m: mapM(), panel: /Damage brush/.test($('ffields').textContent), btn: !!document.querySelector('[data-t="fdamage"]') }));
+    ok('Damage brush tool with its settings', info.panel && info.btn, info);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    const a = await scr(.5, .5); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(a[0] + 2, a[1] + 2); await p.mouse.up(); await p.waitForTimeout(400);
+    const hit = await p.evaluate(() => features.buildings.map(b => b.ruin || 0));
+    const mid = hit[3], edge = Math.max(hit[0], hit[6]);
+    ok('brushing damages buildings under the brush, the middle hardest', mid >= .35 && hit.filter(v => v > 0).length >= 1 && mid >= edge && /damaged/.test(await p.evaluate(() => $('fnote').textContent)), hit);
+    await p.evaluate(() => { opt.damage.strength = 1; }); 
+    await p.mouse.move(...a); await p.keyboard.down('Shift'); await p.mouse.down(); await p.mouse.move(a[0] + 2, a[1] + 2); await p.mouse.up(); await p.keyboard.up('Shift'); await p.waitForTimeout(400);
+    const fixed = await p.evaluate(() => features.buildings[3].ruin || 0);
+    ok('Shift-brushing repairs them', fixed === 0, fixed);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    ok('Undo brings the damage back', await p.evaluate(() => (features.buildings[3].ruin || 0) >= .35));
+    const pcs = await p.evaluate(() => { const was = pieces().length; features.buildings[3].ruin = 1; featVersion++; return [was, pieces().length]; });
+    ok('a damaged building is drawn as a ruin', pcs[0] !== pcs[1], pcs);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+  },
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);
@@ -709,6 +768,10 @@ const suites = {
     ok('Layout: the red gizmo arrow moves a piece along X only', lm.x >= li.x + 2 && lm.y === li.y, [li, lm]);
     await p.keyboard.press('ArrowDown');
     ok('Layout: arrow keys nudge the piece', await p.evaluate(([id, y]) => layGet(id).y > y, [li.id, lm.y]));
+    await p.evaluate(() => $('lSend').click()); await p.waitForTimeout(500);
+    await p.fill('.dk-ask input', 'Test level'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    const sent = await p.evaluate(() => { const L = JSON.parse(localStorage.getItem('studioBuildLib') || '{}'), e = L['Test level']; return e ? { parts: e.parts.length, w: e.w, d: e.d, open: CUS.open } : null; });
+    ok('Layout: Send to terrain builds it and saves it for the terrain tools', sent && sent.parts > 4 && sent.w > 2 && !sent.open, sent);
 
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();

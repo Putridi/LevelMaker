@@ -22,6 +22,8 @@ run('src/patch_viewport.py')  # Unreal-style viewport: Top / Front / 3D / Split,
 run('src/patch_gizmo.py')     # move / rotate / scale gizmo with Unreal's keys
 run('src/patch_options.py')   # garden range, outbuildings, buildings moved by hand stay put
 run('src/patch_select.py')    # pick several things, move them together, snap and line up
+run('src/patch_history.py')   # History list beside Undo / Redo
+run('src/patch_damage.py')    # Damage brush for buildings
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition
