@@ -521,6 +521,53 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+
+  async 'street details: themes, sliders, tool and exports'(b) {
+    const m = await page(b, 'maker.html', { wait: 800 });
+    ok('maker: props are gone from What to make', await m.evaluate(() => !document.querySelector('#kind option[value=props]') && !document.getElementById('propset')));
+    ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
+    const p = await page(b, 'unreal.html', { wait: 1500 });
+    const r = await p.evaluate(() => {
+      const out = { themes: {} };
+      const city = (preset, extra) => { features = emptyFeatures(); featVersion++; const c = addCity([[.38, .38], [.62, .38], [.62, .62], [.38, .62]], { ...defaultCity(), ...cityType(preset) }); const a = DET.add(c.pts, { ...DET.defaults(), ...extra }, { theme: 'auto', owner: c.id }); featVersion++; return a; };
+      for (const k of Object.keys(DET.themes)) out.themes[k] = DET.stats(city('european', { theme: k, wrecks: .3, stalls: .5, clutter: .8 })).count;
+      out.auto = DET.stats(city('soviet', {})).theme;
+      const cars = () => DET.items().filter(i => i.mesh.vehicle).length;
+      city('european', { parked: 0, traffic: 0, wrecks: 0 }); out.noCars = cars();
+      city('european', { parked: 1, traffic: .6 }); out.manyCars = cars();
+      out.lv = [1, 2, 3].map(lv => DET.build('europe', 'saloon', 0, lv, .3).parts.length);
+      const ps = pieces(); out.bad = ps.filter(q => q.det && ![q.x, q.y, q.z0, q.z1, q.len, q.depth, q.height, q.lift, q.yaw].every(Number.isFinite)).length;
+      out.shapes = [...new Set(ps.filter(q => q.det).map(q => q.shape))];
+      out.prism = DET.shapes.every(s => prism(s).length > 0 && solid(s).f.length > 3);
+      const lvl = unrealLevel(unrealMeshes()), det = lvl.library.filter(l => l.name.startsWith('SM_TT_Det_'));
+      out.unreal = { meshes: det.length, placed: det.reduce((n, l) => n + lvl.place[l.name].length, 0), items: DET.items().length, finite: det.every(l => l.parts.every(pt => pt.points.every(v => v.every(Number.isFinite)))) };
+      out.upgraded = Array.isArray(upgrade(JSON.parse(JSON.stringify({ ...features, details: undefined }))).details);
+      return out;
+    });
+    ok('details: every theme fills a city', Object.values(r.themes).every(n => n > 50), r.themes);
+    ok('details: the theme follows the city type', r.auto === 'soviet', r.auto);
+    ok('details: traffic sliders at nought leave no vehicles', r.noCars === 0, r.noCars);
+    ok('details: traffic sliders up fill the streets', r.manyCars > 100, r.manyCars);
+    ok('details: detail level adds parts', r.lv[0] < r.lv[1] && r.lv[1] < r.lv[2], r.lv);
+    ok('details: every part has a real size and place', r.bad === 0, r.bad);
+    ok('details: wheels and glass cabs are drawn', r.shapes.includes('wheel') && r.shapes.includes('cab') && r.prism, r.shapes);
+    ok('details: Unreal level has one shared mesh per kind, placed for each', r.unreal.meshes > 10 && r.unreal.placed === r.unreal.items && r.unreal.finite, r.unreal);
+    ok('details: old projects open with no details', r.upgraded);
+    await p.evaluate(() => { sel = { type: 'cities', o: features.cities[0] }; removeSelected(); }); await p.waitForTimeout(700);
+    ok('details: removing a city removes its details', await p.evaluate(() => features.details.length === 0 && features.cities.length === 0));
+    await p.evaluate(() => { features = emptyFeatures(); featVersion++; setTool('fdetail'); }); await p.waitForTimeout(300);
+    const ui = await p.evaluate(() => ({ head: [...document.querySelectorAll('#ffields h3')].map(h => h.textContent), sliders: document.querySelectorAll('#ffields input[type=range]').length }));
+    ok('details tool: panel with sliders', ui.head.includes('New street details') && ui.sliders >= 10, ui);
+    await p.evaluate(() => [...document.querySelectorAll('#ffields button')].find(x => x.textContent === 'Cover the whole map').click()); await p.waitForTimeout(700);
+    ok('details tool: cover the whole map selects the new area', await p.evaluate(() => features.details.length === 1 && sel && sel.type === 'details'));
+    await p.evaluate(() => { const l = [...document.querySelectorAll('#ffields label')].find(x => x.textContent.startsWith('Parked cars')), i = l.querySelector('input'); i.value = 0; i.dispatchEvent(new Event('change')); }); await p.waitForTimeout(700);
+    ok('details tool: a slider changes the selected area', await p.evaluate(() => sel && sel.o.parked === 0));
+    await p.evaluate(() => { setTool('fdetail'); draft = { tool: 'fdetail', pts: [[.4, .4], [.6, .4], [.6, .6]] }; finishDraft(); }); await p.waitForTimeout(700);
+    ok('details tool: drawing an area adds one', await p.evaluate(() => features.details.length === 2 && features.details[1].pts.length === 3));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {

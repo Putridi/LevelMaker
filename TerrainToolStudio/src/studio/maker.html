@@ -240,7 +240,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div id="toast"></div>
 <div id="keys"><div class="hwin"><div class="htitle"><span class="bar"></span><span>Help</span><span class="sp"></span><button type="button" id="keysClose" class="main">Close</button></div><div class="hmain"><nav id="helpNav"></nav><div class="hbody" id="helpBody">
 <section id="h-start" data-t="Getting started"><h2>Getting started</h2>
-<p>Pick what to make in the <b>Building</b> panel: buildings in one of the styles, a modular kit of wall, window, door and roof parts, props, your own custom building drawn on a plan, or an interior level. Change the style, size and detail, press <b>Randomise</b> for new variants, click a variant to look at it, then <b>Export FBX pack</b>.</p>
+<p>Pick what to make in the <b>Building</b> panel: buildings in one of the styles, a modular kit of wall, window, door and roof parts, your own custom building drawn on a plan, or an interior level. Change the style, size and detail, press <b>Randomise</b> for new variants, click a variant to look at it, then <b>Export FBX pack</b>.</p>
 <p><b>Tour</b> in the Help menu walks through the main controls.</p></section>
 <section id="h-layout" data-t="Layout and windows"><h2>Layout and windows</h2>
 <p>Every panel has a tab at its top. Drag a tab onto the left, right, top or bottom part of another panel to dock it beside that panel. Drop it on the middle of a panel, or on its row of tabs, to join it as another tab. Drop it on the very edge of the window to dock it along that whole side, or anywhere outside the panels to float it in its own window: move a floating window by its row of tabs and resize it from the corner.</p>
@@ -248,7 +248,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <p><b>Window &gt; Save layout as…</b> keeps the current layout under a name, and saved layouts are listed in the same menu to load again. <b>Reset to the default layout</b> puts everything back, and the menu also has two ready-made layouts. <b>Export layouts to a file</b> copies your layouts to another computer.</p>
 <p>The <b>?</b> at the right of a panel's tabs opens the part of this page about that panel. The bottom line of the window says what the tool in hand does.</p></section>
 <section id="h-building" data-t="Building panel"><h2>Building panel</h2>
-<h3>Make</h3><p><b>What to make</b> switches between buildings, a modular kit, props, a custom building and an interior level. <b>Ground</b> puts a terrain you saved in the content browser under the building: it sits on a flat pad, and the sliders choose which spot and how much of the map to show.</p>
+<h3>Make</h3><p><b>What to make</b> switches between buildings, a modular kit, a custom building and an interior level. Street details such as cars, lamps, benches and bins are placed in the terrain tools (Details), where they follow the roads and the map's theme. <b>Ground</b> puts a terrain you saved in the content browser under the building: it sits on a flat pad, and the sliders choose which spot and how much of the map to show.</p>
 <h3>Custom building</h3><p>Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export. Open the plan editor from this panel or from the toolbar.</p>
 <h3>Interior level</h3><p>Block out an interior level on a snap grid: rooms, corridors, doors, viewports and stairs, deck by deck. Pick a theme for spaceships, sewers, bunkers, offices or dungeons. <b>Lit preview</b> darkens rooms away from their lights, most useful in Walk mode. Leave <b>Ceiling on the top deck</b> off to look inside from above. Knock holes in the walls with the physics tools, then export the meshes.</p>
 <h3>Style, size and detail</h3><p>Each style has its own proportions, colours, roofs and details. Size sets ranges: every variant picks its floors, width and depth inside them. <b>Inside</b> makes the walls hollow with floors, rooms and a stairwell. <b>Remove glass</b> leaves every window as an open hole and <b>Remove doors</b> leaves every doorway open. <b>Condition</b> makes damaged or ruined versions with breaches and rubble.</p></section>
@@ -289,10 +289,10 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div id="panels" hidden>
 <div id="pBuilding" class="dpanel"><div class="pscroll">
 <h3>Make</h3>
-<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option><option value="custom">Custom building (draw your own plan)</option><option value="interior">Interior level (spaceship, sewer, bunker, office…)</option></select></label><label id="cTerRow"><span>Ground</span><select id="cTer"><option value="">Flat ground</option></select></label>
+<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="custom">Custom building (draw your own plan)</option><option value="interior">Interior level (spaceship, sewer, bunker, office…)</option></select></label><label id="cTerRow"><span>Ground</span><select id="cTer"><option value="">Flat ground</option></select></label>
 <div id="cTerOpts" style="display:none"><label><span>Spot east–west</span><input type="range" id="cTerX" min="5" max="95" value="50"></label><label><span>Spot north–south</span><input type="range" id="cTerY" min="5" max="95" value="50"></label><label><span>Area shown</span><select id="cTerS"><option value="100">100 m</option><option value="200" selected>200 m</option><option value="400">400 m</option><option value="800">800 m</option></select></label></div>
 
-<div id="gP" style="display:none"><label><span>Prop set</span><select id="propset"><option value="all">Everything</option><option value="fences">Fences, walls and hedges</option><option value="vehicles">Vehicles</option><option value="street">Street furniture</option><option value="farm">Farm</option><option value="military">Military</option></select></label></div>
+
 <div id="gC" style="display:none">
 <h3 id="cTitle">Custom building</h3>
 <p class="note" id="cNote" hidden>Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
@@ -610,10 +610,10 @@ function draw(canvas,item,view){
 
 /* ----- state, controls, gallery ----- */
 const $=id=>document.getElementById(id);
-const ids=['kind','propset','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+const ids=['kind','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('pTheme').innerHTML=$('cTheme').innerHTML=Object.entries(THEMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
 function clevSync(){const v=+$('clevel').value;$('condition').value=v===0?'intact':v<=55?'damaged':'ruin';$('clevT').textContent=v===0?'Intact':v<=25?'Lightly damaged · '+v+'%':v<=55?'Damaged · '+v+'%':v<=80?'Heavily damaged · '+v+'%':'Ruin · '+v+'%'}
 clevSync();
 // choosing a style fills in sensible sizes for it
@@ -628,11 +628,10 @@ function syncCond(){if(!perItem())return;const it=items[selected];$('detail').va
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();try{localStorage.setItem('studioMaker',JSON.stringify(P))}catch(e){}
-  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);$('gP').style.display=P.kind==='props'?'':'none';
+  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);
   items=[];
   const PG=P,multi=P.kind==='building'&&P.count>1;
   if(!multi){gBase=null;for(const k in ovr)delete ovr[k]}else if(!skipBase&&(!gBase||gCount!==P.count)){gBase={detail:P.detail,level:P.level};gCount=P.count}
-  if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
   else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
@@ -646,7 +645,7 @@ function gallery(){
   items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{if(PHY.on&&selected!==i)phStop(false);selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
-function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
+function makeStreet(){const b=items.filter(i=>i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
@@ -796,7 +795,7 @@ $('turnBtn').onclick=()=>{const it=items[selected];if(!it)return;if(view.fly||vi
   (function step(){const t=(performance.now()-t0)/dur;if(t>=1){rec.stop();return}view.yaw=st0+t*Math.PI*2;show();requestAnimationFrame(step)})()};
 
 /* ----- a short guided tour for new users ----- */
-const TOUR=[['#kind','What to make','Pick buildings, a modular kit, props, your own custom building, or an interior level. Everything starts here.'],['.dk-tab[data-panel=building]','Panels','Every panel can move: drag its tab onto another panel to dock beside it or join its tabs, or drag it out to float it. The Window menu saves layouts and resets them.'],['#cTer','Ground','Put one of your saved terrains under the building, so you can judge it in place.'],['#flyBtn','Moving around','Fly camera works like the Unreal viewport. Walk lets you stand inside at 1.8 m: WASD, Shift, Ctrl, Z, Space and E for doors.'],['#shotBtn','Pictures','Screenshot saves a PNG and Turntable records a short video, handy for sharing a block-out.'],['#pDone','The plan editor','Open the plan editor from the left panel for interiors and custom buildings. Use Templates for ready-made rooms and Analysis for travel time and traffic.'],['#all','Export','Export FBX pack makes meshes with collision, LODs, gameplay CSVs and an Unreal script that rebuilds the level in one go.']];
+const TOUR=[['#kind','What to make','Pick buildings, a modular kit, your own custom building, or an interior level. Everything starts here.'],['.dk-tab[data-panel=building]','Panels','Every panel can move: drag its tab onto another panel to dock beside it or join its tabs, or drag it out to float it. The Window menu saves layouts and resets them.'],['#cTer','Ground','Put one of your saved terrains under the building, so you can judge it in place.'],['#flyBtn','Moving around','Fly camera works like the Unreal viewport. Walk lets you stand inside at 1.8 m: WASD, Shift, Ctrl, Z, Space and E for doors.'],['#shotBtn','Pictures','Screenshot saves a PNG and Turntable records a short video, handy for sharing a block-out.'],['#pDone','The plan editor','Open the plan editor from the left panel for interiors and custom buildings. Use Templates for ready-made rooms and Analysis for travel time and traffic.'],['#all','Export','Export FBX pack makes meshes with collision, LODs, gameplay CSVs and an Unreal script that rebuilds the level in one go.']];
 function tourGo(i){let o=$('tourBox');if(o)o.remove();document.querySelectorAll('.tourHi').forEach(e=>e.classList.remove('tourHi'));if(i>=TOUR.length){localStorage.setItem('studioTour','1');return}
   const st=TOUR[i];let el=document.querySelector(st[0]);if(!el||!el.offsetParent){return tourGo(i+1)}el.classList.add('tourHi');const r=el.getBoundingClientRect();
   o=document.createElement('div');o.id='tourBox';o.style.cssText=`position:fixed;z-index:300;left:${Math.max(12,Math.min(innerWidth-340,r.left))}px;top:${Math.min(innerHeight-170,r.bottom+12)}px;width:320px;background:#1d242b;border:1px solid #2a6df4;border-radius:8px;padding:12px 14px;color:#dde;font-size:13px;box-shadow:0 8px 28px #000a`;
@@ -1181,7 +1180,7 @@ const THEME_MAT={warehouse:'concrete',factory:'metal',school:'drywall',hotel:'dr
 const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]||'brick');
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
-const packFileName=()=>($('kind').value==='custom'||$('kind').value==='interior')&&items[0]?String(items[0].name).replace(/^SM_/,'')+'_pack.zip':`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+((items[0]&&items[0].info&&items[0].info.style)||'pack')}_seed${$('seed').value}.zip`;
+const packFileName=()=>($('kind').value==='custom'||$('kind').value==='interior')&&items[0]?String(items[0].name).replace(/^SM_/,'')+'_pack.zip':`${($('kind').value==='kit'?'KitPack_':'BuildingPack_')+((items[0]&&items[0].info&&items[0].info.style)||'pack')}_seed${$('seed').value}.zip`;
 // the export window: name, mesh layout and hidden faces, then a Save dialog so you choose where the zip goes
 function exportAll(){
   if(!items.length){toast('Nothing to export yet: choose what to make and press Randomise first');return}
@@ -1233,7 +1232,7 @@ function exportAll(){
 }
 async function exportAllRun(list){list=list||items;
   OPTSTAT.b=OPTSTAT.a=0;
-  const dir={building:'Buildings',kit:'Kit',props:'Props',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
+  const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
   for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push([`${dir}/${it.name}.fbx`,fbxOf(it)])}
   if(J)J.set(.6,'LODs, rooms and gameplay lists');
   for(const it of list){if(!it.info||!it.info.interior)continue;const I={markers:[],rooms:[],doors:[],lights:[],stairsL:[],...it.info},n=it.name,f2=v=>(+v).toFixed(2);   // generated hollow buildings have no room lists
@@ -1298,7 +1297,7 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
-  if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','propset','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+  if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0');if(!$('kind').value)$('kind').value='building'}else fillSizes()}catch(e){fillSizes()}
 try{const ex=JSON.parse(localStorage.getItem('studioMakerExtra')||'null');if(ex){localStorage.removeItem('studioMakerExtra');Object.assign(ovr,ex.ovr);Object.assign(dmg,ex.dmg);if(ex.gBase){gBase=ex.gBase;gCount=ex.gCount}}}catch(e){}
 /* ----- custom building plan editor ----- */
 const CUS={slot:'piece',li:null,ld:null,split:false,dock:false,mode:'custom',plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
@@ -2278,7 +2277,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
       if(c.tris>150000)out.push({level:'warn',text:`${it.name} has ${c.tris.toLocaleString()} triangles, which is heavy for a game. Lower Detail, or tick Remove hidden faces when you export.`,go:pickItem(i)});
       if(it.pieces.length>8000)out.push({level:'warn',text:`${it.name} has ${it.pieces.length.toLocaleString()} pieces. Exports and physics get slow; the Compiled mesh layout merges them.`,go:pickItem(i)})});
     const it=items[selected];
-    if(it&&it.pieces&&!PHY.on&&it.pieces.length<=20000&&it.info&&it.info.style!=='street'&&kind!=='kit'&&kind!=='props'){
+    if(it&&it.pieces&&!PHY.on&&it.pieces.length<=20000&&it.info&&it.info.style!=='street'&&kind!=='kit'){
       // with no ceiling on the top deck, lights and fittings that hang from it float: one note, not a warning each
       let G=floating(it);const noCeil=kind==='interior'&&CUS.plan&&!CUS.plan.ceiling;
       if(noCeil){const top=((CUS.plan.floors||[]).length-1)*((it.info&&it.info.storey)||3),n0=G.length;G=G.filter(g=>Math.min(...g.slice(0,50).map(k=>it.pieces[k].z))<=top+1.8);
@@ -2430,7 +2429,6 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   function makerTemplate(key){const[,what,arg]=String(key).split(':'),k=$('kind'),fire=el=>el.dispatchEvent(new Event('change',{bubbles:true}));
     if(what==='buildings'){k.value='building';fire(k);if(arg&&$('style').querySelector(`option[value="${arg}"]`)){$('style').value=arg;fire($('style'))}$('count').value=8;fire($('count'));toast('Started from the '+(STYLES[arg]?STYLES[arg].label:'')+' buildings template')}
     else if(what==='kit'){k.value='kit';fire(k);toast('Started from the modular kit template')}
-    else if(what==='props'){k.value='props';fire(k)}
     else if(what==='interior'){k.value='interior';fire(k);const th=$('cTheme');if(th&&arg&&th.querySelector(`option[value="${arg}"]`)){th.value=arg;fire(th)}toast('Interior level: open the plan editor to draw rooms, or use its Auto floor plan')}
     else if(what==='custom'){k.value='custom';fire(k);$('tbPlan').click()}
     probs.soon(800)}

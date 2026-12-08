@@ -160,7 +160,8 @@ function blockT3D(){
   for(const p of pieces()){
     if(p.shape==='bank')continue;   // rock sections come with the building kit
     const folder='TerrainToolBlockout/'+p.name.split('_')[0].replace(/\d+$/,''),ground=(p.z0+p.z1)/2*mh,yaw=p.yaw*deg,rise=(p.z1-p.z0)*mh;
-    if(p.shape==='box')actor(p.name,folder,p.x,p.y,ground+(p.lift||0)+p.height/2,yaw,Math.atan2(rise,p.len)*deg,0,Math.hypot(p.len,rise),p.depth,p.height);
+    // street details are small: every part of them goes in as a block
+    if(p.shape==='box'||p.det)actor(p.name,folder,p.x,p.y,ground+(p.lift||0)+p.height/2,yaw,Math.atan2(rise,p.len)*deg,0,Math.hypot(p.len,rise),p.depth,p.height);
     else{const half=p.depth/2,slant=Math.hypot(half,p.height),tilt=Math.atan2(p.height,half)*deg;
       for(const side of[1,-1]){const off=side*half/2;actor(p.name+'_roof',folder,p.x-Math.sin(p.yaw)*off,p.y+Math.cos(p.yaw)*off,ground+(p.lift||0)+p.height/2,yaw,0,side*tilt,p.len,slant,.2)}}
   }

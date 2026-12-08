@@ -22,7 +22,7 @@ const ICON={
   fhouse:'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',fvillage:'M2 12l5-4 5 4M3 11v8h8v-8M12 9l5-5 5 5M13 8v11h8V8',
   fbridge:'M2 9h20M4 9v11M20 9v11M4 17c3-9 13-9 16 0',ftrench:'M2 8h5v5h5V8h5v5h5M2 17h20',ffield:'M3 4h18v16H3zM3 11h10M13 4v16M13 14h8',
   fcity:'M3 21V9h6v12M9 21V3h7v18M16 21v-9h5v9M2 21h20M12 7h1M12 11h1M12 15h1',fforest:'M8 3l-5 8h3l-4 6h12l-4-6h3zM8 17v4M17 6l-3 5h2l-3 5h9l-3-5h2zM17 16v5',
-  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
+  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
   fbalance:'M12 4v17M7 21h10M4 7h16M4 7l-2 7h6zM20 7l-2 7h6z',flos:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
   plant:'M12 21v-9M12 12c-6 1-8-3-8-7 6 0 8 2 8 7zM12 14c5 1 8-2 8-6-6 0-8 2-8 6',unplant:'M5 19l9-14 6 5-6 9zM3 21h18M10 11l7 6',
   single:'M12 3l-6 9h4l-5 6h14l-5-6h4zM12 18v4',hedge:'M2 18c0-6 6-6 6-2 0-6 8-6 8 0 0-4 6-4 6 2z',
@@ -325,7 +325,8 @@ const GROUPS=[
   ['fields','Farmland',o=>(FIELD_PRESETS[o.preset]||{label:'Farmland'}).label],
   ['forests','Woodland',o=>FORESTS[o.preset].label],
   ['markers','Spawns and objectives',o=>o.name],
-  ['areas','Play boundaries',()=>'Boundary']];
+  ['areas','Play boundaries',()=>'Boundary'],
+  ['details','Street details',o=>o.owner?'City details':'Street details']];
 const opened=new Set(['cities','bases','markers']);
 function listOutliner(){
   const want=find.value.trim().toLowerCase(),out=[];
@@ -595,8 +596,8 @@ function draw3dLines(){
     for(const w of features.walls){if(w.base)continue;line(Ms(w.pts),picked(w)?'#ffdd55':'#ffd9a0aa',picked(w)?3:1);if(editing3)dots(w.pts,picked(w)?sel.point:-1)}
     if(sel&&sel.type==='rows')line(quadOf(sel.plot),'#ffdd55',3,null,true);
     if(sel&&(sel.type==='buildings'||sel.type==='bases')){line(corners(sel.o,.8),'#ffdd55',3,null,true)}
-    for(const[list,colour,dash]of[[features.cities,'#9fd0ff',[10,5]],[features.forests,'#b8f0a0',[6,4]]])
-      for(const f of list){line(Ms(f.pts),picked(f)?'#ffdd55':colour,picked(f)?3:1.5,dash,true);if(editing3)dots(f.pts,picked(f)?sel.point:-1)}
+    for(const[list,colour,dash]of[[features.cities,'#9fd0ff',[10,5]],[features.forests,'#b8f0a0',[6,4]],[features.details||[],'#ffb347',[3,4]]])
+      for(const f of list){line(Ms(f.pts),picked(f)?'#ffdd55':colour,picked(f)?3:1.5,dash,true);if(editing3&&!f.owner)dots(f.pts,picked(f)?sel.point:-1)}
   }
   if(opt.mark.show){
     for(const a of features.areas){line(Ms(a.pts),picked(a)?'#ffdd55':'#ff5a4c',picked(a)?3.5:2.5,[12,6],true);if(editing3)dots(a.pts,picked(a)?sel.point:-1)}

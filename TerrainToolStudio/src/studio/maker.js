@@ -1083,52 +1083,6 @@ function makeKit(P,seed){
   return out;
 }
 
-/* ----- props: fences, walls, hedges, sandbags, sheds, stalls, vehicles and street furniture ----- */
-const PROP_SETS={
-  all:['fence_wood','fence_chain','wall_stone','wall_concrete','hedge','sandbags','crates','barrels','shed','stall','sedan','truck','van','lamp','bus_stop','bunker'],
-  fences:['fence_wood','fence_chain','wall_stone','wall_concrete','hedge','sandbags'],
-  vehicles:['sedan','truck','van','tractor'],
-  street:['lamp','bus_stop','stall','bench','bin','hydrant'],
-  farm:['fence_wood','shed','hay','tractor','trough','hedge'],
-  military:['sandbags','bunker','crates','barrels','tower','wall_concrete','truck']
-};
-function makeProp(type,seed){
-  const r=rngm(seed),pieces=[],put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide!==false&&(o.collide===true||height>.6),kind:o.kind||''});
-  const col=list=>list[Math.floor(r()*list.length)%list.length],timber=col(['#8b6b4a','#7b5e3e','#a38a64','#6b5136']);
-  const car=(len,wid,hgt,body,cab)=>{put('box',0,0,.35,len,wid,hgt*.45,body,{collide:true});put('box',-len*.05,0,.35+hgt*.45,len*cab,wid*.92,hgt*.4,body,{collide:true});put('box',-len*.05,0,.35+hgt*.45+.05,len*cab*.98,wid*.94,hgt*.3,'#2b343c',{kind:'glass'});
-    for(const sx of[-.32,.32])for(const sy of[-1,1])put('cyl',len*sx,sy*(wid/2-.05),0,.7,.3,.7,'#1d1d1f',{collide:false})};
-  let name=type,w=4,d=1,h=1;
-  switch(type){
-    case'fence_wood':{const n=4;w=n*1.5;for(let i=0;i<=n;i++)put('box',-w/2+i*1.5,0,0,.14,.14,1.3,timber,{collide:true});for(const z of[.3,.8])put('box',0,0,z,w,.06,.12,timber,{collide:true});for(let i=0;i<w/.18;i++)put('box',-w/2+.1+i*.18,.08,0,.1,.03,1.1,timber);h=1.3;break}
-    case'fence_chain':{w=6;for(let i=0;i<=3;i++)put('box',-w/2+i*2,0,0,.08,.08,2,'#7d8388',{collide:true});put('box',0,0,0,w,.03,1.9,'#8a9096',{collide:true});put('box',0,0,1.9,w,.06,.06,'#7d8388');h=2;break}
-    case'wall_stone':{w=6;put('box',0,0,0,w,.5,1.1,col(['#8a8478','#7d7568','#9a9488']),{collide:true});put('box',0,0,1.1,w,.62,.14,'#a39d92',{collide:true});h=1.25;d=.6;break}
-    case'wall_concrete':{w=6;put('box',0,0,0,w,.25,2.6,'#9a9a96',{collide:true});for(let i=1;i<3;i++)put('box',-w/2+i*2,.13,0,.04,.02,2.6,'#6b6b68');put('box',0,0,2.6,w,.32,.12,'#8a8a86');h=2.7;break}
-    case'hedge':{w=6;put('box',0,0,0,w,1,1.4,col(['#4f6b3a','#5c7a41','#44602f']),{collide:true});put('box',0,0,1.4,w-.4,.8,.2,'#587540');d=1;h=1.6;break}
-    case'sandbags':{w=4;const rows=4;for(let z=0;z<rows;z++)for(let i=0;i<w/.7-(z%2?1:0);i++)for(const y of[-.2,.2])put('box',-w/2+(z%2?.7:.35)+i*.7,y,z*.24,.66,.34,.24,col(['#a39a76','#9a916d','#b0a780']),{collide:false});put('box',0,0,0,w,.8,rows*.24,'#a39a76',{collide:true});d=.8;h=1;break}
-    case'crates':{w=3;for(const[x,y,z,s]of[[-.7,0,0,1],[.5,.1,0,1.1],[-.1,0,1,.9],[.8,.15,1.1,.8]])put('box',x,y,z,s,s,s,timber,{collide:true,yaw:(r()-.5)*.4});h=2;d=1.4;break}
-    case'barrels':{w=2.4;for(const[x,y]of[[-.5,0],[.2,.15],[.8,-.1],[-.1,.7],[.5,.7]])put('cyl',x,y,0,.6,.6,.95,col(['#4a5d6b','#6b3f2a','#5a6b3a','#a8a29a']),{collide:true});d=1.4;h=1;break}
-    case'shed':{w=3.6;d=3;put('box',0,0,0,w,d,2.3,timber,{collide:true});put('gable',0,0,2.3,w+.5,d+.5,.9,'#4e545c',{collide:true,yaw:0});put('box',-.6,d/2,0,.9,.1,1.9,'#3a2c20');put('box',.9,d/2,1,.7,.1,.6,'#2b343c',{kind:'glass'});h=3.3;break}
-    case'stall':{w=3;d=2;put('box',0,.3,0,w,.8,.9,timber,{collide:true});for(const sx of[-1,1])for(const sy of[-1,1])put('box',sx*(w/2-.05),sy*(d/2-.05),0,.08,.08,2.3,timber);put('mono',0,0,2.3,w+.5,d+.5,.35,col(['#a33b2e','#2e5aa3','#d8d0b8','#3b7a4a']),{yaw:Math.PI,collide:false});h=2.7;break}
-    case'sedan':{w=4.5;d=1.8;car(4.5,1.8,1.5,col(['#9a2f2a','#c9c9c4','#2f4b6e','#3a3d40','#b8a050']),.5);h=1.5;break}
-    case'van':{w=5;d=2;car(5,2,2,col(['#d8d6cf','#2f4b6e','#a33b2e']),.9);h=2.1;break}
-    case'truck':{w=7.5;d=2.5;put('box',2.3,0,.5,2.2,2.4,2.2,col(['#4a5d3a','#6b6e5a','#3a4a6b']),{collide:true});put('box',-1,0,.6,5,2.5,.12,'#3a3a3a',{collide:true});put('box',-1,0,.72,5,2.5,2,col(['#5a6b3a','#8a8478','#6b3f2a']),{collide:true});for(const x of[-2.7,-1,2.4])for(const sy of[-1,1])put('cyl',x,sy*1.05,0,.95,.35,.95,'#1d1d1f',{collide:false});h=3;break}
-    case'tractor':{w=3.6;d=1.9;put('box',-.3,0,.5,2.4,1.1,1,'#2e6b3a',{collide:true});put('box',-1.1,0,1.5,1.2,1.2,1.3,'#2e6b3a',{collide:true});put('box',-1.1,0,1.55,1.1,1.25,1.1,'#2b343c',{kind:'glass'});for(const[x,s]of[[-1.2,.9],[1,.55]])for(const sy of[-1,1])put('cyl',x,sy*.85,0,s*1.3,.4,s*1.3,'#1d1d1f',{collide:false});h=2.8;break}
-    case'lamp':{w=1.2;d=1.2;put('cyl',0,0,0,.2,.2,6,'#4a4d52',{collide:true});put('box',.5,0,5.9,1.2,.18,.1,'#4a4d52');put('box',1,0,5.75,.5,.3,.15,'#e8e3b8');h=6.2;break}
-    case'bus_stop':{w=4;d=1.6;put('box',0,-.7,0,4,.08,2.4,'#7d9ab0',{kind:'glass'});for(const x of[-2,2])put('box',x,0,0,.08,1.6,2.4,'#4a4d52',{collide:true});put('box',0,0,2.4,4.3,1.9,.12,'#4a4d52',{collide:true});put('box',0,-.4,.45,3,.4,.1,timber);h=2.5;break}
-    case'bench':{w=1.8;d=.6;put('box',0,0,.45,1.8,.45,.08,timber,{collide:true});put('box',0,-.2,.5,1.8,.06,.5,timber);for(const x of[-.75,.75])put('box',x,0,0,.08,.4,.45,'#4a4d52');h=.9;break}
-    case'bin':{w=.6;d=.6;put('cyl',0,0,0,.6,.6,1,'#4a5d3a',{collide:true});h=1;break}
-    case'hydrant':{w=.4;d=.4;put('cyl',0,0,0,.3,.3,.8,'#a33b2e',{collide:true});h=.8;break}
-    case'hay':{w=2.4;d=1.5;for(const[x,z]of[[-.6,0],[.6,0],[0,.8]])put('box',x,0,z,1.2,1.4,.8,'#c9b45a',{collide:true});h=1.6;break}
-    case'trough':{w=2;d=.7;put('box',0,0,0,2,.7,.6,'#6b7378',{collide:true});put('box',0,0,.5,1.8,.5,.1,'#5a7e9a');h=.7;break}
-    case'bunker':{w=5;d=4;put('box',0,0,0,w,d,2.2,'#8a8a84',{collide:true});put('box',0,0,2.2,w+.5,d+.5,.4,'#7a7a74',{collide:true});put('box',0,d/2,1.1,2.4,.1,.35,'#1d1d1f');put('box',0,-d/2+.5,0,1,.1,1.8,'#2b2b2b');h=2.6;break}
-    case'tower':{w=3;d=3;for(const sx of[-1,1])for(const sy of[-1,1])put('box',sx*1.2,sy*1.2,0,.2,.2,6,timber,{collide:true});put('box',0,0,6,3.2,3.2,.2,timber,{collide:true});put('box',0,0,6.2,3.2,3.2,1.2,timber,{collide:true});put('pyr',0,0,7.4,3.8,3.8,1.2,'#4a4d52',{collide:true});h=8.6;break}
-    default:put('box',0,0,0,1,1,1,'#888');
-  }
-  const info={style:'props',shape:type,floors:0,width:+w.toFixed(1),depth:+d.toFixed(1),height:+h.toFixed(1),volumes:1,pieces:pieces.length,colour:'#888888'};
-  return{pieces,info};
-}
-function makeProps(P,seed,i){const set=PROP_SETS[P.propset]||PROP_SETS.all,type=set[i%set.length],b=makeProp(type,seed);return{...b,name:`SM_Prop_${type}_${String(Math.floor(i/set.length)+1).padStart(2,'0')}`}}
-
 /* ----- a street: the pack's buildings in two rows facing a road ----- */
 function layoutStreet(items,seed,roadW=9){
   const r=rngm(seed*7+3),rows=[[],[]],cursor=[0,0],out=[],place=[],pad=2.5;
