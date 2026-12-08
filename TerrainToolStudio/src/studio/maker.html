@@ -6,37 +6,30 @@
 <!--ICON-->
 <style>
 *{box-sizing:border-box}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:#151515;color:#c8c8c8;font:13px "Segoe UI",system-ui,sans-serif}
-header{display:flex;align-items:center;gap:14px;background:#0f0f0f;padding:8px 14px;border-bottom:2px solid #000}
-header h1{margin:0;font-size:15px;color:#fff;font-weight:600;flex:1}
-header a{color:#26a0ff;text-decoration:none}
-button{background:#2b2b2b;color:#ddd;border:1px solid #3d3d3d;border-radius:4px;padding:6px 12px;font:inherit;cursor:pointer}
-button:hover{border-color:#26a0ff}
-button.main{background:#0070e0;border-color:#0070e0;color:#fff}
-main{flex:1;display:grid;grid-template-columns:300px 1fr;min-height:0}
-aside{overflow:auto;background:#1c1c1c;border-right:1px solid #000;padding:10px 14px 24px}
-aside h3{margin:16px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;border-left:3px solid #26a0ff;padding-left:8px}
+button{background:#383838;color:#d4d4d4;border:1px solid #484848;border-radius:4px;padding:5px 12px;font:inherit;cursor:pointer}
+button:hover{background:#474747;border-color:#585858}
+button.main{background:#0070e0;border-color:#0070e0;color:#fff}button.main:hover{background:#26a0ff;border-color:#26a0ff}
 label{display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin:6px 0}
 label.pair{grid-template-columns:1fr 70px 70px}
-select,input[type=number]{background:#111;color:#ddd;border:1px solid #3d3d3d;border-radius:3px;padding:4px 6px;font:inherit;width:100%}
+select,input[type=number]{background:#0f0f0f;color:#ddd;border:1px solid #383838;border-radius:3px;padding:3px 6px;font:inherit;width:100%}
+select:focus,input:focus{outline:1px solid #0070e0}
 input[type=range]{width:100%}
 label.tick{grid-template-columns:20px 1fr}
-section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #ring{position:absolute;display:none;border:2px solid #ff7a3c;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:rgba(255,122,60,.12)}
 #vtb{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:3;pointer-events:none}
-#vtb .g{display:flex;align-items:center;gap:2px;background:rgba(24,28,33,.92);border:1px solid #333b44;border-radius:6px;padding:3px;pointer-events:auto;font-size:12px;color:#aab}
-#vtb button,#vtb select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:4px 8px;font-size:12px}
-#vtb button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#vtb .g{display:flex;align-items:center;gap:2px;background:rgba(18,18,18,.9);border:1px solid #2e2e2e;border-radius:5px;padding:2px;pointer-events:auto;font-size:12px;color:#aaa}
+#vtb button,#vtb select{background:transparent;color:#d8d8d8;border:1px solid transparent;border-radius:3px;padding:3px 8px;font-size:12px;width:auto}
+#vtb button:hover{background:#333}#vtb select{background:#1d1d1d;border-color:#333}
+#vtb button.on{background:#0070e0;border-color:#0070e0;color:#fff}
 #vtb input[type=range]{width:90px}
-#ctx{position:fixed;display:none;z-index:20;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
+#ctx{position:fixed;display:none;z-index:70;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
 #ctx button{display:flex;justify-content:space-between;width:100%;gap:16px;background:none;border:0;color:#dde;padding:5px 10px;font-size:12px;text-align:left;border-radius:4px}
 #ctx button:hover:not(:disabled){background:#2a6df4}#ctx button:disabled{color:#667}#ctx i{color:#889;font-style:normal}#ctx hr{border:0;border-top:1px solid #333b44;margin:3px 0}
-#insp{display:none}#phBox{display:none}
-#stage{position:relative;flex:1;min-height:0;background:radial-gradient(#242a30,#13161a)}
+#insp{display:none}#phBox{display:none}.phAct{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 10px;border-bottom:1px solid #000}.phAct button{flex:1 1 auto}
+#stage{position:relative;flex:1;min-height:0;background:radial-gradient(#2a2a2a,#121212)}
 #big{width:100%;height:100%;display:block;cursor:grab}
 #info{position:absolute;left:12px;bottom:10px;color:#9aa;pointer-events:none;text-shadow:0 1px 2px #000}
-#hint{position:absolute;right:12px;bottom:10px;color:#667;pointer-events:none}
-#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:8px;max-height:36vh;overflow:auto;background:#101010;border-top:1px solid #000}
+
 #gallery canvas{width:100%;aspect-ratio:5/4;display:block;background:radial-gradient(#242a30,#13161a);border:2px solid #2a2a2a;border-radius:4px;cursor:pointer}
 #gallery canvas.on{border-color:#26a0ff}
 .note{color:#8a8a8a;line-height:1.45;margin:6px 0}
@@ -87,55 +80,144 @@ section{display:flex;flex-direction:column;min-width:0;min-height:0}
 #plan.dock{right:46%}
 #plan.lay .po,#plan.lay #pRot{display:none!important}
 #ptb .lo{display:none}
+#ptb label.pc{display:flex;gap:3px;align-items:center;margin:0;font-size:12px;color:#cdd}
+#ptb{flex-direction:column;flex-wrap:nowrap;gap:6px}
+#prTop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#prTabs{display:flex;gap:2px;flex-wrap:wrap;flex:1}
+#ptb button.prTab{background:transparent;border:none;border-bottom:2px solid transparent;border-radius:0;padding:5px 10px;color:#9aa6b2;font-weight:600}
+#ptb button.prTab:hover{color:#fff}
+#ptb button.prTab.on{background:transparent;color:#fff;border-bottom-color:#2a6df4}
+#prPins{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
+#prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
+#ptb .g.prOff{display:none!important}
 #plan.lay .lo{display:flex}
 #pInfo{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.55);color:#cde;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
 
-header h1 .sub{color:#777;font-weight:400}
-.hg{display:flex;gap:6px;padding-right:10px;border-right:1px solid #2c2c2c}
-details.menu{position:relative}
-details.menu summary{list-style:none;cursor:pointer;background:#2b2b2b;border:1px solid #3d3d3d;border-radius:4px;padding:6px 12px;user-select:none}
-details.menu summary::-webkit-details-marker{display:none}
-details.menu summary::after{content:" ▾";color:#889}
-details.menu[open] summary,details.menu summary:hover{border-color:#26a0ff}
-details.menu>div{position:absolute;right:0;top:34px;z-index:30;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:190px;box-shadow:0 8px 24px #000a;display:flex;flex-direction:column}
-details.menu>div button{background:none;border:0;text-align:left;padding:6px 10px}
-details.menu>div button:hover{background:#2a6df4;color:#fff}
-#help{width:30px;padding:6px 0;border-radius:50%}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #26a0ff;outline-offset:1px}
-main.noside{grid-template-columns:0 1fr}main.noside aside{display:none}
-aside h3.acc{cursor:pointer;user-select:none;display:flex;justify-content:space-between;align-items:center}
-aside h3.acc::after{content:"▾";color:#667;font-size:12px;transition:transform .15s}
-aside h3.acc.shut::after{transform:rotate(-90deg)}
-aside .accb.shut{display:none}
-aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-scrollbar-thumb,#gallery::-webkit-scrollbar-thumb{background:#333;border-radius:5px}
-#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#22303d;border:1px solid #2a6df4;color:#e6eef6;padding:9px 16px;border-radius:6px;z-index:90;opacity:0;pointer-events:none;transition:opacity .2s;max-width:70vw}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#22303d;border:1px solid #2a6df4;color:#e6eef6;padding:9px 16px;border-radius:6px;z-index:100060;opacity:0;pointer-events:none;transition:opacity .2s;max-width:70vw}
 #toast.on{opacity:1}
-#keys{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
-#keys.on{display:flex}
-#keys>div{background:#1c2127;border:1px solid #3a444f;border-radius:8px;padding:18px 24px;max-width:620px;max-height:80vh;overflow:auto}
-#keys h2{margin:0 0 10px;font-size:15px;color:#fff}#keys h4{margin:14px 0 4px;color:#8fb4d8;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 #keys table{border-collapse:collapse;width:100%}#keys td{padding:3px 0;border-bottom:1px solid #2a323a}#keys td:first-child{white-space:nowrap;padding-right:22px;color:#fff;font-family:ui-monospace,monospace}
 #pileBox{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center}
 #pileBox.on{display:flex}#pileBox>div{background:#1c2127;border:1px solid #3a444f;border-radius:8px;padding:18px 22px;width:420px}
 #pileBox h2{margin:0 0 6px;font-size:15px;color:#fff}#pileBox .row2{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#pileBox label{grid-template-columns:1fr 170px}
 #pileEst{color:#9fc3e8;margin:8px 0 0;min-height:2.6em}
+/* ---- the editor frame, in the manner of a game engine editor ---- */
+:root{--bg:#151515;--panel:#242424;--head:#2f2f2f;--deep:#0f0f0f;--line:#383838;--text:#c8c8c8;--dim:#8a8a8a;--hi:#0070e0;--hi2:#26a0ff}
+body{margin:0;height:100vh;background:var(--bg);color:var(--text);font:12px "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#ue{display:flex;flex-direction:column;height:100vh}
+#menubar{display:flex;align-items:center;gap:2px;height:30px;flex:none;background:var(--deep);padding:0 8px;border-bottom:1px solid #000}
+#menubar .logo{width:18px;height:18px;margin-right:6px;color:var(--hi2);display:flex}#menubar .logo svg{width:18px;height:18px}
+#menubar .homebtn{background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:2px 10px;margin-right:8px;font-weight:600;text-decoration:none}
+#menubar .homebtn:hover{background:#1673cf}
+#menus{display:flex}
+.menu{position:relative}
+.menu>button{background:none;border:0;padding:5px 10px;border-radius:3px;color:var(--text)}
+.menu>button:hover,.menu.open>button{background:var(--head)}
+.drop{position:absolute;left:0;top:100%;min-width:250px;max-height:calc(100vh - 60px);overflow-y:auto;background:#1c1c1c;border:1px solid #444;border-radius:4px;padding:4px;display:none;z-index:60;box-shadow:0 8px 24px #000a}
+.menu.open>.drop{display:block}
+.drop button{display:flex;width:100%;justify-content:space-between;gap:20px;background:none;border:0;text-align:left;padding:6px 10px;border-radius:3px;white-space:nowrap;color:var(--text)}
+.drop button:hover{background:var(--hi);color:#fff}
+.drop button kbd{color:var(--dim);font:11px "Segoe UI",sans-serif}.drop button:hover kbd{color:#fff}
+.drop hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.drop .dhead{padding:8px 10px 3px;color:var(--hi2);font:600 11px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.drop .dhead:first-child{padding-top:4px}
+#doc{margin-left:auto;color:var(--dim);white-space:nowrap}#doc b{color:var(--text);font-weight:600}
+#toolbar{display:flex;align-items:center;gap:4px;height:42px;flex:none;background:var(--panel);padding:0 8px;border-bottom:2px solid #000}
+#toolbar>button{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;background:transparent;border:1px solid transparent;border-radius:4px;white-space:nowrap}
+#toolbar>button:hover{background:#383838}
+#toolbar>button svg{width:17px;height:17px;flex:none}
+#toolbar>button.main{background:var(--hi);color:#fff}#toolbar>button.main:hover{background:var(--hi2)}
+#toolbar>button.on{background:var(--hi);color:#fff}
+#toolbar .gap{width:1px;height:24px;background:var(--line);margin:0 4px}
+#toolbar .space{flex:1}
+#toolbar .tbl{display:flex;align-items:center;gap:6px;margin:0 10px 0 0;color:#bdbdbd;white-space:nowrap}
+#toolbar .tbl select{width:auto}#toolbar .tbl input{margin:0}
+@media(max-width:1250px){#toolbar>button span{display:none}}
+.helpbtn{width:26px;height:26px;margin-left:6px;padding:0;border-radius:50%;border:1px solid #4a4a4a;background:#262626;color:#9fd2ff;font-weight:700}.helpbtn:hover{background:#26a0ff;color:#fff;border-color:#26a0ff}
+#menubar .mbsearch{margin-left:auto;display:flex;align-items:center;gap:8px;width:300px;height:22px;padding:0 8px;background:#1b1b1b;border:1px solid #333;border-radius:4px;color:#8a8a8a;cursor:text;font:12px "Segoe UI",sans-serif}
+#menubar .mbsearch:hover{border-color:#4a4a4a;color:#bbb}#menubar .mbsearch span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menubar .mbsearch kbd{font:11px "Segoe UI",sans-serif;color:#666}
+.mbsearch+#doc{margin-left:14px}
+#menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:8px;border-radius:3px;display:flex}#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
+@media(max-width:1100px){#menubar .mbsearch{width:34px}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
+.drop button .t{flex:1}.drop button>svg.si{margin-right:-12px;opacity:.85}.drop button:not(:has(>svg)) .t{padding-left:23px}
+#toolbar>button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}#toolbar>button.wizbtn:hover{background:#21364d}
+#vtb button{display:inline-flex;align-items:center;white-space:nowrap}#vtb button.st-ib>svg.si:first-child{margin-right:5px}
+#vtb button.ico{font-size:0;padding:3px 6px}#vtb button.ico>svg.si:first-child{margin:0}
+#pProblems{display:flex;flex-direction:column;height:100%}
+#statusbar{flex:none;height:24px;display:flex;align-items:center;gap:16px;padding:0 10px;background:var(--deep);border-top:1px solid #000;color:var(--dim);white-space:nowrap;overflow:hidden}
+#statusbar #hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+/* panels */
+.dpanel{display:flex;flex-direction:column;background:var(--panel)}
+.dpanel>.pscroll{flex:1;overflow:auto;min-height:0;padding-bottom:16px}
+.dpanel h3{margin:0;padding:6px 10px;background:var(--head);color:#e0e0e0;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;border:0;border-bottom:1px solid #000;display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.dpanel h3::before{content:"";border:4px solid transparent;border-top-color:#aaa;margin-top:4px;transition:transform .1s;transform-origin:4px 2px}
+.dpanel h3.shut::before{transform:rotate(-90deg)}
+.dpanel .accb{padding:4px 10px 8px;border-bottom:1px solid #000}.dpanel .accb.shut{display:none}
+.dpanel label{grid-template-columns:1fr 55%;gap:8px;margin:2px 0;min-height:25px}
+.dpanel label>span{color:#b4b4b4;line-height:1.25}
+.dpanel label.pair{grid-template-columns:1fr 27% 27%}
+.dpanel label.chk,.dpanel label.tick{display:flex;align-items:center;gap:8px}
+.dpanel label b{font-size:11px;background:var(--deep);border-radius:3px;padding:1px 5px;color:#ddd;font-weight:600}
+.dpanel .row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.dpanel .row button{flex:1 1 auto}
+input[type=range]{accent-color:var(--hi)}input[type=checkbox]{accent-color:var(--hi);width:14px;height:14px;margin:0}
+.stat{color:var(--dim);margin:6px 0;font-size:11.5px;line-height:1.4}.stat:empty{display:none}
+.hint:empty{display:none}.hint{color:#c9a03a;font-size:11.5px;margin:2px 0}
+p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
+#pDetails:has(#selBox[style*="none"]) #selEmpty{display:block}
+#pDestruction:has(#phBox[style*="block"]) #phIdle{display:none}
+#phIdle{padding:6px 10px 2px}
+#pVariants .ptools{display:flex;align-items:center;gap:14px;padding:4px 10px;background:#1b1b1b;border-bottom:1px solid #000;flex:none;flex-wrap:wrap}
+#pVariants .ptools label{display:flex;gap:6px;margin:0;align-items:center;white-space:nowrap;color:#b4b4b4}
+#pVariants .ptools input[type=number]{width:80px}#pVariants .ptools input[type=range]{width:110px}
+#pVariants .ptools button{padding:3px 12px}
+#gallery{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;padding:6px;overflow:auto;background:#181818;align-content:start}
+.dpanel ::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px;height:10px}.dpanel ::-webkit-scrollbar-thumb,#gallery::-webkit-scrollbar-thumb{background:#4a4a4a;border-radius:5px;border:2px solid #242424}
+/* the help page */
+#keys{position:fixed;inset:0;z-index:80;background:#000a;display:none;align-items:center;justify-content:center}
+#keys.on{display:flex}
+#keys .hwin{background:var(--panel);border:1px solid #444;border-radius:6px;width:min(980px,94vw);height:min(720px,90vh);display:flex;flex-direction:column;box-shadow:0 20px 60px #000}
+#keys .htitle{flex:none;height:32px;display:flex;align-items:center;gap:8px;background:var(--deep);padding:0 8px 0 10px;font-weight:600;border-bottom:1px solid #000}
+#keys .htitle .bar{width:3px;height:14px;background:var(--hi);border-radius:2px}#keys .htitle .sp{flex:1}#keys .htitle button{padding:3px 14px}
+#keys .hmain{flex:1;display:flex;min-height:0}
+#keys nav{width:200px;flex:none;overflow:auto;background:#1b1b1b;border-right:1px solid #000;padding:8px 6px;display:flex;flex-direction:column;gap:2px}
+#keys nav button{background:none;border:0;text-align:left;padding:6px 10px;color:#bdbdbd;border-radius:3px}
+#keys nav button:hover{background:#333}#keys nav button.on{background:var(--hi);color:#fff}
+#keys .hbody{flex:1;overflow:auto;padding:4px 26px 30px;user-select:text}
+#keys section{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#keys h2{font-size:16px;color:#fff;margin:18px 0 6px;font-weight:600}
+#keys h3{font-size:12px;color:var(--hi2);margin:14px 0 4px}
+#keys h4{margin:14px 0 4px;color:var(--hi2);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+#keys p{color:#c4c4c4;line-height:1.55;margin:5px 0;font-size:13px}
+#plan{z-index:60}
 </style>
 </head>
 <body>
-<header><h1>Building Maker <span class="sub">· block-out buildings, interiors and destruction</span></h1>
-<a href="index.html" style="background:#0b5cad;color:#fff;border:1px solid #2b84e0;border-radius:3px;padding:3px 10px;font-weight:600">◂ Main menu</a>
-<span class="hg"><button id="sideBtn" title="Show or hide the settings panel">Panel</button><button id="rand" title="New random seed">Randomise</button><button id="streetBtn">Street preview</button></span>
-<details class="menu"><summary>Project</summary><div><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".json,.ttsproj" style="display:none"></div></details>
-<details class="menu"><summary>Export</summary><div><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain" title="Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites">Send to terrain library…</button></div></details>
-<details class="menu"><summary>Help</summary><div><button type="button" onclick="document.getElementById('help').click();this.closest('details').open=false">Keyboard shortcuts</button><button type="button" onclick="location.href='setup.html'">Unreal / SDK setup guide</button></div></details>
-<button id="help" title="Keyboard shortcuts (?)" style="display:none">?</button>
-<label title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit." style="margin-right:8px;color:#c8c8c8">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label><label title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed." style="margin-right:8px;color:#c8c8c8"><input type="checkbox" id="optGeo" checked> Remove hidden faces</label><button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal.">Export FBX pack</button></header>
+<div id="ue">
+<div id="menubar"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></span><a class="homebtn" href="index.html" title="Back to the list of tools">◂ Main menu</a><span id="menus"></span><span id="doc"><b>Building Maker</b>  ·  Terrain Tool Studio</span></div>
+<div id="toolbar">
+<button id="rand" title="New random seed: new variants with the same settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg><span>Randomise</span></button>
+<button id="streetBtn" title="Line the buildings up along a street"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><span>Street preview</span></button>
+<span class="gap"></span>
+<button id="tbPlan" title="Open the plan editor for a custom building or interior level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 11h9M12 4v16M12 14h9"/></svg><span>Plan editor</span></button>
+<button id="tbPhys" title="Physics: bring the building down (Space pauses)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6 21V9l4-3v15M14 21V4l4 3v14M9 12h1M15 10h1M15 14h1"/></svg><span>Physics</span></button>
+<span class="space"></span>
+<label class="tbl" title="How the FBX is laid out. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit.">Mesh <select id="optMesh"><option value="compiled">Compiled (few meshes)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label>
+<label class="tbl" title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed."><input type="checkbox" id="optGeo" checked> Remove hidden faces</label>
+<button id="all" class="main" title="One zip: every building as an FBX (visible mesh plus collision), simpler LOD copies, a mesh per room for modular building, room, door, nav and collision lists, and a script that imports it all into Unreal."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5M4 15v6h16v-6"/></svg><span>Export FBX pack</span></button>
+<button type="button" class="helpbtn" id="helpQ" title="Help for the panels, the controls and exporting">?</button>
+</div>
+<div id="dockHost" class="dk-root"></div>
+<footer id="statusbar"><span id="sbTool"></span><span id="sbMsg"></span></footer>
+</div>
+<div id="legacy" hidden><button id="sideBtn"></button><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".ttsproj,.json"><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain">Send to terrain library…</button><button id="help"></button></div>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
 <span class="g lo"><b>Layout</b><button id="lRot" title="Turn the selected piece (R)">Rotate</button><button id="lDup" title="Duplicate the selected piece (Ctrl+D)">Duplicate</button><button id="lDel" title="Remove the selected piece (Delete)">Delete</button><button id="lDeckDn" title="Show the deck below">◀</button><button id="lDeck" title="Deck being edited. New pieces are placed on it.">Deck 1</button><button id="lDeckUp" title="Show the deck above (adds one when you place a piece there)">▶</button><button id="lLift" title="Move the selected piece one deck up">Raise piece</button><button id="lLower" title="Move the selected piece one deck down">Lower piece</button><button id="lBridge" title="Add a corridor between doorways that face each other across a gap">Connect gaps</button><button id="lSnap" class="on" title="Snap doorways to each other as you drag">Snap doorways</button></span>
 <span class="g po"><b>Draw</b><button data-t="room" class="on">Room</button><button data-t="wall">Wall</button><button data-t="door">Door</button><button data-t="dbl">Double door</button><button data-t="leaf">Door (closed)</button><button data-t="arch">Archway</button><button data-t="bars">Bars</button><button data-t="glass" title="Floor-to-ceiling observation glass">Observation glass</button><select id="dmSel" title="Door type to apply"><option value="slide">Sliding</option><option value="lock">Locked</option><option value="break">Breakable</option><option value="">Normal</option></select><button data-t="dmode" title="Click a door to give it the chosen type">Door type</button><button data-t="cyc" title="Click an opening to change its type">Change opening</button><select id="pWallT" title="Wall thickness for the Thickness tool"><option value="0">Default thickness</option><option value="0.1">Thin 10 cm</option><option value="0.2">20 cm</option><option value="0.3">30 cm</option><option value="0.5">Thick 50 cm</option><option value="0.8">Bunker 80 cm</option></select><button data-t="thick" title="Click a wall to set its thickness">Wall thickness</button><button data-t="soft" title="Click a wall to make it breakable, for destruction">Breakable wall</button><button data-t="win">Window</button><button data-t="big">Big window</button><button data-t="stairU">Stair (U)</button><button data-t="stairS">Stair (straight)</button><button data-t="ladder">Ladder</button><button data-t="hatch" title="Floor hatch with a ladder down to the deck below">Hatch</button><select id="pTubeR" title="Tunnel radius"><option value="1.2">Tunnel 1.2 m</option><option value="1.8" selected>Tunnel 1.8 m</option><option value="2.6">Tunnel 2.6 m</option></select><button data-t="tube" title="Click points along the path, then Enter or double-click to finish">Curved tunnel</button><select id="pFur" title="Furniture to place"></select><button data-t="fur">Place furniture</button><button data-t="erase">Erase</button></span>
 <span class="g po"><b>Edit</b><button data-t="sel" title="Drag a box to select, drag inside it to move. Ctrl+C / Ctrl+V copy and paste, Delete removes">Select</button><button id="pMirX" title="Mirror the selection left to right">Mirror ↔</button><button id="pMirY" title="Mirror the selection top to bottom">Mirror ↕</button><button id="pPref" title="Save the selection as a prefab to reuse">Save prefab</button><select id="pPrefSel" title="Stamp a saved prefab"><option value="">Prefabs…</option></select></span>
+<span class="g po"><b>Details</b><select id="pFinF" title="Floor finish for the room you click"><option value="">Floor: as is</option></select><label class="pc" title="Paint the walls of the room"><input type="checkbox" id="pFinPW"> Paint walls</label><input type="color" id="pFinWC" value="#e6dfd0" title="Wall colour"><label class="pc"><input type="checkbox" id="pFinSk" checked> Skirting</label><select id="pFinC" title="Ceiling"><option value="">Ceiling: plain</option><option value="beams">Exposed beams</option><option value="coffer">Coffered</option></select><button data-t="finish" title="Click rooms to give them this floor, wall paint, skirting and ceiling">Apply to room</button><button data-t="unfinish" title="Click a room to take its finishes off">Clear room</button><select id="pLowK" title="What to draw"></select><button data-t="low" title="Drag along a line: low walls, kitchen and bar counters, railings, glass partitions, shelving rows">Draw low wall / counter</button><select id="pWallItem" title="Wall details: click next to a wall to hang one"></select><button data-t="wallitem">Hang on wall</button></span>
 <span class="g po"><b>Room</b><select id="pRoomT" title="Room type: fills the room with matching furniture"></select><button data-t="label">Set type</button></span>
 <span class="g po"><b>Game</b><select id="pMarkK" title="Marker type"><option value="spawn">Player start</option><option value="enemy">Enemy spawn</option><option value="cover">Cover</option><option value="objective">Objective</option><option value="patrol">Patrol point</option><option value="exit">Exit</option></select><button data-t="mark">Place marker</button><button id="pSight" title="Show what can be seen from the cursor">Sightlines</button><button id="pDark" title="Show areas far from any light">Dark spots</button><select id="pAn" title="Walk-time, exposure and traffic overlays for the current floor"><option value="">Analysis off</option><option value="dist">Travel time from start</option><option value="expo">Exposure (how many places see each spot)</option><option value="traf">Traffic between markers</option></select><button id="pArray" title="Repeat the selected items in a row. Select something first with the Select tool.">Array</button><button data-t="measure" title="Click two points to measure the distance">Measure</button><button id="pMeasClr" title="Remove measurements">Clear measures</button><button id="pScale" title="Show a player-size marker and a scale bar">Scale refs</button><select id="pTpl" title="Insert a ready-made room set at the middle of the view"><option value="">Templates…</option></select><button id="pFlow" title="Find unreachable and too-narrow rooms">Check flow</button><button id="pWalk" title="Walk around with WASD to feel the scale (Esc to stop)">Walk test</button></span>
 <span class="g"><b>Snap</b><select id="pSnap"><option value="1">0.5 m</option><option value="2" selected>1 m</option><option value="4">2 m</option></select><button id="pRot">Turn stair (R)</button></span>
@@ -156,26 +238,69 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div id="pileEst"></div>
 <div class="row2"><button id="pileCancel">Keep running</button><button id="pileKeep">Keep all pieces</button><button id="pileYes" class="main">Use rubble piles</button></div></div></div>
 <div id="toast"></div>
-<div id="keys"><div><h2>Keyboard and mouse</h2>
+<div id="keys"><div class="hwin"><div class="htitle"><span class="bar"></span><span>Help</span><span class="sp"></span><button type="button" id="keysClose" class="main">Close</button></div><div class="hmain"><nav id="helpNav"></nav><div class="hbody" id="helpBody">
+<section id="h-start" data-t="Getting started"><h2>Getting started</h2>
+<p>Pick what to make in the <b>Building</b> panel: buildings in one of the styles, a modular kit of wall, window, door and roof parts, your own custom building drawn on a plan, or an interior level. Change the style, size and detail, press <b>Randomise</b> for new variants, click a variant to look at it, then <b>Export FBX pack</b>.</p>
+<p><b>Tour</b> in the Help menu walks through the main controls.</p></section>
+<section id="h-layout" data-t="Layout and windows"><h2>Layout and windows</h2>
+<p>Every panel has a tab at its top. Drag a tab onto the left, right, top or bottom part of another panel to dock it beside that panel. Drop it on the middle of a panel, or on its row of tabs, to join it as another tab. Drop it on the very edge of the window to dock it along that whole side, or anywhere outside the panels to float it in its own window: move a floating window by its row of tabs and resize it from the corner.</p>
+<p>Drag the thin bars between panels to resize them. The × on a tab closes that panel; the <b>Window</b> menu brings it back where it was. The layout is remembered for next time.</p>
+<p><b>Window &gt; Save layout as…</b> keeps the current layout under a name, and saved layouts are listed in the same menu to load again. <b>Reset to the default layout</b> puts everything back, and the menu also has two ready-made layouts. <b>Export layouts to a file</b> copies your layouts to another computer.</p>
+<p>The <b>?</b> at the right of a panel's tabs opens the part of this page about that panel. The bottom line of the window says what the tool in hand does.</p></section>
+<section id="h-building" data-t="Building panel"><h2>Building panel</h2>
+<h3>Make</h3><p><b>What to make</b> switches between buildings, a modular kit, a custom building and an interior level. Street details such as cars, lamps, benches and bins are placed in the terrain tools (Details), where they follow the roads and the map's theme. <b>Ground</b> puts a terrain you saved in the content browser under the building: it sits on a flat pad, and the sliders choose which spot and how much of the map to show.</p>
+<h3>Custom building</h3><p>Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export. Open the plan editor from this panel or from the toolbar.</p>
+<h3>Interior level</h3><p>Block out an interior level on a snap grid: rooms, corridors, doors, viewports and stairs, deck by deck. Pick a theme for spaceships, sewers, bunkers, offices or dungeons. <b>Lit preview</b> darkens rooms away from their lights, most useful in Walk mode. Leave <b>Ceiling on the top deck</b> off to look inside from above. Knock holes in the walls with the physics tools, then export the meshes.</p>
+<h3>Style, size and detail</h3><p>Each style has its own proportions, colours, roofs and details. Size sets ranges: every variant picks its floors, width and depth inside them. <b>Inside</b> makes the walls hollow with floors, rooms and a stairwell. <b>Remove glass</b> leaves every window as an open hole and <b>Remove doors</b> leaves every doorway open. <b>Condition</b> makes damaged or ruined versions with breaches and rubble.</p></section>
+<section id="h-viewport" data-t="Viewport"><h2>Viewport</h2>
+<p>Left drag turns the view, middle drag pans, and the wheel zooms to the cursor. Hold the right mouse button and press W A S D to fly. F frames the building.</p>
+<p>The bar across the top works like Unreal's viewport bar: <b>Select</b>, <b>Move</b>, <b>Rotate</b> and <b>Paint</b> (Q, W, E, B), World or Local gizmo axes, grid snap and its size, rotation snap and its angle, undo and redo, Physics, a 1.7 m person for scale, the painted trail, Screenshot, Turntable (a 6 second video), Fast orbit, Walk, Fly camera and Reset view.</p>
+<p><b>Fast orbit</b> draws big scenes at half resolution while you move the view and sharpens a moment after you stop. <b>Walk</b> stands you inside at the player start: WASD moves, the mouse looks, Shift sprints, Ctrl crouches, Z goes prone, Space jumps and E opens doors. Esc releases the mouse.</p></section>
+<section id="h-destruction" data-t="Destruction"><h2>Destruction</h2>
+<h3>Paint damage</h3><p>Press <b>Paint tool</b> (or B), then drag over the building. The brush shows on the walls and roof as you go, and the orange trail marks what you have painted. Walls break into ragged panels, unsupported floors and roofs fall, columns and rebar stay standing and rubble piles up. Alt or Erase removes damage. <b>Clear this building</b> takes the painted damage off.</p>
+<h3>Physics</h3><p>Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Press <b>Start physics</b>, pick a tool under <b>Destroy with</b>, click the building and let it fall. Space pauses.</p>
+<p>When you like the look press <b>Keep this result</b>, or <b>Keep as a copy</b> to keep it as a new variant and try again on the original. <b>Put it back</b> throws the destruction away. A kept result can still be undone later with <b>Restore the intact building</b> in Details.</p>
+<h3>Tool settings</h3><p>An explosive uses Blast power and Blast radius, the wrecking ball its radius, and a heavy object is dropped from Drop height, or thrown at Throw speed so it lands against the side (0 drops it straight down). Tools vanish after the time set under Simulation.</p>
+<h3>Structure</h3><p><b>Structure strength</b>: low values collapse easily. <b>Fracture amount</b>: at 0 parts break off whole, at 1 they shatter into many chunks. <b>Max parts</b>: big buildings get bigger parts above this number so they stay quick. <b>Part size</b> sets the size of the parts the building is cut into. <b>Brick walls crumble</b> breaks a wall along its brick courses once the plaster has gone, <b>Rebar</b> leaves steel bars sticking out of broken concrete, and <b>Stud framing</b> strips walls back to wooden studs.</p>
+<h3>Simulation</h3><p><b>Rubble piles when kept</b> swaps loose debris for a few rubble heaps when you keep the result, which makes far fewer pieces to export. <b>Show stress</b> colours storeys from green (safe) to red (failing).</p></section>
+<section id="h-details" data-t="Details"><h2>Details</h2>
+<p>Click a piece in the preview to select it; Shift-click adds more. With one piece selected its position, size, turn and colour can be typed in exactly.</p>
+<p>Right-click the preview for copy, paste, duplicate, delete, mirror and turn. Manual edits last until you change a setting or press Randomise, so export first.</p></section>
+<section id="h-variants" data-t="Variants"><h2>Variants</h2>
+<p>Randomise picks a new seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set. <b>How many</b> sets how many variants are made. Click a variant to show it in the viewport.</p></section>
+<section id="h-problems" data-t="Problems"><h2>Problems</h2>
+<p>The <b>Problems</b> panel lists things worth fixing before you export: buildings with very many triangles or pieces, pieces that float with nothing under them, upper floors with no stairs, ladder or hatch, a custom building with no way in, and rooms you cannot walk to. Click a line to go to it: floating pieces are selected so you can move or delete them. The count is on the panel's tab, and the checks run again as you work.</p>
+<p><b>Check walking routes</b> walks through the selected custom building or interior level with the walk-mode body (doors open, steps up to 45 cm, ladders and hatches climbable) and lists the rooms it cannot reach, from the player start if there is one, from outside for a custom building, or from the first room. Big levels take a few seconds; the progress window has a Cancel button.</p></section>
+<section id="h-search" data-t="Search and shortcuts"><h2>Search and shortcuts</h2>
+<p><b>Ctrl+K</b> (or the search box at the top) finds any command, menu item, setting or help page by typing part of its name. Choosing a setting opens its panel and flashes it. Recently used commands come first.</p>
+<p><b>Edit &gt; Preferences</b> (Ctrl+,) sets the size of everything, the units sizes are shown in, how often recovery copies are kept, where exports go in the desktop program, and your own keyboard shortcuts for any command.</p></section>
+<section id="h-wizard" data-t="Get it into a game"><h2>Get it into a game</h2>
+<p><b>Get it into Unreal</b> on the toolbar (or the Export menu) goes step by step: pick Unreal, a game SDK, Unity or the terrain tools; look over the checks; export; then follow the import steps for that program, ticking each one as you go. The ticks are remembered.</p></section>
+<section id="h-export" data-t="Exporting"><h2>Exporting</h2>
+<p>The pack is one FBX per building (centimetres, floor at the origin, door side towards +Y in the editor), flat colours as materials, and simple collision boxes for the main walls and roofs. Details such as windows have no collision. Import the whole folder into Unreal or Unity; replace any one building by swapping its mesh.</p>
+<p><b>Mesh</b> sets how the FBX is laid out. Compiled makes a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh puts everything in one mesh. Raw keeps every piece as its own mesh, for a 3D artist to edit. <b>Remove hidden faces</b> takes out faces hidden inside other pieces, so meshes are smaller and faster; collision is not changed.</p>
+<p>The Export menu also saves the selected building on its own, a street, or sends a building to the terrain library so the terrain tools can place it.</p></section>
+<section id="h-keys" data-t="Keyboard and mouse"><h2>Keyboard and mouse</h2>
 <h4>Preview</h4><table><tr><td>Drag</td><td>Turn the view</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Click / Shift-click</td><td>Select a piece / add to selection</td></tr><tr><td>Right-click</td><td>Copy, paste, duplicate, delete, mirror, turn</td></tr><tr><td>Ctrl+C / V / D</td><td>Copy / paste / duplicate</td></tr><tr><td>Ctrl+Z / Ctrl+Shift+Z</td><td>Undo / redo edit</td></tr><tr><td>Ctrl+A, Esc, Delete</td><td>Select all, select none, delete</td></tr></table>
 <h4>Physics</h4><table><tr><td>Space</td><td>Run or pause</td></tr><tr><td>Click</td><td>Use the chosen tool where you click</td></tr></table>
 <h4>Plan editor</h4><table><tr><td>Click / drag</td><td>Place or draw with the chosen tool</td></tr><tr><td>R</td><td>Turn stairs, ladders, hatches and furniture</td></tr><tr><td>Enter / double-click / right-click</td><td>Finish a curved tunnel. Click for points or drag to paint a line. Backspace removes the last point, Esc cancels, and dragging a yellow dot reshapes a tunnel</td></tr><tr><td>Middle or right drag</td><td>Pan</td></tr><tr><td>Wheel</td><td>Zoom</td></tr><tr><td>Ctrl+Z</td><td>Undo</td></tr><tr><td>Esc</td><td>Cancel a tunnel, or close the editor</td></tr></table>
-<p class="note">Press ? or Esc to close.</p></div></div>
-<main>
-<aside>
+</section>
+</div></div></div></div>
+<div id="panels" hidden>
+<div id="pBuilding" class="dpanel"><div class="pscroll">
 <h3>Make</h3>
-<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="props">Props (fences, vehicles, street items)</option><option value="custom">Custom building (draw your own plan)</option><option value="interior">Interior level (spaceship, sewer, bunker, office…)</option></select></label><label id="cTerRow"><span>Ground</span><select id="cTer"><option value="">Flat ground</option></select></label>
+<label><span>What to make</span><select id="kind"><option value="building">Buildings</option><option value="kit">Modular kit (wall, window, door, roof parts)</option><option value="custom">Custom building (draw your own plan)</option><option value="interior">Interior level (spaceship, sewer, bunker, office…)</option></select></label><label id="cTerRow"><span>Ground</span><select id="cTer"><option value="">Flat ground</option></select></label>
 <div id="cTerOpts" style="display:none"><label><span>Spot east–west</span><input type="range" id="cTerX" min="5" max="95" value="50"></label><label><span>Spot north–south</span><input type="range" id="cTerY" min="5" max="95" value="50"></label><label><span>Area shown</span><select id="cTerS"><option value="100">100 m</option><option value="200" selected>200 m</option><option value="400">400 m</option><option value="800">800 m</option></select></label></div>
 
-<div id="gP" style="display:none"><label><span>Prop set</span><select id="propset"><option value="all">Everything</option><option value="fences">Fences, walls and hedges</option><option value="vehicles">Vehicles</option><option value="street">Street furniture</option><option value="farm">Farm</option><option value="military">Military</option></select></label></div>
+
 <div id="gC" style="display:none">
 <h3 id="cTitle">Custom building</h3>
-<p class="note" id="cNote">Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
+<p class="note" id="cNote" hidden>Draw your own building on a snap grid: rooms, walls, doors, windows and stairs, floor by floor. The result is a normal building you can edit, destroy with physics and export.</p>
 <label id="cThemeRow" style="display:none"><span>Theme</span><select id="cTheme"></select></label>
-<label class="chk" id="cLitRow" style="display:none"><input type="checkbox" id="cLit"> <span>Lit preview (rooms darken away from lights)</span></label>
+<label class="chk" id="cLitRow" style="display:none" title="Rooms darken away from their lights"><input type="checkbox" id="cLit"> <span>Lit preview</span></label>
 <label class="chk" id="cLightRow" style="display:none"><input type="checkbox" id="cLight"> <span>Preview light glow</span></label>
-<label class="chk" id="cCeilRow" style="display:none"><input type="checkbox" id="cCeil"> <span>Ceiling on the top deck (leave off to look inside)</span></label>
-<button id="cEdit" class="main" style="width:100%;padding:8px">Open the plan editor</button>
+<label class="chk" id="cCeilRow" style="display:none" title="Leave off to look inside from above"><input type="checkbox" id="cCeil"> <span>Ceiling on the top deck</span></label>
+<div class="row"><button id="cEdit" class="main">Open the plan editor</button></div>
 <label><span>Example plan</span><select id="cEx"><option value="">Keep mine</option><option value="house">Two-storey house</option><option value="flat">Block of flats</option><option value="izba">Russian village house</option><option value="izbaL">Russian house with side extension</option><option value="blank">Blank</option></select></label>
 <label id="cExIRow" style="display:none"><span>Example level</span><select id="cExI"><option value="">Keep mine</option><option value="ship">Spaceship deck</option><option value="office">Office floors</option><option value="sewer">Sewer tunnels</option><option value="bunker">Bunker</option><option value="dungeon">Dungeon</option><option value="hospital">Hospital</option><option value="prison">Prison</option><option value="subway">Subway station</option><option value="cave">Cave / mine</option><option value="warehouse">Warehouse</option><option value="factory">Factory</option><option value="school">School</option><option value="hotel">Hotel (2 floors)</option><option value="church">Church</option><option value="castle">Castle keep</option><option value="laboratory">Sci-fi laboratory</option><option value="blank">Blank</option></select></label>
 </div>
@@ -195,42 +320,52 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label><span>Outside stairs</span><select id="stairs"><option value="auto">Style's own</option><option value="none">None</option><option value="side">Up to first floor</option><option value="roof">Up to the roof</option></select></label>
 <label><span>Detail level</span><select id="detail"><option value="1">1 · simple</option><option value="2" selected>2 · frames and sills</option><option value="3">3 · shutters and mullions</option></select></label>
 <label><span>Inside</span><select id="interior"><option value="0">Solid block-out</option><option value="1">Hollow, with floors, rooms and stairs</option></select></label>
+<label class="chk" title="Leave every window as an open hole: no glass panes"><input type="checkbox" id="noGlass"> <span>Remove glass</span></label><label class="chk" title="Leave every doorway open: no door leaves"><input type="checkbox" id="noDoors"> <span>Remove doors</span></label>
 <label><span>Condition <b id="clevT">Intact</b></span><input id="clevel" type="range" min="0" max="100" step="5" value="0"><select id="condition" style="display:none"><option value="intact">Intact</option><option value="damaged">Damaged</option><option value="ruin">Ruin</option></select></label>
 </div>
-<div id="dmgBox"><h3>Destruction</h3>
-<p class="note">Pick the <b>Paint</b> tool in the bar above the preview, then drag over the building. The brush shows on the walls and roof as you go, and the orange trail marks what you have painted. Walls break into ragged panels, unsupported floors and roofs fall, columns and rebar stay standing and rubble piles up.</p>
-<div class="row"><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
-<div id="phBox"><h3>Physics</h3>
-<p class="note" id="phNote">Parts have weight and strength. When a storey can no longer carry what is above it, that storey and everything above turn into falling rigid bodies, as in Red Faction. Pick a tool, click the building, and let it fall. Freeze when you like the look.</p>
+</div></div>
+<div id="pDestruction" class="dpanel"><div class="pscroll">
+<div id="phIdle"><div class="row"><button id="phGo" class="main" title="Turn on physics: parts get weight and strength, and storeys that cannot carry their load fall">Start physics</button></div></div>
+<div id="dmgBox"><h3>Paint damage</h3>
+<div class="row"><button id="dmgPaint" title="Paint tool (B): drag over the building to blast exactly where you want">Paint tool</button><button id="dmgClear">Clear this building</button><button id="dmgAll">Clear all</button></div></div>
+<div id="phBox">
+<div class="phAct"><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is now. You can still go back to the intact building later.">Keep this result</button><button id="phKeepCopy" title="Keep the destroyed building as a new copy in the list under the preview, and put this one back as it was">Keep as a copy</button><button id="phExit" title="Throw this destruction away and put the building back how it was before physics">Put it back</button></div>
+<h3>Destroy</h3>
 <label><span>Preset</span><select id="phPreset"><option value="">Custom</option><option value="light">Light blast</option><option value="heavy">Heavy blast</option><option value="shell">Artillery shell</option><option value="quake">Earthquake</option></select></label>
-<div class="row"><button id="phCollapse" title="Knock out the ground-floor walls on one side and let the building fall">Collapse it</button><button id="phRec" title="Record the preview as a video file while the physics runs">Record video</button><button id="phUndoHit" title="Go back to before the last hit">Undo last hit</button></div>
 <label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
+<div class="row"><button id="phCollapse" title="Knock out the ground-floor walls on one side and let the building fall">Collapse it</button><button id="phRec" title="Record the preview as a video file while the physics runs">Record video</button><button id="phUndoHit" title="Go back to before the last hit">Undo last hit</button></div>
+<div class="row"><button id="phRun">Pause</button><button id="phReset" title="Start the destruction again from the intact building">Start again</button></div>
+<p class="stat" id="phStats"></p>
+<h3>Tool settings</h3>
 <label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
 <label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
 <label><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
 <label><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
 <label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
-<label><span>Throw speed (0 = drop)</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
-<label><span>Structure strength (low collapses easily)</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
-<label class="chk"><input type="checkbox" id="phBrick" checked> <span>Brick walls crumble along the bricks (once the plaster is gone)</span></label>
-<label class="chk"><input type="checkbox" id="phRebar" checked> <span>Rebar sticks out of broken concrete edges</span></label>
-<label class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing inside walls (plaster, then brick, then studs)</span></label>
-<label><span>Fracture amount (0 = parts break off whole, 1 = shatter into many chunks)</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
-<label><span>Max parts (big buildings get bigger parts above this)</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
+<label title="0 drops it straight down"><span>Throw speed</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
+<h3>Structure</h3>
+<label title="Low values collapse easily"><span>Structure strength</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
+<label title="0: parts break off whole. 1: they shatter into many chunks"><span>Fracture amount</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
+<label title="Big buildings get bigger parts above this number, so they stay quick"><span>Max parts</span><input type="number" id="phMax" min="300" max="3000" step="100" value="1000"></label>
+<label><span>Part size</span><select id="phCell"><option value="0.9">0.9 m (kit parts)</option><option value="1.2">1.2 m (small)</option><option value="1.8" selected>1.8 m</option><option value="2.6">2.6 m (big)</option></select></label>
 <div id="phCellNote" class="hint"></div>
-<label><span>Part size (m)</span><select id="phCell"><option value="0.9">0.9 (small pieces, for modular kit parts)</option><option value="1.2">1.2 (many small parts)</option><option value="1.8" selected>1.8</option><option value="2.6">2.6 (few big parts)</option></select></label>
+<label title="Once the plaster is gone, walls break along the brick courses" class="chk"><input type="checkbox" id="phBrick" checked> <span>Brick walls crumble</span></label>
+<label title="Steel bars stick out of broken concrete edges" class="chk"><input type="checkbox" id="phRebar" checked> <span>Rebar in broken concrete</span></label>
+<label title="Plaster, then brick, then wooden studs" class="chk"><input type="checkbox" id="phStuds"> <span>Stud framing in walls</span></label>
+<h3>Simulation</h3>
 <label><span>Speed</span><select id="phTime"><option value=".25">Slow motion</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
-<label class="chk"><input type="checkbox" id="phPile" checked> <span>Swap debris for rubble piles when frozen (far fewer pieces)</span></label>
+<label title="Swap loose debris for a few rubble heaps when you keep the result: far fewer pieces" class="chk"><input type="checkbox" id="phPile" checked> <span>Rubble piles when kept</span></label>
 <label><span>Rubble pile size</span><input type="range" id="phPileAmt" min=".4" max="2" step=".1" value="1"></label>
-<label><span>Tools vanish after (s, 0 = never)</span><input type="number" id="phLife" min="0" max="60" step="1" value="5"></label>
-<label class="chk"><input type="checkbox" id="phKeep"> <span>Keep any remaining tools in the export</span></label>
-<label class="chk"><input type="checkbox" id="phSmoke"> <span>Smoke and fire after big hits</span></label>
-<label class="chk"><input type="checkbox" id="phTint"> <span>Show stress (green safe, red failing)</span></label>
-<div class="row"><button id="phRun">Pause</button><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is">Freeze and keep</button></div>
-<div class="row"><button id="phReset">Reset</button><button id="phExit" title="Put the building back how it was before physics">Cancel (put it back)</button></div>
-<p class="note" id="phStats"></p></div>
+<label title="0 keeps them"><span>Tools vanish after (s)</span><input type="number" id="phLife" min="0" max="60" step="1" value="5"></label>
+<label class="chk"><input type="checkbox" id="phKeep"> <span>Keep tools in the export</span></label>
+<label title="After big hits" class="chk"><input type="checkbox" id="phSmoke"> <span>Smoke and fire</span></label>
+<label title="Green is safe, red is failing" class="chk"><input type="checkbox" id="phTint"> <span>Show stress</span></label>
+</div>
+</div></div>
+<div id="pDetails" class="dpanel"><div class="pscroll">
 <div id="selBox"><h3>Selection</h3>
-<p class="note" id="selInfo"></p>
+<p class="stat" id="selInfo"></p>
+<div class="row" id="intactRow" style="display:none"><button id="restoreIntact" title="Throw away the kept destruction and bring back the building as it was before physics">Restore the intact building</button></div>
 <div id="insp">
 <label class="pair"><span>X, Y (m)</span><input type="number" id="ix" step=".1"><input type="number" id="iy" step=".1"></label>
 <label><span>Height off floor</span><input type="number" id="iz" step=".1"></label>
@@ -239,15 +374,10 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <label><span>Turn (degrees)</span><input type="number" id="ia" step="1"></label>
 <label><span>Colour</span><input type="color" id="ic"></label>
 </div>
-<p class="note">Right-click the preview for copy, paste, duplicate, delete, mirror and turn. Manual edits last until you change a setting or press Randomise, so export first.</p></div>
-<h3>Variants</h3>
-<label><span>How many</span><input type="range" id="count" min="1" max="24" value="8"></label>
-<label><span>Seed</span><input type="number" id="seed" value="1"></label>
-<p class="note">Randomise picks a new seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set.</p>
-<h3>Exporting</h3>
-<p class="note">The pack is one FBX per building (centimetres, floor at the origin, door side towards +Y in the editor), flat colours as materials, and simple collision boxes for the main walls and roofs. Details such as windows have no collision. Import the whole folder into Unreal or Unity; replace any one building by swapping its mesh.</p>
-</aside>
-<section>
+</div>
+<p class="empty" id="selEmpty">Selection comes back when physics stops.</p>
+</div></div>
+<div id="pVariants" class="dpanel"><div class="ptools"><label title="How many variants to make with these settings">How many <input type="range" id="count" min="1" max="24" value="8"></label><label title="The random seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set.">Seed <input type="number" id="seed" value="1"></label><button id="rand2" title="New random seed">Randomise</button></div><div id="gallery"></div></div>
 <div id="stage"><canvas id="big"></canvas><div id="info"></div><div id="vtb">
 <div class="g"><button data-tool="select" title="Select (Q)">Select</button><button data-tool="move" title="Move (W)">Move</button><button data-tool="rotate" title="Rotate (E)">Rotate</button><button data-tool="paint" title="Paint damage (B)">Paint</button></div>
 <div class="g"><button id="spc" title="Gizmo axes: World or Local">World</button></div>
@@ -258,10 +388,25 @@ aside::-webkit-scrollbar,#gallery::-webkit-scrollbar{width:10px}aside::-webkit-s
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><select id="walkPre" title="Walk preset: eye height and speeds, to judge scale for your game"><option value="0">Walk: default</option><option value="1">Tactical (slower, 1.7 m)</option><option value="2">Arcade (fast)</option><option value="3">Child (1.3 m)</option></select><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
 </div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
-<div id="gallery"></div>
-</section>
-</main>
+</div>
 <script>
+/*DOCK*/
+</script>
+<script>
+/*STUDIO*/
+</script>
+<script>
+/* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
+window.__errs=window.__errs||[];
+(()=>{const add=m=>{__errs.push(new Date().toISOString().slice(11,19)+' '+String(m).slice(0,300));if(__errs.length>30)__errs.shift()};
+addEventListener('error',e=>add((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||'')));
+addEventListener('unhandledrejection',e=>add('promise: '+((e.reason&&e.reason.message)||e.reason)));
+const ce=console.error;console.error=function(...a){try{add('console: '+a.map(x=>x&&x.message||String(x)).join(' '))}catch(e){}return ce.apply(console,a)};
+window.copyDiagnostics=async()=>{const t=['Terrain Tool Studio diagnostics','Page: '+location.pathname.split('/').pop(),'Browser: '+navigator.userAgent,'Window: '+innerWidth+'x'+innerHeight,'Recent errors:'].concat(__errs.length?__errs:['(none)']).join('\n');
+  let done=false;try{await navigator.clipboard.writeText(t);done=true}catch(e){}
+  const say=window.toastMsg||window.toast,m=done?'Diagnostics copied. Paste them into your message.':'Could not copy automatically.';
+  if(typeof say==='function')say(m);
+  if(!done){if(window.askText)askText('Copy this text and send it with your problem report:',t,{long:true,readOnly:true,only:true,ok:'Close'});else prompt('Copy this text and send it with your problem report:',t)}}})();
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 /*LIB*/
@@ -465,10 +610,10 @@ function draw(canvas,item,view){
 
 /* ----- state, controls, gallery ----- */
 const $=id=>document.getElementById(id);
-const ids=['kind','propset','interior','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
+const ids=['kind','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('pTheme').innerHTML=$('cTheme').innerHTML=Object.entries(THEMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,propset:$('propset').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
 function clevSync(){const v=+$('clevel').value;$('condition').value=v===0?'intact':v<=55?'damaged':'ruin';$('clevT').textContent=v===0?'Intact':v<=25?'Lightly damaged · '+v+'%':v<=55?'Damaged · '+v+'%':v<=80?'Heavily damaged · '+v+'%':'Ruin · '+v+'%'}
 clevSync();
 // choosing a style fills in sensible sizes for it
@@ -483,14 +628,15 @@ function syncCond(){if(!perItem())return;const it=items[selected];$('detail').va
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();try{localStorage.setItem('studioMaker',JSON.stringify(P))}catch(e){}
-  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='props'||P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);$('gP').style.display=P.kind==='props'?'':'none';
+  $('dmgBox').style.display=P.kind==='building'?'':'none';$('gB').style.display=P.kind==='custom'||P.kind==='interior'?'none':'';$('gC').style.display=P.kind==='custom'||P.kind==='interior'?'':'none';cusModeUI(P.kind);
   items=[];
   const PG=P,multi=P.kind==='building'&&P.count>1;
   if(!multi){gBase=null;for(const k in ovr)delete ovr[k]}else if(!skipBase&&(!gBase||gCount!==P.count)){gBase={detail:P.detail,level:P.level};gCount=P.count}
-  if(P.kind==='props'){for(let i=0;i<P.count;i++)items.push(makeProps(P,P.seed*1000+i*7919+13,i))}
-  else if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  // tick boxes: open window holes without glass, and open doorways without door leaves
+  {const noG=$('noGlass').checked,noD=$('noDoors').checked;if(noG||noD)for(const it of items){if(!it.pieces)continue;it.pieces=it.pieces.filter(q=>!(noG&&q.kind==='glass')&&!(noD&&q.kind==='door'));if(it.info)it.info.pieces=it.pieces.length}}
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
 }
@@ -499,11 +645,11 @@ function gallery(){
   items.forEach((it,i)=>{const c=document.createElement('canvas');c.title=it.name+' · '+triStr(it);c.onclick=()=>{if(PHY.on&&selected!==i)phStop(false);selected=i;if(tool==='paint'&&!it.key)tool='select';tbSync();syncInsp();show()};box.append(c);it.thumb=c});
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
-function makeStreet(){const b=items.filter(i=>i.info.style!=='props'&&i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
+function makeStreet(){const b=items.filter(i=>i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
-  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${f.width} × ${f.depth} m · ${f.height} m tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
+  const f=it.info;$('info').textContent=`${it.name} · ${f.shape}${f.floors?` · ${f.floors} floor${f.floors>1?'s':''}`:''} · ${Studio.len(+f.width)} × ${Studio.len(+f.depth)} · ${Studio.len(+f.height)} tall · ${f.pieces} pieces · ${triStr(it)}${it.sel&&it.sel.size?` · ${it.sel.size} selected`:''}`;
 }
 for(const id of ids)$(id).addEventListener(id==='count'?'input':'change',()=>{if(id==='style'||id==='downtown')fillSizes();if(id==='clevel')clevSync();if((id==='detail'||id==='clevel')&&perItem()){const sd=items[selected].seed;ovr[sd]={...(ovr[sd]||{}),detail:+$('detail').value,level:+$('clevel').value};skipBase=true;build();skipBase=false;return}build()});
 $('clevel').addEventListener('input',clevSync);
@@ -649,7 +795,7 @@ $('turnBtn').onclick=()=>{const it=items[selected];if(!it)return;if(view.fly||vi
   (function step(){const t=(performance.now()-t0)/dur;if(t>=1){rec.stop();return}view.yaw=st0+t*Math.PI*2;show();requestAnimationFrame(step)})()};
 
 /* ----- a short guided tour for new users ----- */
-const TOUR=[['#kind','What to make','Pick buildings, a modular kit, props, your own custom building, or an interior level. Everything starts here.'],['#cTer','Ground','Put one of your saved terrains under the building, so you can judge it in place.'],['#flyBtn','Moving around','Fly camera works like the Unreal viewport. Walk lets you stand inside at 1.8 m: WASD, Shift, Ctrl, Z, Space and E for doors.'],['#shotBtn','Pictures','Screenshot saves a PNG and Turntable records a short video, handy for sharing a block-out.'],['#pDone','The plan editor','Open the plan editor from the left panel for interiors and custom buildings. Use Templates for ready-made rooms and Analysis for travel time and traffic.'],['#all','Export','Export FBX pack makes meshes with collision, LODs, gameplay CSVs and an Unreal script that rebuilds the level in one go.']];
+const TOUR=[['#kind','What to make','Pick buildings, a modular kit, your own custom building, or an interior level. Everything starts here.'],['.dk-tab[data-panel=building]','Panels','Every panel can move: drag its tab onto another panel to dock beside it or join its tabs, or drag it out to float it. The Window menu saves layouts and resets them.'],['#cTer','Ground','Put one of your saved terrains under the building, so you can judge it in place.'],['#flyBtn','Moving around','Fly camera works like the Unreal viewport. Walk lets you stand inside at 1.8 m: WASD, Shift, Ctrl, Z, Space and E for doors.'],['#shotBtn','Pictures','Screenshot saves a PNG and Turntable records a short video, handy for sharing a block-out.'],['#pDone','The plan editor','Open the plan editor from the left panel for interiors and custom buildings. Use Templates for ready-made rooms and Analysis for travel time and traffic.'],['#all','Export','Export FBX pack makes meshes with collision, LODs, gameplay CSVs and an Unreal script that rebuilds the level in one go.']];
 function tourGo(i){let o=$('tourBox');if(o)o.remove();document.querySelectorAll('.tourHi').forEach(e=>e.classList.remove('tourHi'));if(i>=TOUR.length){localStorage.setItem('studioTour','1');return}
   const st=TOUR[i];let el=document.querySelector(st[0]);if(!el||!el.offsetParent){return tourGo(i+1)}el.classList.add('tourHi');const r=el.getBoundingClientRect();
   o=document.createElement('div');o.id='tourBox';o.style.cssText=`position:fixed;z-index:300;left:${Math.max(12,Math.min(innerWidth-340,r.left))}px;top:${Math.min(innerHeight-170,r.bottom+12)}px;width:320px;background:#1d242b;border:1px solid #2a6df4;border-radius:8px;padding:12px 14px;color:#dde;font-size:13px;box-shadow:0 8px 28px #000a`;
@@ -712,7 +858,7 @@ function selectNone(){const it=cur();if(!it)return;it.sel=new Set();selTouch(it)
 function selectSame(){const it=cur();if(!it||!it.sel.size)return;const f=it.pieces[[...it.sel][0]];it.sel=new Set();it.pieces.forEach((p,i)=>{if(p.shape===f.shape&&p.colour===f.colour&&(p.kind||'')===(f.kind||''))it.sel.add(i)});selTouch(it)}
 // inspector in the sidebar: exact numbers for one selected piece
 const FLD=[['ix','x'],['iy','y'],['iz','z'],['il','len'],['id','depth'],['ih','height']];
-function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
+function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('intactRow').style.display=it&&it.intact?'':'none';$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
   $('insp').style.display=n===1?'':'none';if(n===1){const p=it.pieces[[...it.sel][0]];for(const[f,k]of FLD)$(f).value=+p[k].toFixed(3);$('ia').value=Math.round((p.yaw*180/Math.PI)%360*100)/100;$('ic').value=p.colour}}
 for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]][k]=+$(f).value});
 $('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
@@ -856,16 +1002,22 @@ function phStop(restore){PHY.on=false;const it=PHY.item;$('phBox').style.display
   if(it){it.wb=null;it.pcache=null;it.hover=null;if(restore)it.pieces=JSON.parse(PHY.orig);it.sel=new Set();touch(it);if(restore)it.custom=false}PHY.sim=null;tbSync()}
 $('phBtn').onclick=()=>{if(PHY.on){pileAsk()}else phStart()};
 $('phExit').onclick=()=>phStop(true);
-function phDoFreeze(piles){if(!PHY.on)return;const it=PHY.item;it.pieces=PHY.sim.freeze($('phKeep').checked,{piles,amt:+$('pileAmt').value,join:+$('pileCnt').value});phStop(false)}
+function phDoFreeze(piles){if(!PHY.on)return;const it=PHY.item,frozen=PHY.sim.freeze($('phKeep').checked,{piles,amt:+$('pileAmt').value,join:+$('pileCnt').value}),orig=PHY.orig,copy=PHY.asCopy;PHY.asCopy=false;
+  if(!copy){it.pieces=frozen;it.intact=it.intact||orig;phStop(false);toast('Kept. "Restore the intact building" in the side panel brings it back.');return}
+  // keep as a copy: the destroyed state becomes a new entry next to this one, and this one goes back to how it was
+  phStop(true);const base=it.name.replace(/_Destroyed(_\d+)?$/,''),n=items.filter(x=>x.name===base+'_Destroyed'||x.name.startsWith(base+'_Destroyed_')).length+1;
+  const c={...it,pieces:frozen,name:base+'_Destroyed'+(n>1?'_'+n:''),key:undefined,sel:new Set(),undo:[],redo:[],thumb:null,proj:null,pcache:null,cache:null,bx:null,wb:null,hover:null,intact:orig,info:{...it.info,pieces:frozen.length}};
+  const at=items.indexOf(it)+1;items.splice(at,0,c);selected=at;gallery();touch(c);tbSync();toast(`Kept as ${c.name}. The original is back as it was.`)}
 let pileT=0;
 function pileEst(){clearTimeout(pileT);$('pileEst').textContent='Counting…';pileT=setTimeout(()=>{if(!PHY.on||!PHY.sim)return;try{const a=PHY.sim.freeze($('phKeep').checked,{piles:false}),b=PHY.sim.freeze($('phKeep').checked,{piles:true,amt:+$('pileAmt').value,join:+$('pileCnt').value}),r=b.filter(p=>p.kind==='rubble'&&p.mesh).length;$('pileEst').textContent=`${a.length.toLocaleString()} pieces now. With piles: ${b.length.toLocaleString()} pieces, ${r} rubble heaps (${(100-b.length/a.length*100).toFixed(0)}% fewer).`}catch(e){$('pileEst').textContent=''}},60)}
 function pileAsk(){if(!PHY.on)return;$('pileAmt').value=$('phPileAmt').value;$('pileBox').classList.add('on');pileEst()}
 $('pileCnt').onchange=$('pileAmt').oninput=()=>{$('phPileAmt').value=$('pileAmt').value;pileEst()};
 $('pileYes').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(true)};
 $('pileKeep').onclick=()=>{$('pileBox').classList.remove('on');phDoFreeze(false)};
-$('pileCancel').onclick=()=>$('pileBox').classList.remove('on');
+$('pileCancel').onclick=()=>{PHY.asCopy=false;$('pileBox').classList.remove('on')};
 $('pileBox').onclick=e=>{if(e.target===$('pileBox'))$('pileBox').classList.remove('on')};
-$('phFreeze').onclick=pileAsk;
+$('phFreeze').onclick=()=>{PHY.asCopy=false;pileAsk()};$('phKeepCopy').onclick=()=>{PHY.asCopy=true;pileAsk()};
+$('restoreIntact').onclick=()=>{const it=cur();if(!it||!it.intact)return;if(PHY.on)phStop(false);pushUndo(it);it.pieces=JSON.parse(it.intact);delete it.intact;it.sel=new Set();touch(it);toast('The intact building is back (Ctrl+Z undoes this)')};
 $('phReset').onclick=()=>{if(PHY.on){PHY.running=true;$('phRun').textContent='Pause';phBuild()}};
 $('phRun').onclick=()=>{PHY.running=!PHY.running;$('phRun').textContent=PHY.running?'Pause':'Run'};
 let REC=null;
@@ -945,6 +1097,7 @@ import os, unreal
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DEST = "/Game/BlockOut"
 PLACE = True
+#TT_COLOURS#
 tasks = []
 for d, _, fs in os.walk(ROOT):
     if os.path.basename(d) == "LODs":
@@ -959,9 +1112,20 @@ for d, _, fs in os.walk(ROOT):
             o.import_mesh = True; o.import_materials = True; o.import_textures = False; o.import_as_skeletal = False
             o.static_mesh_import_data.combine_meshes = False
             o.static_mesh_import_data.auto_generate_collision = False
+            try:
+                # a colour used by several buildings (and their LODs) is made once and reused, not once per file
+                o.texture_import_data.material_search_location = unreal.MaterialSearchLocation.ALL_ASSETS
+            except Exception:
+                pass
             t.options = o
             tasks.append(t)
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+# every mesh, LODs included, then uses instances of one master material: one colour, one shared material
+imported = [p for t in tasks for p in t.imported_object_paths]
+try:
+    colour_meshes(imported, DEST + "/Materials")
+except Exception as error:
+    unreal.log_warning("Colours not applied: %s" % error)
 if PLACE:
     x = 0.0
     for t in tasks:
@@ -1001,10 +1165,13 @@ unreal.log("Block-out import done: %d files" % len(tasks))
 `.replace(/\n/g,'\r\n');
 const optOn=()=>{const c=document.getElementById('optGeo');return !c||c.checked};
 const meshMode=()=>($('optMesh')&&$('optMesh').value)||'compiled';
-function fbxPack(name,pieces){const m=meshMode();
-  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,c.opts)}
-  if(m==='raw')return fbx(name,toParts(pieces),null,{raw:true});
-  return fbx(name,exportParts(pieces,optOn()))}
+// set while an export runs: one colour map for the whole pack, so every building reuses the same few materials
+let PAL=null;
+// o.noHull: no collision meshes (LOD copies: the engine takes collision from LOD 0)
+function fbxPack(name,pieces,o){const m=meshMode(),nh=o&&o.noHull;pieces=palApply(pieces,PAL);
+  if(m==='compiled'){const c=compileExport(pieces,optOn());return fbx(name,c.parts,null,nh?{...c.opts,hulls:[]}:c.opts)}
+  if(m==='raw')return fbx(name,toParts(pieces).map(p=>nh?{...p,collide:false}:p),null,{raw:true});
+  const ps=exportParts(pieces,optOn());return fbx(name,nh?ps.filter(p=>!p.hullOnly).map(p=>({...p,collide:false})):ps)}
 function fbxOf(it){return fbxPack(it.name,it.pieces)}
 
 /* ----- fracture presets by material, and simpler copies of each building for distance ----- */
@@ -1013,17 +1180,69 @@ const THEME_MAT={warehouse:'concrete',factory:'metal',school:'drywall',hotel:'dr
 const matOf=(I)=>I.interior?(THEME_MAT[I.theme]||'concrete'):(STYLE_MAT[I.style]||'brick');
 const LOD_DROP1=['light','decal','pipe','beam','marker','bars'],LOD_KEEP2=['wall','slab','col','roof','stair'];
 function lodPieces(it,level){return it.pieces.filter(q=>{if(q.hide)return false;if(level===1)return!LOD_DROP1.includes(q.kind)&&(q.kind!=='furniture'||Math.max(q.len,q.depth,q.height)>.7);return LOD_KEEP2.includes(q.kind)||q.kind===''&&q.height>1})}
-async function exportAll(){
-  if(!items.length)return;OPTSTAT.b=OPTSTAT.a=0;
-  const dir={building:'Buildings',kit:'Kit',props:'Props',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=items.map(it=>[`${dir}/${it.name}.fbx`,fbxOf(it)]);
-  for(const it of items){const I=it.info;if(!I||!I.interior)continue;const n=it.name,f2=v=>(+v).toFixed(2);
+const packFileName=()=>($('kind').value==='custom'||$('kind').value==='interior')&&items[0]?String(items[0].name).replace(/^SM_/,'')+'_pack.zip':`${($('kind').value==='kit'?'KitPack_':'BuildingPack_')+((items[0]&&items[0].info&&items[0].info.style)||'pack')}_seed${$('seed').value}.zip`;
+// the export window: name, mesh layout and hidden faces, then a Save dialog so you choose where the zip goes
+function exportAll(){
+  if(!items.length){toast('Nothing to export yet: choose what to make and press Randomise first');return}
+  const old=document.getElementById('packDlg');if(old)old.remove();
+  const d=document.createElement('div');d.id='packDlg';d.style.cssText='position:fixed;inset:0;background:#000b;z-index:100000;display:flex;align-items:center;justify-content:center';
+  const pieces=items.reduce((n,it)=>n+it.pieces.length,0);
+  d.innerHTML=`<div style="background:#1c1c1c;border:1px solid #444;border-radius:6px;padding:18px 20px;width:480px;color:#ddd;box-shadow:0 12px 40px #000">
+  <h2 style="margin:0 0 4px;font-size:16px;color:#fff">Export FBX pack</h2>
+  <div style="color:#999;margin-bottom:12px">${items.length} ${items.length===1?'item':'items'}, ${pieces.toLocaleString()} pieces. One zip: an FBX for each, simpler LOD copies, collision, room, door and nav lists, and an Unreal import script.</div>
+  <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
+  <label style="display:block;margin-bottom:10px">What to export<br><select id="pdScope" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="all">Everything: all ${items.length} in one zip (mass export)</option><option value="one">Only the selected one: ${(items[selected]&&items[selected].name)||'none selected'} (zip with its data)</option><option value="fbx">Only the selected one: just its .fbx file</option></select></label>
+  <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="close">Merge close colours (recommended)</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Only matters for destroyed buildings. Collision on every brick and shard makes big files and slow physics in the engine.">Debris collision<br><select id="pdDeb" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="big">Big lumps only (recommended)</option><option value="all">Every piece bigger than a brick</option><option value="none">None (debris is only for looks)</option></select></label>
+  <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
+  <div id="pdSize" style="min-height:18px;color:#c8c8c8;margin-bottom:6px"></div><div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdCheck">Check size</button><button id="pdSave" class="main">Save as…</button></div></div>`;
+  document.body.append(d);
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(last.mat&&MATMODES[last.mat])$d('pdMat').value=last.mat;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
+  // the pack is built once for the size readout and the same file is saved, unless an option changes
+  let cacheKey='',cacheBlob=null,sizeTimer=0;
+  const applyOpts=()=>{for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}};
+  const build=async()=>{const scope=$d('pdScope').value,one=items[selected];applyOpts();const key=[scope,selected,$d('pdMesh').value,$d('pdGeo').checked,$d('pdMat').value,$d('pdDeb').value].join('|');
+    if(key===cacheKey&&cacheBlob)return cacheBlob;
+    const list=scope==='all'?items:[one];PAL=paletteMap(list.map(it=>it.pieces),$d('pdMat').value);DEBCOL=DEBCOLS[$d('pdDeb').value]||DEBCOLS.big;
+    try{const blob=scope==='fbx'?new Blob([fbxOf(one)],{type:'application/octet-stream'}):await Studio.task('Building the FBX pack…',()=>exportAllRun(list));if(!blob)return null;cacheKey=key;cacheBlob=blob;return blob}finally{PAL=null}};
+  const mb=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
+  const sizeIt=async()=>{const z=$d('pdSize');if(!z)return;if($d('pdScope').value!=='all'&&!items[selected]){z.textContent='';return}
+    z.textContent='Working out the size…';try{const b=await build();if($d('pdSize'))z.textContent=b?'Size: '+mb(b.size):'Size: not worked out (cancelled)'}catch(e){z.textContent='Size: could not be worked out ('+((e&&e.message)||e)+')'}};
+  // small packs get their size straight away; big ones on request, so the window opens at once
+  const sizeSoon=()=>{clearTimeout(sizeTimer);const z=$d('pdSize');if(pieces>12000&&$d('pdScope').value==='all'){if(z)z.textContent='Size: press Check size (large pack)';return}sizeTimer=setTimeout(sizeIt,250)};
+  $d('pdCheck').onclick=sizeIt;$d('pdMesh').onchange=sizeSoon;$d('pdMat').onchange=sizeSoon;$d('pdDeb').onchange=sizeSoon;$d('pdGeo').onchange=sizeSoon;sizeSoon();
+  const close=()=>{clearTimeout(sizeTimer);d.remove()};$d('pdCancel').onclick=close;d.addEventListener('pointerdown',e=>{if(e.target===d)close()});
+  $d('pdSave').onclick=async()=>{
+    const scope=$d('pdScope').value,one=items[selected];if(scope!=='all'&&!one){$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='Select a building in the list first.';return}
+    const ext=scope==='fbx'?'.fbx':'.zip',name=($d('pdName').value.trim()||packFileName()).replace(/\.(zip|fbx)$/i,'')+ext,types=scope==='fbx'?[{description:'FBX model',accept:{'model/fbx':['.fbx']}}]:[{description:'Zip file',accept:{'application/zip':['.zip']}}];
+    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked,mat:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
+    let handle=null;
+    if(window.showSaveFilePicker&&!/Electron/i.test(navigator.userAgent)){try{handle=await showSaveFilePicker({suggestedName:name,types})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
+    $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));
+    try{
+      const blob=await build();
+      if(!blob){$d('pdSave').disabled=false;$d('pdMsg').textContent='Cancelled.';return}
+      if(handle){const w=await handle.createWritable();await w.write(blob);await w.close();toast(`Saved ${handle.name} (${(blob.size/1048576).toFixed(1)} MB)`)}
+      else{download(blob,name);toast(`Saved ${name} (${(blob.size/1048576).toFixed(1)} MB) to your Downloads folder`)}
+      close();
+    }catch(e){console.error(e);$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='The FBX pack could not be made: '+((e&&e.message)||e);$d('pdSave').disabled=false}
+  };
+}
+async function exportAllRun(list){list=list||items;
+  OPTSTAT.b=OPTSTAT.a=0;
+  const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
+  for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push([`${dir}/${it.name}.fbx`,fbxOf(it)])}
+  if(J)J.set(.6,'LODs, rooms and gameplay lists');
+  for(const it of list){if(!it.info||!it.info.interior)continue;const I={markers:[],rooms:[],doors:[],lights:[],stairsL:[],...it.info},n=it.name,f2=v=>(+v).toFixed(2);   // generated hollow buildings have no room lists
     if(I.markers.length)files.push([`Gameplay/${n}_markers.csv`,'name,kind,floor,x_cm,y_cm,z_cm,yaw_deg\r\n'+I.markers.map(m=>[m.name,m.kind,m.floor,f2(m.x*100),f2(m.y*100),f2(m.z*100),f2(m.yaw*180/Math.PI)].join(',')).join('\r\n')+'\r\n']);
     files.push([`Gameplay/${n}_rooms.csv`,'id,type,floor,min_x_cm,min_y_cm,max_x_cm,max_y_cm,min_z_cm,max_z_cm\r\n'+I.rooms.map(r=>[r.id,r.type||'',r.floor,r.x0,r.y0,r.x1,r.y1,r.z0,r.z1].map(v=>typeof v==='number'?f2(v*100):v).join(',')).join('\r\n')+'\r\n']);
     files.push([`Gameplay/${n}_doors.csv`,'type,mode,floor,x_cm,y_cm,width_cm\r\n'+I.doors.map(d=>[d.type,d.mode||'normal',d.floor,f2(d.x*100),f2(d.y*100),f2(d.width*100)].join(',')).join('\r\n')+'\r\n']);
     if(I.lights.length)files.push([`Gameplay/${n}_lights.json`,JSON.stringify(I.lights.map(l=>({x_cm:l.x*100,y_cm:l.y*100,z_cm:l.z*100,colour:l.colour,radius_cm:(l.r||5)*100})),null,1)]);
     if(I.destr&&I.destr.length){const mt=matOf(I),F=FRACT[mt];files.push([`Gameplay/${n}_breakable_walls.csv`,'x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg,material,suggested_chunks,health\r\n'+I.destr.map(d=>[d.x,d.y,d.z,d.len,d.depth,d.height].map(v=>f2(v*100)).concat([f2(d.yaw*180/Math.PI),mt,F.chunks,F.health]).join(',')).join('\r\n')+'\r\n'])}
     {const mt=matOf(I);files.push([`Gameplay/${n}_materials.json`,JSON.stringify({structure:mt,glass:'glass',fracture_presets:{[mt]:FRACT[mt],glass:FRACT.glass},hint:'Use these as Chaos Geometry Collection settings (Unreal) or as fragment counts for a shatter tool (Unity). Chunks is how many pieces a breakable wall should split into; debris_cm is the size of the smallest piece.'},null,1)])}
-    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps)])}
+    for(const lv of[1,2]){const ps=lodPieces(it,lv);if(ps.length&&ps.length<it.pieces.length)files.push([`LODs/${n}_LOD${lv}.fbx`,fbxPack(`${n}_LOD${lv}`,ps,{noHull:true})])}
     // navigation hints: which rooms connect through which opening, and where stairs and ladders link floors
     {const nav={rooms:I.rooms.map(r=>r.id),links:[],stairs:I.stairsL.map(s=>({...s,x_cm:s.x*100,y_cm:s.y*100})),bounds_cm:{min:[Math.min(...I.rooms.map(r=>r.x0))*100,Math.min(...I.rooms.map(r=>r.y0))*100,0],max:[Math.max(...I.rooms.map(r=>r.x1))*100,Math.max(...I.rooms.map(r=>r.y1))*100,Math.max(...I.rooms.map(r=>r.z1))*100]}};
       const inR=(x,y,fl)=>I.rooms.find(r=>r.floor===fl&&x>r.x0+.01&&x<r.x1-.01&&y>r.y0+.01&&y<r.y1-.01);
@@ -1035,21 +1254,39 @@ async function exportAll(){
     {const PRE={wall:'BlockAll',slab:'BlockAll',col:'BlockAll',stair:'BlockAll',rail:'BlockAll',glass:'BlockAll',pipe:'NoCollision',light:'NoCollision',marker:'NoCollision',decal:'NoCollision',door:'OverlapAllDynamic',bars:'BlockAll',furniture:'BlockAll',ladder:'OverlapAllDynamic',beam:'NoCollision',water:'OverlapAllDynamic'},rows=it.pieces.filter(q=>q.collide||q.kind==='glass'||q.kind==='bars'||q.kind==='door').map(q=>[q.kind||'',PRE[q.kind]||'BlockAll',q.destr?1:0,f2(q.x*100),f2(q.y*100),f2(q.z*100),f2(q.len*100),f2(q.depth*100),f2(q.height*100),f2((q.yaw||0)*180/Math.PI)].join(','));
       files.push([`Gameplay/${n}_collision.csv`,'kind,collision_preset,breakable,x_cm,y_cm,z_cm,length_cm,depth_cm,height_cm,yaw_deg\r\n'+rows.join('\r\n')+'\r\n'])}
     // modular export: one FBX per room (pieces whose centre lies inside it), origin at the room's minimum corner
-    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(ps,optOn()))])}}
-  files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+items.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
+    if(I.rooms.length>1)for(const r of I.rooms){const ps=it.pieces.filter(q=>q.kind!=='marker'&&q.x>=r.x0-.01&&q.x<=r.x1+.01&&q.y>=r.y0-.01&&q.y<=r.y1+.01&&q.z>=r.z0-.01&&q.z<r.z1).map(q=>({...q,x:q.x-r.x0,y:q.y-r.y0,z:q.z-r.z0}));if(ps.length)files.push([`Rooms/${n}/${r.id}.fbx`,fbx(`${n}_${r.id}`,exportParts(palApply(ps,PAL),optOn()))])}}
+  files.push(['unreal_import.py',UE_PY]);files.push(['manifest.csv','name,style,shape,floors,width_m,depth_m,height_m,volumes,pieces,polys,tris\r\n'+list.map(csvRow).join('\r\n')+'\r\n'],['HOW TO IMPORT.txt',HOW]);
   if(OPTSTAT.b)toast(`Removed hidden faces: ${OPTSTAT.b.toLocaleString()} to ${OPTSTAT.a.toLocaleString()} triangles (${Math.round(100-100*OPTSTAT.a/OPTSTAT.b)}% fewer)`);
-  download(await zip(files),`${$('kind').value==='props'?'PropPack_'+$('propset').value:($('kind').value==='kit'?'KitPack_':'BuildingPack_')+items[0].info.style}_seed${$('seed').value}.zip`);
+  return await zip(files);
 }
 $('all').onclick=exportAll;
 /* ----- save / open the whole project ----- */
-$('saveProj').onclick=()=>{build();const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+function makerProject(){try{localStorage.setItem('studioMaker',JSON.stringify(read()))}catch(e){}const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
   const P={app:'TerrainToolStudioMaker',v:1,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
-  if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}
-  download(new Blob([JSON.stringify(P)],{type:'application/json'}),($('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project').replace(/[^A-Za-z0-9_-]/g,'_'):'MakerProject_seed'+$('seed').value)+'.ttsproj.json')};
-$('openProj').onclick=()=>$('projFile').click();
-$('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const P=JSON.parse(await f.text());if(P.app!=='TerrainToolStudioMaker')throw 0;
+  if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}return P}
+const projTitle=()=>$('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project'):(STYLES[$('style').value]||{label:'Buildings'}).label+' buildings, seed '+$('seed').value;
+const projName=()=>($('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project').replace(/[^A-Za-z0-9_-]/g,'_'):'MakerProject_seed'+$('seed').value)+'.ttsproj';
+let projPath=null;try{projPath=sessionStorage.getItem('studioMakerPath')||null}catch(e){}
+async function rememberProject(path,name,blob){try{show();await Studio.recent.add({page:'maker',kind:'maker',label:'Building Maker',name:projTitle(),file:name,path:path||'',thumb:Studio.thumb($('big'))},path&&Studio.desk?null:blob)}catch(e){console.error(e)}}
+async function saveProject(asNew){
+  const blob=new Blob([JSON.stringify(makerProject())],{type:'application/json'}),D=Studio.desk;
+  if(D&&D.saveFile){const r=await D.saveFile({path:asNew?null:projPath,name:projName(),data:await blob.arrayBuffer(),filters:[{name:'Building Maker project',extensions:['ttsproj']}]});if(!r)return;
+    projPath=r.path;try{sessionStorage.setItem('studioMakerPath',r.path)}catch(e){}toast('Saved '+r.name);rememberProject(r.path,r.name,null);return}
+  download(blob,projName());toast('Saved '+projName()+' to your Downloads folder');rememberProject('',projName(),blob)}
+// a project file puts its settings and plans back, then the page starts again with them
+async function applyProject(text,name,path){const P=JSON.parse(text);if(!P||P.app!=='TerrainToolStudioMaker')throw new Error('not a project');
   const set=(k,v)=>{if(v)localStorage.setItem(k,JSON.stringify(v))};set('studioMaker',P.maker);set('studioCustomPlan',P.custom);set('studioInteriorPlan',P.interior);set('studioMakerTb',P.toolbar);
-  localStorage.setItem('studioMakerExtra',JSON.stringify({ovr:P.ovr||{},gBase:P.gBase||null,gCount:P.gCount||0,dmg:P.dmg||{}}));location.reload()}catch(err){alert('That is not a Building Maker project file.')}};
+  localStorage.setItem('studioMakerExtra',JSON.stringify({ovr:P.ovr||{},gBase:P.gBase||null,gCount:P.gCount||0,dmg:P.dmg||{}}));
+  try{sessionStorage.setItem('studioMakerPath',path||'');sessionStorage.setItem('studioMakerRemember',JSON.stringify({name,path:path||''}))}catch(e){}
+  if(!path||!Studio.desk)try{await Studio.recent.add({page:'maker',kind:'maker',label:'Building Maker',name:String(name).replace(/\.ttsproj(\.json)?$/,''),file:name,path:path||'',thumb:''},new Blob([text]))}catch(e){}
+  location.reload()}
+$('saveProj').onclick=()=>saveProject(false);
+$('openProj').onclick=async()=>{const D=Studio.desk;
+  if(D&&D.openFile){const r=await D.openFile({filters:[{name:'Building Maker project',extensions:['ttsproj','json']}]});if(r)try{await applyProject(new TextDecoder().decode(r.data),r.name,r.path)}catch(err){alert('That is not a Building Maker project file.')}return}
+  $('projFile').click()};
+$('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{await applyProject(await f.text(),f.name)}catch(err){alert('That is not a Building Maker project file.')}};
+// after opening a project, the recent list gets a picture of it once it is drawn
+setTimeout(()=>{let r=null;try{r=JSON.parse(sessionStorage.getItem('studioMakerRemember')||'null');sessionStorage.removeItem('studioMakerRemember')}catch(e){}if(r)rememberProject(r.path,r.name,r.path&&Studio.desk?null:new Blob([JSON.stringify(makerProject())]))},1500);
 
 $('streetBtn').onclick=()=>{streetOn=!streetOn;if(streetOn)makeStreet();if(streetOn&&!street){streetOn=false;alert('Make at least two buildings first (set How many to 2 or more).')}$('streetBtn').classList.toggle('main',streetOn);show()};
 $('streetExp').onclick=async()=>{makeStreet();if(!street){alert('Make at least two buildings first.');return}
@@ -1060,7 +1297,8 @@ $('one').onclick=()=>{const it=items[selected];if(it)download(new Blob([fbxOf(it
 // start from the last settings
 try{const old=JSON.parse(localStorage.getItem('studioMaker')||'null');if(old){$('style').value=old.style;fillSizes();$('downtown').checked=!!old.downtown;
   const set=(id,v)=>{if(v!==undefined)$(id).value=v};set('f0',old.floors[0]);set('f1',old.floors[1]);set('w0',old.width[0]);set('w1',old.width[1]);set('d0',old.depth[0]);set('d1',old.depth[1]);
-  if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','propset','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0')}else fillSizes()}catch(e){fillSizes()}
+  if(old.kind==='props')old.kind='building';   // props moved to the terrain tools' Street details
+  if(old.clevel===undefined&&old.condition)old.clevel=old.condition==='ruin'?90:old.condition==='damaged'?40:0;set('clevel',old.clevel);clevSync();for(const k of['kind','shape','roof','windows','balconies','stairs','detail','count','seed'])set(k,old[k]);set('interior',old.interior?'1':'0');if(!$('kind').value)$('kind').value='building'}else fillSizes()}catch(e){fillSizes()}
 try{const ex=JSON.parse(localStorage.getItem('studioMakerExtra')||'null');if(ex){localStorage.removeItem('studioMakerExtra');Object.assign(ovr,ex.ovr);Object.assign(dmg,ex.dmg);if(ex.gBase){gBase=ex.gBase;gCount=ex.gCount}}}catch(e){}
 /* ----- custom building plan editor ----- */
 const CUS={slot:'piece',li:null,ld:null,split:false,dock:false,mode:'custom',plan:null,open:false,f:0,tool:'room',hist:[],dir:0,zoom:36,ox:0,oy:0,drag:null,hover:null,pan:null};
@@ -1107,7 +1345,7 @@ function cusExample(kind){const p=cusNew();
   else if(kind==='izba'||kind==='izbaL'){p.style='russian';p.roof='gable';p.pitch=.62;p.overhang=.55;p.winLook='carved';p.wallColour='#7c5b3f';p.roofColour='#6a665f';p.storey=2.7;p.name=kind==='izba'?'Custom_Izba':'Custom_Izba_Extension';
     const fl=p.floors[0];cusAddRoom(fl,0,0,16,22);cusAddWall(fl,[0,12,16,12]);
     fl.ops.push({t:'win',x:3,y:0},{t:'win',x:8,y:0},{t:'win',x:13,y:0},{t:'win',x:0,y:6},{t:'win',x:0,y:17},{t:'win',x:16,y:6},{t:'door',x:8,y:12},{t:'win',x:8,y:22});
-    if(kind==='izbaL'){cusAddRoom(fl,16,10,10,12);fl.ops.push({t:'door',x:16,y:16},{t:'win',x:21,y:10},{t:'door',x:26,y:16},{t:'win',x:21,y:22})}else fl.ops.push({t:'door',x:16,y:17})}
+    if(kind==='izbaL'){cusAddRoom(fl,16,10,26,22);fl.ops.push({t:'door',x:16,y:16},{t:'win',x:21,y:10},{t:'door',x:26,y:16},{t:'win',x:21,y:22})}else fl.ops.push({t:'door',x:16,y:17})}
   else if(kind==='flat'){p.style='soviet';p.roof='flat';p.name='Custom_Flats';
     for(let f=0;f<3;f++){const fl=f?{walls:[],rooms:[],ops:[],stairs:[]}:p.floors[0];if(f)p.floors.push(fl);
       cusAddRoom(fl,0,0,60,24);cusAddRoom(fl,24,10,36,24);cusAddWall(fl,[24,0,24,10]);cusAddWall(fl,[36,0,36,10]);cusAddWall(fl,[12,0,12,24]);cusAddWall(fl,[48,0,48,24]);cusAddWall(fl,[24,5,36,5]);
@@ -1231,6 +1469,9 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   // the floor below, faint, to line things up
   if(CUS.f>0){g.strokeStyle='#3b4652';g.lineWidth=Math.max(1,.2*CUS.zoom*.5);for(const w of pl.floors[CUS.f-1].walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}}
   for(const r of fl.rooms){const q=customRect(r);g.fillStyle='rgba(60,95,130,.28)';g.fillRect(X(q.x0),Y(q.y0),(q.x1-q.x0)*Z,(q.y1-q.y0)*Z)}
+  for(const r of fl.rooms){const fin=r[5];if(!fin)continue;const q=customRect(r),F=FIN[fin.f];if(F){g.globalAlpha=.45;g.fillStyle=F.c;g.fillRect(X(q.x0)+3,Y(q.y0)+3,(q.x1-q.x0)*Z-6,(q.y1-q.y0)*Z-6);g.globalAlpha=1}
+    if(fin.w){g.strokeStyle=fin.w;g.lineWidth=3;g.strokeRect(X(q.x0)+4,Y(q.y0)+4,(q.x1-q.x0)*Z-8,(q.y1-q.y0)*Z-8)}if(fin.c){g.fillStyle='#e8e2d4';g.font='10px sans-serif';g.fillText(fin.c==='beams'?'beams':'coffered',X(q.x0)+6,Y(q.y1)-6)}}
+  for(const L of fl.lows||[]){g.strokeStyle={counter:'#c9c2b2',bar:'#8a5a3a',rail:'#9aa0a8',glasswall:'#7fd0e0',shelfrow:'#7a7d82'}[L[4]]||'#d9d4c8';g.lineWidth=Math.max(3,Z*(L[4]==='counter'||L[4]==='shelfrow'?.5:.2));g.setLineDash(L[4]==='rail'?[4,3]:[]);g.beginPath();g.moveTo(X(L[0]),Y(L[1]));g.lineTo(X(L[2]),Y(L[3]));g.stroke();g.setLineDash([])}
   // stairwells coming up from the floor below
   if(CUS.f>0)for(const h of customHoles(pl.floors[CUS.f-1],st)){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(X(h.x0/CG),Y(h.y0/CG),(h.x1-h.x0)*CUS.zoom,(h.y1-h.y0)*CUS.zoom)}
   // walls
@@ -1259,7 +1500,7 @@ function cusDraw(){const c=$('pc'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.c
   // what the cursor is about to do
   cusDrawGame(g,X,Y,Z);cusDrawSel(g,X,Y,Z);
   const hv=CUS.hover;if(hv){const sx=X(hv[0]),sy=Y(hv[1]);
-    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall'||CUS.tool==='plat')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
+    if(CUS.drag&&(CUS.tool==='room'||CUS.tool==='wall'||CUS.tool==='plat'||CUS.tool==='low')){const d=CUS.drag;let ex=hv[0],ey=hv[1];if(CUS.tool==='wall'||CUS.tool==='low'){if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0]}
       g.strokeStyle='#26a0ff';g.lineWidth=2;g.setLineDash([6,4]);if(CUS.tool==='room')g.strokeRect(X(d[0]),Y(d[1]),(ex-d[0])*Z,(ey-d[1])*Z);else{g.beginPath();g.moveTo(X(d[0]),Y(d[1]));g.lineTo(X(ex),Y(ey));g.stroke()}g.setLineDash([]);
       const w=Math.abs(ex-d[0])*CG,h2=Math.abs(ey-d[1])*CG;$('pInfo').textContent=CUS.tool==='room'?`${w.toFixed(1)} × ${h2.toFixed(1)} m · ${(w*h2).toFixed(1)} m²`:`${Math.max(w,h2).toFixed(1)} m`}
     else{g.fillStyle='#26a0ff';g.beginPath();g.arc(sx,sy,4,0,6.3);g.fill();$('pInfo').textContent=`x ${(hv[0]*CG).toFixed(1)} m · y ${(hv[1]*CG).toFixed(1)} m · floor ${CUS.f+1} of ${pl.floors.length}`}
@@ -1275,7 +1516,10 @@ function cusClose(rebuild){CUS.open=false;$('plan').style.display='none';cusSave
 const cusPt=e=>{const r=$('pc').getBoundingClientRect(),s=cusSnap(),Z=CUS.zoom*CG;return[Math.round(((e.clientX-r.left-CUS.ox)/Z)/s)*s,Math.round(((e.clientY-r.top-CUS.oy)/Z)/s)*s]};
 const cusRaw=e=>{const r=$('pc').getBoundingClientRect(),Z=CUS.zoom*CG;return[(e.clientX-r.left-CUS.ox)/Z,(e.clientY-r.top-CUS.oy)/Z]};
 function cusNearWall(fl,px,py,maxd){let best=null,bd=maxd;for(const w of fl.walls){const hor=w[1]===w[3],a=hor?w[0]:w[1],b=hor?w[2]:w[3],line=hor?w[1]:w[0],u=hor?px:py,v=hor?py:px,cu=Math.max(a,Math.min(b,u)),d=Math.hypot(u-cu,v-line);if(d<bd){bd=d;best={w,hor,u:cu}}}return best}
-$('pFur').innerHTML=Object.entries(FUR).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pFur').innerHTML=Object.entries(FUR).filter(([,v])=>!v.wall).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pWallItem').innerHTML=Object.entries(FUR).filter(([,v])=>v.wall).map(([k,v])=>`<option value="${k}">${v.n.replace(' (on wall)','')}</option>`).join('');
+$('pFinF').innerHTML+=Object.entries(FIN).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+$('pLowK').innerHTML=Object.entries(LOWS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
 // tunnels join: a new point near another tunnel's line (or its points) snaps onto it
 function cusTubeSnap(raw,self){const fl=cusFl(),tol=Math.max(1.2/CG,10/(CUS.zoom*CG));let best=null,bd=tol;
   for(const tb of fl.tubes||[]){if(tb===self)continue;for(const q of tb.pts){const d=Math.hypot(q[0]-raw[0],q[1]-raw[1]);if(d<bd*.7){bd=d/.7;best=[q[0],q[1]]}}
@@ -1289,8 +1533,14 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
   if((t==='sel'||t==='tube')&&!CUS.tubeP){const raw=cusRaw(e);for(const tb of fl.tubes||[])for(let i=0;i<tb.pts.length;i++)if(Math.hypot(tb.pts[i][0]-raw[0],tb.pts[i][1]-raw[1])<Math.max(.5,7/(CUS.zoom*CG))){cusPush();CUS.sd={mode:'tpt',tb,i};return}}
   if(t==='sel'){cusSelDown(e,p);return}
   if(t==='mark'){cusPush();(fl.marks=fl.marks||[]).push({k:$('pMarkK').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
-  if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
-  if(t==='room'||t==='wall'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='label'){const raw=cusRaw(e),ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){cusPush();fl.rooms[ri][4]=$('pRoomT').value||undefined;if(!fl.rooms[ri][4]&&!fl.rooms[ri][5])fl.rooms[ri].length=4;cusSave();cusDraw()}return}
+  if(t==='room'||t==='wall'||t==='low'){CUS.drag=p;CUS.hover=p;return}
+  if(t==='finish'||t==='unfinish'){const raw=cusRaw(e),r=fl.rooms.find(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(!r){$('pInfo').textContent='Click inside a room';return}cusPush();
+    if(t==='unfinish'){if(r.length>5)r.length=5;if(!r[4])r.length=4}else{while(r.length<5)r.push(undefined);r[5]={f:$('pFinF').value||undefined,w:$('pFinPW').checked?$('pFinWC').value:undefined,s:$('pFinSk').checked||undefined,c:$('pFinC').value||undefined}}
+    cusSave();$('pInfo').textContent=t==='unfinish'?'Finishes removed from that room':'Room finished: '+[FIN[$('pFinF').value]&&FIN[$('pFinF').value].n,$('pFinPW').checked&&'painted walls',$('pFinSk').checked&&'skirting',$('pFinC').value&&'ceiling '+$('pFinC').value].filter(Boolean).join(', ');cusDraw();return}
+  if(t==='wallitem'){const raw=cusRaw(e),nw=cusNearWall(fl,raw[0],raw[1],1.5),k=$('pWallItem').value,F=FUR[k];if(!nw||!F){$('pInfo').textContent='Click close to a wall, on the side the item should hang';return}
+    const line=nw.hor?nw.w[1]:nw.w[0],side=Math.sign((nw.hor?raw[1]:raw[0])-line)||1,th=nw.w[5]||(wallIsExt(fl,nw.w)?.3:.15),off=side*(th/2+F.d[1]/2+.005)/CG,u=Math.round(nw.u*20)/20;
+    cusPush();(fl.items=fl.items||[]).push({k,x:nw.hor?u:line+off,y:nw.hor?line+off:u,dir:nw.hor?0:1});cusSave();cusDraw();return}
   if(t==='measure'){const p=cusPt(e);if(!CUS.measA){CUS.measA=p}else{(CUS.meas=CUS.meas||[]).push({a:CUS.measA,b:p});CUS.measA=null}cusDraw();return}
   if(t==='dmode'){const raw=cusRaw(e),o=fl.ops.find(o=>DOORT.includes(o.t)&&Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(o){const v=$('dmSel').value;cusPush();if(v)o.m=v;else delete o.m;cusSave();$('pInfo').textContent='Door is now: '+(v||'normal');cusDraw()}else $('pInfo').textContent='Click on a door';return}
   if(t==='cyc'){const raw=cusRaw(e),oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){const o=fl.ops[oi],ring=['door','dbl','leaf','arch','bars'],ring2=['win','big','glass'],R=ring.includes(o.t)?ring:ring2,nx=R[(R.indexOf(o.t)+1)%R.length];cusPush();o.t=nx;cusSave();$('pInfo').textContent='Opening is now: '+nx;cusDraw()}return}
@@ -1313,6 +1563,7 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
     const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){fl.items.splice(ii,1);cusSave();cusDraw();return}
     const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
     const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
+    const li=(fl.lows||[]).findIndex(L=>{const hor=L[1]===L[3],u=hor?raw[0]:raw[1],v=hor?raw[1]:raw[0],a=hor?L[0]:L[1],b=hor?L[2]:L[3],line=hor?L[1]:L[0];return u>=a-.2&&u<=b+.2&&Math.abs(v-line)<.5});if(li>=0){fl.lows.splice(li,1);cusSave();cusDraw();return}
     const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
     const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
 pc.addEventListener('pointermove',e=>{if(CUS.slot==='layout'&&!CUS.pan){layMove(e);return}if(CUS.sd){cusSelMove(e);return}
@@ -1322,10 +1573,26 @@ pc.addEventListener('pointerup',e=>{if(CUS.slot==='layout'&&!CUS.pan){layUp(e);r
     for(const q of thin(tp.pts).slice(1))CUS.tubeP.push([+q[0].toFixed(2),+q[1].toFixed(2)]);CUS.tAt=-1e9}cusDraw();return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
   if(CUS.tool==='plat'){if(Math.abs(p[0]-d[0])>=1&&Math.abs(p[1]-d[1])>=1){cusPush();(fl.plats=fl.plats||[]).push({x0:Math.min(p[0],d[0]),y0:Math.min(p[1],d[1]),x1:Math.max(p[0],d[0]),y1:Math.max(p[1],d[1]),h:+$('pPlatH').value});cusSave()}}
   else if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
+  else if(CUS.tool==='low'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=.5){cusPush();(fl.lows=fl.lows||[]).push([Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey),$('pLowK').value]);cusSave()}}
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
 pc.addEventListener('contextmenu',e=>e.preventDefault());
 pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
 document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{if(CUS.tubeP&&b.dataset.t!=='tube')cusTubeDone();CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
+// the toolbar as a ribbon: a row of tabs, the chosen group's tools under it; floors, snap and the main buttons always in view
+(function(){const bar=$('ptb'),groups=[...bar.querySelectorAll(':scope>.g')],label=g=>{const b=g.querySelector(':scope>b');return b?b.textContent.trim():''};
+  const pinned=g=>!label(g)||['Snap','Floor'].includes(label(g)),top=document.createElement('div'),tabs=document.createElement('div'),pins=document.createElement('div'),body=document.createElement('div');
+  top.id='prTop';tabs.id='prTabs';pins.id='prPins';body.id='prBody';top.append(tabs,pins);bar.prepend(top);bar.append(body);
+  const tabOf=new Map();let cur=localStorage.getItem('studioPlanTab')||'Draw';
+  for(const g of groups){if(pinned(g)){pins.append(g);continue}body.append(g);const lb=g.querySelector(':scope>b');if(lb)lb.style.display='none';
+    const t=document.createElement('button');t.textContent=label(g);t.className='prTab '+[...g.classList].filter(c=>c==='po'||c==='lo').join(' ');t.onclick=()=>{cur=label(g);try{localStorage.setItem('studioPlanTab',cur)}catch(e){}ribbonSync()};tabs.append(t);tabOf.set(g,t)}
+  window.ribbonSync=()=>{let shown=null;const vis=g=>g.style.display!=='none'&&getComputedStyle(tabOf.get(g)).display!=='none';
+    for(const[g,t]of tabOf){t.style.display=g.style.display==='none'?'none':'';}
+    for(const[g]of tabOf)if(label(g)===cur&&vis(g))shown=g;if(!shown)for(const[g]of tabOf)if(vis(g)){shown=g;break}
+    for(const[g,t]of tabOf){g.classList.toggle('prOff',g!==shown);t.classList.toggle('on',g===shown)}};
+  const sync0=cusSyncBar;cusSyncBar=function(){sync0.apply(this,arguments);ribbonSync()};ribbonSync();
+  // piece/layout mode and the interior theme group switch groups on and off: keep the tabs in step
+  const mo=new MutationObserver(()=>ribbonSync());mo.observe($('plan'),{attributes:true,attributeFilter:['class']});for(const g of groups)mo.observe(g,{attributes:true,attributeFilter:['style']})})();
+
 $('pRot').onclick=()=>{CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
@@ -1412,16 +1679,23 @@ function bakeForTerrain(it,cap){
     if(p.x-hx<x0)x0=p.x-hx;if(p.x+hx>x1)x1=p.x+hx;if(p.y-hy<y0)y0=p.y-hy;if(p.y+hy>y1)y1=p.y+hy;if(p.z<z0)z0=p.z;if(p.z+p.height>z1)z1=p.z+p.height}
   if(!list.length)return null;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,r2=v=>Math.round(v*100)/100;
-  return{w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
+  return{origin:[cx,cy,z0],w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
 }
-$('toTerrain').onclick=()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
-  const n=(prompt('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,''))||'').trim().slice(0,40);if(!n)return;
+// the full-detail mesh goes along too (IndexedDB, it can be large): the terrain tool's exports use it for this building
+function blSaveFull(n,it,[cx,cy,z0],ver){try{
+  const text=fbxPack('SM_TT_Bld_lib'+n.replace(/[^A-Za-z0-9]+/g,''),it.pieces.map(p=>({...p,x:p.x-cx,y:p.y-cy,z:p.z-z0})));
+  const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
+  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,ver},n);tx.oncomplete=()=>db.close()}}
+  catch(e){console.error('full mesh for the terrain library not saved',e)}}
+$('toTerrain').onclick=async()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
+  const n=((await askText('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,'')))||'').trim().slice(0,40);if(!n)return;
   const b=bakeForTerrain(it,1500);if(!b){toast('That building has nothing the terrain tools can draw');return}
-  const L=blGet(),old=L[n];L[n]={name:n,...b,ver:((old&&old.ver)||0)+1,date:Date.now()};
+  const{origin,...keep}=b,L=blGet(),old=L[n],ver=((old&&old.ver)||0)+1;L[n]={name:n,...keep,ver,date:Date.now()};
   try{localStorage.setItem(BL_KEY,JSON.stringify(L))}catch(e){toast('Could not save: browser storage is full');return}
+  blSaveFull(n,it,origin,ver);
   toast(`Saved "${n}" for the terrain tools (${b.parts.length} parts, ${b.w} x ${b.d} x ${b.h} m)`)};
 pfFill();
-$('pPref').onclick=()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=(prompt('Name for this prefab:','Room 1')||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};
+$('pPref').onclick=async()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=((await askText('Name for this prefab:','Room 1'))||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};
 $('pPrefSel').onchange=()=>{const n=$('pPrefSel').value;if(!n)return;const C=pfGet()[n];if(!C)return;cusPush();const at=CUS.hover||[2,2];CUS.sel=selPaste(cusFl(),C,at);cusSave();CUS.tool='sel';cusSyncBar();cusDraw();$('pPrefSel').value=''};
 addEventListener('keydown',e=>{if(!CUS.open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||''))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
   if(c&&k==='c'&&CUS.sel){CUS.clip=selClone(CUS.sel);toast('Copied');e.preventDefault()}
@@ -1485,8 +1759,8 @@ $('pAn').onchange=()=>{CUS.an=null;const v=$('pAn').value;$('pInfo').textContent
 /* ----- array, templates, measuring and scale references ----- */
 function dedupeFloor(fl){const seen=new Set();fl.walls=fl.walls.filter(w=>{const k=w.slice(0,4).join(',');if(seen.has(k))return false;seen.add(k);return true});
   const so=new Set();fl.ops=fl.ops.filter(o=>{const k=o.x+','+o.y+','+o.t;if(so.has(k))return false;so.add(k);return true})}
-$('pArray').onclick=()=>{const S=CUS.sel,fl=cusFl();if(!S||!selCount(S)){toast('Select something first (Select tool, drag a box), then press Array');return}
-  const v=prompt('Extra copies, direction (x or y) and gap in metres, for example  4, x, 0','4, x, 0');if(!v)return;const p=v.split(',').map(s=>s.trim()),n=Math.max(1,Math.min(60,parseInt(p[0])||0)),dir=(p[1]||'x').toLowerCase()==='y'?'y':'x',gap=Math.max(0,parseFloat(p[2])||0)/CG;
+$('pArray').onclick=async()=>{const S=CUS.sel,fl=cusFl();if(!S||!selCount(S)){toast('Select something first (Select tool, drag a box), then press Array');return}
+  const v=await askText('Extra copies, direction (x or y) and gap in metres, for example  4, x, 0','4, x, 0');if(!v)return;const p=v.split(',').map(s=>s.trim()),n=Math.max(1,Math.min(60,parseInt(p[0])||0)),dir=(p[1]||'x').toLowerCase()==='y'?'y':'x',gap=Math.max(0,parseFloat(p[2])||0)/CG;
   const b=selBox(S),C=selClone(S),step=(dir==='x'?b.x1-b.x0:b.y1-b.y0)+gap;cusPush();
   for(let k=1;k<=n;k++)selPaste(fl,C,[b.x0+(dir==='x'?k*step:0),b.y0+(dir==='y'?k*step:0)]);dedupeFloor(fl);cusSave();cusDraw();toast(`Added ${n} cop${n===1?'y':'ies'}`)};
 const TPL={
@@ -1651,10 +1925,10 @@ function cbVisible(){const q=CB.q.trim().toLowerCase();let L=Object.values(PLIB)
 function cbDelete(ids){const L=ids.map(i=>PLIB[i]).filter(Boolean);if(!L.length||!confirm(L.length===1?`Delete "${L[0].name}" from the library?`:`Delete ${L.length} assets from the library?`))return;for(const e of L){delete PLIB[e.id];if(plKind(e)==='terrain')plBlobDel(e.id)}CB.sel=new Set();plStore();plBrowser();cusDraw()}
 function cbAssetMenu(e,id){e.preventDefault();if(!CB.sel.has(id)){CB.sel=new Set([id]);CB.anchor=id;plBrowser()}const ids=[...CB.sel],p=PLIB[id],k=plKind(p),one=ids.length===1;
   cbMenu(e.clientX,e.clientY,[...(one?[[k==='terrain'?'Open in terrain tool':'Edit',()=>plOpen(id)]]:[]),...(one&&(k==='piece'||k==='building')?[['Add to layout',()=>plAddAtCentre(id)]]:[]),null,
-    ...(one?[['Rename   F2',()=>cbRename(id)]]:[]),['Edit tags…',()=>cbTagDialog(ids)],[p.fav?'Remove from favourites':'Add to favourites',()=>{for(const i of ids)PLIB[i].fav=!p.fav;plStore();plBrowser()}],['Move to folder…',()=>{const f=prompt('Move to which folder? Blank for the top level. Existing: '+allFolders().slice(0,10).join(', '),CUS.folder);if(f!==null)plMoveMany(ids,f)}],
+    ...(one?[['Rename   F2',()=>cbRename(id)]]:[]),['Edit tags…',()=>cbTagDialog(ids)],[p.fav?'Remove from favourites':'Add to favourites',()=>{for(const i of ids)PLIB[i].fav=!p.fav;plStore();plBrowser()}],['Move to folder…',async()=>{const f=await askText('Move to which folder? Blank for the top level. Existing: '+allFolders().slice(0,10).join(', '),CUS.folder);if(f!==null)plMoveMany(ids,f)}],
     ...(one&&k!=='terrain'?[['Duplicate',()=>{const n=clonePlan(p);n.id='p'+Date.now().toString(36);n.name=p.name+' copy';n.plan.name=n.name;n.plan.pieceId=n.id;n.date=Date.now();PLIB[n.id]=n;plStore();plBrowser()}]]:[]),null,['Delete   Del',()=>cbDelete(ids)]])}
-function cbRename(id){const p=PLIB[id];if(!p)return;const n=prompt('Rename',p.name);if(n){p.name=n;if(p.plan)p.plan.name=n;plStore();plBrowser()}}
-function cbFolderMenu(e,f){e.preventDefault();e.stopPropagation();cbMenu(e.clientX,e.clientY,[['Open',()=>cbGo(f)],['New sub-folder',()=>{const n=plNorm(prompt('Folder name'));if(n){plEnsureFolder((f?f+'/':'')+n);cbOpenTo(f);plBrowser()}}],['Set colour…',()=>cbColourDialog(f)],['Rename',()=>plRenameFolder(f)],null,['Delete folder',()=>plDeleteFolder(f)]])}
+async function cbRename(id){const p=PLIB[id];if(!p)return;const n=await askText('Rename',p.name);if(n){p.name=n;if(p.plan)p.plan.name=n;plStore();plBrowser()}}
+function cbFolderMenu(e,f){e.preventDefault();e.stopPropagation();cbMenu(e.clientX,e.clientY,[['Open',()=>cbGo(f)],['New sub-folder',async()=>{const n=plNorm(await askText('Folder name'));if(n){plEnsureFolder((f?f+'/':'')+n);cbOpenTo(f);plBrowser()}}],['Set colour…',()=>cbColourDialog(f)],['Rename',()=>plRenameFolder(f)],null,['Delete folder',()=>plDeleteFolder(f)]])}
 function plMoveMany(ids,folder){folder=plNorm(folder);plEnsureFolder(folder);for(const i of ids)if(PLIB[i])PLIB[i].folder=folder;plStore();plBrowser();toast(`Moved ${ids.length} asset${ids.length===1?'':'s'} to ${folder||'All assets'}`)}
 const cbDragIds=e=>{try{return JSON.parse(e.dataTransfer.getData('application/x-cb-ids'))}catch(x){const i=e.dataTransfer.getData('text/plain');return i?[i]:[]}};
 function cbDropTarget(el,f){el.ondragover=e=>{e.preventDefault();el.classList.add('drop')};el.ondragleave=()=>el.classList.remove('drop');el.ondrop=e=>{e.preventDefault();e.stopPropagation();el.classList.remove('drop');const ids=cbDragIds(e);if(ids.length)plMoveMany(ids,f)}}
@@ -1663,7 +1937,7 @@ function plBrowser(){const box=$('pBrowser');if(box.style.display==='none'||!box
   const w=cbEl('div','cbw'),bar=cbEl('div','cbt'),mb=(t,fn,ti,on)=>{const b=cbEl('button',on?'on':0,t);b.title=ti||'';b.onclick=fn;return b};
   bar.append(mb('◀',()=>{if(CB.hi>0){CB.hi--;cbGo(CB.hist[CB.hi],false)}},'Back'),mb('▶',()=>{if(CB.hi<CB.hist.length-1){CB.hi++;cbGo(CB.hist[CB.hi],false)}},'Forward'),mb('▲',()=>cbGo(CUS.folder.split('/').slice(0,-1).join('/')),'Up one folder'));
   const path=cbEl('span');path.style.cssText='display:flex;align-items:center;flex:none';const crumb=(l,f)=>{const b=cbEl('button','crumb',l);b.onclick=()=>cbGo(f);cbDropTarget(b,f);return b};path.append(crumb('Content',''));let acc='';for(const sg of CUS.folder.split('/').filter(Boolean)){acc=acc?acc+'/'+sg:sg;path.append(cbEl('span',0,'›'),crumb(sg,acc))}bar.append(path);
-  bar.append(mb('+ New folder',()=>{const n=plNorm(prompt('Folder name'));if(n){plEnsureFolder((CUS.folder?CUS.folder+'/':'')+n);cbOpenTo(CUS.folder);plBrowser()}},'Create a folder here'));
+  bar.append(mb('+ New folder',async()=>{const n=plNorm(await askText('Folder name'));if(n){plEnsureFolder((CUS.folder?CUS.folder+'/':'')+n);cbOpenTo(CUS.folder);plBrowser()}},'Create a folder here'));
   for(const[k,l]of[['piece','Pieces'],['layout','Layouts'],['building','Buildings'],['terrain','Terrains']]){const b=mb(l,()=>{CB.kinds.has(k)?CB.kinds.delete(k):CB.kinds.add(k);plBrowser()},'Filter by type',CB.kinds.has(k));b.style.borderLeft='3px solid '+KCOL[k];bar.append(b)}
   const sr=document.createElement('input');sr.type='text';sr.placeholder='Search names and tags';sr.value=CB.q;sr.oninput=()=>{CB.q=sr.value;CB.focusQ=true;plBrowser()};bar.append(sr);
   const so=document.createElement('select');for(const[k,l]of[['name','Sort: name'],['new','Sort: newest'],['type','Sort: type'],['size','Sort: size']]){const o=document.createElement('option');o.value=k;o.textContent=l;so.append(o)}so.value=CB.sort;so.onchange=()=>{CB.sort=so.value;cbPrefs();plBrowser()};bar.append(so);
@@ -1694,7 +1968,7 @@ function plBrowser(){const box=$('pBrowser');if(box.style.display==='none'||!box
     if(!items.length&&(!kids(CUS.folder).length||q||CB.fav)){const n=cbEl('div',0,q||CB.kinds.size||CB.tags.size?'No assets match these filters.':CB.fav?'No favourites yet. Click the star on an asset.':PLF.length||Object.keys(PLIB).length?'This folder is empty.':'Nothing here yet. Design a piece in the Piece tab and press Save as piece.');n.style.cssText='color:#8a97a5;font-size:12px;padding:10px';grid.append(n)}
     cbFoot()}
   function cbFoot(){const n=cbVisible().length;foot.textContent=`${n} item${n===1?'':'s'}${CB.sel.size?` · ${CB.sel.size} selected`:''}${CB.kinds.size||CB.tags.size?' · filtered':''}  ·  Double-click opens, right-click for more, drag onto a folder to move, F2 renames`;}
-  grid.onclick=ev=>{if(ev.target===grid){CB.sel=new Set();cbGrid()}};grid.oncontextmenu=ev=>{if(ev.target===grid){ev.preventDefault();cbMenu(ev.clientX,ev.clientY,[['New folder',()=>{const n=plNorm(prompt('Folder name'));if(n){plEnsureFolder((CUS.folder?CUS.folder+'/':'')+n);plBrowser()}}],CUS.folder?['Set this folder\'s colour…',()=>cbColourDialog(CUS.folder)]:null,['Import library…',()=>$('plFile').click()]].filter(Boolean))}};
+  grid.onclick=ev=>{if(ev.target===grid){CB.sel=new Set();cbGrid()}};grid.oncontextmenu=ev=>{if(ev.target===grid){ev.preventDefault();cbMenu(ev.clientX,ev.clientY,[['New folder',async()=>{const n=plNorm(await askText('Folder name'));if(n){plEnsureFolder((CUS.folder?CUS.folder+'/':'')+n);plBrowser()}}],CUS.folder?['Set this folder\'s colour…',()=>cbColourDialog(CUS.folder)]:null,['Import library…',()=>$('plFile').click()]].filter(Boolean))}};
   cbDropTarget(grid,CUS.folder);cbGrid();
   if(CB.focusQ||keep){const i=bar.querySelector('input[type=text]');i.focus();i.setSelectionRange(i.value.length,i.value.length);CB.focusQ=false}
   // expand arrows are implied by click: clicking a folder in the tree opens it
@@ -1703,18 +1977,18 @@ addEventListener('keydown',e=>{if(!CUS.open||$('pBrowser').style.display==='none
   if(k==='F2'&&CB.sel.size===1){cbRename([...CB.sel][0]);e.preventDefault()}else if(k==='Delete'&&CB.sel.size&&!(CUS.slot==='layout')&&document.activeElement===document.body){cbDelete([...CB.sel])}else if(k==='f'&&(e.ctrlKey||e.metaKey)){const i=$('pBrowser').querySelector('input[type=text]');if(i){i.focus();e.preventDefault()}}else if(k==='Backspace'&&e.altKey){$('pBrowser').querySelector('.cbt button').click()}});
 function plThumbLayout(cv,plan){const dpr=devicePixelRatio||1,W=cv.clientWidth||200,H=cv.clientHeight||84;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#0f1317';g.fillRect(0,0,W,H);const ins=plan.layout.inst||[],bl=[];for(const i of ins){const p=PLIB[i.pid];if(p){const b=pieceBounds(p.plan,i.rot||0);bl.push([b[0]+i.x,b[1]+i.y,b[2]+i.x,b[3]+i.y])}}const fit=plFit(cv,bl);for(const i of ins){const p=PLIB[i.pid];if(p)miniDraw(g,p.plan,fit.X,fit.Y,fit.Z,{rot:i.rot||0,dx:i.x,dy:i.y})}}
 function plMove(id,folder){const e=PLIB[id];if(!e)return;e.folder=plNorm(folder);plEnsureFolder(e.folder);plStore();plBrowser();toast(`Moved "${e.name}" to ${e.folder||'All assets'}`)}
-function plRenameFolder(f){const base=f.split('/').slice(0,-1).join('/'),n=plNorm(prompt('Rename folder',f.split('/').pop()));if(!n)return;const nf=(base?base+'/':'')+n,re=p=>p===f||p.startsWith(f+'/')?nf+p.slice(f.length):p;PLF=PLF.map(re);for(const e of Object.values(PLIB))if(e.folder)e.folder=re(e.folder);if(CUS.folder)CUS.folder=re(CUS.folder);plEnsureFolder(nf);plStore();plBrowser()}
+async function plRenameFolder(f){const base=f.split('/').slice(0,-1).join('/'),n=plNorm(await askText('Rename folder',f.split('/').pop()));if(!n)return;const nf=(base?base+'/':'')+n,re=p=>p===f||p.startsWith(f+'/')?nf+p.slice(f.length):p;PLF=PLF.map(re);for(const e of Object.values(PLIB))if(e.folder)e.folder=re(e.folder);if(CUS.folder)CUS.folder=re(CUS.folder);plEnsureFolder(nf);plStore();plBrowser()}
 function plDeleteFolder(f){const n=Object.values(PLIB).filter(e=>plInside(plFolder(e),f)).length;if(!confirm(n?`Delete the folder "${f}" and move its ${n} asset${n===1?'':'s'} up one level?`:`Delete the empty folder "${f}"?`))return;const parent=f.split('/').slice(0,-1).join('/');for(const e of Object.values(PLIB))if(plFolder(e)===f)e.folder=parent;else if(plInside(plFolder(e),f))e.folder=parent+(parent?'/':'')+plFolder(e).slice(f.length+1);
   PLF=PLF.filter(x=>!plInside(x,f)||x===parent);if(plInside(CUS.folder,f))CUS.folder=parent;plfStore();plStore();plBrowser()}
 function plExport(){const blob=new Blob([JSON.stringify({kind:'studio-library',lib:Object.fromEntries(Object.entries(PLIB).filter(([k,e])=>plKind(e)!=='terrain')),folders:PLF,colors:PLFC},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='studio_library.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 const plFileIn=document.createElement('input');plFileIn.type='file';plFileIn.id='plFile';plFileIn.accept='.json';plFileIn.style.display='none';document.body.append(plFileIn);
 plFileIn.onchange=async()=>{const f=plFileIn.files[0];plFileIn.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(d.kind!=='studio-library')throw 0;let n=0;for(const e of Object.values(d.lib||{})){if(!PLIB[e.id]){PLIB[e.id]=e;n++}}for(const x of d.folders||[])if(!PLF.includes(x))PLF.push(x);for(const[k2,v2]of Object.entries(d.colors||{}))if(!PLFC[k2])PLFC[k2]=v2;fcStore();plStore();plfStore();plBrowser();toast(`Added ${n} asset${n===1?'':'s'} to the library`)}catch(e){toast('That is not a library file')}};
-function plOpen(id){const p=PLIB[id];if(!p)return;const k=plKind(p);if(k==='terrain'){if(!TER_PAGE[p.edition]){toast('Unknown terrain tool');return}if(confirm(`Open "${p.name}" in the ${TER_NAME[p.edition]} terrain tool? Your building work is saved.`)){cusSave();localStorage.setItem('studioOpenAsset',id);location.href=TER_PAGE[p.edition]}return}if(k==='layout'){if(CUS.slot!=='layout')cusSlot('layout');CUS.plan=clonePlan(p.plan);CUS.plan.pieceId=id;CUS.hist=[];CUS.li=null;localStorage.setItem(cusKey(),JSON.stringify(CUS.plan));cusSyncBar();plBrowser();plName();cusDraw();toast(`Editing layout "${p.name}"`);return}
+function plOpen(id){const p=PLIB[id];if(!p)return;const k=plKind(p);if(k==='terrain'){if(!TER_PAGE[p.edition]){toast('Unknown terrain tool');return}if(confirm(`Open "${p.name}" in the ${TER_NAME[p.edition]} terrain tool? Your building work is saved.`)){cusSave();localStorage.setItem('studioOpenAsset',id);Studio.go(TER_PAGE[p.edition])}return}if(k==='layout'){if(CUS.slot!=='layout')cusSlot('layout');CUS.plan=clonePlan(p.plan);CUS.plan.pieceId=id;CUS.hist=[];CUS.li=null;localStorage.setItem(cusKey(),JSON.stringify(CUS.plan));cusSyncBar();plBrowser();plName();cusDraw();toast(`Editing layout "${p.name}"`);return}
   if(CUS.slot==='layout')cusSlot('piece');const cur=CUS.plan;if(cur&&!cur.pieceId&&(cur.floors.some(f=>f.rooms.length))&&!confirm('Replace the plan you are working on? It has not been saved to the library.'))return;CUS.plan=clonePlan(p.plan);CUS.plan.pieceId=id;CUS.f=0;CUS.hist=[];localStorage.setItem(cusKey(),JSON.stringify(CUS.plan));cusSyncBar();cusDraw();plBrowser();plName();toast(`Editing "${p.name}". Changes update every layout that uses it.`)}
-$('pSavePc').onclick=()=>{const p=cusPlan(),k=CUS.slot==='layout'?'layout':CUS.mode==='interior'?'piece':'building';
+$('pSavePc').onclick=async()=>{const p=cusPlan(),k=CUS.slot==='layout'?'layout':CUS.mode==='interior'?'piece':'building';
   if(p.pieceId&&PLIB[p.pieceId]){PLIB[p.pieceId].plan=clonePlan(p);plStore();toast(`"${PLIB[p.pieceId].name}" is saved. It already updates automatically.`);return}
-  const n=prompt('Name this '+plKinds()[k].toLowerCase(),p.name&&!['Piece','Layout'].includes(p.name)?p.name:(k==='layout'?'Level ':k==='building'?'Building ':'Corridor ')+(Object.keys(PLIB).length+1));if(!n)return;
-  const fo=prompt('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Ship/Corridors',CUS.folder);if(fo===null)return;const folder=plEnsureFolder(fo);
+  const n=await askText('Name this '+plKinds()[k].toLowerCase(),p.name&&!['Piece','Layout'].includes(p.name)?p.name:(k==='layout'?'Level ':k==='building'?'Building ':'Corridor ')+(Object.keys(PLIB).length+1));if(!n)return;
+  const fo=await askText('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Ship/Corridors',CUS.folder);if(fo===null)return;const folder=plEnsureFolder(fo);
   const id='p'+Date.now().toString(36);p.name=n;p.pieceId=id;PLIB[id]={id,name:n,kind:k,folder,plan:clonePlan(p),ver:1};plStore();cusSave();CUS.folder=folder;$('pBrowser').style.display='block';$('pBrowse').classList.add('on');plBrowser();plName();toast(`Saved "${n}" to ${folder||'the content browser'}`)};
 $('pNewPc').onclick=()=>{if(CUS.slot==='layout')cusSlot('piece');const cur=CUS.plan;if(cur&&!cur.pieceId&&cur.floors.some(f=>f.rooms.length)&&!confirm('Start a new piece? The current plan has not been saved as a piece.'))return;CUS.plan=newPiece();CUS.f=0;CUS.hist=[];cusSave();cusSyncBar();cusDraw();plName()};
 $('pBrowse').onclick=()=>{const b=$('pBrowser');b.style.display=b.style.display==='block'?'none':'block';$('pBrowse').classList.toggle('on',b.style.display==='block');plBrowser();cusDraw()};
@@ -1880,23 +2154,286 @@ addEventListener('keydown',e=>{if(!CUS.open||CUS.slot!=='layout'||/INPUT|SELECT|
 // the piece editor shows its snap doorways; the split view and 3D dock follow every redraw
 const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{cusDraw0();const p=CUS.plan,c=$('pc'),g=c.getContext('2d'),Z=CUS.zoom*CG;if(p){g.save();for(const s of pieceSockets(p)){if(s.f!==CUS.f)continue;const x=CUS.ox+s.x*Z,y=CUS.oy+s.y*Z;g.fillStyle='#5ee06a';g.strokeStyle='#000';g.beginPath();g.moveTo(x+s.nx*9,y+s.ny*9);g.lineTo(x-s.ny*6,y+s.nx*6);g.lineTo(x+s.ny*6,y-s.nx*6);g.closePath();g.fill();g.stroke()}g.restore()}}
   if(CUS.split)plSplitDraw();if(CUS.slot==='layout')$('pInfo').textContent=CUS.hover?`x ${(CUS.hover[0]*CG).toFixed(1)} m · y ${(CUS.hover[1]*CG).toFixed(1)} m · ${layInst().length} pieces · R turns, Delete removes`:'Layout'};
-/* ----- tidy-up: collapsible panels, menus, help, toast ----- */
+/* ----- the editor frame: menus, dockable panels, help, toast ----- */
 (function(){
-  const asd=document.querySelector('aside'),st=(()=>{try{return JSON.parse(localStorage.getItem('studioMakerAcc'))||{}}catch(e){return{}}})();
-  const save=()=>{try{localStorage.setItem('studioMakerAcc',JSON.stringify(st))}catch(e){}};
-  const hs=[...asd.querySelectorAll('h3')];
-  hs.forEach((h,i)=>{const key=h.textContent.trim(),body=document.createElement('div');body.className='accb';let n=h.nextSibling;
-    while(n&&!(n.nodeType===1&&(n.tagName==='H3'||n.querySelector&&n.querySelector('h3')&&n!==h))){const nx=n.nextSibling;body.append(n);n=nx}
-    if(st[key]===undefined&&/^(exporting|variants)$/i.test(key))st[key]=true;h.after(body);h.classList.add('acc');if(st[key]){h.classList.add('shut');body.classList.add('shut')}
-    h.onclick=()=>{const v=h.classList.toggle('shut');body.classList.toggle('shut',v);st[key]=v;save()}});
-  document.querySelectorAll('details.menu').forEach(d=>{d.addEventListener('toggle',()=>{if(d.open)document.querySelectorAll('details.menu').forEach(o=>{if(o!==d)o.open=false})});d.querySelector('div').addEventListener('click',()=>{d.open=false})});
-  addEventListener('pointerdown',e=>document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(e.target))d.open=false}),true);
-  const keys=document.getElementById('keys'),tg=()=>keys.classList.toggle('on');
-  document.getElementById('help').onclick=tg;keys.onclick=e=>{if(e.target===keys)tg()};
-  addEventListener('keydown',e=>{if(e.key==='?'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')){tg();e.preventDefault()}else if(e.key==='Escape'&&keys.classList.contains('on')){tg();e.stopPropagation()}},true);
-  document.getElementById('sideBtn').onclick=()=>{document.querySelector('main').classList.toggle('noside');setTimeout(()=>{if(typeof show==='function')show()},30)};
-  const tt=document.getElementById('toast');let tm=0;window.toast=m=>{tt.textContent=m;tt.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>tt.classList.remove('on'),3200)};
+  const $=id=>document.getElementById(id);
+  const tt=$('toast');let tm=0;window.toast=m=>{tt.textContent=m;tt.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>tt.classList.remove('on'),3200)};
   window.alert=m=>window.toast(String(m));
+  // what the tool in hand does goes in the status bar
+  $('statusbar').prepend($('hint'));$('sbTool').remove();
+  // categories fold up like an engine's details panel; which ones are shut is remembered
+  const st=(()=>{try{return JSON.parse(localStorage.getItem('studioMakerAcc'))||{}}catch(e){return{}}})();
+  const save=()=>{try{localStorage.setItem('studioMakerAcc',JSON.stringify(st))}catch(e){}};
+  document.querySelectorAll('.dpanel h3').forEach(h=>{const key=h.closest('.dpanel').id+':'+h.textContent.trim(),body=document.createElement('div');body.className='accb';let n=h.nextSibling;
+    while(n&&!(n.nodeType===1&&(n.tagName==='H3'||n.querySelector&&n.querySelector('h3')&&n!==h))){const nx=n.nextSibling;body.append(n);n=nx}
+    h.after(body);h.classList.add('acc');if(st[key]){h.classList.add('shut');body.classList.add('shut')}
+    h.onclick=()=>{const v=h.classList.toggle('shut');body.classList.toggle('shut',v);st[key]=v;save()}});
+  // the help page: the explanations that used to sit beside the controls
+  const keys=$('keys'),hb=$('helpBody'),nav=$('helpNav');
+  const go=id=>{const t=$(id);if(t)hb.scrollTop=t.offsetTop-hb.offsetTop-6;nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===id))};
+  for(const sec of hb.querySelectorAll('section')){const b=document.createElement('button');b.type='button';b.textContent=sec.dataset.t;b.dataset.k=sec.id;b.onclick=()=>go(sec.id);nav.append(b)}
+  const openHelp=k=>{keys.classList.add('on');go('h-'+(k||'start'))},closeHelp=()=>keys.classList.remove('on'),isOpen=()=>keys.classList.contains('on');
+  window.openHelp=openHelp;
+  $('help').onclick=()=>isOpen()?closeHelp():openHelp('keys');$('helpQ').onclick=()=>openHelp('start');
+  $('keysClose').onclick=closeHelp;keys.onclick=e=>{if(e.target===keys)closeHelp()};
+  addEventListener('keydown',e=>{if(e.key==='?'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')){isOpen()?closeHelp():openHelp('keys');e.preventDefault()}else if(e.key==='Escape'&&isOpen()){closeHelp();e.stopPropagation()}},true);
+  // every panel can be docked anywhere, tabbed together or floated; the layout is remembered
+  const LAYOUT={s:'h',k:[{t:['building'],a:0},{s:'v',k:[{t:['viewport'],a:0},{t:['variants'],a:0}],f:[74,26]},{s:'v',k:[{t:['destruction'],a:0},{t:['details','problems'],a:0}],f:[60,40]}],f:[21,57,22]};
+  const probs=Studio.problems({check:()=>makerProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Piece counts, floating parts, stairs, doors and walking routes are checked.',extra:[['Check walking routes',()=>{walkWanted=true;probs.run()},'walk']]});
+  const probPanel=document.createElement('div');probPanel.id='pProblems';probPanel.className='dpanel';probPanel.append(probs.el);let walkWanted=false,walkFound=null;
+  const dock=Dock.create($('dockHost'),{key:'maker',main:'viewport',layout:LAYOUT,floatHost:$('ue'),
+    panels:[{id:'building',title:'Building',tip:'What to make, its style, size and detail',el:$('pBuilding'),home:'destruction',help:'building'},
+      {id:'viewport',title:'Viewport',tip:'The 3D preview',el:$('stage'),closable:false,help:'viewport'},
+      {id:'variants',title:'Variants',tip:'The variants made with these settings',el:$('pVariants'),home:'details',help:'variants'},
+      {id:'destruction',title:'Destruction',tip:'Paint damage and physics',el:$('pDestruction'),home:'details',help:'destruction'},
+      {id:'details',title:'Details',tip:'The selected pieces',el:$('pDetails'),home:'destruction',help:'details'},
+      {id:'problems',title:'Problems',tip:'Things to fix before exporting: heavy meshes, floating parts, missing stairs or doors, rooms you cannot walk to',el:probPanel,home:'details',help:'problems'}],
+    presets:{'wide viewport':{root:{s:'h',k:[{t:['building','destruction','details','problems'],a:0},{s:'v',k:[{t:['viewport'],a:0},{t:['variants'],a:0}],f:[80,20]}],f:[24,76]}},
+      'settings on the right':{root:{s:'h',k:[{s:'v',k:[{t:['viewport'],a:0},{t:['variants'],a:0}],f:[76,24]},{s:'v',k:[{t:['building','destruction'],a:0},{t:['details','problems'],a:0}],f:[62,38]}],f:[74,26]}}},
+    help:k=>openHelp(k),onResize:()=>{if(typeof show==='function')show()}});
+  window.makerDock=dock;$('panels').remove();
+  // the plan editor's Dock 3D: the editor covers the left of the window, so the viewport gets the right
+  const plan=$('plan');let docked=false;
+  new MutationObserver(()=>{const want=plan.style.display!=='none'&&plan.classList.contains('dock');if(want===docked)return;docked=want;
+    if(want)dock.borrow({root:{s:'h',k:[{t:['building','destruction','details','variants','problems'],a:0},{t:['viewport'],a:0}],f:[54,46]}});else dock.giveBack()}).observe(plan,{attributes:true,attributeFilter:['style','class']});
+  // physics brings its panel forward
+  const phB=$('phBtn'),tbP=$('tbPhys');
+  new MutationObserver(()=>{const on=phB.classList.contains('on');tbP.classList.toggle('on',on);if(on)dock.show('destruction')}).observe(phB,{attributes:true,attributeFilter:['class']});
+  tbP.onclick=()=>phB.click();$('phGo').onclick=()=>phB.click();
+  $('dmgPaint').onclick=()=>{if(typeof setTool==='function')setTool('paint');if(typeof tool!=='undefined'&&tool!=='paint')toast('Paint works on generated buildings. Pick Buildings under What to make.')};
+  $('rand2').onclick=()=>$('rand').click();
+  $('tbPlan').onclick=()=>{const k=$('kind');if(k.value!=='custom'&&k.value!=='interior'){k.value='custom';k.dispatchEvent(new Event('change'))}$('cEdit').click()};
+  // menus
+  const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  const close=()=>document.querySelectorAll('#menubar .menu.open').forEach(m=>m.classList.remove('open'));
+  const keyOf=(title,text,key)=>(Studio.prefs.keys||{})['m:'+title+'/'+String(text).replace(/^[✓\s]+/,'').replace(/…$/,'').trim()]||key||'';
+  const menu=(title,items)=>{Studio.menuSource(title,items);const m=make('div','menu'),head=make('button','',title),drop=make('div','drop');head.type='button';m.append(head,drop);
+    const fill=()=>{drop.textContent='';let pend=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
+      if(it.head){pend=make('div','dhead',it.head);continue}if(pend){drop.append(pend);pend=null}shown++;
+      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));if(ic)b.prepend(Studio.iconNode(ic));if(desc)b.title=desc;b.onclick=()=>{close();fn()};drop.append(b)}};
+    head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
+    head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')){close();fill();m.classList.add('open')}};
+    return m};
+  addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('#menubar .menu'))close()},true);
+  addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+  const press=id=>()=>$(id)&&$(id).click();
+  $('menus').append(
+    menu('File',()=>[['Save project',()=>saveProject(false),'Ctrl+S',null,'','save'],['Save project as…',()=>saveProject(true),'Ctrl+Shift+S'],['Open project…',press('openProj'),'Ctrl+O',null,'','open'],...recentItems(),null,['Open the plan editor',press('tbPlan'),'',null,'','plan'],null,['Start screen (recent projects and templates)',()=>Studio.home(),'',null,'','home']]),
+    menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
+    menu('View',[['Physics',press('phBtn')],['Walk',press('walkBtn')],['Fly camera',press('flyBtn')],['Reset view',press('frame'),'F'],null,['1.7 m person',press('figBtn')],['Painted trail',press('trailBtn')],['Fast orbit',press('draftBtn')],['Street preview',press('streetBtn')],null,['Screenshot',press('shotBtn')],['Turntable video',press('turnBtn')]]),
+    menu('Window',()=>dock.menu(toast)),
+    menu('Export',[['Get it into Unreal… (guided)',()=>makerWizard(),'',null,'Step by step: checks the buildings, exports the pack and lists the import steps with a tick for each.','wand'],null,['Export FBX pack…',press('all'),'',null,'','export'],['Selected building (.fbx)',press('one')],['Street (.zip)',press('streetExp')],null,['Send to terrain library…',press('toTerrain'),'',null,'Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites']]),
+    menu('Help',[['Help',()=>openHelp('start'),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard and mouse',()=>openHelp('keys'),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour',press('tourBtn')],['Unreal / SDK setup guide',()=>Studio.go('setup.html'),'',null,'','book'],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+  /* ----- start screen, recent projects, search, Problems, the guided export ----- */
+  function recentItems(){const r=Studio.recent.list().filter(e=>e.page==='maker').slice(0,6);if(!r.length)return[];
+    return[null,{head:'Recent projects'},...r.map(e=>[e.name||e.file,()=>openRecent(e.id),'',null,e.path||e.file||'','clock'])]}
+  async function openRecent(id){try{const r=await Studio.recent.load(id);await applyProject(await r.file.text(),r.file.name,r.path)}catch(e){toast(e.message||String(e))}}
+  // the menu bar: search and Preferences; the toolbar: the guided export
+  const sb=make('button','mbsearch');sb.type='button';sb.title='Search commands and settings (Ctrl+K)';sb.append(Studio.iconNode('search'),make('span','','Search commands and settings…'),make('kbd','','Ctrl+K'));sb.onclick=()=>Studio.openPalette();
+  const pb=make('button','mbicon');pb.type='button';pb.title='Preferences (Ctrl+,)';pb.append(Studio.iconNode('gear'));pb.onclick=()=>Studio.openPrefs();
+  $('doc').before(sb);$('doc').after(pb);
+  const wb=make('button','wizbtn');wb.id='wizBtn';wb.type='button';wb.title='Get it into Unreal: checks the buildings, exports the pack and shows the import steps one at a time';wb.append(Studio.iconNode('wand'),make('span','','Get it into Unreal'));wb.onclick=()=>makerWizard();$('all').after(wb);
+  // icons on the viewport toolbar; the tools and undo are icon-only like an engine viewport, with the key in the tooltip
+  const ICO={'#vtb [data-tool=select]':'cursor','#vtb [data-tool=move]':'move','#vtb [data-tool=rotate]':'rotate','#vtb [data-tool=paint]':'brush','#spc':'globe','#gsnap':'grid','#asnap':'angle','#undo':'undo','#redo':'redo','#phBtn':'physics','#figBtn':'person','#trailBtn':'trail','#shotBtn':'camera','#turnBtn':'video','#draftBtn':'bolt','#walkBtn':'walk','#flyBtn':'fly','#frame':'frame','#streetBtn':'road','#rand':'dice'};
+  const decorateAll=()=>Studio.decorate(ICO);decorateAll();
+  for(const s of['[data-tool=select]','[data-tool=move]','[data-tool=rotate]','[data-tool=paint]','#undo','#redo'])document.querySelectorAll('#vtb '+s).forEach(b=>b.classList.add('ico'));
+  new MutationObserver(decorateAll).observe($('vtb'),{childList:true,subtree:true,characterData:true});
+  Studio.tip('frame','F');Studio.tip('rand','R');
+  // Details says what to do when there is nothing to edit
+  const detEmpty=Studio.empty('Nothing to edit yet. Make buildings in the Building panel, or draw your own plan.',[['Randomise',()=>$('rand').click(),'dice'],['Plan editor',()=>$('tbPlan').click(),'plan'],['Start screen',()=>Studio.home(),'home']],'cube');
+  detEmpty.hidden=true;$('selInfo').after(detEmpty);
+  const si0=syncInsp;syncInsp=function(){si0();const none=!items.length;detEmpty.hidden=!none;$('selInfo').hidden=none;probs.soon(1500)};
+  /* the checks: heavy meshes, floating parts, floors without stairs, a building without a way in, rooms you cannot walk to */
+  const pickItem=i=>()=>{const it=items[i];if(!it)return;if(it.thumb)it.thumb.click();dock.show('viewport')};
+  const pickPieces=(i,ix)=>()=>{pickItem(i)();const it=items[i];if(!it||!it.pieces)return;it.sel=new Set(ix);syncInsp();show();dock.show('details')};
+  let floatMemo=null;
+  function floating(it){
+    if(floatMemo&&floatMemo.it===it&&floatMemo.pcs===it.pieces&&floatMemo.ver===it.ver)return floatMemo.res;
+    const P=it.pieces,n=P.length,B=new Float32Array(n*6),skip=new Uint8Array(n);let zmin=1e9;
+    for(let i=0;i<n;i++){const p=P[i];if(p.hide||p.kind==='marker'||p.deb){skip[i]=1;continue}const v=pieceVerts(p);let a=1e9,b=1e9,c=1e9,d=-1e9,e=-1e9,f=-1e9;
+      for(const q of v){if(q[0]<a)a=q[0];if(q[1]<b)b=q[1];if(q[2]<c)c=q[2];if(q[0]>d)d=q[0];if(q[1]>e)e=q[1];if(q[2]>f)f=q[2]}
+      B.set([a,b,c,d,e,f],i*6);if(c<zmin)zmin=c}
+    const T=.08,C=2,grid=new Map();
+    for(let i=0;i<n;i++){if(skip[i])continue;const o=i*6;for(let x=Math.floor((B[o]-T)/C);x<=Math.floor((B[o+3]+T)/C);x++)for(let y=Math.floor((B[o+1]-T)/C);y<=Math.floor((B[o+4]+T)/C);y++){const k=x*73856093^y*19349663;let l=grid.get(k);if(!l){l=[];grid.set(k,l)}l.push(i)}}
+    const touch=(i,j)=>{const a=i*6,b=j*6;return B[a]<=B[b+3]+T&&B[b]<=B[a+3]+T&&B[a+1]<=B[b+4]+T&&B[b+1]<=B[a+4]+T&&B[a+2]<=B[b+5]+T&&B[b+2]<=B[a+5]+T};
+    const mark=new Int32Array(n).fill(-1);let stamp=0;const seen=new Int32Array(n).fill(-1);
+    const near=(i,fn)=>{stamp++;const o=i*6;for(let x=Math.floor((B[o]-T)/C);x<=Math.floor((B[o+3]+T)/C);x++)for(let y=Math.floor((B[o+1]-T)/C);y<=Math.floor((B[o+4]+T)/C);y++){const l=grid.get(x*73856093^y*19349663);if(l)for(const j of l)if(j!==i&&seen[j]!==stamp){seen[j]=stamp;if(touch(i,j))fn(j)}}};
+    // everything joined to the ground, one piece touching the next
+    const q=[];for(let i=0;i<n;i++)if(!skip[i]&&B[i*6+2]<=zmin+.15){mark[i]=0;q.push(i)}
+    while(q.length){const i=q.pop();near(i,j=>{if(mark[j]<0){mark[j]=0;q.push(j)}})}
+    // what is left floats: group it into clusters
+    const groups=[];let g=1;
+    for(let i=0;i<n;i++){if(skip[i]||mark[i]>=0)continue;const ix=[i];mark[i]=g;for(let h=0;h<ix.length;h++)near(ix[h],j=>{if(mark[j]<0){mark[j]=g;ix.push(j)}});g++;
+      if(ix.every(k=>['light','decal','rebar'].includes(P[k].kind)))continue;
+      // pipes, lamps and shelves hung just under a ceiling or slab are fixed to it, even with a small gap
+      let a=1e9,b=1e9,c=1e9,d=-1e9,e=-1e9,f=-1e9;for(const k of ix){const o=k*6;a=Math.min(a,B[o]);b=Math.min(b,B[o+1]);c=Math.min(c,B[o+2]);d=Math.max(d,B[o+3]);e=Math.max(e,B[o+4]);f=Math.max(f,B[o+5])}
+      let hung=false;for(let x=Math.floor(a/C);x<=Math.floor(d/C)&&!hung;x++)for(let y=Math.floor(b/C);y<=Math.floor(e/C)&&!hung;y++){const l=grid.get(x*73856093^y*19349663);if(l)for(const j of l){if(mark[j]===g-1)continue;const o=j*6;if(B[o]<=d&&B[o+3]>=a&&B[o+1]<=e&&B[o+4]>=b&&B[o+2]>=f-.05&&B[o+2]<=f+.8){hung=true;break}}}
+      if(!hung)groups.push(ix)}
+    groups.sort((a,b)=>b.length-a.length);
+    floatMemo={it,pcs:P,ver:it.ver,res:groups};return groups}
+  function makerProblems(){
+    const out=[];if(!items.length)return out;
+    const kind=$('kind').value;
+    items.forEach((it,i)=>{if(!it.pieces)return;const c=triCount(it.pieces);
+      if(c.tris>150000)out.push({level:'warn',text:`${it.name} has ${c.tris.toLocaleString()} triangles, which is heavy for a game. Lower Detail, or tick Remove hidden faces when you export.`,go:pickItem(i)});
+      if(it.pieces.length>8000)out.push({level:'warn',text:`${it.name} has ${it.pieces.length.toLocaleString()} pieces. Exports and physics get slow; the Compiled mesh layout merges them.`,go:pickItem(i)})});
+    const it=items[selected];
+    if(it&&it.pieces&&!PHY.on&&it.pieces.length<=20000&&it.info&&it.info.style!=='street'&&kind!=='kit'){
+      // with no ceiling on the top deck, lights and fittings that hang from it float: one note, not a warning each
+      let G=floating(it);const noCeil=kind==='interior'&&CUS.plan&&!CUS.plan.ceiling;
+      if(noCeil){const top=((CUS.plan.floors||[]).length-1)*((it.info&&it.info.storey)||3),n0=G.length;G=G.filter(g=>Math.min(...g.slice(0,50).map(k=>it.pieces[k].z))<=top+1.8);
+        if(G.length<n0)out.push({level:'info',text:`${n0-G.length} light${n0-G.length>1?'s and fittings hang':' or fitting hangs'} from the top deck's ceiling, which is turned off. Tick Ceiling on the top deck if the level needs one.`,go:()=>{dock.show('building');Studio.reveal($('cCeil'))}})}
+      for(const grp of G.slice(0,4)){const p=it.pieces[grp[0]],what=[...new Set(grp.map(k=>it.pieces[k].kind||'piece'))].slice(0,3).join(', ');
+        out.push({level:'warn',text:`${grp.length} piece${grp.length>1?'s':''} (${what}) in ${it.name} float with nothing under them, about ${Studio.len(p.z,1)} up. Click to select ${grp.length>1?'them':'it'}.`,go:pickPieces(selected,grp)})}}
+    // plans drawn by hand
+    if((kind==='custom'||kind==='interior')&&CUS.plan){const pl=CUS.plan,F=pl.floors||[];
+      const openTo=['door','dbl','leaf','arch','bars'];
+      for(let f=1;f<F.length;f++){if(!(F[f].rooms||[]).length)continue;if(!(F[f-1].stairs||[]).length&&!(F[f].stairs||[]).length)out.push({level:'warn',text:`Floor ${f+1} has no stairs, ladder or hatch to it from floor ${f}.`,go:()=>{$('tbPlan').click()}})}
+      if(kind==='custom'&&F[0]&&(F[0].rooms||[]).length&&!(F[0].ops||[]).some(o=>openTo.includes(o.t)))out.push({level:'warn',text:'The ground floor has no door or archway, so there is no way in.',go:()=>{$('tbPlan').click()}});
+      if(F.some(fl=>(fl.rooms||[]).length>1)&&!F.some(fl=>(fl.ops||[]).some(o=>openTo.includes(o.t))))out.push({level:'warn',text:'None of the rooms have doors between them.',go:()=>{$('tbPlan').click()}})}
+    // walking routes: worked out on request, kept until the building changes
+    if(it&&it.info&&(it.info.rooms||[]).length>1){
+      if(walkFound&&walkFound.it===it&&walkFound.ver===it.ver&&walkFound.pcs===it.pieces){
+        if(walkFound.cut)out.push({level:'info',text:'The walking check stopped early: the building is very big. Rooms it did not reach may still be fine.'});
+        for(const r of walkFound.rooms.slice(0,12))out.push({level:'warn',text:`You cannot walk to ${r.id.replace(/_/g,' ')}${r.type?' ('+r.type+')':''} on floor ${r.floor} from ${walkFound.from}.`,go:pickItem(selected)});
+        if(walkFound.rooms.length>12)out.push({level:'warn',text:`And ${walkFound.rooms.length-12} more rooms.`});
+        if(!walkFound.rooms.length)out.push({level:'info',text:`Every room in ${it.name} can be walked to from ${walkFound.from}.`})}
+      else out.push({level:'info',text:'Walking routes have not been checked for this building yet.',fix:['Check',()=>checkWalk()]})}
+    if(PHY.on)out.push({level:'info',text:'Physics is running: the checks of the pieces wait until it stops.'});
+    return out}
+  // a flood fill with the walk-mode body: doors open, steps up to 45 cm, ladders and hatches climbable
+  async function walkRoutes(it,J){
+    const I=it.info,rooms=I.rooms.filter(r=>r.x1>r.x0&&r.y1>r.y0),keep=[WALK.grid,WALK.pcs];
+    const c0=WALK.cell;WALK.cell=1;walkBuild({pieces:it.pieces.filter(p=>!((p.kind==='door'||p.kind==='hatch'||p.dm)&&p.dm!=='lock'))});const G=WALK.grid,cell=1;WALK.cell=c0;WALK.grid=keep[0];WALK.pcs=keep[1];
+    let st=0;const near=(x,y,r,fn)=>{st++;for(let gx=Math.floor((x-r)/cell);gx<=Math.floor((x+r)/cell);gx++)for(let gy=Math.floor((y-r)/cell);gy<=Math.floor((y+r)/cell);gy++){const l=G.get(gx+','+gy);if(l)for(const b of l)if(b._st!==st){b._st=st;if(fn(b))return true}}return false};
+    const R=.26,H=1.7,D=.3;
+    const free=(x,y,f)=>!near(x,y,R+.05,b=>{if(b.z1<=f+WSTEP||b.z0>=f+H)return false;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c,qx=Math.max(Math.abs(lx)-b.hl,0),qy=Math.max(Math.abs(ly)-b.hd,0);return qx*qx+qy*qy<R*R});
+    const ground=(x,y,f)=>{let g=0;near(x,y,.05,b=>{if(b.z1>f+WSTEP||b.z1<=g)return false;const dx=x-b.x,dy=y-b.y,lx=dx*b.c+dy*b.s,ly=-dx*b.s+dy*b.c;if(Math.abs(lx)<=b.hl+.05&&Math.abs(ly)<=b.hd+.05)g=b.z1;return false});return g};
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of rooms){x0=Math.min(x0,r.x0);y0=Math.min(y0,r.y0);x1=Math.max(x1,r.x1);y1=Math.max(y1,r.y1)}x0-=4;y0-=4;x1+=4;y1+=4;
+    const mk=(I.markers||[]).find(m=>m.kind==='spawn'),outside=$('kind').value==='custom'&&!mk;
+    let sx,sy,sz,from;if(mk){sx=mk.x;sy=mk.y;sz=mk.z||0;from='the player start'}else if(outside){sx=x0+1;sy=(y0+y1)/2;sz=0;from='outside'}else{const r=rooms[0];sx=(r.x0+r.x1)/2;sy=(r.y0+r.y1)/2;sz=r.z0||0;from=r.id.replace(/_/g,' ')}
+    const storey=I.storey||3,ladders=(I.stairsL||[]).filter(s=>s.kind==='L'||s.kind==='H');
+    const seen=new Set(),qx=[],qy=[],qz=[],hit=new Set(),LIM=600000;let cut=false;
+    const push=(x,y,z)=>{const k=Math.round(x/D)+','+Math.round(y/D)+','+Math.round(z*4);if(seen.has(k))return;seen.add(k);qx.push(x);qy.push(y);qz.push(z)};
+    // start on the floor, not on a table: the feet are just above the floor, so furniture tops are out of reach
+    {const g=ground(sx,sy,sz+.05);let ok=free(sx,sy,g);if(!ok)for(let r=.3;r<4&&!ok;r+=.3)for(let a=0;a<16&&!ok;a++){const x=sx+Math.cos(a/16*6.283)*r,y=sy+Math.sin(a/16*6.283)*r,g2=ground(x,y,sz+.05);if(free(x,y,g2)){sx=x;sy=y;ok=true}}push(sx,sy,ground(sx,sy,sz+.05))}
+    const DIR=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+    for(let h=0;h<qx.length;h++){
+      if(h>=LIM){cut=true;break}
+      if((h&4095)===4095&&J)await J.step(null,`Walked to ${h.toLocaleString()} spots, found ${hit.size} of ${rooms.length} rooms`);
+      const x=qx[h],y=qy[h],z=qz[h];
+      for(let r=0;r<rooms.length;r++){if(hit.has(r))continue;const m=rooms[r];if(x>m.x0+.05&&x<m.x1-.05&&y>m.y0+.05&&y<m.y1-.05&&Math.abs(z-m.z0)<1.3)hit.add(r)}
+      if(hit.size===rooms.length)break;
+      for(const[dx,dy]of DIR){const nx=x+dx*D,ny=y+dy*D;if(nx<x0||nx>x1||ny<y0||ny>y1)continue;const g=ground(nx,ny,z);if(g<z-1.3)continue;if(dx&&dy&&!(free(x+dx*D,y,z)||free(x,y+dy*D,z)))continue;if(free(nx,ny,g))push(nx,ny,g)}
+      for(const L of ladders){if(Math.hypot(L.x-x,L.y-y)>1.4)continue;const zb=(L.floor-1)*storey;
+        for(const zt of[zb-storey,zb,zb+storey]){if(Math.abs(zt-z)<.6)continue;if(Math.abs(zt-z)>storey+.6)continue;
+          for(let a=0;a<12;a++){const ax=L.x+Math.cos(a/12*6.283)*.9,ay=L.y+Math.sin(a/12*6.283)*.9,g=ground(ax,ay,zt+.3);if(Math.abs(g-zt)<.5&&free(ax,ay,g))push(ax,ay,g)}}}}
+    return{rooms:rooms.filter((r,i)=>!hit.has(i)),from,cut,nodes:qx.length,start:[sx,sy,qz[0]]}}
+  async function checkWalk(){const it=items[selected];if(!it||!it.info||!(it.info.rooms||[]).length){toast('Walking routes are checked for custom buildings and interior levels, which have rooms.');return}
+    if(PHY.on)phStop(false);
+    const res=await Studio.task('Checking walking routes…',J=>walkRoutes(it,J));if(!res)return;
+    walkFound={it,ver:it.ver,pcs:it.pieces,...res};probs.run();dock.show('problems');
+    toast(res.rooms.length?`${res.rooms.length} room${res.rooms.length>1?'s':''} cannot be walked to. See Problems.`:'Every room can be walked to.')}
+  walkWanted=false;
+  window.makerChecks={run:()=>{probs.run();return probs.list},walk:()=>checkWalk(),routes:(it,J)=>walkRoutes(it,J),floating:it=>floating(it),wizard:()=>makerWizard(),template:k=>makerTemplate(k)};
+  /* the guided export: where it goes, checks, export, then the import steps with a tick for each */
+  const TARGETS={
+    ue:{title:'Unreal Engine 5 or 4',sub:'FBX pack with collision, LODs and a one-click import script',icon:'cube'},
+    sdk:{title:'Squad or Operation: Harsh Doorstop SDK',sub:'The same pack, imported into your mod in the SDK editor (Unreal 4)',icon:'flag'},
+    unity:{title:'Unity',sub:'FBX pack; Unity turns centimetres into metres for you',icon:'box'},
+    library:{title:'A map in the terrain tools',sub:'Saves the selected building where the terrain tools can place it',icon:'map'}};
+  const STEPS={
+    ue:[['Unzip the pack somewhere you can find it again.'],
+      ['Once per project: Edit > Plugins, search <b>Python</b>, tick <b>Python Editor Script Plugin</b> and restart the editor.'],
+      ['Tools > <b>Execute Python Script…</b> and pick <code>unreal_import.py</code> from the pack. Every building comes in under <code>/Game/BlockOut</code> with its collision and materials, in a row in the open level.'],
+      ['No Python? Content Browser > Import, pick the .fbx files in the Buildings folder, leave <b>Combine Meshes</b> off.'],
+      ['Optional: open a building\'s Static Mesh, LOD Settings > Import LOD Level, and pick its files in <code>LODs</code>.'],
+      ['Drop the 1.8 m mannequin next to a building to check the size, then File > <b>Save All</b>.']],
+    sdk:[['Unzip the pack somewhere you can find it again.'],
+      ['Open the SDK editor with your mod. Once: Edit > Plugins, search <b>Python</b>, tick <b>Python Editor Script Plugin</b> and restart. (Not every SDK build has it; then use the next step but one.)'],
+      ['Open <code>unreal_import.py</code> in a text editor and change <code>DEST = "/Game/BlockOut"</code> to your mod\'s content folder, for example <code>/MyMod/BlockOut</code>. Save it.'],
+      ['File > <b>Execute Python Script…</b> (or Tools > Execute Python Script) and pick <code>unreal_import.py</code>.'],
+      ['No Python? In your mod\'s content folder: Import, pick the .fbx files in Buildings, leave <b>Combine Meshes</b> off.'],
+      ['Place a building next to a soldier to check the size, then File > <b>Save All</b>.']],
+    unity:[['Unzip the pack.'],['Drag the <b>Buildings</b> folder into your project\'s Assets.'],['Select the models; in the Model tab leave <b>Generate Colliders</b> off and add a Mesh Collider where you need one (the UCX_ boxes are the collision shapes).'],['Drag the buildings into the scene and check the size against a 1.8 m capsule.']],
+    library:[['Open a terrain tool (Easy Red 2, Operation: Harsh Doorstop, Squad or Unreal).'],['Open the <b>content browser</b> there: the building is in the list with its name.'],['Drag it onto the map, or pick it for villages and sites so they use it.']]};
+  function makerWizard(){
+    if(!items.length){toast('Make something first: choose what to make in the Building panel.');return}
+    let last={};try{last=JSON.parse(localStorage.getItem('makerWizard')||'{}')}catch(e){}
+    const W=Studio.wizard('Get it into a game',[
+      {title:'Where it goes',draw(box,wiz){
+        box.insertAdjacentHTML('beforeend','<h3>Where do you want the buildings?</h3><p>This picks the right export and the right import steps.</p>');
+        const ch=make('div','st-wz-choice');for(const[k,t]of Object.entries(TARGETS)){const l=make('label',wiz.data.target===k?'on':'');const r=make('input');r.type='radio';r.name='wzT';r.checked=wiz.data.target===k;r.onchange=()=>{wiz.data.target=k;ch.querySelectorAll('label').forEach(x=>x.classList.toggle('on',x===l))};
+          const tx=make('div');tx.append(make('b','',t.title),make('small','',t.sub));l.append(r,Studio.iconNode(t.icon),tx);ch.append(l)}box.append(ch)},
+        go:wiz=>{if(!wiz.data.target){toast('Pick where the buildings go');return false}try{localStorage.setItem('makerWizard',JSON.stringify({target:wiz.data.target}))}catch(e){}return true}},
+      {title:'Check',draw(box,wiz){
+        const lib=wiz.data.target==='library',it=items[selected];
+        box.insertAdjacentHTML('beforeend','<h3>Checks</h3><p>Anything marked here is worth a look first. Click Fix or Show to go to it; the wizard waits.</p>');
+        const row=(lv,html,btn)=>{const r=make('div','st-wz-check '+lv);r.append(Studio.iconNode(lv==='ok'?'check':lv));const t=make('span','t');t.innerHTML=html;r.append(t);if(btn){const b=make('button','',btn[0]);b.type='button';b.onclick=btn[1];r.append(b)}box.append(r)};
+        if(lib){if(!it||!cur())row('error','Select one building first (not the street preview).');else row('ok',`It sends <b>${it.name}</b>, ${it.pieces.length.toLocaleString()} pieces.`)}
+        else{const n=items.length,pcs=items.reduce((a,x)=>a+(x.pieces?x.pieces.length:0),0);row('ok',`${n} ${n===1?'item':'items'}, ${pcs.toLocaleString()} pieces, sized in metres and exported in centimetres (Unreal units).`)}
+        probs.run();const P=probs.list.filter(p=>p.level!=='info');
+        if(!P.length)row('ok','No problems found.');
+        for(const p of P.slice(0,8))row(p.level,p.text,p.go?['Show',()=>{W.w.close();p.go()}]:null);
+        if(!lib){
+          const opt=make('div','st-wz-files');opt.style.whiteSpace='normal';opt.style.fontFamily='inherit';opt.style.color='#ccc';
+          const ms=$('optMesh').cloneNode(true);ms.id='';ms.value=$('optMesh').value;ms.onchange=()=>{$('optMesh').value=ms.value;$('optMesh').dispatchEvent(new Event('change',{bubbles:true}))};
+          const hg=make('input');hg.type='checkbox';hg.checked=$('optGeo').checked;hg.onchange=()=>{$('optGeo').checked=hg.checked;$('optGeo').dispatchEvent(new Event('change',{bubbles:true}))};
+          const l1=make('label');l1.append(make('span','','Mesh layout '),ms);const l2=make('label');l2.append(hg,make('span','',' Remove hidden faces (smaller meshes, collision unchanged)'));
+          l1.style.display=l2.style.display='flex';l1.style.gap=l2.style.gap='8px';l1.style.alignItems=l2.style.alignItems='center';l1.style.marginBottom='6px';
+          opt.append(l1,l2);box.append(make('h3','','Export settings'),opt)}
+        if(wiz.data.target==='ue'||wiz.data.target==='sdk')row('info','The import script needs Unreal\'s <b>Python Editor Script Plugin</b>. The steps at the end show how to turn it on; without it you import the FBX files by hand.')},
+        next:'Export'},
+      {title:'Export',async draw(box,wiz){
+        const t=wiz.data.target;box.insertAdjacentHTML('beforeend','<h3>Exporting</h3>');const msg=make('p','','Working…');box.append(msg);wiz.busy(true);
+        try{
+          if(t==='library'){const it=cur();if(!it){msg.textContent='Select one building first (not the street preview), then go back.';return}$('toTerrain').click();msg.textContent='Choose a name in the window that opened. The building is then in the content browser of every terrain tool.';wiz.data.done=true;return}
+          let mode='close',deb='big';try{const l=JSON.parse(localStorage.getItem('makerExport')||'{}');if(l.mat)mode=l.mat;if(l.deb)deb=l.deb}catch(e){}
+          PAL=paletteMap(items.map(it=>it.pieces),mode);DEBCOL=DEBCOLS[deb]||DEBCOLS.big;let blob=null;
+          try{blob=await Studio.task('Building the FBX pack…',()=>exportAllRun(items))}finally{PAL=null}
+          if(!blob){msg.textContent='Cancelled. Press Back and Export again when you are ready.';return}
+          const name=packFileName(),D=Studio.desk;let where='';
+          if(D&&D.saveFile){const r=await D.saveFile({name,data:await blob.arrayBuffer(),filters:[{name:'Zip file',extensions:['zip']}],export:true});if(!r){msg.textContent='Not saved. Press Back and Export again.';return}where=r.path}
+          else{download(blob,name);where='your Downloads folder (or where the browser asked)'}
+          wiz.data.done=true;msg.innerHTML='';msg.append('Saved ',make('b','',name),` (${(blob.size/1048576).toFixed(1)} MB) to `,make('code','',where),'.');
+          const f=make('div','st-wz-files');f.textContent=['Buildings/   one .fbx each, with UCX_ collision','LODs/        simpler copies','Gameplay/    rooms, doors, nav and collision lists (interiors)','unreal_import.py   the one-click import script','HOW TO IMPORT.txt'].join('\n');box.append(f)
+        }catch(e){if(!Studio.isCancel(e)){console.error(e);msg.textContent='The export did not work: '+((e&&e.message)||e)}}
+        finally{wiz.busy(false)}},
+        go:wiz=>{if(!wiz.data.done){toast('The export has not finished. Press Back, then Next to try again.');return false}return true},next:'Next: import steps'},
+      {title:'Import',draw(box,wiz){const t=wiz.data.target,key='studioWizard:maker:'+t;let ticks={};try{ticks=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+        box.insertAdjacentHTML('beforeend',`<h3>Now in ${TARGETS[t].title}</h3><p>Tick each step as you do it. The ticks are remembered for next time.</p>`);
+        const ol=make('ol','st-wz-steplist');STEPS[t].forEach(([html],i)=>{const li=make('li',ticks[i]?'done':''),tx=make('span','t');tx.innerHTML=html;const l=make('label'),c=make('input');c.type='checkbox';c.checked=!!ticks[i];
+          c.onchange=()=>{ticks[i]=c.checked;li.classList.toggle('done',c.checked);try{localStorage.setItem(key,JSON.stringify(ticks))}catch(e){}};l.append(c,'Done');li.append(tx,l);ol.append(li)});box.append(ol);
+        const more=make('p');more.innerHTML='More help: Help > <b>Unreal / SDK setup guide</b>.';box.append(more)},next:'Finish'}
+    ],{data:{target:last.target||''}});
+    return W}
+  /* the program around it: Ctrl+K, recent projects, the tab host */
+  Studio.init({page:'maker',busy:null,
+    title:()=>projTitle(),dirty:()=>false,
+    controls:()=>[$('pBuilding'),$('pDestruction'),$('pDetails'),$('pVariants'),$('vtb'),$('toolbar'),$('ptb')].filter(Boolean),
+    where:t=>{const p=t.closest('.dpanel,#vtb,#toolbar,#ptb');const nm={pBuilding:'Building',pDestruction:'Destruction',pDetails:'Details',pVariants:'Variants',vtb:'Viewport toolbar',toolbar:'Toolbar',ptb:'Plan editor'}[p&&p.id]||'';const h=t.closest('.accb');const cat=h&&h.previousElementSibling&&h.previousElementSibling.tagName==='H3'?h.previousElementSibling.textContent.trim():'';return[nm,cat].filter(Boolean).join(' › ')},
+    opens:p=>p.id==='plan'||p.id==='ptb'||p.classList.contains('prOff')||p.id==='insp',
+    reveal:t=>{const p=t.closest('.dpanel');if(p&&p.id){const id={pBuilding:'building',pDestruction:'destruction',pDetails:'details',pVariants:'variants'}[p.id];if(id)dock.show(id)}if(t.closest('#ptb')&&$('plan').style.display==='none')$('tbPlan').click();
+      const tab=t.closest('#ptb .g');if(tab&&tab.classList.contains('prOff')){const b=[...document.querySelectorAll('#ptb .prTab')].find(x=>tab.querySelector('b')&&x.textContent.trim()===tab.querySelector('b').textContent.trim());if(b)b.click()}
+      const acc=t.closest('.accb');if(acc&&acc.classList.contains('shut')&&acc.previousElementSibling)acc.previousElementSibling.click()},
+    help:()=>[...document.querySelectorAll('#helpBody section')].map(s=>[s.id,'Help: '+s.dataset.t,()=>openHelp(s.id.replace(/^h-/,''))]),
+    openFile:async(file,path)=>{await applyProject(await file.text(),file.name,path)},
+    template:async key=>makerTemplate(key),
+    save:()=>saveProject(false),saveAs:()=>saveProject(true),open:()=>$('openProj').click(),wizard:()=>makerWizard(),
+    undo:()=>$('undo').click(),redo:()=>$('redo').click(),
+    commands:[{id:'maker:wizard',label:'Get it into Unreal, Unity or the terrain tools (guided)',group:'Export',icon:'wand',run:()=>makerWizard()},
+      {id:'maker:walk',label:'Check walking routes (rooms you cannot get to)',group:'Problems',icon:'walk',run:()=>checkWalk()},
+      {id:'maker:problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}},
+      {id:'maker:save',label:'Save project',group:'File',icon:'save',keys:'Ctrl+S',run:()=>saveProject(false)}]});
+  // Ctrl+S, Ctrl+Shift+S and Ctrl+O, as in any program
+  addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();if(k==='s'){e.preventDefault();saveProject(e.shiftKey)}else if(k==='o'&&!e.shiftKey){e.preventDefault();$('openProj').click()}});
+  function makerTemplate(key){const[,what,arg]=String(key).split(':'),k=$('kind'),fire=el=>el.dispatchEvent(new Event('change',{bubbles:true}));
+    if(what==='buildings'){k.value='building';fire(k);if(arg&&$('style').querySelector(`option[value="${arg}"]`)){$('style').value=arg;fire($('style'))}$('count').value=8;fire($('count'));toast('Started from the '+(STYLES[arg]?STYLES[arg].label:'')+' buildings template')}
+    else if(what==='kit'){k.value='kit';fire(k);toast('Started from the modular kit template')}
+    else if(what==='interior'){k.value='interior';fire(k);const th=$('cTheme');if(th&&arg&&th.querySelector(`option[value="${arg}"]`)){th.value=arg;fire(th)}toast('Interior level: open the plan editor to draw rooms, or use its Auto floor plan')}
+    else if(what==='custom'){k.value='custom';fire(k);$('tbPlan').click()}
+    probs.soon(800)}
+  addEventListener('load',()=>setTimeout(()=>probs.run(),1200));
 })();
 </script>
 </body>

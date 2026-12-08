@@ -1,4 +1,14 @@
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
+window.__errs=window.__errs||[];
+(()=>{const add=m=>{__errs.push(new Date().toISOString().slice(11,19)+' '+String(m).slice(0,300));if(__errs.length>30)__errs.shift()};
+addEventListener('error',e=>add((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+(e.lineno||'')));
+addEventListener('unhandledrejection',e=>add('promise: '+((e.reason&&e.reason.message)||e.reason)));
+const ce=console.error;console.error=function(...a){try{add('console: '+a.map(x=>x&&x.message||String(x)).join(' '))}catch(e){}return ce.apply(console,a)};
+window.copyDiagnostics=async()=>{const t=['Terrain Tool Studio diagnostics','Page: '+location.pathname.split('/').pop(),'Browser: '+navigator.userAgent,'Window: '+innerWidth+'x'+innerHeight,'Recent errors:'].concat(__errs.length?__errs:['(none)']).join('\n');
+  let done=false;try{await navigator.clipboard.writeText(t);done=true}catch(e){}
+  const say=window.toastMsg||window.toast,m=done?'Diagnostics copied. Paste them into your message.':'Could not copy automatically.';
+  if(typeof say==='function')say(m);
+  if(!done){if(window.askText)askText('Copy this text and send it with your problem report:',t,{long:true,readOnly:true,only:true,ok:'Close'});else prompt('Copy this text and send it with your problem report:',t)}}})();
 (()=>{
 const S=window.STUDIO;
 const ICON={
@@ -12,7 +22,7 @@ const ICON={
   fhouse:'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',fvillage:'M2 12l5-4 5 4M3 11v8h8v-8M12 9l5-5 5 5M13 8v11h8V8',
   fbridge:'M2 9h20M4 9v11M20 9v11M4 17c3-9 13-9 16 0',ftrench:'M2 8h5v5h5V8h5v5h5M2 17h20',ffield:'M3 4h18v16H3zM3 11h10M13 4v16M13 14h8',
   fcity:'M3 21V9h6v12M9 21V3h7v18M16 21v-9h5v9M2 21h20M12 7h1M12 11h1M12 15h1',fforest:'M8 3l-5 8h3l-4 6h12l-4-6h3zM8 17v4M17 6l-3 5h2l-3 5h9l-3-5h2zM17 16v5',
-  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
+  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
   fbalance:'M12 4v17M7 21h10M4 7h16M4 7l-2 7h6zM20 7l-2 7h6z',flos:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
   plant:'M12 21v-9M12 12c-6 1-8-3-8-7 6 0 8 2 8 7zM12 14c5 1 8-2 8-6-6 0-8 2-8 6',unplant:'M5 19l9-14 6 5-6 9zM3 21h18M10 11l7 6',
   single:'M12 3l-6 9h4l-5 6h14l-5-6h4zM12 18v4',hedge:'M2 18c0-6 6-6 6-2 0-6 8-6 8 0 0-4 6-4 6 2z',
@@ -111,27 +121,40 @@ const ORDER=Object.keys(MODES);
 
 /* ----- build the frame ----- */
 const modeScroll=make('div',{className:'pscroll'}),modeTitle=make('span');
-const modePanel=make('section',{id:'modePanel',className:'panel'},make('div',{className:'ptitle'},make('i'),modeTitle),modeScroll);
+const modePanel=make('section',{id:'modePanel',className:'panel'},modeScroll);
 const pages={};
 for(const k of ORDER){pages[k]=make('div',{className:'page'},...MODES[k][2]);modeScroll.append(pages[k])}
 
 const help=make('div',{id:'help'},make('strong'),$('hint'));
+const nothing=Studio.empty('Pick a tool or click something in a view or the Outliner. Its settings appear here.',[['Sculpt',()=>showMode('sculpt',true),'mountain'],['Build',()=>showMode('build',true),'build'],['Select',()=>setTool('fsel'),'cursor']]);
 const brushBox=make('div',{id:'brushBox'},cat('Brush',[lineOf('radius'),lineOf('str'),lineOf('soft'),lineOf('target'),lineOf('step'),keys]));
 const plantBox=make('div',{id:'plantBox'},cat('Planting brush',paintBrush),cat('Brush settings',brushSet,false),cat('Plants in the view',plantShow,false));
 const featBox=make('div',{id:'featBox'},$('ffields'),$('fnote'));
 const find=make('input',{id:'find',type:'text',placeholder:'Search the outliner…'}),tree=make('div',{id:'tree'});
-const outliner=make('section',{id:'outliner',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Outliner'})),find,make('div',{className:'pscroll'},tree));
-const detailScroll=make('div',{className:'pscroll'},help,brushBox,plantBox,featBox);
-const details=make('section',{id:'details',className:'panel'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Details'})),detailScroll);
-const splitL=make('div',{className:'split'}),splitR=make('div',{className:'split'}),splitH=make('div',{className:'split h'});
-const rightPanel=make('section',{id:'rightPanel'},outliner,splitH,details);
+const outliner=make('section',{id:'outliner',className:'panel'},find,make('div',{className:'pscroll'},tree));
+const detailScroll=make('div',{className:'pscroll'},brushBox,plantBox,featBox,nothing);
+const details=make('section',{id:'details',className:'panel'},detailScroll);
 
 for(const[id,text]of[['v2','Top'],['v3','Perspective']])$(id).append(make('div',{className:'tag',textContent:text}));
 
 const toolbar=make('div',{id:'toolbar'}),menubar=make('div',{id:'menubar'});
-const status=make('footer',{id:'statusbar'},statusLine,$('info'));
-const frame=make('div',{id:'ue'},menubar,toolbar,make('div',{id:'body'},modePanel,splitL,main,splitR,rightPanel),status);
+const status=make('footer',{id:'statusbar'},help,statusLine,$('info'));
+const dockHost=make('div',{id:'body',className:'dk-root'});
+const frame=make('div',{id:'ue'},menubar,toolbar,dockHost,status);
 document.body.prepend(frame);
+/* ----- every panel can be docked anywhere, tabbed together or floated; the layout is remembered ----- */
+const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const probs=Studio.problems({check:()=>terrainProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Buildings, roads, spawns and export settings are checked as you work.'});
+const problemPanel=make('section',{id:'problemPanel',className:'panel'},probs.el);
+const dock=Dock.create(dockHost,{key:'terrain',main:'viewport',layout:LAYOUT,floatHost:frame,
+  panels:[{id:'modes',title:'Landscape',tip:'The tools and settings of the mode chosen in the toolbar',el:modePanel,home:'details',help:'mode'},
+    {id:'viewport',title:'Viewport',tip:'The top and perspective views',el:main,closable:false,help:'viewport'},
+    {id:'outliner',title:'Outliner',tip:'Everything placed on the map',el:outliner,home:'details',help:'outliner'},
+    {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'},
+    {id:'problems',title:'Problems',tip:'Things to fix before exporting: floating buildings, steep roads, spawns, export settings',el:problemPanel,home:'outliner',help:'problems'}],
+  presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner','problems'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
+    'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
+  help:k=>openHelp(k),onResize:()=>schedule()});
 
 const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
 const press=id=>()=>$(id)&&$(id).click();
@@ -144,22 +167,26 @@ const viewpick=make('div',{id:'viewpick'},...nav.querySelectorAll('[data-v]'));
 nav.remove();
 
 /* ----- menus ----- */
-const menu=(title,items,extra='')=>{const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
-  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of items){if(!it){if(shown)drop.append(make('hr'));continue}
+const menu=(title,items,extra='')=>{if(!/▾/.test(title))Studio.menuSource(title,items);const drop=make('div',{className:'drop'}),head=make('button',{type:'button',textContent:title}),m=make('div',{className:'menu '+extra},head,drop);
+  const fill=()=>{drop.textContent='';let pending=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
-    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:key||''}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));if(it[5])b.prepend(Studio.iconNode(it[5]));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};
+// your own shortcut from Preferences is shown in place of the built-in one
+const keyOf=(title,text,key)=>(Studio.prefs.keys||{})['m:'+title+'/'+String(text).replace(/^[✓\s]+/,'').replace(/…$/,'').trim()]||key||'';
 const close=()=>document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'));
 addEventListener('pointerdown',e=>{if(!e.target.closest||!e.target.closest('.menu'))close()},true);
 const item=(text,id,key)=>[text,press(id),key,id];
-const browser=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='index.html'};
-const maker=async()=>{try{await autosave()}catch(e){}unsaved=false;location.href='maker.html'};
+// in the tab host these open the start screen or another tab; on their own they go to that page
+const browser=async()=>{try{await autosave()}catch(e){}if(!Studio.host.hosted)unsaved=false;Studio.home()};
+const maker=async()=>{try{await autosave()}catch(e){}if(!Studio.host.hosted)unsaved=false;Studio.go('maker.html')};
+const GAME={er2:'Easy Red 2',ohd:'Harsh Doorstop',squad:'Squad',unreal:'Unreal'}[S.key]||'your game';
 const exportItem=(text,id,desc)=>[text,press(id),'',id,desc];
-const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
+const exportItems=[['Export window… (pick, see the size, save)',()=>exportWindow(),'',null,'Every export in one list. Shows how big the file will be before you save it.'],null,{head:(S.key==='er2'?'Buildings and walls':'Recommended for Unreal, Squad and Harsh Doorstop')},
   exportItem('Landscape pack (everything for Unreal)','uePack','One zip with the heightmap, colour picture, paint layers, plants and import notes. Use this with the Terrain Tool plugin.'),
   exportItem('Paste file for Unreal (buildings and walls)','fue','Text you paste into the Unreal viewport with Ctrl+V: blocks, walls, buildings and plants appear in place.'),
   exportItem('Unreal kit (buildings and walls)','fkit','Building and wall meshes plus a script that places them in an Unreal level.'),
@@ -178,6 +205,48 @@ const exportItems=[{head:(S.key==='er2'?'Buildings and walls':'Recommended for U
   exportItem('3D model (OBJ)','fobj','All buildings and walls as one 3D model for any 3D program.'),
   exportItem('Building list (CSV)','fcsv','A spreadsheet of every building with its position and size.'),
   null,['All export settings…',()=>showMode('export',true),'',null,'Folder names, picture sizes and other options for the exports above.']];
+
+/* ----- the Export window: every export in one list, with the real file size before saving ----- */
+// it runs the chosen export with the download caught, so the size shown is exact and Save writes the same files
+const catchExport=id=>new Promise(done=>{
+  const real=window.download,got=[];let last=Date.now(),start=Date.now();
+  window.download=(blob,name)=>{got.push({blob,name});last=Date.now()};
+  const busy=()=>{const b=document.getElementById('busy');return b&&b.style.display&&b.style.display!=='none'};
+  const finish=()=>{window.download=real;done(got)};
+  try{$(id).click()}catch(e){console.error(e);return finish()}
+  const tick=()=>{const now=Date.now();
+    if(busy())last=now;
+    if(got.length&&now-last>900)return finish();
+    if(!got.length&&!busy()&&now-start>3000)return finish();
+    if(now-start>240000)return finish();
+    setTimeout(tick,150)};
+  setTimeout(tick,150)});
+const sizeText=n=>n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';
+function exportWindow(){
+  close();const old=document.getElementById('xwin');if(old)old.remove();
+  const list=exportItems.filter(it=>Array.isArray(it)&&it[3]&&$(it[3]));
+  const cache=new Map();let pick=localStorage.getItem('studioExportPick');if(!list.some(it=>it[3]===pick))pick=list[0][3];
+  const back=make('div',{id:'xwin',style:'position:fixed;inset:0;background:#000b;z-index:100000;display:flex;align-items:center;justify-content:center'});
+  const box=make('div',{style:'background:#1c1c1c;border:1px solid #444;border-radius:6px;width:680px;max-height:86vh;display:flex;flex-direction:column;color:#ddd;box-shadow:0 12px 40px #000'});
+  const rows=make('div',{style:'overflow:auto;padding:6px 10px;flex:1'}),info=make('div',{style:'padding:10px 16px;border-top:1px solid #333;color:#9fd2ff;min-height:20px'});
+  const btn=(t,main)=>make('button',{type:'button',textContent:t,className:main?'main':'',style:'padding:6px 14px'});
+  const check=btn('Check size'),save=btn('Save…',true),cancel=btn('Close');
+  box.append(make('div',{style:'padding:14px 16px 4px'},make('h2',{textContent:'Export',style:'margin:0;font-size:16px;color:#fff'}),make('div',{textContent:'Pick what to export. Check size builds it once and shows exactly how big it is; Save then writes that same file.',style:'color:#999;margin-top:3px'})),rows,info,make('div',{style:'display:flex;gap:8px;justify-content:flex-end;padding:0 16px 14px'},cancel,check,save));
+  back.append(box);document.body.append(back);
+  const shown=()=>{const c=cache.get(pick);info.style.color='#9fd2ff';
+    info.textContent=c?(c.length?`Size: ${sizeText(c.reduce((n,f)=>n+f.blob.size,0))}${c.length>1?` in ${c.length} files`:''} (${c.map(f=>f.name).join(', ')})`:'Nothing was made: see the message it gave.'):'Size: not checked yet.'};
+  for(const it of list){const[text,,,id,desc]=it,r=make('label',{style:'display:flex;gap:10px;padding:7px 6px;border-radius:4px;cursor:pointer'});
+    const radio=make('input',{type:'radio',name:'xpick',checked:id===pick});radio.onchange=()=>{pick=id;localStorage.setItem('studioExportPick',id);shown()};
+    r.append(radio,make('div',{},make('div',{textContent:text,style:'color:#eee'}),make('div',{textContent:desc||'',style:'color:#8d8d8d;font-size:12px'})));rows.append(r)}
+  const run=async()=>{if(cache.has(pick))return cache.get(pick);info.style.color='#9fd2ff';info.textContent='Building it…';check.disabled=save.disabled=true;
+    try{const got=await catchExport(pick);cache.set(pick,got);return got}finally{check.disabled=save.disabled=false}};
+  check.onclick=async()=>{await run();shown()};
+  save.onclick=async()=>{const got=await run();shown();if(!got.length)return;
+    got.forEach((f,k)=>setTimeout(()=>window.download(f.blob,f.name),k*400));
+    info.textContent=`Saved ${got.map(f=>f.name).join(', ')} (${sizeText(got.reduce((n,f)=>n+f.blob.size,0))}).`};
+  cancel.onclick=()=>back.remove();back.addEventListener('pointerdown',e=>{if(e.target===back)back.remove()});
+  shown()}
+window.exportWindow=exportWindow;
 const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
@@ -185,17 +254,23 @@ sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
 const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
-  menu('File',[item('New map','newProj'),item('Open…','loadBtn'),item('Save','saveProj','Ctrl+S'),item('Save as…','saveAs','Ctrl+Shift+S'),null,item('Import heightmap image…','importImg'),null,['Save to content browser…',()=>saveToBrowser(false)],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover],['Building maker…',maker],['Main menu (choose another tool)',browser]]),
-  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z'],['Redo',()=>redo(),'Ctrl+Y'],['History…',openHistory],null,['Delete selected',()=>removeSelected(),'Del'],['Regenerate everything…',()=>regenerateAll()],['Look at selected',()=>look(),'F']]),
-  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset panel sizes',()=>{localStorage.removeItem('studioPanels');frame.removeAttribute('style');dispatchEvent(new Event('resize'));schedule()}]]),
-  menu('Export',exportItems),
-  menu('Help',[['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)]]));
+  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
+  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
+  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('Window',()=>dock.menu(m=>toastMsg(m))),
+  menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
+  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys'),'',null,'','keyboard'],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
+// the search box and preferences, at the right of the menu bar as in an engine editor
+const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
+const prefsBtn=make('button',{type:'button',className:'mbicon',title:'Preferences (Ctrl+,)',onclick:()=>Studio.openPrefs()});prefsBtn.innerHTML=Studio.icon('gear');
+menubar.append(searchBtn,prefsBtn);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
+const wizardBtn=make('button',{type:'button',className:'wizbtn',title:'Get it into '+GAME+': checks your map, exports the right files and shows the import steps',onclick:()=>exportWizard()});wizardBtn.innerHTML=Studio.icon('wand')+'<span>Get it into '+GAME+'</span>';
 toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
-  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help: how to set up Unreal or an SDK and use the exports',onclick:()=>open('setup.html')}));
+  iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,wizardBtn,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help for the panels, the controls and the guides',onclick:()=>openHelp(mode)}));
 const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
 $('pname').addEventListener('input',heading);
 
@@ -214,11 +289,12 @@ function showDetails(){
   const quiet={world:'Set the map size and how it is shown.',paint:'Change the rules on the left. The ground repaints as you go.',export:'Choose what to save on the left.'}[mode];
   help.querySelector('strong').textContent=quiet?MODES[mode][0]:picked&&tool==='fsel'?'Selected':TITLE[tool]||MODES[mode][0];
   off($('hint'),!!quiet);let q=help.querySelector('.quiet');if(!q){q=make('p',{className:'quiet'});help.append(q)}q.textContent=quiet||'';off(q,!quiet);
+  off(nothing,[brushBox,plantBox,featBox].some(b=>!b.classList.contains('off'))&&(!featBox.classList.contains('off')?featBox.textContent.trim().length>0:true));
 }
 function showMode(k,choosing){
   mode=k;
   for(const m of ORDER){pages[m].classList.toggle('on',m===k);modeButtons[m].classList.toggle('on',m===k)}
-  modeTitle.textContent=MODES[k][0];modeScroll.scrollTop=0;
+  modeTitle.textContent=MODES[k][0];modeScroll.scrollTop=0;dock.title('modes',MODES[k][0]);if(choosing)dock.show('modes');
   if(choosing){const want=k==='sculpt'?lastSculpt:k==='foliage'?lastPlant:toolMode(tool)===k?tool:'fsel';if(want!==tool){setTool(want);return}}
   showDetails();
 }
@@ -249,7 +325,8 @@ const GROUPS=[
   ['fields','Farmland',o=>(FIELD_PRESETS[o.preset]||{label:'Farmland'}).label],
   ['forests','Woodland',o=>FORESTS[o.preset].label],
   ['markers','Spawns and objectives',o=>o.name],
-  ['areas','Play boundaries',()=>'Boundary']];
+  ['areas','Play boundaries',()=>'Boundary'],
+  ['details','Street details',o=>o.owner?'City details':'Street details']];
 const opened=new Set(['cities','bases','markers']);
 function listOutliner(){
   const want=find.value.trim().toLowerCase(),out=[];
@@ -267,10 +344,10 @@ function listOutliner(){
       row.onclick=()=>choose(type,o);row.ondblclick=()=>{choose(type,o);look()};out.push(row)}
     if(named.length>shown.length)out.push(make('p',{textContent:`${named.length-shown.length} more. Use the search box.`}));
   }
-  if(!out.length)out.push(make('p',{textContent:want?'Nothing matches.':'Nothing placed yet. Roads, buildings, woods and markers you add are listed here.'}));
+  if(!out.length)out.push(want?make('p',{textContent:'Nothing matches.'}):Studio.empty('Nothing placed yet. Roads, villages, woods and markers you add are listed here.',[['Road',()=>setTool('froad'),'road'],['Village',()=>setTool('fvillage'),'build'],['Wood',()=>setTool('fforest'),'tree'],['Preset map',()=>Studio.reveal($('scenario')),'wand']],'list'));
   const at=tree.parentNode.scrollTop;tree.replaceChildren(...out);tree.parentNode.scrollTop=at;
 }
-let listing=0;const relist=()=>{if(!listing)listing=requestAnimationFrame(()=>{listing=0;listOutliner();showDetails();if(!session)renderEdit()})};
+let listing=0;const relist=()=>{if(!listing)listing=requestAnimationFrame(()=>{listing=0;listOutliner();showDetails();if(!session)renderEdit();probs.soon(1500)})};
 function choose(type,o){
   if(draft){draft=null}
   const m=type==='markers'||type==='areas'?'planning':'build';
@@ -306,7 +383,7 @@ addEventListener('keydown',e=>{
 // foliage.paintOn lists texture names the brush may plant on; empty means anywhere. It is saved with the project.
 const layerPick=make('div',{id:'layerPick'});
 const showWhere=btn('Show where the brush can paint',()=>{$('grow').click();showWhere.classList.toggle('on',showGrow)});
-const layerHelp=make('p');
+const layerHelp=make('p',{className:'keep'});
 const chosenLayers=()=>(foliage.paintOn||[]).filter(n=>paint.materials.some(m=>m.name===n));
 let gate=false,LW=new Float32Array(0),listedLayers='';
 function onLayers(gx,gy){
@@ -338,7 +415,7 @@ function renderLayers(force){
   const chip=(text,colour,on,fn)=>{const b=btn('',fn,{className:'layerchip'+(on?' on':'')});const i=make('i');if(colour)i.style.background=colour;else i.className='any';b.append(i,make('span',{textContent:text}));return b};
   layerPick.replaceChildren(chip('Any layer','',!want.length,()=>setLayers([])),
     ...all.map(n=>chip(n,swatch(n),want.includes(n),()=>setLayers(want.includes(n)?want.filter(o=>o!==n):[...want,n]))));
-  layerHelp.textContent=want.length?'The brush only plants on: '+want.join(', ')+'. This overrides each plant’s own ground filter.':'Click texture layers to keep the brush on them.';
+  layerHelp.textContent=want.length?'The brush only plants on: '+want.join(', ')+'.':'';
 }
 function swatch(name){const i=paint.materials.findIndex(m=>m.name===name),c=texCache[i]&&texCache[i].rgb;return c?`rgb(${c.map(Math.round).join()})`:'#666'}
 pages.foliage.insertBefore(cat('Paint only on these layers',[layerPick,layerHelp,make('div',{className:'row'},showWhere)]),pages.foliage.lastElementChild);
@@ -349,6 +426,7 @@ addEventListener('wheel',e=>{
   e.preventDefault();e.stopPropagation();$('radius').value=+$('radius').value+(e.deltaY>0?-25:25);labels();schedule();
 },{capture:true,passive:false});
 const toast=make('div',{id:'toast'});main.append(toast);let fading=0,before=0;
+window.toastMsg=m=>{toast.textContent=m;toast.classList.add('on');clearTimeout(fading);fading=setTimeout(()=>toast.classList.remove('on'),3500)};
 addEventListener('pointerdown',e=>{if(e.target.tagName==='CANVAS')before=foliage.plants.length},true);
 new MutationObserver(()=>{const text=$('plantNote').textContent;if(!text||mode!=='foliage')return;
   // while a stroke is going, count the whole stroke and not just the last dab of it
@@ -518,8 +596,8 @@ function draw3dLines(){
     for(const w of features.walls){if(w.base)continue;line(Ms(w.pts),picked(w)?'#ffdd55':'#ffd9a0aa',picked(w)?3:1);if(editing3)dots(w.pts,picked(w)?sel.point:-1)}
     if(sel&&sel.type==='rows')line(quadOf(sel.plot),'#ffdd55',3,null,true);
     if(sel&&(sel.type==='buildings'||sel.type==='bases')){line(corners(sel.o,.8),'#ffdd55',3,null,true)}
-    for(const[list,colour,dash]of[[features.cities,'#9fd0ff',[10,5]],[features.forests,'#b8f0a0',[6,4]]])
-      for(const f of list){line(Ms(f.pts),picked(f)?'#ffdd55':colour,picked(f)?3:1.5,dash,true);if(editing3)dots(f.pts,picked(f)?sel.point:-1)}
+    for(const[list,colour,dash]of[[features.cities,'#9fd0ff',[10,5]],[features.forests,'#b8f0a0',[6,4]],[features.details||[],'#ffb347',[3,4]]])
+      for(const f of list){line(Ms(f.pts),picked(f)?'#ffdd55':colour,picked(f)?3:1.5,dash,true);if(editing3&&!f.owner)dots(f.pts,picked(f)?sel.point:-1)}
   }
   if(opt.mark.show){
     for(const a of features.areas){line(Ms(a.pts),picked(a)?'#ffdd55':'#ff5a4c',picked(a)?3.5:2.5,[12,6],true);if(editing3)dots(a.pts,picked(a)?sel.point:-1)}
@@ -624,18 +702,60 @@ hints.fsel+=' Alt+drag a border or line to add a new point there.';
 // letting go of Alt must not jump to the window's own menu
 addEventListener('keyup',e=>{if(e.key==='Alt')e.preventDefault()});
 
-/* ----- resizable panels ----- */
-let sizes={};try{sizes=JSON.parse(localStorage.getItem('studioPanels'))||{}}catch(e){}
-const apply=()=>{for(const[k,v]of Object.entries(sizes))frame.style.setProperty('--'+k,v)};apply();
-const resizer=(handle,key,measure)=>{handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);
-  handle.onpointermove=ev=>{sizes[key]=measure(ev);apply();schedule()};
-  handle.onpointerup=()=>{handle.onpointermove=handle.onpointerup=null;try{localStorage.setItem('studioPanels',JSON.stringify(sizes))}catch(e){}dispatchEvent(new Event('resize'));schedule()}}};
-const px=(v,a,b)=>Math.round(Math.max(a,Math.min(b,v)))+'px';
-resizer(splitL,'left',e=>px(e.clientX,230,Math.min(480,innerWidth*.4)));
-resizer(splitR,'right',e=>px(innerWidth-e.clientX,260,Math.min(520,innerWidth*.4)));
-resizer(splitH,'out',e=>{const b=rightPanel.getBoundingClientRect();return px(e.clientY-b.top,90,b.height-150)});
-
+try{localStorage.removeItem('studioPanels')}catch(e){}
 old.remove();
+/* ----- the help page: the explanations that used to sit beside the controls ----- */
+const HELP={layout:[],viewport:[],outliner:[],details:[]};
+const taken=new Set();
+const movable=p=>!taken.has(p)&&!p.id&&!p.closest('#ffields,#editBox,.keep')&&!p.classList.contains('keep')&&!p.querySelector('input,select,button,textarea')&&p.textContent.trim().length>20;
+const gather=(key,title,nodes)=>{nodes=nodes.filter(n=>n&&!taken.has(n));if(!nodes.length)return;nodes.forEach(n=>{taken.add(n);n.remove()});(HELP[key]=HELP[key]||[]).push({title,nodes})};
+// a paragraph under a heading inside a category keeps that heading in the help page
+const headed=ps=>{const out=[],seen=new Set();for(const p of ps){let h=p.previousElementSibling;while(h&&h.tagName!=='H3')h=h.previousElementSibling;
+  if(h&&!seen.has(h)){seen.add(h);out.push(make('h4',{textContent:h.textContent}))}out.push(p)}return out};
+for(const k of ORDER)for(const c of pages[k].querySelectorAll('details.cat')){
+  const ps=[...c.querySelectorAll('p')].filter(movable);if(!ps.length)continue;
+  const sum=c.querySelector('summary');sum.title=ps.map(p=>p.textContent.trim()).join('\n\n');gather(k,sum.textContent.trim(),headed(ps))}
+gather('details','The brush',[keys,...[...brushBox.querySelectorAll('p')].filter(movable)]);
+gather('details','Foliage brush',[...plantBox.querySelectorAll('p')].filter(movable));
+gather('viewport','Using the mouse in the views',[...document.querySelectorAll('.view>.cap')]);
+gather('foliage','Paint only on these layers',[make('p',{textContent:'Click one or more texture layers to keep the foliage brush on them. Plants then go only where those layers are painted, and each plant\u2019s own ground filter is set aside; height, slope and water filters still apply. Show where the brush can paint colours the map green and red. Any layer turns it off. Erasing is not limited by layer.'})]);
+// a heading left with nothing under it goes, then a category left empty
+for(const k of ORDER)for(const h of pages[k].querySelectorAll('h3')){const n=h.nextElementSibling;if(!n||n.tagName==='H3')h.remove()}
+for(const k of ORDER)for(const c of pages[k].querySelectorAll('details.cat')){const b=c.querySelector(':scope>.body');if(b&&!b.children.length)c.remove()}
+const helpPage=make('div',{id:'helpPage'});document.body.append(helpPage);
+const para=t=>make('p',{textContent:t});
+const ownHelp={
+  layout:['Layout and windows',[
+    'Every panel has a tab at its top. Drag a tab onto the left, right, top or bottom part of another panel to dock it beside that panel. Drop it on the middle of a panel, or on its row of tabs, to join it as another tab. Drop it on the very edge of the window to dock it along that whole side, or anywhere outside the panels to float it in its own window, which you can move by its tab row and resize from the corner.',
+    'Drag the thin bars between panels to resize them. The × on a tab closes that panel; Window brings it back where it was. The layout is remembered for next time.',
+    'Window > Save layout as… keeps the current layout under a name, and the saved layouts are listed there to load again. Window > Reset to the default layout puts everything back. Export layouts to a file copies your layouts to another computer.',
+    'The ? at the right of a panel\u2019s tabs opens the part of this page about that panel. The line at the bottom of the window says what the tool in hand does.']],
+  viewport:['Viewport',['Split, Top view and 3D view in the toolbar choose which views show. Lines: on / off beside the Perspective label hides splines, outlines and markers in the 3D view. F looks at the selected thing.']],
+  outliner:['Outliner',['Everything you have placed is listed by kind. Click an entry to select it, double-click to look at it, and type in the search box to find something by name. edit all beside a group selects every one of that kind so a setting you change is copied to all of them.']],
+  details:['Details',['Shows the brush while sculpting or planting, and the settings of the selected road, building, wood, city or marker. Tick Update while dragging sliders to see changes as you drag.']],
+  problems:['Problems',['Lists things worth fixing before you export, and checks again a moment after every change: buildings floating above or sunk into the ground after sculpting, buildings under water, roads steeper than vehicles can climb, missing or too-close team spawns, objectives outside the play boundary, a missing map name and, for the SDKs, the content folder. Click a line to go to it; some lines have a button that fixes them. Warnings do not stop an export.']],
+  search:['Search and shortcuts',['Press Ctrl+K anywhere to search every command, menu item, setting and help topic. Type a few letters, such as river, export or brush size, then Enter. Recently used commands come first.','Edit > Preferences (Ctrl+,) sets the size of everything, the units for sizes, how often recovery copies are kept, where exports go in the desktop program, and your own keyboard shortcuts.']]};
+const sections=()=>['layout','search','viewport','outliner','details','problems',...ORDER].map(k=>[k,ownHelp[k]?ownHelp[k][0]:MODES[k][0]+' mode']);
+let helpBuilt=false;
+function buildHelp(){
+  const nav=make('nav'),body=make('div',{className:'hbody'});
+  for(const[k,title]of sections()){
+    const sec=make('section',{id:'help-'+k},make('h2',{textContent:title}));
+    if(ownHelp[k])sec.append(...ownHelp[k][1].map(para));
+    if(!ownHelp[k])sec.append(para(MODES[k][1]+'.'));
+    for(const g of HELP[k]||[]){sec.append(make('h3',{textContent:g.title}));for(const n of g.nodes){n.classList.remove('off');sec.append(n)}}
+    body.append(sec);
+    const a=make('button',{type:'button',textContent:title});a.onclick=()=>show(k);a.dataset.k=k;nav.append(a)}
+  nav.append(make('hr'),btn('Controls',()=>{closeHelp();controls()}),btn('User guide',()=>open(S.guide)),btn('Unreal / SDK setup guide',()=>open('setup.html')));
+  const shut=btn('Close',()=>closeHelp(),{className:'main'});
+  helpPage.append(make('div',{className:'hwin'},make('div',{className:'ptitle'},make('i'),make('span',{textContent:'Help'}),make('span',{className:'space'}),shut),make('div',{className:'hmain'},nav,body)));
+  const show=k=>{const t=$('help-'+k);if(t)body.scrollTop=t.offsetTop-body.offsetTop-6;nav.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k))};
+  helpPage.show=show;helpBuilt=true}
+function openHelp(k){if(!helpBuilt)buildHelp();helpPage.classList.add('on');helpPage.show(k==='mode'?mode:k||mode)}
+function closeHelp(){helpPage.classList.remove('on')}
+helpPage.onpointerdown=e=>{if(e.target===helpPage)closeHelp()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&helpPage.classList.contains('on')){closeHelp();e.stopImmediatePropagation()}},true);
+window.openHelp=openHelp;
 if(foliage.types.length)renderPalette();
 showMode(toolMode(tool)||'build',false);setTool(tool);heading();relist();
 window.studio={showMode,look,choose,get mode(){return mode}};
@@ -656,16 +776,16 @@ function openHistory(){
 }
 // a copy of the map is kept every few minutes, so a bad change or crash can be wound back further than the last autosave
 const plainAutosave=autosave;let lastKeep=0;
-const KEEPS=5,keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
+const keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
 autosave=async function(){
   await plainAutosave();
-  if(editing||Date.now()-lastKeep<120000)return;
+  if(editing||Date.now()-lastKeep<(+Studio.pref('keepMin')||2)*60000)return;
   lastKeep=Date.now();
   try{
     const all=keeps(),n=all.length?Math.max(...all.map(a=>a.n))+1:1;
     await request((await store('readwrite')).put({blob:projectBlob(),unsaved},'keep'+n));
     all.push({n,t:Date.now(),name:$('pname').value});
-    while(all.length>KEEPS){const old=all.shift();await request((await store('readwrite')).delete('keep'+old.n))}
+    while(all.length>(+Studio.pref('keepCount')||5)){const old=all.shift();await request((await store('readwrite')).delete('keep'+old.n))}
     localStorage.setItem('studioKeeps-'+S.key,JSON.stringify(all));
   }catch(e){}
 };
@@ -688,9 +808,9 @@ const curKey='studioCurAsset-'+S.key;
 function assetThumb(){try{let best=null;for(const c of document.querySelectorAll('canvas')){if(!c.width||c.offsetParent===null)continue;if(!best||c.width*c.height>best.width*best.height)best=c}if(!best)return'';const o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/best.width,120/best.height);g.drawImage(best,(192-best.width*k)/2,(120-best.height*k)/2,best.width*k,best.height*k);return o.toDataURL('image/jpeg',.6)}catch(e){return''}}
 async function saveToBrowser(asNew){
   const L=lib(),F=libFolders();let id=!asNew&&localStorage.getItem(curKey);const old=id&&L[id];const name0=$('pname').value||'My terrain';
-  let name=old?old.name:prompt('Name this terrain in the content browser',name0);if(!name)return;
+  let name=old?old.name:await askText('Name this terrain in the content browser',name0);if(!name)return;
   let folder=old?old.folder||'':null;
-  if(folder===null){const f=prompt('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Squad/Maps'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/')}
+  if(folder===null){const f=await askText('Save in which folder? Leave blank for the top level. Use / for sub-folders, for example Squad/Maps'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/')}
   try{const blob=projectBlob();id=old?id:'t'+Date.now().toString(36);await assetPut(id,blob);
     const L2=lib();L2[id]={id,name,kind:'terrain',folder,edition:S.key,thumb:assetThumb(),ver:((old&&old.ver)||0)+1,date:Date.now(),size:blob.size};localStorage.setItem(LIB,JSON.stringify(L2));
     let acc='';const F2=libFolders();for(const seg of folder.split('/').filter(Boolean)){acc=acc?acc+'/'+seg:seg;if(!F2.includes(acc))F2.push(acc)}localStorage.setItem(LIBF,JSON.stringify(F2));localStorage.setItem(curKey,id);
@@ -699,5 +819,201 @@ async function saveToBrowser(asNew){
 async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)throw new Error('missing');loading=true;try{await openProject(blob)}finally{loading=false}localStorage.setItem(curKey,id);unsaved=false;status('Opened "'+(lib()[id]||{}).name+'" from the content browser.')}catch(e){alert('That terrain could not be opened from the content browser.')}}
 function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
   listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
-addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;localStorage.removeItem('studioOpenAsset');const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key)await openFromBrowser(id)},1600));
+addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');await openFromBrowser(id)}},1600));
+// a map opened from the Building Maker while this tool is already open in another tab
+addEventListener('storage',e=>{if(e.key!=='studioOpenAsset'||!e.newValue)return;const a=lib()[e.newValue];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');openFromBrowser(e.newValue)}});
+
+/* ===== Studio kit: Problems, recent projects, desktop files, templates, the guided export, search ===== */
+const desk=Studio.desk,EXT=S.key==='er2'?'er2terrain':'ohdterrain';
+let deskPath=null,openingPath=null;
+$('pname').addEventListener('input',()=>{deskPath=null});
+const isProject=name=>/\.(er2|ohd)terrain$/i.test(name||'');
+// a project saved or opened goes on the start screen's recent list, with a small picture of the map
+function rememberProject(path,name,blob){
+  try{Studio.recent.add({page:S.key,kind:'terrain',label:S.label,name:$('pname').value||'My terrain',file:name,path:path||'',thumb:assetThumb()},path&&desk?null:(blob||projectBlob()))}catch(e){console.error(e)}}
+function recentItems(){
+  const list=Studio.recent.list().filter(e=>e.page===S.key).slice(0,6);if(!list.length)return[];
+  return[{head:'Recent'},...list.map(e=>[e.name+(e.file?'  ·  '+e.file:''),()=>openRecentHere(e.id),'',null,(e.path||'Kept in the program')+' · '+ago(e.when),'clock'])]}
+async function openRecentHere(id){try{const r=await Studio.recent.load(id);await openFileHere(r.file,r.path)}catch(e){alert(e.message||String(e))}}
+async function openFileHere(file,path){
+  if(isProject(file.name)&&!replaceOk())return false;
+  openingPath=path||null;
+  try{return await loadFile(file)}finally{openingPath=null}}
+const plainLoadFile=loadFile;
+loadFile=async function(f){
+  const path=openingPath,ok=await plainLoadFile(f);
+  if(ok&&isProject(f.name)){handle=null;deskPath=path;setTimeout(()=>rememberProject(path,f.name,path&&desk?null:f),400)}
+  return ok};
+if(desk&&desk.saveFile){
+  // the desktop program saves straight to the file on disk, so Save writes the same file again and the path is remembered
+  save=async function(asNew){
+    const blob=projectBlob(),r=await desk.saveFile({path:asNew?null:deskPath,name:fileName()+'.'+EXT,data:await blob.arrayBuffer(),filters:[{name:'Terrain project',extensions:[EXT]}]});
+    if(!r)return;deskPath=r.path;handle=null;saved(`Saved ${r.name}.`);rememberProject(r.path,r.name)};
+  $('loadBtn').onclick=async()=>{
+    if(!replaceOk())return;
+    const r=await desk.openFile({filters:[{name:'Terrain project or height image',extensions:['er2terrain','ohdterrain','png','jpg','jpeg']}]});
+    if(r){openingPath=r.path;try{await loadFile(new File([r.data],r.name))}finally{openingPath=null}}};
+}else{
+  const plainSave=save;
+  save=async function(asNew){await plainSave(asNew);if(!unsaved)rememberProject('',(handle&&handle.name)||fileName()+'.'+EXT)}}
+
+/* ----- the Problems panel: what to fix before exporting ----- */
+function terrainProblems(){
+  const out=[],m=mapM(),mh=maxH(),wl=+$('water').value*mh,at=(x,y)=>heightAtM(x,y)*mh;
+  const pick=(type,o)=>()=>{choose(type,o);look()};
+  const air=[],sunk=[],wet=[];
+  for(const b of features.buildings){
+    const z=(b.z??heightAtM(b.u*m,b.v*m))*mh;let lo=1e9,hi=-1e9;
+    for(const[x,y]of corners(b)){const g=at(x,y);if(g<lo)lo=g;if(g>hi)hi=g}
+    if(z-lo>3)air.push([b,z-lo]);else if(hi-z>3)sunk.push([b,hi-z]);
+    if(wl>0&&z<wl-.5)wet.push([b,wl-z])}
+  const worst=list=>list.sort((a,b)=>b[1]-a[1])[0];
+  if(air.length){const[b,d]=worst(air);out.push({level:'warn',text:air.length===1?`A building stands ${Studio.len(d)} above the ground at one corner. Click to go to it, then Regenerate or move it so it settles.`:`${air.length} buildings stand more than ${Studio.len(3,0)} above the ground at a corner (the worst ${Studio.len(d)}). Click to go to the worst one.`,go:pick('buildings',b)})}
+  if(sunk.length){const[b,d]=worst(sunk);out.push({level:'warn',text:sunk.length===1?`A building is sunk ${Studio.len(d)} into the ground at one corner.`:`${sunk.length} buildings are sunk more than ${Studio.len(3,0)} into the ground at a corner (the worst ${Studio.len(d)}).`,go:pick('buildings',b)})}
+  if(wet.length){const[b]=worst(wet);out.push({level:'warn',text:`${wet.length} building${wet.length>1?'s are':' is'} below the water level.`,go:pick('buildings',b)})}
+  const steep=[];
+  for(const p of features.paths){
+    if(!['road','track'].includes(p.kind)||p.pts.length<2||(typeof isDug==='function'&&isDug(p)))continue;
+    const line=spline(p.pts,10);let g=0;
+    for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d<4)continue;g=Math.max(g,Math.abs(at(b[0],b[1])-at(a[0],a[1]))/d)}
+    if(g>.2)steep.push([p,g])}
+  steep.sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([p,g])=>out.push({level:'warn',text:`${PATHS[p.kind].label} with a ${Math.round(g*100)}% slope, steeper than most vehicles can climb. Tick Shape the terrain on it, or lower the hill.`,go:pick('paths',p)}));
+  if(steep.length>3)out.push({level:'warn',text:`${steep.length-3} more steep roads or tracks.`});
+  const marks=features.markers,team=n=>marks.filter(k=>k.kind==='spawn'+n);
+  if(marks.length&&S.key!=='er2')for(const n of[1,2])if(!team(n).length)out.push({level:'warn',text:`There is no Team ${n} spawn yet. Planning > Spawns / objectives places one.`,go:()=>setTool('fmark')});
+  for(const a of team(1))for(const b of team(2)){const d=Math.hypot(a.u-b.u,a.v-b.v)*m;if(d<250)out.push({level:'warn',text:`The team spawns are only ${Studio.len(d,0)} apart.`,go:pick('markers',a)})}
+  for(const k of marks){if(k.u<0||k.u>1||k.v<0||k.v>1)out.push({level:'error',text:`${k.name||MARKS[k.kind].label} is outside the map.`,go:pick('markers',k)});else if(wl>0&&at(k.u*m,k.v*m)<wl)out.push({level:'warn',text:`${k.name||MARKS[k.kind].label} is under water.`,go:pick('markers',k)})}
+  if(features.areas.length){const polys=features.areas.map(a=>a.pts.map(q=>[q[0]*m,q[1]*m]));
+    for(const k of marks)if(k.kind!=='point'&&!polys.some(P=>inPoly([k.u*m,k.v*m],P)))out.push({level:'warn',text:`${k.name||MARKS[k.kind].label} is outside the play boundary.`,go:pick('markers',k)})}
+  const np=foliage.plants.length;if(np>250000)out.push({level:'warn',text:`${np.toLocaleString()} painted plants: exports and the engine will be slow. Lower the density or erase some.`,go:()=>showMode('foliage',true)});
+  if(/^(ohd|squad)$/.test(S.key)&&typeof contentFolder==='function'&&contentFolder()==='/Game/TerrainToolBlockout')out.push({level:'info',text:'The Unreal content folder is still the default. For an SDK mod set it to a folder inside your mod, or the files are not packaged.',fix:['Change it',()=>Studio.reveal($('ueFolder'))]});
+  const nm=$('pname').value.trim();if(!nm||nm==='My terrain')out.push({level:'info',text:'The map has no name of its own yet, so exports are called '+fileName()+'.',fix:['Name it',()=>Studio.reveal($('pname'))]});
+  if(unsaved&&hasFeatures())out.push({level:'info',text:'Changes are kept in the program but not yet saved to a file.',fix:['Save',()=>save(false)]});
+  const rank={error:0,warn:1,info:2};return out.sort((a,b)=>rank[a.level]-rank[b.level])}
+for(const id of['water','maxH','mapSize','pname','ueFolder'])if($(id))$(id).addEventListener('change',()=>probs.soon(600));
+setTimeout(()=>probs.run(),2500);
+
+/* ----- progress with Cancel for exports ----- */
+// the export runs as before; Cancel stops the packing and nothing is saved
+let exporting=null;
+const guarded=(title,run)=>Studio.task(title,async j=>{
+  const real=window.download,was=exporting;exporting=j;window.download=(...a)=>{if(!j.cancelled)real(...a)};
+  try{await run();j.check()}finally{window.download=real;exporting=was}});
+if(typeof slow==='function'){const plainSlow=slow;slow=work=>guarded('Exporting…',()=>plainSlow(work))}
+const plainEngine=engineExport;engineExport=(work,name)=>guarded('Exporting '+name+'…',()=>plainEngine(work,name));
+// an export stopped with Cancel is not reported as failed
+const plainAlert=window.alert;window.alert=function(m){if(exporting&&exporting.cancelled&&/^Export failed/.test(String(m)))return;return plainAlert.call(window,m)};
+
+/* ----- preset maps as templates from the start screen ----- */
+async function useTemplate(key){
+  if(typeof SCENARIOS==='undefined'||!SCENARIOS[key])return;
+  if(!replaceOk())return;
+  handle=null;deskPath=null;$('pname').value=SCENARIOS[key].label;heading();
+  $('seed').value=1+Math.floor(Math.random()*99999);$('scenario').value=key;
+  busy(()=>{buildScenario(key);undoStack=[];touch();relist()});
+  toastMsg('Made a new map from the '+SCENARIOS[key].label+' preset. Save it to keep it as a file.')}
+
+/* ----- Get it into your game: checks, export, then the import steps ----- */
+function exportWizard(){
+  close();const T=[];
+  if(S.key==='er2')T.push(['er2','Easy Red 2','The in-game map editor: the heightmap, plus pictures to plan with.','map']);
+  if(S.key==='ohd')T.push(['ohd','Harsh Doorstop SDK','Unreal 4.25 with the OHD mod kit: landscape, layers, plants and block-outs.','cube']);
+  if(S.key==='squad')T.push(['squad','Squad SDK','The Squad SDK: landscape, layers, plants and block-outs.','cube']);
+  if($('uePack'))T.push(['ue5','Unreal Engine 5','Any UE5 project.','cube'],['ue4','Unreal Engine 4','Any UE 4.25 to 4.27 project.','cube']);
+  const memo=Studio.store.get('studioWizard:'+S.key,{});
+  const data={target:T.some(t=>t[0]===memo.target)?memo.target:T[0][0],files:[],done:memo.done||{}};
+  const unreal=()=>data.target!=='er2',sdk=()=>/^(ohd|squad)$/.test(data.target),tname=()=>T.find(t=>t[0]===data.target)[1];
+  const keep=()=>Studio.store.set('studioWizard:'+S.key,{target:data.target,done:data.done});
+  const P=(t,cls)=>make('p',{textContent:t,className:cls||''});
+  const OUTS=()=>unreal()?[['uePack','Landscape pack (heightmap, colours, paint layers, plants, notes)',true],['fue','Paste file for buildings, walls and block-out plants',pieces().length>0],['fkit','Unreal kit (shared building meshes you can swap later)',false]]
+    :[['exportGame','Heightmap for the ER2 editor',true],['png16','16-bit PNG for ER2 (experimental, more height steps)',false],['ovSave','Overview map with grid squares (to plan by)',hasFeatures()],['colorMap','Albedo colour picture',false]];
+  const picked=new Set();
+  Studio.wizard('Get it into '+GAME,[
+    {title:'Where it goes',draw(box){
+      box.append(make('h3',{textContent:'Where is this map going?'}),P('Pick the game or engine. The next steps check the map for it, export the right files, then list the import steps.'));
+      const grid=make('div',{className:'st-wz-choice'});
+      for(const[k,label,desc,ic]of T){const l=make('label',{className:k===data.target?'on':''}),r=make('input',{type:'radio',name:'wzT',checked:k===data.target});
+        r.onchange=()=>{data.target=k;keep();grid.querySelectorAll('label').forEach(x=>x.classList.toggle('on',x===l))};
+        const i=Studio.iconNode(ic);l.append(r,make('div',{},make('b',{textContent:label}),make('small',{textContent:desc})),i);grid.append(l)}
+      box.append(grid)}},
+    {title:'Check',async draw(box,wiz){
+      box.append(make('h3',{textContent:'Checking the map for '+tname()}));const list=make('div');box.append(list);
+      const row=(level,text,fix)=>{const r=make('div',{className:'st-wz-check '+level});r.append(Studio.iconNode(level==='ok'?'check':level),make('span',{className:'t',textContent:text}));
+        if(fix){const b=make('button',{type:'button',textContent:fix[0]});b.onclick=()=>fix[1]();r.append(b)}list.append(r)};
+      const nm=$('pname').value.trim();
+      if(!nm||nm==='My terrain')row('warn','The map has no name of its own, so the files will be called '+fileName()+'.',['Name it',()=>{wiz.w.close();Studio.reveal($('pname'))}]);else row('ok','Map name: '+nm+'. Files start with '+fileName()+'.');
+      if(unreal()){const R=exportSize(),mpp=mapM()/(R-1);row(Math.abs(mpp-1)<.03?'ok':'info',`Landscape ${R} × ${R} pixels for a ${mapM()} m map (${mpp.toFixed(2)} m per pixel). import_settings.txt carries the scale.`);
+        const cf=typeof contentFolder==='function'?contentFolder():'';
+        if(sdk()&&cf==='/Game/TerrainToolBlockout')row('warn','The Unreal content folder is the default ('+cf+'). For an SDK mod it must be inside your mod’s folder, or the files are not packaged.',['Change it',()=>{wiz.w.close();Studio.reveal($('ueFolder'))}]);else if(cf)row('ok','Unreal content folder: '+cf);
+        if(desk&&desk.pluginInfo){let pi={};try{pi=await desk.pluginInfo()||{}}catch(e){}
+          if(pi.python||pi.native)row('ok','Unreal plugin installed'+(pi.python?' in '+pi.python:'')+(pi.native?' (native plugin built for '+pi.native+')':'')+'.');
+          else row('warn','The Unreal plugin is not installed yet. It brings in the colours, paint layers and plants for you.',['Install…',()=>desk.installPlugin()])}
+        else row('info','The Unreal plugin is installed from the desktop program (Studio > Install Unreal plugin). It brings in the colours, paint layers and plants.')}
+      else row('info','Importing into Easy Red 2 has not been checked in the game yet. Buildings, walls and plants cannot go into its map editor: only the ground does.');
+      probs.run();const pl=probs.list.filter(p=>p.level!=='info');
+      if(pl.length)row(pl.some(p=>p.level==='error')?'error':'warn',`${pl.length} thing${pl.length>1?'s':''} in the Problems panel: ${pl.slice(0,2).map(p=>p.text).join(' ')}`,['Show them',()=>{wiz.w.close();dock.show('problems')}]);else row('ok','No problems found in the map.');
+      const np=foliage.plants.length;if(unreal()&&np)row('ok',np.toLocaleString()+' painted plants'+(data.target==='ohd'?'. In Unreal 4.25 real Foliage-tool plants need the native plugin; without it they come in as one instanced actor per plant type.':'.'));
+      if(unsaved)row('info','The map is not saved to a file yet. Save it too, so you can change it later.',['Save',()=>save(false)])}},
+    {title:'Export',next:'Export',draw(box){
+      box.append(make('h3',{textContent:'What to export'}),P(desk&&Studio.pref('exportDir')&&!Studio.pref('exportAsk')?'The files go into '+Studio.pref('exportDir')+'.':'You choose where each file goes, or it goes to your Downloads folder.'));
+      picked.clear();for(const[id,label,on]of OUTS()){if(!$(id))continue;const c=make('input',{type:'checkbox',checked:on});if(on)picked.add(id);c.onchange=()=>c.checked?picked.add(id):picked.delete(id);
+        box.append(make('label',{className:'st-wz-check info',style:'cursor:pointer'},c,make('span',{className:'t',textContent:label})))}
+      if(data.files.length)box.append(P('Exported last time: '+data.files.map(f=>f.name).join(', ')))},
+      async go(wiz){
+        if(!picked.size){toastMsg('Tick at least one thing to export.');return false}
+        data.files=[];const ids=[...picked],stage=wiz.w.body.querySelector('.st-wz-body');const line=P('','');stage.append(line);
+        for(let i=0;i<ids.length;i++){line.textContent=`Making ${i+1} of ${ids.length}…`;const got=await catchExport(ids[i]);
+          for(const f of got)data.files.push({name:f.name,size:f.blob.size,blob:f.blob})}
+        if(!data.files.length){toastMsg('Nothing was made: see the message it gave.');return false}
+        data.files.forEach((f,k)=>setTimeout(()=>window.download(f.blob,f.name),k*400));return true}},
+    {title:'Import into '+(T.length>1?'the game':GAME),next:'Done',draw(box){
+      const names=data.files.map(f=>`${f.name}  (${sizeText(f.size)})`).join('\n');
+      box.append(make('h3',{textContent:'Saved. Now in '+tname()+':'}));if(names)box.append(make('div',{className:'st-wz-files',textContent:names}));
+      const zipName=(data.files.find(f=>/\.zip$/.test(f.name))||{}).name||'the landscape pack zip',paste=(data.files.find(f=>/paste/i.test(f.name))||{}).name,kit=data.files.find(f=>/kit/i.test(f.name));
+      const R=exportSize(),half=Math.round(mapM()*50),steps=[];
+      if(unreal()){
+        steps.push(['Install the Unreal plugin (once)','In this program use Studio > Install Unreal plugin… and choose your '+(sdk()?'SDK':'engine or project')+' folder. In Unreal, Edit > Plugins: tick <b>Terrain Tool Studio</b> and <b>Python Editor Script Plugin</b>, then restart.',desk&&desk.installPlugin?['Install now',()=>desk.installPlugin()]:null]);
+        steps.push(['Unzip the pack','Unzip <code>'+zipName+'</code> somewhere easy, such as your Desktop. Keep the files together.']);
+        if(sdk())steps.push(['Make your content folder','In the Content Browser make the folder <code>'+(typeof contentFolder==='function'?contentFolder():'/Game/YourMod')+'</code> inside your mod, if it is not there yet.']);
+        steps.push(['Import the landscape','Landscape mode (Shift+2) > New Landscape > Import from File, and pick <code>heightmap_'+R+'.r16</code>. Type in the numbers from <code>import_settings.txt</code> (Scale X and Y 100, Scale Z, section size and components), then press Import.']);
+        steps.push(['Put it in place','Select the landscape and set Details > Transform > Location X and Y to <code>-'+half+'</code>, so its corner sits at 0 and everything lines up.']);
+        steps.push(['Show the colours','Click the Terrain Tool toolbar button > Landscape layers, Browse to <code>albedo.png</code> and press Show albedo on landscape. Without the native plugin use the Terrain Tool menu > Paint the landscape from an export.']);
+        steps.push(['Paint the material layers','On the same tab pick your landscape material, check which material layer each colour paints, then press Paint with the material layers (needs the native plugin).']);
+        if(foliage.plants.length||allPlants().length)steps.push(['Place the plants','Terrain Tool window > Foliage tab > choose <code>foliage_instances.json</code>, pick a mesh for each plant type or leave the block-out, then press Accept.'+(data.target==='ohd'?' In 4.25 without the native plugin, plants arrive as one instanced actor per type.':'')]);
+        if(paste)steps.push(['Place buildings and walls','Open <code>'+paste+'</code> in Notepad, select all and copy, click in the Unreal viewport and press Ctrl+V.']);
+        else if(kit)steps.push(['Place buildings and walls','Unzip <code>'+kit.name+'</code>, import the FBX files in its Meshes folder into the content folder its READ ME names, then paste its paste_ files into the viewport.']);
+        steps.push(['Save','File > Save All.']);
+      }else{
+        steps.push(['Start a map of the same size','Open the Easy Red 2 map editor and start a new map of '+mapM()+' m.']);
+        steps.push(['Load the heightmap','Use the editor’s heightmap import and pick <code>'+((data.files.find(f=>/\.png$/.test(f.name))||{}).name||'the heightmap PNG')+'</code>. The file name records the map size, pixels and white height.']);
+        steps.push(['Set the height','If the editor asks for a height scale, use the white height in the file name.']);
+        steps.push(['Place the rest by hand','Buildings, walls and plants do not go into the in-game editor: use the overview map as your guide.']);
+      }
+      const done=data.done[data.target]||[],ol=make('ol',{className:'st-wz-steplist'});
+      steps.forEach(([title,html,act],i)=>{const li=make('li',{className:done.includes(i)?'done':''}),t=make('div',{className:'t'});t.innerHTML='<b>'+title+'.</b> '+html;
+        const c=make('input',{type:'checkbox',checked:done.includes(i)});c.onchange=()=>{const d=new Set(data.done[data.target]||[]);c.checked?d.add(i):d.delete(i);data.done[data.target]=[...d];keep();li.classList.toggle('done',c.checked)};
+        li.append(t);if(act){const b=make('button',{type:'button',textContent:act[0]});b.onclick=act[1];li.append(b)}li.append(make('label',{},c,'Done'));ol.append(li)});
+      box.append(ol,make('p',{className:'st-pf-note',textContent:'Your ticks are kept, so you can close this and come back with Export > Get it into '+GAME+'. The Unreal / SDK setup guide (Help menu) has the details and a troubleshooting table.'}))}}])}
+
+/* ----- search (Ctrl+K), icons, and the link to the start screen and tabs ----- */
+const where=t=>{const pg=t.closest('.page');const cat=t.closest('details.cat');const c=cat?cat.querySelector('summary').textContent.trim():'';
+  if(pg){const k=ORDER.find(k=>pages[k]===pg);return MODES[k][0]+(c?' › '+c:'')}
+  if(t.closest('#details'))return'Details'+(c?' › '+c:'');return''};
+Studio.decorate({'#newProj':'plus','#loadBtn':'open','#saveAs':'save','#rand':'dice','#scenGo':'wand','#yardAdd':'check','#fclearAll':'trash','#fue':'export','#fcsv':'list','#biomeGo':'paint','#biomeUndo':'undo','#biomeSave':'save','#biomeUpdate':'refresh','#biomeDelete':'trash','#biomeExport':'export','#biomeImport':'import','#addRule':'plus','#resetRules':'refresh','#brushReset':'refresh','#addType':'plus','#resetTypes':'refresh','#grow':'eye','#tidy':'hammer','#clearPlants':'trash','#layerDefaults':'wand','#layerNone':'clear','#t3d':'export','#csv':'list','#cmpSet':'keep','#cmpShow':'eye','#cmpForget':'trash','#ueHeight':'heightmap','#colorMap':'paint','#ueCopy':'file','#ovSave':'map','#exportGame':'heightmap','#png16':'heightmap','#export':'heightmap','#layerMap':'layers','#funity':'export','#fobj':'export','#fkit':'export','#uePack':'export','#raw':'heightmap'},modePanel);
+Studio.init({page:S.key,busy:$('busy'),
+  title:()=>($('pname').value||'Untitled')+' · '+GAME,dirty:()=>unsaved,
+  controls:()=>[modePanel,details],where,opens:p=>p===brushBox||p===plantBox,
+  reveal:t=>{const pg=t.closest('.page');
+    if(t.closest('#brushBox')&&brushBox.classList.contains('off'))showMode('sculpt',true);
+    else if(t.closest('#plantBox')&&plantBox.classList.contains('off'))showMode('foliage',true);
+    if(pg){const k=ORDER.find(k=>pages[k]===pg);if(k&&k!==mode)showMode(k,false);dock.show('modes')}
+    else if(t.closest('#details'))dock.show('details')},
+  help:()=>sections().map(([k,t])=>[k,'Help: '+t,()=>openHelp(k)]),
+  openFile:openFileHere,template:useTemplate,
+  beforeClose:async()=>{try{await autosave()}catch(e){}},
+  save:()=>save(false),saveAs:()=>save(true),open:()=>$('loadBtn').click(),wizard:exportWizard,undo:()=>undo(),redo:()=>redo(),shown:()=>schedule(),
+  commands:[...ORDER.map((k,i)=>({id:'mode:'+k,label:MODES[k][0]+' mode',group:'Modes',keys:'Shift+'+(i+1),svg:svg(k),run:()=>showMode(k,true)})),
+    ...[...frame.querySelectorAll('button[data-t]')].filter((b,i,a)=>a.findIndex(x=>x.dataset.t===b.dataset.t)===i).map(b=>({id:'tool:'+b.dataset.t,label:TITLE[b.dataset.t]||b.textContent.trim(),group:'Tools · '+(MODES[toolMode(b.dataset.t)]||['Build'])[0],svg:svg(b.dataset.t),desc:hints[b.dataset.t]||'',run:()=>setTool(b.dataset.t)})),
+    {id:'wizard',label:'Get it into '+GAME+' (guided export)',group:'Export',icon:'wand',run:exportWizard},
+    {id:'problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}}]});
 })();

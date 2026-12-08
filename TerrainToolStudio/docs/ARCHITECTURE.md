@@ -2,7 +2,7 @@
 
 ## Build pipeline
 - `build.py` runs the `src/build_*.py` scripts and the patch scripts (`patch_*.py`), which assemble the editions' HTML from a base file plus patches, then `src/studio/build_studio.py` builds the Studio pages (`index`, `maker`, editions) into `desktop/app/`.
-- Source of truth for the Building Maker is `src/studio/maker.html` + `maker.js` + `physics.js` + `glview.js` + `shell.js/css`. Never edit `desktop/app/*.html` by hand; they are generated (but committed).
+- Source of truth for the Building Maker is `src/studio/maker.html` + `maker.js` + `physics.js` + `glview.js` + `dock.js`; the terrain editions' editor frame is `shell.js/css` + `dock.js`. Never edit `desktop/app/*.html` by hand; they are generated (but committed).
 
 ## Building Maker
 **Procedural generator**: `maker.js` `makeBuilding(P)`.
@@ -41,3 +41,33 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 ## Sites and library buildings (`src/sites.js`, `src/patch_sites.py`)
 
 `build.py` runs `patch_sites.py` after the biome patch. It injects `sites.js` before the military bases block and patches `emptyFeatures`/`upgrade` (`features.libs`), `change()` (calls `adoptLibs()`), `setTool` (re-reads the library), `buildingKit` (dispatches `t.custom` to `customKit` and `t.site` to `siteKit`), the wall pieces (dam walls) and the tool panel (`fsite`). `SITES[kind].gen(S)` receives helpers `B` (building), `M` (main building, may be a library building), `Rd` (road), `Wl` (wall) in the site's local frame; roads must be added before buildings because a new road clears buildings in its way. The Building Maker side is `bakeForTerrain` in `maker.html`.
+
+## Editor frame and docking (`src/studio/dock.js`)
+`Dock.create(host,opt)` owns a layout tree and moves the registered panel elements into it (they are moved, never recreated, so their event handlers and ids stay). `render()` rebuilds the split/tab DOM, parks closed panels in a hidden `.dk-park`, saves to localStorage and fires a window `resize` so canvases refit. Tree edits (`apply` on drop, `hide`, `show`) are followed by `tidy`, which removes empty stacks, collapses single-child splits and merges nested splits of the same direction. `askText()` (also from `dock.js`) is the in-page replacement for `prompt()`, which Electron does not support.
+
+## Studio kit, tab host and desktop bridge
+- `src/studio/studio.js` (global `Studio`) is shared by every page. A page calls `Studio.init({page, hooks})`. The hooks used are title, dirty, save/saveAs/open, openFile, template, wizard, palette, go, home, command and help. The kit draws menus from commands (`Studio.menuSource`), owns Ctrl+K, Preferences, progress, Problems, recent projects and the wizard. Every new command should be a command object (label, icon, key, run), so it shows in menus and search and can be rebound.
+- `src/studio/index.html` is the tab host and start screen; each tool runs in an iframe. When hosted (`.st-hosted`), a tool hides its own logo, search and gear and posts `state`/`key`/`recent` to the host. The host forwards Preferences and search to the tab in front.
+- `desktop/preload.js` exposes `window.studioDesk` through `contextBridge`, in the main page and every iframe (`nodeIntegrationInSubFrames`; the pages still get no Node). The calls are saveFile, openFile, readFile (project and picture files only), addRecent, setZoom, setSettings, chooseFolder, progress, checkUpdates, pluginInfo, installPlugin and onCommand.
+- Menu items in `main.js` send `studio-command` (id, arg) to the main page; the host handles or forwards them.
+- Updates come through `electron-updater`, using the generic provider pointed at the `studio-latest` release (see `RELEASES.md`).
+
+## Street details (`src/details.js`, `src/patch_details.py`)
+`DET` is an IIFE injected before the building kits block of the terrain page.
+- **Shapes:** `SHAPES` lists the extra solids (`wheel`, `rod`, `wedge`, `cab`, `bevel`, `taper`, `tri`). `shapeOf(shape)` returns `{v,f}` one unit in size with the base at 0, as the box does: x is the length, y the height, z the depth, and faces wind anticlockwise from outside. `prism()` shades them from their Newell normals. The page's `solid()` and `prism()` delegate to `DET` for these shapes and for `ball`, and the 3D view has one instanced batch per shape. The Building Maker copies `solid()`, so that hook checks `typeof DET` first.
+- **Assets:** `ASSETS[name](add,o,rng)` adds parts in the item's own frame, with z up:
+  - for street furniture, x points to the road; for vehicles, x is the driving direction;
+  - `o` carries the theme, detail level, wear and variant;
+  - `build()` bakes and caches `{label,parts,wires,vehicle,box,height}`, and the footprint box counts only parts below 2.2 m, so a lamp's arm over the road does not block it.
+- **Themes:** `THEMES[k]` lists which asset kinds and palettes a theme uses. `themeOf(area)` votes using `CITY_THEME`, `STYLE_THEME` and `TYPE_THEME`.
+- **Layout:** `lay(out)` runs at the end of `pieces()`, which is cached, so it runs once per change.
+  - It builds a grid over all detail areas. Obstacles grow by half a cell and roads by 0.15 of a cell; details mark only their own cells.
+  - It samples roads with `spline(pts,2)`.
+  - `put(asset,variant,x,y,yaw,mode)` tests the footprint against the grid. Mode 0 is off the road, 1 on the road, 2 either. A failed test is counted in `why`.
+  - Each kind uses its own stream `rr(c)`, seeded from the area seed and the road index.
+  - Parts become pieces with `det:1` and wires with `det:2`. `items` keeps `{mesh,x,y,z,yaw,pitch}` for the exports.
+- **Exports:**
+  - `DET.unreal(add)` registers one library entry per baked kind and one placement row per item;
+  - `unrealMeshes` skips `det` pieces;
+  - the 2D map skips detail parts smaller than a pixel.
+- **UI:** `DET.panel(kit,live,rows)` serves both the selected area (`sel.type==='details'`) and the `fdetail` tool. The `controls()` sliders call `apply`, which runs `change()`. Note that `change()` is asynchronous (it waits for `busy()`), so code that selects a new area does it inside the `change` callback.

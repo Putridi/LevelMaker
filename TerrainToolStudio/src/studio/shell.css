@@ -8,7 +8,7 @@ input,textarea{user-select:text}
 .menu{position:relative}
 .menu>button{background:none;border:0;padding:5px 10px;border-radius:3px}
 .menu>button:hover,.menu.open>button{background:var(--head)}
-.drop{position:absolute;left:0;top:100%;min-width:240px;background:#1c1c1c;border:1px solid #444;border-radius:4px;padding:4px;display:none;z-index:8;box-shadow:0 8px 24px #000a}
+.drop{position:absolute;left:0;top:100%;min-width:240px;background:#1c1c1c;border:1px solid #444;border-radius:4px;padding:4px;display:none;z-index:60;box-shadow:0 8px 24px #000a}
 .menu.open>.drop{display:block}
 .menu.right>.drop{left:auto;right:0}
 .drop button{display:flex;width:100%;justify-content:space-between;gap:20px;background:none;border:0;text-align:left;padding:6px 10px;border-radius:3px;white-space:nowrap}
@@ -32,18 +32,11 @@ input,textarea{user-select:text}
 @media(max-width:1450px){#toolbar .opt{display:none}}
 @media(max-width:1380px){#toolbar #modes button svg{display:none}#toolbar #modes button,#toolbar #viewpick button{padding:0 7px}}
 @media(max-width:1180px){#toolbar #modes button span{display:none}#toolbar #modes button svg{display:block}}
-#body{flex:1;display:flex;min-height:0;gap:0}
-#modePanel{width:var(--left,290px);flex:none}
-#rightPanel{width:var(--right,330px);flex:none;display:flex;flex-direction:column;min-height:0}
+#body{flex:1;display:flex;min-height:0}
 .panel{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
-#outliner{height:var(--out,34%);flex:none}
-#details{flex:1}
 .ptitle{flex:none;height:28px;display:flex;align-items:center;gap:8px;background:var(--deep);padding:0 10px;font-weight:600;border-bottom:1px solid #000}
 .ptitle i{width:3px;height:14px;background:var(--hi);border-radius:2px}
 .pscroll{flex:1;overflow:auto;min-height:0}
-.split{flex:none;background:#000;width:4px;cursor:col-resize}
-.split.h{width:auto;height:4px;cursor:row-resize}
-.split:hover{background:var(--hi)}
 main{flex:1;min-width:0;background:#0c0c0c;position:relative}
 #views{gap:3px;padding:3px}
 .view{position:relative}
@@ -52,6 +45,11 @@ main{flex:1;min-width:0;background:#0c0c0c;position:relative}
 .view .cap{position:absolute;left:0;right:0;bottom:0;margin:0;padding:3px 8px;background:#000a;font-size:11px;pointer-events:none}
 #statusbar{flex:none;height:24px;display:flex;align-items:center;gap:16px;padding:0 10px;background:var(--deep);border-top:1px solid #000;color:var(--dim);white-space:nowrap;overflow:hidden}
 #statusbar p{margin:0;overflow:hidden;text-overflow:ellipsis}
+#statusbar #help{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;overflow:hidden}
+#statusbar #help strong{color:#d8d8d8;font-weight:600;flex:none}
+#statusbar #help strong:after{content:"";display:inline-block;width:1px;height:11px;background:#444;margin-left:8px;vertical-align:-1px}
+#statusbar #help p{color:var(--dim)}
+#statusbar>p{flex:0 1 auto;max-width:45%;color:#a8a8a8}
 #statusbar .cap{margin:0 0 0 auto}
 /* categories */
 #ue details.cat{border:0;border-bottom:1px solid #000;padding:0}
@@ -84,11 +82,8 @@ label b:empty{display:none}
 #ue .tiles button:hover{background:#3b3b3b}
 #ue .tiles button.on{background:var(--hi);border-color:var(--hi2)}
 #ue .tiles svg{width:24px;height:24px;flex:none}
-/* details help box */
-#help{margin:8px 10px;padding:8px 10px;background:#1a2634;border:1px solid #24486e;border-radius:5px}
-#help strong{display:block;color:#fff;margin-bottom:3px;font-size:13px}
-#help p{margin:0;color:#b9cadb}
 #brushBox,#featBox{padding:0 10px 8px}
+#details p.empty{margin:18px 14px;color:#6f6f6f;text-align:center}
 #ue .off{display:none}
 #ffields:empty+p:empty{display:none}
 /* outliner */
@@ -103,7 +98,7 @@ label b:empty{display:none}
 #tree .itm.on{background:var(--hi);color:#fff}
 #tree p{margin:8px 10px}
 /* pop-up panel */
-#sheet{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#sheet{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:70}
 #sheet.on{display:flex}
 #sheet>div{background:var(--panel);border:1px solid #555;border-radius:6px;width:min(560px,92vw);max-height:84vh;overflow:auto;box-shadow:0 20px 60px #000}
 #sheet table{width:100%;border-collapse:collapse}
@@ -130,7 +125,7 @@ label b:empty{display:none}
 .layerchip i{width:18px;height:18px;border-radius:3px;border:1px solid #0008;flex:none}
 .layerchip i.any{background:conic-gradient(#6f8f45,#b59a68,#8a6647,#777,#6f8f45)}
 .layerchip span{flex:1}
-.layerchip.on::after{content:"¹3";color:var(--hi2);font-weight:700}
+.layerchip.on::after{content:"\2713";color:var(--hi2);font-weight:700}
 #editBox{margin:0 -10px 4px}
 #ue #tree .every{margin-left:6px;padding:0 6px;font-size:10px;line-height:15px}
 #tree .grp em{margin-left:auto}
@@ -138,7 +133,8 @@ label b:empty{display:none}
 #toolbar #importTop:hover{background:#574015}
 #ue .importbig{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:9px;font-weight:600}
 .importbig svg{width:20px;height:20px}
-#dropveil{position:fixed;inset:12px;border:3px dashed var(--hi2);border-radius:10px;background:#001a33dd;color:#fff;font-size:20px;display:none;align-items:center;justify-content:center;z-index:11;pointer-events:none}
+#dropveil{position:fixed;inset:12px;border:3px dashed var(--hi2);border-radius:10px;background:#001a33dd;color:#fff;font-size:20px;display:none;align-items:center;justify-content:center;z-index:71;pointer-events:none}
+#busy{z-index:300}
 #dropveil.on{display:flex}
 #lines3d{position:absolute;flex:none;background:none;pointer-events:none}
 #ue #tag3d{position:absolute;left:96px;top:8px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33}
@@ -156,3 +152,41 @@ label b:empty{display:none}
 .drop button:hover .d{color:#e6f1ff}
 .menu.right>.drop,.menu:has(.dhead)>.drop{min-width:360px;max-width:420px}
 .drop .dhead:first-child{padding-top:4px}
+.drop button{height:auto;min-height:26px;flex:none;overflow:visible}
+.drop{max-height:calc(100vh - 60px);overflow-y:auto}
+#toolbar .drop button{height:auto;min-height:26px;padding:6px 10px;align-items:flex-start;flex:none}
+
+/* the help page */
+#helpPage{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:72}
+#helpPage.on{display:flex}
+#helpPage .hwin{background:var(--panel);border:1px solid #444;border-radius:6px;width:min(980px,94vw);height:min(720px,90vh);display:flex;flex-direction:column;box-shadow:0 20px 60px #000}
+#helpPage .ptitle .space{flex:1}#helpPage .ptitle button{padding:3px 14px}
+#helpPage .hmain{flex:1;display:flex;min-height:0}
+#helpPage nav{width:210px;flex:none;overflow:auto;background:#1b1b1b;border-right:1px solid #000;padding:8px 6px;display:flex;flex-direction:column;gap:2px}
+#helpPage nav button{display:block;width:100%;margin:0;background:none;border:0;text-align:left;padding:6px 10px;color:#bdbdbd;border-radius:3px}
+#helpPage nav button:hover{background:#333}
+#helpPage nav button.on{background:var(--hi);color:#fff}
+#helpPage nav hr{border:0;border-top:1px solid var(--line);margin:8px 4px;width:auto}
+#helpPage .hbody{flex:1;overflow:auto;padding:4px 26px 30px;user-select:text}
+#helpPage section{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#helpPage h2{font-size:16px;color:#fff;margin:18px 0 6px;font-weight:600}
+#helpPage h3{font-size:12px;color:var(--hi2);border:0;margin:14px 0 4px;text-transform:none}
+#helpPage h4{font-size:12px;color:#e0e0e0;margin:10px 0 2px}
+#helpPage p,#helpPage .cap{color:#c4c4c4;line-height:1.55;margin:5px 0;font-size:13px;position:static;background:none;padding:0}
+#ue .dk-panel>.ptitle{display:none}
+
+/* search, preferences and the guided export */
+#menubar .mbsearch{display:flex;align-items:center;gap:8px;width:240px;height:22px;margin-left:14px;padding:0 8px;background:#1b1b1b;border:1px solid #333;border-radius:4px;color:#8a8a8a;cursor:text;font:12px 'Segoe UI',sans-serif}
+#menubar .mbsearch:hover{border-color:#4a4a4a;color:#bbb}
+#menubar .mbsearch span{flex:1;text-align:left}
+#menubar .mbsearch kbd{font:11px 'Segoe UI',sans-serif;color:#666}
+#menubar .mbsearch svg,#menubar .mbicon svg{width:15px;height:15px}
+#menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:6px;border-radius:3px;display:flex;cursor:pointer}
+#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
+@media(max-width:1100px){#menubar .mbsearch{width:auto}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
+.drop button .t{flex:1}
+.drop button>svg.si{margin-right:-12px;opacity:.85;margin-top:1px}
+.drop button:not(:has(>svg)) .t,.drop button .d{padding-left:23px}
+#toolbar button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}
+#toolbar button.wizbtn:hover{background:#21364d}
+#problemPanel{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}

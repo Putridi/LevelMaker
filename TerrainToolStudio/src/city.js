@@ -74,7 +74,7 @@ function layCity(c){
       if(w>4&&d>4)put(type,block.mid[0],block.mid[1],facing(0),w,d,t.h);
       if(block.kind==='square'&&across>30)for(let k=0;k<8;k++){const a=k/8*6.283+.4,reach=across*.3;put('stall',block.mid[0]+Math.cos(a)*reach,block.mid[1]+Math.sin(a)*reach,a+1.57,3.6,2.8,2.5)}
       continue}
-    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};
+    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // buildings stand round the edge of the block, doors to the street
     for(const k of[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
       while(at<len-4.5&&fails<40){
@@ -151,7 +151,7 @@ function cityPanel(kit,live,rows){
   const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
-    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),
+    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
     head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
   if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));return true}
   if(tool!=='fcity')return false;

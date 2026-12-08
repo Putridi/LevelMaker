@@ -126,7 +126,7 @@ function microPlan(c,block){
     const sh=floors(6,3.4,4.4);
     for(const k of byLength)front('stalinka',k,2.5,sh,true,64);
     for(const k of byLength.slice(0,3))walk(doorstep(k),middle(),middle(),4);
-    put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));
+    put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
     // a service lane or two wandering in from the streets
@@ -157,13 +157,20 @@ function microPlan(c,block){
       somewhere('school');somewhere('highrise',30,14,floors(12))
     }else if(block.seed&1){
       // lock-up garages and a boiler house behind a line of flats
-      front('apartment',byLength[0],5,floors(5),false,64);somewhere('boiler');
-      for(let v=-hy+30;v<hy-8;v+=15)for(let u=-hx+22;u<hx-16;u+=37)if(r()<.8)put('garages',u+(r()-.5)*3,v,[0,1],undefined,undefined,undefined,4)
+      front('apartment',byLength[0],5,floors(5),false,64);somewhere(r()<.6?'boilerhouse':'boiler');if(r()<.5)somewhere('substation',20,4);
+      // a maze of lock-up garages: brick rows back to back, doors onto the lanes between them, gaps for the passages
+      const rowD=6,lane=7,bay=3.2,pitch=rowD*2+lane+.4;
+      for(let v=-hy+26;v+pitch<hy-4;v+=pitch)for(let u=-hx+8;u<hx-8;){const L=Math.min((6+(r()*9|0))*bay,Math.floor((hx-8-u)/bay)*bay);if(L<bay*3)break;
+        const cu=u+L/2,hh=+(2.6+r()*.4).toFixed(1);
+        if(r()<.93)put('garagerow',cu,v+rowD/2,[0,-1],L,rowD,hh,.3,1);if(r()<.93)put('garagerow',cu,v+rowD*1.5+.4,[0,1],L,rowD,hh,.3,1);u+=L+4+r()*5}
     }else{
       // a works yard
       front('factory',byLength[0],6,undefined,false,32)||somewhere('factory');for(let k=0;k<2+area/6000;k++)somewhere(k&1?'warehouse':'factory',30,10);somewhere('boiler');somewhere('garages')
     }
     if(style!==5){for(let k=0;k<1+area/9000;k++)somewhere('playground',25);if(r()<.35)somewhere('garages',25)}
+    // the small things every estate has: kiosks, a transformer booth, a shop, sometimes a water tower or a boiler house
+    if(r()<.6)somewhere('kiosk',20,4);if(r()<.45)somewhere('substation',20,4);if(r()<.35)somewhere('shop',25,6);
+    if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};

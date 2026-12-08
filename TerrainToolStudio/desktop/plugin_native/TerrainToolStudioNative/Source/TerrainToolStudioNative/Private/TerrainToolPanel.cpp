@@ -31,6 +31,28 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "IPythonScriptPlugin.h"
+#include "ContentBrowserModule.h"
+#include "IContentBrowserSingleton.h"
+#include "AssetToolsModule.h"
+#include "IAssetTools.h"
+#include "AssetImportTask.h"
+#include "ObjectTools.h"
+#if __has_include("AssetRegistry/AssetRegistryModule.h")
+#include "AssetRegistry/AssetRegistryModule.h"
+#else
+#include "AssetRegistryModule.h"
+#endif
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "MaterialEditingLibrary.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Factories/MaterialFactoryNew.h"
+#include "Factories/MaterialInstanceConstantFactoryNew.h"
+#include "HAL/FileManager.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Runtime/Launch/Resources/Version.h"
 
 #define LOCTEXT_NAMESPACE "TerrainToolPanel"
@@ -39,6 +61,30 @@ typedef TSharedPtr<FString> FStrPtr;
 
 namespace
 {
+	// Runs a Python statement and says what went wrong (for example the Python plugin is not installed) instead of failing silently.
+	static bool RunTerrainPython(const FString& Command, FString& Error)
+	{
+		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
+		if (!Python)
+		{
+			Error = TEXT("The Python Editor Script plugin is not running (turn it on under Edit > Plugins and restart).");
+			return false;
+		}
+		FPythonCommandEx Ex;
+		Ex.Command = Command;
+		Ex.ExecutionMode = EPythonCommandExecutionMode::ExecuteStatement;
+		if (Python->ExecPythonCommandEx(Ex))
+		{
+			return true;
+		}
+		Error = Ex.CommandResult;
+		if (Error.Contains(TEXT("terraintool")) && Error.Contains(TEXT("No module")))
+		{
+			Error = TEXT("The Terrain Tool Studio Python plugin is not installed. Copy desktop/plugin/TerrainToolStudio into YourProject/Plugins/ and restart Unreal. This window needs both plugins.");
+		}
+		return false;
+	}
+
 	// which words in a Terrain Tool layer name point at which words in an engine layer name (first match wins); the same table the Python plugin uses
 	struct FWords { const TCHAR* Mine[8]; const TCHAR* Theirs[5]; };
 	static const FWords GWords[] = {
@@ -402,7 +448,12 @@ private:
 		}
 		else if (Python)
 		{
-			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder));
+			FString Err;
+			if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.paint(r'%s')"), *Folder), Err))
+			{
+				Status = TEXT("Could not show the albedo: ") + Err;
+				return FReply::Handled();
+			}
 			Status = TEXT("The albedo is now the landscape's material, so you can see the layout, layers and colours. Use the other button to paint your material's own layers.");
 		}
 		return FReply::Handled();
@@ -451,7 +502,12 @@ private:
 			IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
 			if (Python)
 			{
-				Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.paint_from_file(r'%s')"), *Temp));
+				FString Err;
+				if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.paint_from_file(r'%s')"), *Temp), Err))
+				{
+					Status = TEXT("Painting failed: ") + Err;
+					return FReply::Handled();
+				}
 				Status = TEXT("Painted. Details are in the Output Log (filter on LogPython). Save the level to keep it.");
 			}
 			else
@@ -628,13 +684,455 @@ private:
 		IPythonScriptPlugin* Python = IPythonScriptPlugin::Get();
 		if (Python)
 		{
-			Python->ExecPythonCommand(*FString::Printf(TEXT("import terraintool; terraintool.place_foliage_from_file(r'%s')"), *Temp));
+			FString Err;
+			if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.place_foliage_from_file(r'%s')"), *Temp), Err))
+			{
+				Status = TEXT("Placing failed: ") + Err;
+				return FReply::Handled();
+			}
 			Status = TEXT("Done. The Foliage tool now has these meshes and the plants are placed. Details are in the Output Log (LogPython). Save the level to keep it.");
 		}
 		else
 		{
 			Status = TEXT("The Python Editor Script plugin is not running, so placing could not start.");
 		}
+		return FReply::Handled();
+	}
+};
+
+
+class STerrainMeshPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainMeshPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		if (!GConfig || !GConfig->GetString(TEXT("TerrainToolStudio"), TEXT("MeshFolder"), Dest, GEditorPerProjectIni) || Dest.IsEmpty())
+		{
+			Dest = TEXT("/Game/TerrainToolBlockout");
+		}
+		Status = TEXT("Choose where the meshes should be saved, then import.");
+		FPathPickerConfig Config;
+		Config.DefaultPath = Dest;
+		Config.bAllowContextMenu = true;
+		Config.OnPathSelected = FOnPathSelected::CreateSP(this, &STerrainMeshPanel::OnPath);
+		FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+		ChildSlot
+		[
+			SNew(SBorder).Padding(12)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M1", "1. Where to save the meshes (Content Browser folder)  (?)")).ToolTipText(LOCTEXT("M1T", "Pick a folder in the tree below, or right-click a folder to make a new one. For an SDK mod this must be inside your mod's own content folder, because the SDK only packages that."))]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 6)[SNew(SBorder)[CB.Get().CreatePathPicker(Config)]]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SAssignNew(DestBox, SEditableTextBox).Text(FText::FromString(Dest)).OnTextCommitted(this, &STerrainMeshPanel::OnDestCommitted)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).Text(LOCTEXT("M2", "2. What to import"))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("PackT", "Choose an export folder from Terrain Studio or the Building Maker (the folder with the .fbx block-out meshes). Every .fbx in it is imported into the folder above. LODs folders are skipped.")).Text(LOCTEXT("Pack", "Import block-out folder...")).OnClicked(this, &STerrainMeshPanel::OnImportFolder)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("FilesT", "Pick your own meshes (.fbx, .obj, .glb, .gltf). They are imported into the folder above with no import dialog.")).Text(LOCTEXT("Files", "Import custom meshes...")).OnClicked(this, &STerrainMeshPanel::OnImportFiles)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("RecolourT", "For meshes already in the folder above (imported by hand, or before this button existed) that came in grey: every material named M_TT_rrggbb becomes an instance of M_TT_Master with that colour.")).Text(LOCTEXT("Recolour", "Give colours to meshes in this folder")).OnClicked(this, &STerrainMeshPanel::OnRecolour)]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SCheckBox).IsChecked_Lambda([this]() { return bShareMaterials ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState S) { bShareMaterials = (S == ECheckBoxState::Checked); })
+					.ToolTipText(LOCTEXT("ShareT", "Moves every material the meshes brought into one 'Materials' folder and merges copies with the same name, so a colour used by a hundred meshes is one material. Fewer materials means fewer draw calls and one place to swap in your real art."))
+					[
+						SNew(STextBlock).Text(LOCTEXT("Share", "Share materials: one copy of each in a 'Materials' subfolder, reused by every mesh"))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(16, 0, 0, 8)
+				[
+					SNew(SCheckBox).IsChecked_Lambda([this]() { return bMasterMaterial ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState S) { bMasterMaterial = (S == ECheckBoxState::Checked); })
+					.IsEnabled_Lambda([this]() { return bShareMaterials; })
+					.ToolTipText(LOCTEXT("MasterT", "Turns every flat colour (M_TT_rrggbb) into an instance of one master material, M_TT_Master, with the colour as a parameter. Change the master once (for example to a real texture set) and every block-out changes; instances of one parent are also cheaper for the renderer than many separate materials."))
+					[
+						SNew(STextBlock).Text(LOCTEXT("Master", "One master material (M_TT_Master) with a colour instance per colour"))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]() { return FText::FromString(Status); })
+				]
+			]
+		];
+	}
+
+private:
+	FString Dest, Status;
+	bool bShareMaterials = true;
+	bool bMasterMaterial = true;
+	TSharedPtr<SEditableTextBox> DestBox;
+
+	void OnPath(const FString& Path)
+	{
+		SetDest(Path);
+	}
+
+	void OnDestCommitted(const FText& Text, ETextCommit::Type)
+	{
+		SetDest(Text.ToString());
+	}
+
+	void SetDest(FString Path)
+	{
+		Path.TrimStartAndEndInline();
+		while (Path.Len() > 1 && Path.EndsWith(TEXT("/")))
+		{
+			Path.LeftChopInline(1);
+		}
+		Dest = Path;
+		if (DestBox.IsValid())
+		{
+			DestBox->SetText(FText::FromString(Dest));
+		}
+		if (GConfig)
+		{
+			GConfig->SetString(TEXT("TerrainToolStudio"), TEXT("MeshFolder"), *Dest, GEditorPerProjectIni);
+			GConfig->Flush(false, GEditorPerProjectIni);
+		}
+	}
+
+	bool DestOk()
+	{
+		if (!(Dest == TEXT("/Game") || Dest.StartsWith(TEXT("/Game/"))))
+		{
+			Status = TEXT("Pick a folder under Content (a path that starts with /Game) first.");
+			return false;
+		}
+		return true;
+	}
+
+	// Gathers the materials of the imported meshes into Dest/Materials, one asset per name, and points every mesh at that copy.
+	int32 ShareMaterials(const TArray<UObject*>& Imported, int32& Merged, TMap<FString, UMaterialInterface*>& Canon, TArray<UStaticMesh*>& Meshes)
+	{
+		const FString MatDir = Dest + TEXT("/Materials");
+		TArray<UMaterialInterface*> Mats;
+		for (UObject* O : Imported)
+		{
+			if (UStaticMesh* SM = Cast<UStaticMesh>(O)) { Meshes.AddUnique(SM); }
+			else if (UMaterialInterface* M = Cast<UMaterialInterface>(O)) { Mats.AddUnique(M); }
+		}
+		// materials a mesh uses that came from elsewhere in the project are left alone; only ones this import made are moved
+		TArray<FAssetRenameData> Renames;
+		TArray<UObject*> Dupes;
+		for (UMaterialInterface* M : Mats)
+		{
+			const FString Name = M->GetName();
+			UMaterialInterface** Have = Canon.Find(Name);
+			UMaterialInterface* Existing = Have ? *Have : nullptr;
+			if (!Existing && FPackageName::DoesPackageExist(MatDir + TEXT("/") + Name))
+			{
+				Existing = LoadObject<UMaterialInterface>(nullptr, *(MatDir + TEXT("/") + Name + TEXT(".") + Name));
+			}
+			if (Existing && Existing != M)
+			{
+				for (UStaticMesh* SM : Meshes)
+				{
+					#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
+					const int32 Slots = SM->GetStaticMaterials().Num();
+#else
+					const int32 Slots = SM->StaticMaterials.Num();
+#endif
+					for (int32 i = 0; i < Slots; i++)
+					{
+						if (SM->GetMaterial(i) == M)
+						{
+							SM->SetMaterial(i, Existing);
+							SM->MarkPackageDirty();
+						}
+					}
+				}
+				Dupes.Add(M);
+				Merged++;
+			}
+			else
+			{
+				Canon.Add(Name, M);
+				if (FPackageName::GetLongPackagePath(M->GetOutermost()->GetName()) != MatDir)
+				{
+					Renames.Add(FAssetRenameData(M, MatDir, Name));
+				}
+			}
+		}
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		if (Renames.Num() > 0)
+		{
+			Tools.Get().RenameAssets(Renames);
+		}
+		if (Dupes.Num() > 0)
+		{
+			ObjectTools::DeleteObjects(Dupes, false);
+		}
+		return Canon.Num();
+	}
+
+	// The flat colours become instances of one master material: M_TT_Master has a Colour parameter, MI_TT_rrggbb sets it.
+	int32 MakeInstances(const TMap<FString, UMaterialInterface*>& Canon, const TArray<UStaticMesh*>& Meshes)
+	{
+		const FString MatDir = Dest + TEXT("/Materials");
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		UMaterial* Master = nullptr;
+		const FString MasterPath = MatDir + TEXT("/M_TT_Master");
+		if (FPackageName::DoesPackageExist(MasterPath))
+		{
+			Master = LoadObject<UMaterial>(nullptr, *(MasterPath + TEXT(".M_TT_Master")));
+		}
+		if (!Master)
+		{
+			Master = Cast<UMaterial>(Tools.Get().CreateAsset(TEXT("M_TT_Master"), MatDir, UMaterial::StaticClass(), NewObject<UMaterialFactoryNew>()));
+			if (!Master)
+			{
+				return 0;
+			}
+			UMaterialExpressionVectorParameter* Colour = Cast<UMaterialExpressionVectorParameter>(UMaterialEditingLibrary::CreateMaterialExpression(Master, UMaterialExpressionVectorParameter::StaticClass(), -400, 0));
+			Colour->ParameterName = TEXT("Colour");
+			Colour->DefaultValue = FLinearColor(0.5f, 0.5f, 0.5f);
+			UMaterialEditingLibrary::ConnectMaterialProperty(Colour, TEXT(""), MP_BaseColor);
+			UMaterialExpressionConstant* Rough = Cast<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(Master, UMaterialExpressionConstant::StaticClass(), -400, 200));
+			Rough->R = 0.9f;
+			UMaterialEditingLibrary::ConnectMaterialProperty(Rough, TEXT(""), MP_Roughness);
+			UMaterialEditingLibrary::RecompileMaterial(Master);
+			Master->MarkPackageDirty();
+		}
+		// every slot whose slot name or material name holds M_TT_rrggbb gets the instance for that colour, so this works
+		// whatever the importer called (or returned) the materials
+		auto HexIn = [](const FString& Text) -> FString
+		{
+			const int32 At = Text.Find(TEXT("M_TT_"));
+			if (At == INDEX_NONE || Text.Len() < At + 11)
+			{
+				return FString();
+			}
+			const FString Hex = Text.Mid(At + 5, 6).ToLower();
+			for (TCHAR C : Hex)
+			{
+				if (!FChar::IsHexDigit(C))
+				{
+					return FString();
+				}
+			}
+			return Hex;
+		};
+		TMap<FString, UMaterialInstanceConstant*> Made;
+		TSet<UMaterialInterface*> Replaced;
+		for (UStaticMesh* SM : Meshes)
+		{
+#if ENGINE_MAJOR_VERSION >= 5 || ENGINE_MINOR_VERSION >= 26
+			const TArray<FStaticMaterial>& Slots = SM->GetStaticMaterials();
+#else
+			const TArray<FStaticMaterial>& Slots = SM->StaticMaterials;
+#endif
+			for (int32 i = 0; i < Slots.Num(); i++)
+			{
+				UMaterialInterface* Cur = SM->GetMaterial(i);
+				FString Hex = HexIn(Slots[i].MaterialSlotName.ToString());
+				if (Hex.IsEmpty() && Cur)
+				{
+					Hex = HexIn(Cur->GetName());
+				}
+				if (Hex.IsEmpty())
+				{
+					continue;
+				}
+				UMaterialInstanceConstant** Have = Made.Find(Hex);
+				UMaterialInstanceConstant* Inst = Have ? *Have : nullptr;
+				if (!Inst)
+				{
+					const FString InstName = TEXT("MI_TT_") + Hex;
+					const FString InstPath = MatDir + TEXT("/") + InstName;
+					if (FPackageName::DoesPackageExist(InstPath))
+					{
+						Inst = LoadObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
+					}
+					if (!Inst)
+					{
+						UMaterialInstanceConstantFactoryNew* Factory = NewObject<UMaterialInstanceConstantFactoryNew>();
+						Factory->InitialParent = Master;
+						Inst = Cast<UMaterialInstanceConstant>(Tools.Get().CreateAsset(InstName, MatDir, UMaterialInstanceConstant::StaticClass(), Factory));
+						if (!Inst)
+						{
+							continue;
+						}
+						UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Inst, TEXT("Colour"), FLinearColor(FColor::FromHex(Hex)));
+						UMaterialEditingLibrary::UpdateMaterialInstance(Inst);
+						Inst->MarkPackageDirty();
+					}
+					Made.Add(Hex, Inst);
+				}
+				if (Cur != Inst)
+				{
+					if (Cur)
+					{
+						Replaced.Add(Cur);
+					}
+					SM->SetMaterial(i, Inst);
+					SM->MarkPackageDirty();
+				}
+			}
+		}
+		// the importer's own copies of these colours are no longer used: remove the ones this import made
+		TArray<UObject*> Old;
+		for (const TPair<FString, UMaterialInterface*>& It : Canon)
+		{
+			if (Replaced.Contains(It.Value) && !HexIn(It.Key).IsEmpty())
+			{
+				Old.Add(It.Value);
+			}
+		}
+		if (Old.Num() > 0)
+		{
+			ObjectTools::DeleteObjects(Old, false);
+		}
+		return Made.Num();
+	}
+
+	// Files and their destination folders; imports them without dialogs and reports what came in.
+	void Import(const TArray<FString>& Files, const TArray<FString>& Folders)
+	{
+		TArray<UAssetImportTask*> Tasks;
+		for (int32 i = 0; i < Files.Num(); i++)
+		{
+			UAssetImportTask* Task = NewObject<UAssetImportTask>();
+			Task->Filename = Files[i];
+			Task->DestinationPath = Folders[i];
+			Task->bAutomated = true;
+			Task->bReplaceExisting = true;
+			Task->bSave = true;
+			Tasks.Add(Task);
+		}
+		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		Tools.Get().ImportAssetTasks(Tasks);
+		int32 Meshes = 0, Failed = 0;
+		TArray<UObject*> Imported;
+		for (UAssetImportTask* Task : Tasks)
+		{
+			const TArray<UObject*> Objs = Task->GetObjects();
+			if (Objs.Num() == 0)
+			{
+				Failed++;
+			}
+			for (UObject* O : Objs)
+			{
+				Imported.Add(O);
+				if (Cast<UStaticMesh>(O))
+				{
+					Meshes++;
+				}
+			}
+		}
+		Status = FString::Printf(TEXT("Imported %d static meshes (%d assets) into %s."), Meshes, Imported.Num(), *Dest);
+		if (bShareMaterials && Imported.Num() > 0)
+		{
+			int32 Merged = 0;
+			TMap<FString, UMaterialInterface*> Canon;
+			TArray<UStaticMesh*> MeshList;
+			const int32 Unique = ShareMaterials(Imported, Merged, Canon, MeshList);
+			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged)."), Unique, *Dest, Merged);
+			if (bMasterMaterial)
+			{
+				const int32 Inst = MakeInstances(Canon, MeshList);
+				Status += FString::Printf(TEXT(" %d colours are now instances of M_TT_Master."), Inst);
+			}
+			Status += TEXT(" Press Save All to keep the changes.");
+		}
+		if (Failed > 0)
+		{
+			Status += FString::Printf(TEXT(" %d file(s) could not be imported; see the Output Log (LogAssetTools, LogFbx, LogInterchange)."), Failed);
+		}
+		if (Imported.Num() > 0)
+		{
+			FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+			CB.Get().SyncBrowserToAssets(Imported);
+		}
+	}
+
+	FReply OnImportFolder()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		FString Folder;
+		const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (!Platform || !Platform->OpenDirectoryDialog(Parent, TEXT("Choose the export folder with the block-out .fbx files"), FString(), Folder))
+		{
+			return FReply::Handled();
+		}
+		TArray<FString> Found, Files, Folders;
+		IFileManager::Get().FindFilesRecursive(Found, *Folder, TEXT("*.fbx"), true, false);
+		for (const FString& F : Found)
+		{
+			FString Norm = F;
+			FPaths::NormalizeFilename(Norm);
+			if (Norm.Contains(TEXT("/LODs/")))
+			{
+				continue;
+			}
+			Files.Add(Norm);
+			// the foliage colour-materials file goes in its own subfolder, like the Python plugin does
+			Folders.Add(FPaths::GetCleanFilename(Norm).ToLower().Contains(TEXT("foliage_materials")) ? Dest + TEXT("/Foliage") : Dest);
+		}
+		if (Files.Num() == 0)
+		{
+			Status = TEXT("No .fbx files were found in that folder.");
+			return FReply::Handled();
+		}
+		Import(Files, Folders);
+		return FReply::Handled();
+	}
+
+	FReply OnImportFiles()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		TArray<FString> Files;
+		const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (!Platform || !Platform->OpenFileDialog(Parent, TEXT("Choose meshes to import"), FString(), TEXT(""), TEXT("Meshes|*.fbx;*.obj;*.glb;*.gltf"), EFileDialogFlags::Multiple, Files) || Files.Num() == 0)
+		{
+			return FReply::Handled();
+		}
+		TArray<FString> Folders;
+		for (FString& F : Files)
+		{
+			FPaths::NormalizeFilename(F);
+			Folders.Add(Dest);
+		}
+		Import(Files, Folders);
+		return FReply::Handled();
+	}
+
+	FReply OnRecolour()
+	{
+		if (!DestOk())
+		{
+			return FReply::Handled();
+		}
+		FAssetRegistryModule& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
+		TArray<FAssetData> Assets;
+		Registry.Get().GetAssetsByPath(FName(*Dest), Assets, true);
+		TArray<UStaticMesh*> Meshes;
+		for (const FAssetData& A : Assets)
+		{
+			if (UStaticMesh* SM = Cast<UStaticMesh>(A.GetAsset()))
+			{
+				Meshes.Add(SM);
+			}
+		}
+		const TMap<FString, UMaterialInterface*> None;
+		const int32 Colours = MakeInstances(None, Meshes);
+		Status = FString::Printf(TEXT("%d meshes in %s checked; %d colours are instances of M_TT_Master in %s/Materials. Save All to keep it."), Meshes.Num(), *Dest, Colours, *Dest);
 		return FReply::Handled();
 	}
 };
@@ -672,6 +1170,10 @@ public:
 						"1. Browse to foliage_instances.json from the pack.\n"
 						"2. Pick a static mesh per plant type, or leave empty for the block-out mesh. For your own meshes, import them into your mod folder first.\n"
 						"3. Accept: fills the Foliage tool and places the plants.\n\n"
+						"MESHES TAB\n"
+						"1. Pick the Content Browser folder the meshes should be saved in (or type a /Game/... path). Right-click a folder to make a new one. It is remembered per project.\n"
+						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n"
+						"3. Colours come across as one master material (M_TT_Master) with an instance per colour (MI_TT_rrggbb) in <folder>/Materials. Meshes that came in grey before: 'Give colours to meshes in this folder'. Edit M_TT_Master once (for example add a texture) to change every block-out.\n\n"
 						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
 						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
 				]
@@ -692,7 +1194,8 @@ void TerrainToolOpenWindow()
 	TSharedRef<SWidgetSwitcher> Tabs = SNew(SWidgetSwitcher).WidgetIndex(0)
 		+ SWidgetSwitcher::Slot()[SNew(STerrainToolPanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)]
-		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)];
+		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)]
+		+ SWidgetSwitcher::Slot()[SNew(STerrainMeshPanel)];
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(LOCTEXT("Title", "Terrain Tool"))
 		.ClientSize(FVector2D(580, 660))
@@ -705,6 +1208,7 @@ void TerrainToolOpenWindow()
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabPaint", "Landscape layers")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(0); return FReply::Handled(); })]
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).Text(LOCTEXT("TabFoliage", "Foliage")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(1); return FReply::Handled(); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[SNew(SButton).ToolTipText(LOCTEXT("TabMeshesT", "Import block-out and custom meshes into a Content Browser folder you choose")).Text(LOCTEXT("TabMeshes", "Meshes")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(3); return FReply::Handled(); })]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ToolTipText(LOCTEXT("TabHelpT", "How to set everything up and use this window")).Text(LOCTEXT("TabHelp", "? Help")).OnClicked_Lambda([Tabs]() { Tabs->SetActiveWidgetIndex(2); return FReply::Handled(); })]
 			]
 			+ SVerticalBox::Slot().FillHeight(1.0f)[Tabs]

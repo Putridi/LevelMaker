@@ -15,6 +15,19 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Squad SDK and Unreal Engine 4/5 are separate cards on the main menu; Squad export names say `_Squad_`.
 - [ ] New presets (37 templates, new room types, 7 themes) look right.
 
+## 1b. Start screen, tabs and the desktop program (Windows)
+- [ ] The installer runs; the program opens on the start screen (Continue / Recent / Tools / Templates).
+- [ ] Open two tools: they are tabs; Ctrl+Tab switches, Ctrl+W closes, a tab with unsaved work asks first.
+- [ ] Close and reopen the program: the tabs come back (Preferences > start-up "Continue").
+- [ ] Save a Building Maker project, then double-click the `.ttsproj` file in Explorer: it opens in the program (also with the program already open).
+- [ ] File > Open recent, and right-click the taskbar icon: the project is listed.
+- [ ] Ctrl+K search finds commands in every tool; shortcuts can be changed in Preferences > Keyboard.
+- [ ] Preferences > export folder with "do not ask": exports land there; a second export is called "(2)".
+- [ ] Export > Get it into Unreal… (guided): the check, export and import steps make sense for Unreal, OHD and Squad.
+- [ ] Problems panel (Building Maker): warnings click through to the building; "Check walking" finishes.
+- [ ] Auto-update: install one build from `studio-latest`, push a change, wait for the new build, start the program: after a short while it asks to restart, and the new version number shows in Help > About.
+- [ ] Windows SmartScreen warns (not signed yet); "More info > Run anyway" works.
+
 ## 2. Export
 - [ ] Set "Unreal content folder (inside your mod)" to `/Game/<Mod>/Maps/Environment`, then Export > Save landscape pack.
 - [ ] The zip has: heightmap, import_settings.txt, albedo.png, layers/ (`*.png`, `*.r8`, layers.json with colors + independent), foliage_instances.json, foliage_meshes/, content_folder.txt, and (OHD/Squad editions only) sdk.txt.
@@ -108,3 +121,25 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Russian houses (new): Village tool > style "Russian village (timber houses)" in each edition; check the log house, painted clapboard house and log barn. In the Building Maker, pick Custom building > Edit plan > Example plan "Russian village house", then try Pitch, Overhang, Roof/Walls colour and Window frames; Send to terrain library and place it.
 - [ ] Garage blocks (new): Build > Garages, click corners round a patch of ground, right-click. Check rows, door colours, lanes, perimeter wall in each edition; try Fill, Garages per row, Lane width, and Damaged.
 - [ ] More presets (new): place the market, fuel station and school sites; make villages in the Soviet, Depot, Russian rural, European and American farm town styles and check the new kiosks, bus stops, boiler houses, water towers, pubs and windmills look sensible.
+- [ ] Roofs in physics (new): Collapse it, and blasts near the eaves, on a few styles (European, British, Russian, Italian, Soviet). Roofs should sag and come down panel by panel and break where they land, not burst apart or jump. Tell me the style if a roof still pops.
+- [ ] Keep or put back (new): after a physics run use Keep this result, Keep as a copy (a "_Destroyed" copy appears next to the original, which goes back to intact) and Put it back. After keeping, Selection > Restore the intact building brings the building back (Ctrl+Z undoes it).
+- [ ] Lighter exports in Unreal (new): export a destroyed building with Materials "Merge close colours" and "Few materials", run the zip's unreal_import.py. Check the meshes import (normals and UVs are now indexed tables in the FBX), colours are right (MI_TT_ instances of M_TT_Master in /Game/BlockOut/Materials), each colour exists once, and LODs import without collision. Compare draw calls (stat scenerendering) and file size with an older export.
+- [ ] Remove glass / remove doors (new): tick the boxes under Inside; every window should be an open hole and every doorway open, in walk mode and in the export.
+- [ ] Plan editor ribbon and Details tab (new): tabs across the top of the plan editor; Details: floor finish, wall paint, skirting and ceiling per room (Apply to room / Clear room), low walls and counters (drag), and wall items (Hang on wall, snaps to the nearest wall). Build in 3D and check they appear.
+- [ ] Dockable layout (new, desktop app): in a terrain edition and in the Building Maker drag panel tabs around: onto the side of another panel, onto its middle (becomes a tab), onto the very edge of the window, and outside the panels (floating window; move it by its tabs, resize from the corner). Close a panel with its ×, bring it back from Window. Window > Save layout as…, Reset to the default layout, then load yours. Restart the program and check the layout came back. Tell me anything that feels awkward compared to Unreal.
+- [ ] Help page (new): the explanations that sat beside the buttons are now in Help (the ? on each panel's tab row, the round ? in the toolbar, Help menu). Check you can still find what you need, and tell me any text you miss next to a control.
+- [ ] Naming boxes in the desktop app (fixed): before, the desktop program could not show the browser's naming box, so Save as piece, New folder, Rename, Save prefab, Array, Send to terrain library, Save to content browser and the OBJ import did nothing. Try each one in the installed program: a dark dialog should ask for the name.
+- [ ] Building Maker Dock 3D (changed): in the plan editor press Dock 3D; the viewport should fill the right of the window. Close the editor and your own layout should come back.
+
+## 9. Street details (new: cars, lamps, benches, bins and more)
+- [ ] Building Maker: *What to make* no longer lists Props; Buildings, Modular kit, Custom building and Interior still work.
+- [ ] Terrain tool, Build > Street details (next to Garages): draw an area over some roads and right-click (or *Cover the whole map*). Cars, lamps, benches, bins, signs, poles and clutter appear along the roads.
+- [ ] Move each slider (Parked cars, Moving traffic, Wrecks, Street lamps, Benches, Bins, Bus stops, Signs, Utility poles and wires, Clutter, Market stalls) and check the amount changes. Try Detail level Low/High and Wear and dirt.
+- [ ] Theme: leave it on *Match what is there* in a European, Soviet, Middle East and American city, and in a Russian village. Does each street look like that place? Tell me which theme looks wrong and what is missing.
+- [ ] Art: look closely in 3D at a few cars, the bus, lorry, tractor, lamps, benches, bus stops and stalls. Tell me anything that still looks odd (proportions, colours, floating, sunk into the ground, facing the wrong way).
+- [ ] New city: the "Add street details" box is ticked; the selected city has *Edit its street details*; deleting the city removes its details.
+- [ ] Village: the "Add street details" tick box (on by default) adds details round a new village.
+- [ ] Speed: a big city with high detail still pans and orbits smoothly in 3D. Note the map size if it does not.
+- [ ] Unreal: export the level and run the level script. Check that `SM_TT_Det_` meshes appear once each in the content folder, the copies sit on the ground facing along the roads, and the colours are right.
+- [ ] OHD/Squad: the block-out paste includes the details as blocks. Check that the number of actors is still workable.
+- [ ] ER2/Unity: the details come in, but wheels and cabs are cubes there for now. Say if that is a problem.

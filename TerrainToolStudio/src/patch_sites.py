@@ -46,7 +46,7 @@ rep("  if(tool==='fvillage'){change(()=>village(u,v,radiusM()));return}",
 rep("  else if(tool==='fsel')rows.push(el('p',{textContent:'Nothing selected.'}));",
     "  else if(tool==='fsite')rows.push(...siteFields(range,choose,button,head,tick));\n  else if(tool==='fsel')rows.push(el('p',{textContent:'Nothing selected.'}));")
 rep("    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'",
-    "    if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));\n    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'")
+    "    if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));\n    if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));\n    if(own[tool]===sel.type)rows.push(el('div',{className:'row'},button('Done: set up another'")
 
 # the Building tool also gets the library buttons
 rep("...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),", "...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),")
@@ -72,5 +72,72 @@ rep("    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.fiel
 rep("  else if(tool==='ffield'){rows.push(head('New farmland')", "  else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));\n  else if(tool==='ffield'){rows.push(head('New farmland')")
 rep("site:{kind:'dock',", "garage:{align:true,angle:0,bays:10,lane:6,passage:4,density:.95,heightVar:.3,damage:0,paved:true,wall:'concrete',seed:5},site:{kind:'dock',")
 
-open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)
 print('ok', len(s))
+
+
+# ---- smaller exports -------------------------------------------------------------------------------------
+# 1. zip files are deflated (they were stored uncompressed; FBX text shrinks about tenfold). The Building Maker borrows this writer too.
+rep("""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
+    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
+    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,data.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
+    parts.push(local.buffer,label,data);dir.push(central.buffer,label);offset+=30+label.length+data.length;""",
+"""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
+    let body=data,method=0;
+    if(data.length>64&&typeof CompressionStream!=='undefined'){try{const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<data.length){body=packed;method=8}}catch(e){}}
+    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
+    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
+    parts.push(local.buffer,label,body);dir.push(central.buffer,label);offset+=30+label.length+body.length;""")
+rep("// an uncompressed zip", "// a zip file (deflated when the browser can)")
+
+# 2. the Unreal kit ships one shared mesh per kind of thing only; the old copy with a separate mesh for every building and every wall square is gone
+rep("""  const meshes=unrealMeshes(),folder=contentFolder();
+  const files=meshes.map(g=>[`Meshes/${g.name}.fbx`,fbx(g.name,g.parts)]);
+  const trees=treeMeshes(),plants=treeActors();
+  for(const t of trees)files.push([`Meshes/${t.name}.fbx`,fbx(t.name,t.parts)]);
+  if(meshes.length)files.push(['place_in_level.t3d.txt',staticMeshActors(meshes,folder)]);
+  if(plants.length)files.push(['place_trees.t3d.txt',staticMeshActors(plants,folder)]);
+  files.push(...unrealScriptFiles(meshes,folder,'Swappable level'),...markerFiles('Swappable level/'));""",
+"""  const meshes=unrealMeshes(),folder=contentFolder(),files=[],trees=[],plants=[];
+  files.push(...unrealScriptFiles(meshes,folder,'Swappable level'),...markerFiles('Swappable level/'));""")
+
+# the how-to text: one shared mesh per kind of thing
+a = s.index("files.push(['HOW TO IMPORT.txt',`") + len("files.push(['HOW TO IMPORT.txt',`")
+b = s.index("`.replace(/\\n/g,'\\r\\n')]);", a)
+s = s[:a] + """BLOCK-OUT KIT FOR UNREAL ENGINE 4 AND 5
+This kit has one shared mesh for each kind of thing (every house of a type, every wall section,
+every kind of tree is one mesh placed many times), so it stays small and a swap changes them all.
+
+Open the folder "Swappable level" and read "READ ME.txt" there. It has paste files that need no
+plugins, and a script.
+
+The folder name in Unreal must match exactly: ${folder}
+Positions assume the landscape was imported with the Location and Scale from the
+terrain tool (map centred on the world origin, height 0 at Z = 0).
+""" + s[b:]
+
+# the level script gives the block-outs their colours too: one master material and an instance per colour
+import os
+_py = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python', 'terraintool.py'), encoding='utf-8').read()
+_blk = _py[_py.index('# ---- colours: begin'):_py.index('# ---- colours: end ----')]
+assert '"' not in _blk and '\\' not in _blk, 'keep the colours block free of double quotes and backslashes'
+rep('\\n\\n\\ndef import_blocks():', '\\n\\n\\n' + _blk.rstrip('\n').replace('\n', '\\n') + '\\n\\n\\ndef import_blocks():')
+rep("import_asset_tasks(tasks)\\n    return len(tasks)", "import_asset_tasks(tasks)\\n    colour_meshes([FOLDER + '/' + i['name'] for i in data['library'] if not i.get('ref') and i['name'] not in swaps], FOLDER + '/Materials')\\n    return len(tasks)")
+
+# Building Maker buildings mixed into the procedural tools (libMix / libFields in sites.js)
+rep("pickType=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};\n  const house=", "pickType=libMix(f,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});\n  const house=")
+rep("const pickType=()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]};", "const pickType=libMix(cfg,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});")
+rep("pickType=()=>{let k=r()*total;for(const[t,w]of Object.entries(style.mix))if((k-=w)<=0)return t;return Object.keys(style.mix)[0]};", "pickType=libMix(v,r,()=>{let k=r()*total;for(const[t,w]of Object.entries(style.mix))if((k-=w)<=0)return t;return Object.keys(style.mix)[0]});")
+rep("range('Garages',0,1,.05,c,'garage'),", "range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),")
+rep("range('How built-up',.1,1,.05,v,'density'),", "range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),")
+rep("range('Village clusters',0,12,1,f,'clusters'),", "range('Village clusters',0,12,1,f,'clusters'),...libFields(range,choose,f),")
+
+rep("seed:v.seed,first,", "seed:v.seed,first,lib:v.lib,libPick:v.libPick,", 2)
+# library buildings go out as their full-detail Building Maker mesh when one was saved with them
+rep("const{g:model,b:size}=list[list.length>>1];", "let{g:model,b:size}=list[list.length>>1];const full=libFull(type);if(full)size=full.size;")
+rep("size:[size.w*100,size.d*100,size.h*100],parts:model.parts}", "size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx}:{})}")
+rep('map(i=>[`${dir}/Meshes/${i.name}.fbx`,fbx(i.name,i.parts)])', 'map(i=>[`${dir}/Meshes/${i.name}.fbx`,i.fbx||fbx(i.name,i.parts)])')
+rep("library:level.library.map(({parts,...i})=>i)", "library:level.library.map(({parts,fbx:_full,...i})=>i)")
+
+open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)

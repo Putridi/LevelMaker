@@ -25,7 +25,7 @@ Unofficial tools; exports have not yet been tested in the games themselves.
 ```
 cd TerrainToolStudio
 python build.py                      # regenerate desktop/app/*.html
-node tests/run_tests.js              # whole suite (about 5 minutes, 114 checks, all passing at the last run)
+node tests/run_tests.js              # whole suite (about 14 minutes, ~210 checks)
 node tests/run_tests.js physics      # only suites whose name contains "physics"
 node tests/run_tests.js walkable     # interior reachability suite
 cd desktop && npm install && npm start      # run the app
@@ -56,7 +56,7 @@ Done in the last sessions:
    - Tests: suite `terrain sites`. Not yet tried in Unreal/OHD; sites are plain blocks so exports should behave like other buildings.
    - Known limits: library parts that are rotated off 90-degree steps scale only approximately; very detailed library buildings multiply piece counts in dense villages; the quarry raises its floor to the water level if the pit would sit below water; the dam has no reservoir (draw a lake) and no spillway.
 
-Test status at last full run: 113 of 114 with one floaters threshold, then relaxed; the physics suite passes 29 of 29. Run the full suite once at the start of the next session to confirm.
+Test status at last full run: see the end of this file.
 
 ## Open items and known issues
 
@@ -75,3 +75,119 @@ Test status at last full run: 113 of 114 with one floaters threshold, then relax
 - Keep user-facing text plain, no jargon, British spelling.
 - Never claim something is tested if it was not run; say what was and was not verified.
 - Avoid `Math.max(...bigArray)` and `push(...bigArray)` in page code: large arrays overflow the call stack.
+
+
+## Usability pass (latest)
+- **Exports:** Building Maker "Export FBX pack" opens an export window (name, mesh layout, hidden faces, and *Everything* / *Selected only (zip)* / *Selected only (.fbx)*; last choices remembered). In the desktop program it uses the normal download (the File System Access picker hangs in Electron, so it is skipped there). Terrain tool: selecting a building shows "Export this building (.fbx)". Zips are deflated (CompressionStream); the Unreal kit ships only shared meshes (the per-building/per-wall copies caused ~300 MB packs).
+- **Diagnostics:** Help > "Copy diagnostics (for a problem report)" in the Studio shell and the Maker copies page, browser and the last 30 errors (captured in `window.__errs`).
+- **Desktop install of the native plugin:** Studio > "Install native Unreal plugin (builds it for you)..." (`installNative` in `desktop/main.js`) runs `BUILD_NATIVE.bat <engine> <project>`. The bat bundles `terraintool.py` from `../../plugin/TerrainToolStudio` (fixed: it previously looked one folder too high).
+- **Desktop smoke test:** `tests/electron_smoke.js` launches the real Electron app, exports the landscape pack and the Maker pack in all three scopes and checks the files (not in `run_tests.js` because it needs Electron; see the header of the file).
+- **Done since:** master material + colour instances in the native Meshes tab (uncompiled), shared terrain Export window with size readout, Soviet garage mazes/kiosks/substations/boiler houses in the city generator.
+- **Colours in Unreal (no grey boxes):** the exports carry one material per colour (`M_TT_rrggbb`, FBX DiffuseColor), but what the importer makes of that differs by engine (Interchange in UE5 can drop or rename it). So every import path now applies the colours itself: `colour_meshes()` in `desktop/plugin/.../terraintool.py` (used by `import_fbx`, `place_foliage`, and copied by `patch_sites.py` between the `# ---- colours: begin/end` markers into the level script `build_level.py`), plus `terraintool.colour_folder('/Game/Folder')` for meshes imported by hand. Native Meshes tab: `MakeInstances` now matches `M_TT_rrggbb` anywhere in the slot or material name, and a new button "Give colours to meshes in this folder" (`OnRecolour`). Result: `M_TT_Master` (Colour parameter, Roughness 0.9) and `MI_TT_rrggbb` per colour in `<folder>/Materials`. The tool has no textures: buildings, foliage and assets are flat colours, so colours are the whole material. **Untested in Unreal** (Python and C++).
+- **Physics:** the overhang rule spread sideways along welded roofs/floors, so a ground blast at one corner of the Soviet block dropped ~270 pieces 9-42 m away (the "small blocks fall elsewhere" report); now it spreads only to what sits on a failing part with nothing else under it. The 'loose' rule no longer drops ground-level or start-hanging parts that were never hit. Harness: every style, blast at a ground corner and at the far side mid-height: 0 far losses (1 on one Russian house). `sim.why` (a Map, off unless set) records why each part failed, for debugging.
+- **Building Maker buildings in the procedural tools:** houses along roads (plot panel), villages, farm-field villages and cities have "Your buildings mixed in" (share 0-1) and "Which of your buildings" (any or one). Code: `libMix(owner,r,pick)` and `libFields()` in `src/sites.js`, hooked into each generator's type picker by `patch_sites.py` (city in `src/city.js`). With the share at 0 the random sequence is unchanged, so old layouts come out the same.
+- **Their meshes in the exports:** "Send to terrain library" in the Maker now also saves the building's full-detail FBX (current mesh mode, centred like the simplified parts) in IndexedDB `studioBuildMeshes` (`blSaveFull`). The terrain tool loads them (`LIBFULL`, `libFull(type)`, version must match the library entry) and the Unreal kit / level script and "Export this building (.fbx)" use that mesh in place of the simplified parts. Buildings sent before this change need sending again to get the full mesh. Tested in the browser (suite 'Building Maker buildings in the procedural tools and exports'); not yet in Unreal.
+- **Preset interiors (realistic plans):** `rooms()` in `makeBuilding` (`maker.js`) lays out a corridor with rooms of varied width (double-loaded when the space is 8.2 m deep or more, otherwise one-sided), every room with its own door, partitions moved clear of windows. Partitions now collide (`collide:true`), so walk mode and the reachability test see them. The hall stair is an obstacle (`ob`): the corridor runs beside it and no partition crosses it, in the corridor branch and in the row-of-rooms fallback for shallow wings (the Middle East and Chinese houses failed the walkable test until the fallback got the same rule). Soviet sections get their own doors (`secDoors`).
+- **Remove glass / remove doors:** tick boxes under Inside (`noGlass`, `noDoors`) drop every piece of kind `glass` / `door` in `build()`. Door leaves and glass panes are tagged with those kinds everywhere they are made (main and side doors, Soviet section doors, custom exterior doors, stair-window strips, dormers). Not saved with the settings (they are not in `read()`).
+- **Plan editor ribbon:** the toolbar groups are moved into tabs (`#prTabs`) by a small script after the toolbar code; Snap, Floor and Build/Close stay pinned. Current tab in `localStorage.studioPlanTab`. **Details tab** (new): floor finish per room (`FIN`: wood, parquet, tile, stone, carpet, lino, concrete, metal), wall paint colour, skirting, ceiling beams/coffers (stored as `room[5]={f,w,s,c}`), low walls / counters / bars / rails / glass partitions / shelving drawn by dragging (`fl.lows`, `LOWS`), and wall items hung on the nearest wall (paintings, mirrors, TVs, shelves, radiators, wall lamps, posters, clocks, vents, switch boxes; `FUR` entries with `wall:1`). Built by `customDetails()` in `maker.js`.
+- **Physics: no more exploding roofs.** Causes found with a harness (collapse every style, track roof parts): (1) the contact solver pushed overlapping parts apart with up to 2.5 m/s of velocity, so parts that overlap by construction (two roof slopes at the ridge, a wall through a floor) or that sank in on landing shot apart; (2) a roof coming loose shattered in mid-air and flung the pieces outward; (3) landing fragmentation added an upward kick. Now: the velocity push-out is capped at 0.5 m/s and the rest is corrected in position (split push-out, no added speed); a pair that already overlaps when it first touches (slow approach, deep overlap) is allowed that overlap, shrinking as they separate (`OVL` map in `sim.step`); shell roof panels do not shatter when they come loose, they break where they land; landing fragments separate gently. Roof parts moving upward faster than 2 m/s in a collapse: 0-2 per building (was up to 200 samples, peaks 7.5 m/s). Suites `maker physics` and the far-loss harness still pass.
+- **Keep or put back after physics:** the physics panel starts with *Keep this result*, *Keep as a copy* (the destroyed state becomes a new entry `<name>_Destroyed`, the original goes back to intact) and *Put it back*. A kept result remembers the intact building (`it.intact`), and the Selection panel shows *Restore the intact building* (undoable). Copies are lost on Randomise or a settings change like other manual edits.
+- **Lighter exports:** (a) the FBX writer (shared by every edition) writes each corner once and stores normals and UVs as indexed tables (`NormalsIndex`, `UVIndex`), collision meshes have no UVs, vertices are rounded to 1 mm; (b) one material object per colour per file; (c) export window *Materials*: merge close colours (default), few (16 per pack), fewest (8), or keep all (`paletteMap` / `palApply` in `maker.js`; one map for the whole pack, glass kept apart); (d) *Debris collision*: big lumps only (default), every piece bigger than a brick, none (`DEBCOL`); destroyed debris goes in its own `Debris` mesh; (e) LOD files carry no collision; (f) the zip's `unreal_import.py` reuses one material per colour across all files (`material_search_location = ALL_ASSETS`) and then applies the plugin's `colour_meshes` (master material + `MI_TT_` instances), copied in by `build_studio.py` from `terraintool.py`. Destroyed European house: 2.8 MB / 38 materials before, 1.4 MB / 9-17 materials now. The files were read back with Assimp (all normals match the faces); **not yet imported into Unreal**.
+- **Fixed:** the pack export crashed for generated buildings with "Hollow, with floors, rooms and stairs" (no room lists); new suite `maker keep or put back, lighter exports` covers it.
+- **Not done:** Landscape API deprecation migration (needs the exact UE 5.8 declarations from the user's engine source); Soviet micro-district generator (`microPlan`) does not mix in library buildings yet; repeated props are still baked into each building mesh rather than exported once and instanced (draw calls are already per material, so this would mainly save memory; the modular layout export does instance kit pieces).
+- **Dockable layout (UE-style), both the terrain editions and the Building Maker:** `src/studio/dock.js` (`Dock.create(host,{key,panels,layout,presets,floatHost,help,onResize})`) is injected by `build_studio.py` before `shell.js` in every edition and at `/*DOCK*/` in `maker.html`. Every panel has a tab; drag a tab onto another panel's edge (split), its middle or tab row (tab), the window's edge (dock along that side) or outside (floating window, moved by its tab row, resized from the corner). Layout tree `{s:'h'|'v',k:[...],f:[weights]}` / `{t:[ids],a}`, floats `fl`, closed panels `hid`; saved per page in `localStorage['studioLayout:terrain'|'studioLayout:maker']`, named layouts in `studioLayouts:<key>`. Window menu: show/hide panels, two presets, reset, save as, load, delete, export/import a layout file. `dock.borrow(layout)`/`giveBack()` lend a layout without saving it (the Maker's plan editor *Dock 3D* uses it so the viewport gets the right half). Floating windows are appended inside `#ue` because many shell styles are scoped `#ue …`. Terrain panels: mode panel (tab named after the mode), Viewport (not closable), Outliner, Details; the old fixed splitters and `studioPanels` are gone. Maker panels: Building, Viewport, Variants (with How many / Seed), Destruction (paint damage + physics in categories Destroy / Tool settings / Structure / Simulation), Details (selection). Physics brings the Destruction panel forward.
+- **Help page instead of text by the controls:** terrain editions: `shell.js` moves every static paragraph out of the mode panels and Details into a Help page (Help > Help for the panels, the toolbar ?, or the ? on a panel's tab row), grouped by mode and category; each category header keeps the text as a tooltip. The tool hint moved from the blue box in Details to the status bar. Maker: the notes are in the `#keys` help page (sections Getting started, Layout and windows, Building panel, Viewport, Destruction, Details, Variants, Exporting, Keyboard and mouse); long control labels were shortened and their explanations are tooltips.
+- **Text questions inside the page (`askText`):** Electron does not support `window.prompt()` (it returns null at once), so every naming prompt in the desktop app silently did nothing: Save as piece, folders, rename, prefab, Array, Send to terrain library, Save to content browser, OBJ import. They now use `askText(question, default)` from `dock.js` (a Promise; in-page dialog). Fixed in `maker.html`, `shell.js`, `sites.js`. Checked in the browser (Chromium) only.
+
+
+## Professional pass: start screen, tabs, search, guided export, problems, desktop (latest)
+- **Shared kit `src/studio/studio.js`** (global `Studio`), injected into every edition by `build_studio.py`, at `/*STUDIO*/` in `maker.html` and `index.html`. It provides:
+  - commands with icons and shortcut keys (`Studio.menuSource`, `keyOf`, `tip`);
+  - the Ctrl+K search (`openPalette`, sources from `Studio.source`);
+  - the Preferences window (UI size, units, autosave, export folder, start-up, updates, shortcut editor; `studioPrefs`);
+  - progress with Cancel (`Studio.task`, `job`);
+  - the Problems list (`probs`);
+  - the guided export window (`Studio.wizard`);
+  - recent projects with thumbnails (`Studio.recent`, IndexedDB);
+  - modals, and a small toast for pages that have none.
+- **Tab host `src/studio/index.html`**: the start screen offers Continue, Recent, Tools and Templates (maps per game, Building Maker starts). Tools open in tabs, one iframe each, named `studio-tab-<key>-<n>`; a tab's page loads only when first shown.
+  - Tabs come back after a restart (Preferences > start-up). A crash leaves `studioSession.running` set, so the next start offers the unsaved work back.
+  - Shortcuts: Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+W / Ctrl+Shift+H.
+  - Messages from a tool to the host: `hello`, `state` (title, dirty), `open`, `home`, `key`, `recent`, `closed`. From the host to a tool: `shown`, `hidden`, `openRecent`, `openFile`, `template`, `cmd`, `closing`. All are posted with target `'*'`, because pages run from file://.
+- **Building Maker checks** (`window.makerChecks`, in the frame block of `maker.html`):
+  - `floating(it)`: groups of pieces not connected to the ground. Clusters made only of lights, decals or rebar are skipped; so are things hung just under a ceiling.
+  - `routes(it)`: walk from the door, outside or spawn marker to every room on a 1 m grid, with doors open.
+  - `run()`: fills the Problems panel (triangles, pieces, floating, missing stairs or doors, walking result).
+  - Calibrated: no floating warnings in any style, intact or damaged; every example plan and interior is fully walkable.
+- **Guided export** (Export > Get it into Unreal…, and the button on the menubar): where it goes, then checks, then export, then import steps with ticks (`studioWizard:<page>:<target>`).
+- **Desktop** (`desktop/main.js`, new `desktop/preload.js` exposing `window.studioDesk` to the page and to every tab):
+  - system save/open dialogs; Ctrl+S saves back to the same file;
+  - export folder, with or without asking; a second export gets " (2)" rather than overwriting;
+  - file association for `.er2terrain`, `.ohdterrain`, `.ttsproj`; File > Open recent and the system's recent list; a second launch hands its file to the running window;
+  - window size and place remembered (not on a screen that is gone); settings written atomically;
+  - a crashed page reloads; closing with unsaved work asks first;
+  - taskbar progress; auto-update from the `studio-latest` release (see `docs/RELEASES.md`; on a Mac it only offers the download page).
+- **Releases**: `release-studio.yml` versions branch builds as `major.minor.run_number` and uploads `latest*.yml` and `.blockmap` files. Windows signing is optional, through Azure Trusted Signing or a `.pfx` in secrets. See `docs/RELEASES.md`. No certificate has been bought, so nothing is signed yet.
+- **Fixed on the way:**
+  - search rows showed "null" where a command had no key;
+  - ER2 export crashed ("slow is not defined");
+  - bunker crates floated;
+  - the second room of the Russian house with an extension had the wrong size;
+  - dialogs opened behind the wizard;
+  - the toast sat behind windows;
+  - Escape went to the wrong frame;
+  - the start screen's messages went nowhere;
+  - the "Check for updates" search result showed nothing;
+  - on a Mac, a menu command after closing the window would have hit a destroyed window.
+- **Tests:**
+  - `run_tests.js` suites `studio kit: search, preferences, problems, wizard` and `studio host: tabs, start screen, recent` (22 checks, headless Chromium).
+  - `tests/desktop_tests.js` drives the real Electron program (32 checks: bridge, menus, export folder, Ctrl+S, recent, open-file, second launch, crash reload, window placement, close with unsaved work). It ran here under xvfb on Linux.
+  - Auto-update was tested end to end on Linux: a packaged 1.1.5 AppImage updated itself to a "1.1.6" served locally.
+  - **Not tested:** the Windows installer, Windows file association, jump list, Windows auto-update, any signing, and the Mac build.
+
+
+## Street details: traffic, lamps, benches, bins and more (latest)
+- **What the user asked for:** props were removed from the Building Maker's *What to make* (they could not really be made there). Cars, lamps, benches, bins and so on got an art pass and now live in the terrain tools. They are placed procedurally along the roads, with a slider for each kind and themes that match the map.
+- **Code:** `src/details.js` (global `DET`), injected by `src/patch_details.py` (run by `build.py` after `patch_sites.py`) into every terrain edition (ER2, OHD, Squad, Unreal).
+- **Data:** `features.details` holds areas `{id,pts,theme,level,wear,parked,traffic,wrecks,lamps,benches,bins,stops,signs,poles,clutter,stalls,paths,seed,owner?}`. An area with `owner` belongs to a city: it copies that city's outline and goes when the city is removed. Defaults are in `DET.defaults()`, and the tool's settings are in `opt.detail`.
+- **Where to find it in the app:**
+  - **Street details tool** (`fdetail`, next to the other Build tools). Draw an area and right-click, or use *Cover the whole map*.
+  - **New cities** have a tick box "Add street details" (on by default). A selected city has an *Edit its street details* button.
+  - **Villages** have a tick box. A village placed with a circle gets an area of its radius plus 15 m; one placed along a line gets 45 m round the line.
+- **Sliders:**
+  - Theme (Match what is there, or one of 12), detail level (low, medium, high) and wear.
+  - Traffic: parked cars, moving traffic, wrecks.
+  - Street furniture: lamps, benches, bins, bus stops, signs (the label changes with the theme).
+  - Life and clutter: utility poles and wires, clutter (the label lists the theme's items), market stalls.
+  - Along footpaths too, and a layout seed.
+- **Themes (12):** european, oldtown, village, italy, soviet, sovietrural, mideast, africa, usa, usarural, industrial, military. *Match what is there* (`themeOf`) picks one by votes from the owning city's type, the cities, building types and village styles in the area, and bases.
+- **Assets:** about 80 kinds, built from parts in `ASSETS`:
+  - vehicles: hatchback, saloon, estate, old car, SUV, UAZ, pickup, van, minibus, bus, school bus, lorry, army truck, articulated truck, tractor, motorbike, scooter, donkey cart, jeep, plus burnt or rusted wrecks of any of them;
+  - 8 lamp kinds, 4 benches, 6 bins, 4 bus stops, signs, bollards, hydrants, post boxes, poles with sagging wires;
+  - crates, pallets, barrels, tyres, firewood, sacks, jerrycans, hay, planters, sandbags, barriers, ammo boxes, tanks, gas bottles;
+  - stalls and kiosks with goods.
+  New shapes help them look natural: `wheel`, `rod`, `wedge`, `cab` (glass cab with sloped sides), `bevel`, `taper`, `tri`. They are drawn in 3D, in the 2D map and in the exports. `build(theme,asset,variant,level,wear)` is deterministic and cached, and gives each kind a label such as `Europe_Saloon2_L2W1`.
+- **Placement** (`lay(out)`, called at the end of `pieces()`):
+  - An occupancy grid (cell at least 0.8 m) marks buildings and walls (bit 1), roads (2), water and dug paths (4) and details already placed (8).
+  - Each road is sampled with its tangent, its normal, its distance along and its distance to the nearest junction.
+  - Each kind is laid along the road from its own random stream, so changing one slider does not move everything else.
+  - Lamps and poles sit at the verge at a steady spacing. Parked cars go kerbside on wide roads and on the verge on narrow ones. Moving traffic keeps right. Stalls gather near junctions. Clutter walks out from the road to the first wall, or into alleys.
+  - `DET.stats(area)` gives counts and the reasons things did not fit, shown under the sliders.
+- **Exports:**
+  - Unreal level: one shared mesh per kind (`SM_TT_Det_<label>`, group `Details`), placed once for each copy. The building meshes skip detail parts.
+  - OHD/Squad block-out: every detail part goes in as a block.
+  - ER2/Unity and OBJ: every part as its own piece. Unity's script draws the new shapes as cubes. On a 2 km map with one European city, the Unity data grows from 1.8 to 3.0 MB and the OBJ from 5 to 23 MB.
+- **Speed:** a full European city with default sliders gives about 500 to 1300 items, laid in 20 to 60 ms. `pieces()` is cached by `featVersion`, and the 3D batch fill was rewritten as a single pass with a tint cache.
+- **Bug found by the full suite and fixed:** removing props took the first line of the `if/else` chain in `build()`, so the Building Maker made nothing. Also, the Maker copies `solid()` from the terrain page, so the details hook in `solid()` is guarded with `typeof DET`. Old saved Maker settings with `kind:'props'` now open as buildings.
+- **Tests:** suite `street details: themes, sliders, tool and exports` (19 checks). It checks every theme, the auto theme, the sliders, the detail levels, NaN parts, the new shapes, the Unreal shared meshes, old projects, removal with the city, the tool panel and its buttons, and the Maker (props gone, buildings still build, old settings).
+- **Not tested:**
+  - Importing `SM_TT_Det_` meshes and placements in Unreal;
+  - the OHD/Squad block-out with details;
+  - Unity/ER2 in the game;
+  - whether the assets look right on the user's PC. They were checked from screenshots in headless Chromium only.
+- **Ideas not done:** Unity cylinders for wheels; instancing details in the Unity script; a slider for parked cars on driveways; people and animals.
+
+Test status (latest): full suite 231 checks. The last full run had 228 passing; the 3 failures were checks that still expected the panel list from before the Problems panel was added. They were fixed and that suite (`dockable layout and help page`, 17 checks) passes. `tests/desktop_tests.js`: 32 of 32 under xvfb on Linux. Installer build #144 (version 1.1.144) succeeded on Windows, Mac and Linux on GitHub.
+
+Earlier:
+test status: full suite 192 of 192 before the last small shell changes (help headings, layer chip tick); after them the `pages`, `terrain` (61) and new `dockable layout and help page` (17) suites pass. Total checks now 209. The dock and the in-page dialogs were checked in headless Chromium only, **not yet in the Electron desktop app**.

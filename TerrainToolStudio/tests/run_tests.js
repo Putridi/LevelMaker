@@ -162,6 +162,36 @@ const suites = {
     await p.close();
   },
 
+  // after physics: keep the result, keep it as a copy, or go back to the intact building; and lighter exports
+  async 'maker keep or put back, lighter exports'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.evaluate(seed); await build(p, 'european');
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    const blast = () => p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 300; k++) s.step(1 / 70); });
+    const n0 = await p.evaluate(() => JSON.parse(PHY.orig).length);
+    await blast();
+    await p.click('#phKeepCopy'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(400);
+    const a = await p.evaluate(() => ({ n: items.length, name: items[1] && items[1].name, orig: items[0].pieces.length, copy: items[1] && items[1].pieces.length, intact: !!(items[1] && items[1].intact), phy: PHY.on }));
+    ok('keep as a copy: a destroyed copy is added and the original is put back', a.n === 2 && /_Destroyed$/.test(a.name) && a.orig === n0 && a.copy !== n0 && a.intact && !a.phy, a);
+    await p.evaluate(() => { selected = 0; show(); }); await p.click('#phBtn'); await p.waitForTimeout(300); await blast();
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(400);
+    const c = await p.evaluate(() => ({ n: items[0].pieces.length, intact: !!items[0].intact, btn: $('intactRow').style.display !== 'none', copies: items.length }));
+    await p.click('#restoreIntact'); await p.waitForTimeout(300);
+    const d = await p.evaluate(() => ({ n: items[0].pieces.length, intact: !!items[0].intact }));
+    ok('keep this result, then restore the intact building', c.intact && c.btn && c.copies === 2 && c.n !== n0 && d.n === n0 && !d.intact, { c, d, n0 });
+    // the pack export works for a generated hollow building, merges colours and leaves collision off the LOD copies
+    const e = await p.evaluate(async () => { const it = items[1], mats = t => (t.match(/ Material: /g) || []).length;
+      PAL = null; const all = fbxOf(it); PAL = paletteMap([it.pieces], 'few'); const few = fbxOf(it); PAL = null;
+      const lod = fbxPack('x', it.pieces, { noHull: true });
+      let zip = 0; try { zip = (await exportAllRun([items[0]])).size; } catch (err) { zip = -1; }
+      return { all: mats(all), few: mats(few), lodUcx: (lod.match(/Model::UCX_/g) || []).length, idx: /NormalsIndex/.test(all) && /UVIndex/.test(all), zip }; });
+    ok('destroyed building: merged colours use fewer materials', e.few < e.all && e.few <= 16, e);
+    ok('LOD copies carry no collision meshes', e.lodUcx === 0, e);
+    ok('FBX normals and UVs are indexed tables', e.idx, e);
+    ok('pack export works for a hollow generated building', e.zip > 1000, e);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
@@ -248,6 +278,73 @@ const suites = {
     await m.close();
   },
 
+  async 'exports: compressed zip and shared-mesh Unreal kit'(b) {
+    const p = await page(b, 'unreal.html', { wait: 1800 });
+    const r = await p.evaluate(async () => {
+      const big = 'v 1.00 2.00 3.00\n'.repeat(5000), z = await zip([['a.txt', big]]), n = z.size;
+      features = emptyFeatures();
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .2 + i * .1, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++;
+      const kit = await unrealKit(), t = await kit.text();
+      return { n, raw: big.length, perBuilding: /SM_TT_B0000_house/.test(t) && /Meshes\/SM_TT_B0000/.test(t), shared: /Swappable level\/Meshes\/SM_TT_Bld_/.test(t) };
+    });
+    ok('zip files are deflated', r.n < r.raw / 5, r);
+    ok('Unreal kit has shared meshes, not one mesh per building', !r.perBuilding, r);
+    await p.close();
+  },
+
+  async 'maker: export window'(b) {
+    const p = await page(b, 'maker.html', { wait: 2000 });
+    await p.evaluate(() => { window.showSaveFilePicker = undefined; });
+    await p.click('#all'); await p.waitForTimeout(300);
+    ok('Export FBX pack opens an export window', !!(await p.$('#packDlg')));
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 40000 }).catch(() => null), p.click('#pdSave')]);
+    ok('the export window saves a zip', !!dl && /\.zip$/.test(dl.suggestedFilename()));
+    for (const [scope, re] of [['one', /\.zip$/], ['fbx', /\.fbx$/]]) {
+      await p.click('#all'); await p.waitForTimeout(200); await p.selectOption('#pdScope', scope);
+      const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 40000 }).catch(() => null), p.click('#pdSave')]);
+      ok(`export window: selected only (${scope})`, !!d2 && re.test(d2.suggestedFilename()), d2 && d2.suggestedFilename());
+    }
+    await p.close();
+  },
+
+  async 'export window and Soviet estates'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2500 });
+    await p.evaluate(() => { localStorage.setItem('studioExportPick', 'ueHeight'); exportWindow(); });
+    await p.click('#xwin button:has-text("Check size")');
+    await p.waitForFunction(() => /Size: \d/.test(document.getElementById('xwin').innerText), null, { timeout: 60000 }).catch(() => {});
+    ok('terrain export window shows the size before saving', /Size: \d/.test(await p.evaluate(() => document.getElementById('xwin').innerText)));
+    const n = await p.evaluate(async () => { const t = {}; for (const seed of [5, 8]) { features = emptyFeatures(); featVersion++; change(() => addCity([[.1, .1], [.9, .1], [.9, .9], [.1, .9]], { ...defaultCity(), ...cityType('soviet'), seed })); await new Promise(r => setTimeout(r, 1500)); for (const x of features.buildings) t[x.type] = (t[x.type] || 0) + 1; } return t; });
+    ok('Soviet cities get garage mazes, kiosks and transformer booths', n.garagerow > 10 && n.kiosk > 0 && n.substation > 0, n);
+    await p.close();
+  },
+
+  async 'Building Maker buildings in the procedural tools and exports'(b) {
+    // one browser context for both pages, so the Maker's IndexedDB is the one the terrain page reads
+    const ctx = await b.newContext({ viewport: { width: 1400, height: 850 } }), open = async f => { const q = await ctx.newPage(); q.errors = []; q.on('pageerror', e => q.errors.push(e.message)); await q.goto(APP + f); await q.evaluate(() => localStorage.setItem('studioTour', '1')); await q.reload(); await q.waitForTimeout(1800); return q; };
+    const p = await open('unreal.html'), m = await open('maker.html');
+    const lib = await m.evaluate(async () => { const it = items[0], bk = bakeForTerrain(it, 1500), { origin, ...keep } = bk; blSaveFull('T1', it, origin, 3); await new Promise(r => setTimeout(r, 1200)); return { T1: { name: 'T1', ...keep, ver: 3, date: 1 } }; });
+    await m.close();
+    const r = await p.evaluate(async l => {
+      localStorage.setItem('studioBuildLib', JSON.stringify(l)); loadLibFull(); syncLib(); await new Promise(r => setTimeout(r, 600));
+      const libCount = () => features.buildings.filter(x => String(x.type).startsWith('lib:')).length, out = {};
+      features = emptyFeatures(); featVersion++; Object.assign(opt.village, { style: 'europe', place: 'circle', layout: 'loose', join: false, lib: .5, libPick: '' }); village(.5, .5, 150); out.village = [libCount(), features.buildings.length];
+      features = emptyFeatures(); featVersion++; Object.assign(opt.village, { lib: 0 }); village(.5, .5, 150); out.off = libCount();
+      features = emptyFeatures(); featVersion++; addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), lib: .3 }); out.city = [libCount(), features.buildings.length];
+      features = emptyFeatures(); features.buildings.push(makeBuilding('lib:T1', () => .5, .5, .5, 0, {})); featVersion++;
+      const files = unrealScriptFiles(unrealMeshes(), '/Game/X', 'S'), f = files.find(x => /Bld_libT1\.fbx$/.test(x[0])), full = libFull('lib:T1');
+      out.full = !!(f && full && f[1] === full.fbx); out.json = !files.find(x => /level\.json$/.test(x[0]))[1].includes('FBXHeader');
+      out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length === 2;
+      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes([FOLDER");
+      return out;
+    }, lib);
+    ok('library buildings mix into villages and cities, and not when the share is 0', r.village[0] > 0 && r.city[0] > 0 && r.off === 0, r);
+    ok('exports use the full-detail Building Maker mesh for library buildings', r.full && r.json, r);
+    ok('procedural panels offer your buildings; the level script applies colours', r.panel && r.colours, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await ctx.close();
+  },
+
   async 'terrain editions: sites, library and Russian houses'(b) {
     for (const ed of ['er2.html', 'ohd.html', 'unreal.html', 'squad.html']) {
       const p = await page(b, ed, { wait: 1800 });
@@ -290,6 +387,188 @@ const suites = {
     ok('3D view: wheel zooms toward the cursor', z[2] > 1 && z[0] > .5, z);
     await p.keyboard.press('f'); await p.waitForTimeout(200);
     ok('3D view: F frames the map', JSON.stringify(await g()) === JSON.stringify([.5, .5, 1]));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'dockable layout and help page'(b) {
+    const drag = async (p, sel, x, y) => { const bb = await (await p.$(sel)).boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 30, bb.y + 30, { steps: 4 }); await p.mouse.move(x, y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300); };
+    const root = p => p.evaluate(k => JSON.parse(localStorage.getItem(k)).root, 'studioLayout:terrain');
+    let p = await page(b, 'er2.html', { gl: false, w: 1500, h: 900 });
+    ok('terrain: five panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'details,modes,outliner,problems,viewport');
+    ok('terrain: no explanation paragraphs left in the mode panels', await p.evaluate(() => [...document.querySelectorAll('#modePanel p')].filter(e => !e.id && !e.closest('#ffields,#editBox,.keep') && e.textContent.trim().length > 20 && e.offsetParent).length === 0));
+    const vp = await (await p.$('.dk-stack:has([data-panel=viewport])')).boundingBox();
+    await drag(p, '.dk-tab[data-panel=outliner]', vp.x + 30, vp.y + vp.height / 2);
+    const r1 = await root(p);
+    ok('terrain: a tab dropped on the left of the viewport docks beside it', r1.s === 'h' && r1.k.findIndex(n => n.t && n.t[0] === 'outliner') === r1.k.findIndex(n => n.t && n.t[0] === 'viewport') - 1, r1);
+    await drag(p, '.dk-tab[data-panel=details]', 700, 14);
+    ok('terrain: a tab dropped outside the panels floats', (await p.$$('.dk-float')).length === 1);
+    await p.reload(); await p.waitForTimeout(1200);
+    const flat = n => n.t ? n.t.slice() : [].concat(...n.k.map(flat));
+    const r2 = await root(p);
+    ok('terrain: the layout comes back after a reload', (await p.$$('.dk-float')).length === 1 && JSON.stringify(flat(r2)) === JSON.stringify(flat(r1).filter(id => id !== 'details')), { before: flat(r1), after: flat(r2) });
+    const bar = await (await p.$('.dk-stack:has([data-panel=modes]) .dk-bar')).boundingBox();
+    await drag(p, '.dk-tab[data-panel=details]', bar.x + bar.width - 40, bar.y + bar.height / 2);
+    ok('terrain: a tab dropped on a tab row joins it', (await p.$$('.dk-float')).length === 0 && JSON.stringify((await root(p)).k.find(n => n.t && n.t.includes('modes')).t) === '["modes","details"]');
+    await p.click('.dk-tab[data-panel=outliner] .dk-x'); await p.waitForTimeout(200);
+    ok('terrain: the × closes a panel', !(await p.$('.dk-tab[data-panel=outliner]')));
+    await p.click('#menubar .menu>button:has-text("Window")'); await p.click('#menubar .drop button:has-text("Outliner")'); await p.waitForTimeout(200);
+    ok('terrain: Window brings it back', !!(await p.$('.dk-tab[data-panel=outliner]')));
+    await p.click('#menubar .menu>button:has-text("Window")'); await p.click('#menubar .drop button:has-text("Save layout as")'); await p.fill('.dk-ask input', 'Mine'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+    const mine = await p.evaluate(() => localStorage.getItem('studioLayout:terrain'));
+    await p.click('#menubar .menu>button:has-text("Window")'); await p.click('#menubar .drop button:has-text("Reset to the default")'); await p.waitForTimeout(200);
+    const reset = await p.evaluate(() => localStorage.getItem('studioLayout:terrain'));
+    await p.click('#menubar .menu>button:has-text("Window")'); await p.click('#menubar .drop button:has-text("Load")'); await p.waitForTimeout(200);
+    ok('terrain: a named layout saves, resets and loads', mine !== reset && mine === await p.evaluate(() => localStorage.getItem('studioLayout:terrain')));
+    await p.click('.dk-stack:has([data-panel=details]) .dk-help'); await p.waitForTimeout(200);
+    ok('terrain: the ? on a panel opens the help page', await p.evaluate(() => document.getElementById('helpPage').classList.contains('on') && document.querySelectorAll('#helpPage section').length >= 11));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    ok('maker: six panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'building,destruction,details,problems,variants,viewport');
+    ok('maker: no explanation notes left in the panels', await p.evaluate(() => [...document.querySelectorAll('.dpanel p.note')].filter(e => e.offsetParent).length === 0));
+    await p.click('#phGo'); await p.waitForTimeout(400);
+    ok('maker: Start physics shows the physics controls', await p.isVisible('#phFreeze') && await p.isVisible('#selEmpty'));
+    await p.click('#phExit'); await p.waitForTimeout(300);
+    await p.click('#tbPlan'); await p.waitForTimeout(500);
+    await p.evaluate(() => document.getElementById('pDock').click()); await p.waitForTimeout(400);
+    const lent = await p.evaluate(() => makerDock.borrowed && JSON.parse(localStorage.getItem('studioLayout:maker')).root.k.length === 3);
+    await p.evaluate(() => document.getElementById('pClose').click()); await p.waitForTimeout(400);
+    ok('maker: Dock 3D lends a layout and gives the saved one back', lent && !(await p.evaluate(() => makerDock.borrowed)));
+    await p.click('#tbPlan'); await p.waitForTimeout(400);
+    await p.evaluate(() => document.getElementById('pSavePc').click()); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Test piece'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Tests/A'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    ok('maker: Save as piece asks for the name in the page (no prompt box)', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('studioPieceLib') || '{}')).some(x => x.name === 'Test piece' && x.folder === 'Tests/A')));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'studio kit: search, preferences, problems, wizard'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900, wait: 2500 });
+    ok('kit: many commands are searchable', await p.evaluate(() => Studio.allCommands().length > 30));
+    await p.keyboard.press('Control+k'); await p.waitForTimeout(300); await p.keyboard.type('walk'); await p.waitForTimeout(300);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.st-pal-row')].map(r => r.innerText));
+    ok('kit: Ctrl+K finds walk commands', rows.length > 0 && rows.some(r => /walk/i.test(r)), rows.slice(0, 4));
+    ok('kit: no "null" in search rows', !rows.some(r => /\bnull\b/.test(r)), rows.filter(r => /null/.test(r)));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    ok('kit: Escape closes the search', !(await p.evaluate(() => !!document.querySelector('.st-pal'))));
+    await p.evaluate(() => Studio.openPrefs('keys')); await p.waitForTimeout(300);
+    ok('kit: Preferences lists the shortcuts', await p.evaluate(() => !!document.querySelector('.st-pf') && document.querySelectorAll('.st-pf kbd, .st-pf .st-key').length > 10));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // problems: nothing floating in any style, intact or damaged
+    const floating = await p.evaluate(async () => {
+      const out = [], fire = e => e.dispatchEvent(new Event('change', { bubbles: true }));
+      for (const st of [...document.querySelectorAll('#style option')].map(o => o.value)) {
+        $('kind').value = 'building'; fire($('kind')); $('style').value = st; fire($('style')); $('count').value = 2; fire($('count'));
+        for (const cond of [0, 60]) { $('clevel').value = cond; fire($('clevel')); await new Promise(r => setTimeout(r, 20));
+          items.forEach((it, i) => { const g = makerChecks.floating(it); if (g.length) out.push(st + ' c' + cond + ' #' + i + ': ' + g.length); }); }
+      }
+      $('clevel').value = 0; fire($('clevel')); return out;
+    });
+    ok('problems: no floating pieces in any building style, intact or damaged', floating.length === 0, floating.slice(0, 5));
+    // walking check: every example plan can be walked to every room
+    const walk = await p.evaluate(async () => {
+      const out = [], fire = e => e.dispatchEvent(new Event('change', { bubbles: true }));
+      const run = async label => { const r = await makerChecks.routes(items[0], null); if (r.rooms.length || r.cut) out.push(label + ': ' + r.rooms.length + ' rooms not reached' + (r.cut ? ' (cut short)' : '')); };
+      $('kind').value = 'custom'; fire($('kind'));
+      for (const ex of [...$('cEx').options].map(o => o.value).filter(v => v && v !== 'blank')) { $('cEx').value = ex; fire($('cEx')); await new Promise(r => setTimeout(r, 20)); await run('custom ' + ex); }
+      $('kind').value = 'interior'; fire($('kind'));
+      for (const ex of [...$('cExI').options].map(o => o.value).filter(v => v && v !== 'blank')) { $('cExI').value = ex; fire($('cExI')); await new Promise(r => setTimeout(r, 20)); await run('interior ' + ex); }
+      return out;
+    });
+    ok('problems: every example plan and interior can be walked to every room', walk.length === 0, walk.slice(0, 5));
+    const probs = await p.evaluate(async () => { const fire = e => e.dispatchEvent(new Event('change', { bubbles: true })); $('cExI').value = 'bunker'; fire($('cExI')); await makerChecks.walk(); return makerChecks.run().map(x => x.level + ': ' + x.text); });
+    ok('problems: the list reports the walking result', probs.some(t => /walk|reach/i.test(t)), probs);
+    // the guided export
+    await p.evaluate(() => { const fire = e => e.dispatchEvent(new Event('change', { bubbles: true })); $('kind').value = 'building'; fire($('kind')); $('style').value = 'european'; fire($('style')); $('count').value = 1; fire($('count')); });
+    await p.waitForTimeout(300);
+    await p.click('#wizBtn'); await p.waitForTimeout(400);
+    await p.click('.st-wz-choice label:nth-child(1)'); await p.click('.st-win-row button.main'); await p.waitForTimeout(600);
+    ok('wizard: the check step lists checks', /check|problem|fine|ready/i.test(await p.innerText('.st-wz-body')));
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('.st-win-row button.main')]);
+    ok('wizard: export downloads a zip', /\.zip$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    await p.waitForTimeout(500); await p.click('.st-win-row button.main'); await p.waitForTimeout(300);
+    ok('wizard: import steps can be ticked', await p.evaluate(() => document.querySelectorAll('.st-wz-body input[type=checkbox]').length >= 3));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'studio host: tabs, start screen, recent'(b) {
+    const p = await page(b, 'index.html', { w: 1600, h: 950, wait: 800 });
+    const frame = key => p.frames().find(f => f.name().startsWith('studio-tab-' + key));
+    ok('host: start screen shows the tools', await p.evaluate(() => document.querySelectorAll('#tools button[data-k]').length >= 4));
+    await p.click('#tools button[data-k=er2]'); await p.waitForTimeout(5000);
+    ok('host: a tool opens in a tab', await p.evaluate(() => studioHost.tabs.some(t => t.key === 'er2' && t.ready)));
+    await p.click('.tab.home'); await p.waitForTimeout(300);
+    await p.click('#tpls button[data-k="maker:buildings:soviet"]'); await p.waitForTimeout(5000);
+    const mk = frame('maker');
+    ok('host: a template opens the Building Maker with it', !!mk && await mk.evaluate(() => document.getElementById('style').value === 'soviet'));
+    await mk.press('body', 'Control+Tab'); await p.waitForTimeout(500);
+    ok('host: Ctrl+Tab inside a tool moves to the next tab', await p.evaluate(() => studioHost.active === null || studioHost.active.key !== 'maker'));
+    await p.evaluate(() => studioHost.show(studioHost.tabs.find(t => t.key === 'maker'))); await p.waitForTimeout(300);
+    await Promise.all([p.waitForEvent('download', { timeout: 20000 }), mk.evaluate(() => saveProject(false))]); await p.waitForTimeout(800);
+    await p.click('.tab.home'); await p.waitForTimeout(500);
+    ok('host: a saved project is in Recent', await p.evaluate(() => document.querySelectorAll('#recent .card').length >= 1));
+    await p.click('#hSearch'); await p.waitForTimeout(300);
+    ok('host: search on the start screen opens', await p.evaluate(() => !!document.querySelector('.st-pal')));
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => studioHost.openFile({ name: 'notes.txt', data: new ArrayBuffer(4) })); await p.waitForTimeout(300);
+    ok('host: an unknown file says so', /does not open/.test(await p.evaluate(() => (document.querySelector('.st-toast.on') || {}).textContent || '')));
+    await p.evaluate(() => studioHost.closeTab(studioHost.tabs.find(t => t.key === 'maker'))); await p.waitForTimeout(2500);
+    ok('host: closing a tab removes its page', await p.evaluate(() => !studioHost.tabs.some(t => t.key === 'maker') && document.querySelectorAll('#views iframe').length === 1));
+    await p.reload(); await p.waitForTimeout(2500);
+    ok('host: tabs come back after a reload', await p.evaluate(() => studioHost.tabs.some(t => t.key === 'er2')));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'street details: themes, sliders, tool and exports'(b) {
+    const m = await page(b, 'maker.html', { wait: 800 });
+    ok('maker: props are gone from What to make', await m.evaluate(() => !document.querySelector('#kind option[value=props]') && !document.getElementById('propset')));
+    await build(m, 'european');
+    ok('maker: buildings still build', await m.evaluate(() => items.length === 1 && items[0].pieces.length > 100));
+    await m.evaluate(() => { localStorage.setItem('studioMaker', JSON.stringify({ ...read(), kind: 'props' })); }); await m.reload(); await m.waitForTimeout(800);
+    ok('maker: old saved settings with props open as buildings', await m.evaluate(() => $('kind').value === 'building' && items.length > 0));
+    ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+    await m.close();
+    const p = await page(b, 'unreal.html', { wait: 1500 });
+    const r = await p.evaluate(() => {
+      const out = { themes: {} };
+      const city = (preset, extra) => { features = emptyFeatures(); featVersion++; const c = addCity([[.38, .38], [.62, .38], [.62, .62], [.38, .62]], { ...defaultCity(), ...cityType(preset) }); const a = DET.add(c.pts, { ...DET.defaults(), ...extra }, { theme: 'auto', owner: c.id }); featVersion++; return a; };
+      for (const k of Object.keys(DET.themes)) out.themes[k] = DET.stats(city('european', { theme: k, wrecks: .3, stalls: .5, clutter: .8 })).count;
+      out.auto = DET.stats(city('soviet', {})).theme;
+      const cars = () => DET.items().filter(i => i.mesh.vehicle).length;
+      city('european', { parked: 0, traffic: 0, wrecks: 0 }); out.noCars = cars();
+      city('european', { parked: 1, traffic: .6 }); out.manyCars = cars();
+      out.lv = [1, 2, 3].map(lv => DET.build('europe', 'saloon', 0, lv, .3).parts.length);
+      const ps = pieces(); out.bad = ps.filter(q => q.det && ![q.x, q.y, q.z0, q.z1, q.len, q.depth, q.height, q.lift, q.yaw].every(Number.isFinite)).length;
+      out.shapes = [...new Set(ps.filter(q => q.det).map(q => q.shape))];
+      out.prism = DET.shapes.every(s => prism(s).length > 0 && solid(s).f.length > 3);
+      const lvl = unrealLevel(unrealMeshes()), det = lvl.library.filter(l => l.name.startsWith('SM_TT_Det_'));
+      out.unreal = { meshes: det.length, placed: det.reduce((n, l) => n + lvl.place[l.name].length, 0), items: DET.items().length, finite: det.every(l => l.parts.every(pt => pt.points.every(v => v.every(Number.isFinite)))) };
+      out.upgraded = Array.isArray(upgrade(JSON.parse(JSON.stringify({ ...features, details: undefined }))).details);
+      return out;
+    });
+    ok('details: every theme fills a city', Object.values(r.themes).every(n => n > 50), r.themes);
+    ok('details: the theme follows the city type', r.auto === 'soviet', r.auto);
+    ok('details: traffic sliders at nought leave no vehicles', r.noCars === 0, r.noCars);
+    ok('details: traffic sliders up fill the streets', r.manyCars > 100, r.manyCars);
+    ok('details: detail level adds parts', r.lv[0] < r.lv[1] && r.lv[1] < r.lv[2], r.lv);
+    ok('details: every part has a real size and place', r.bad === 0, r.bad);
+    ok('details: wheels and glass cabs are drawn', r.shapes.includes('wheel') && r.shapes.includes('cab') && r.prism, r.shapes);
+    ok('details: Unreal level has one shared mesh per kind, placed for each', r.unreal.meshes > 10 && r.unreal.placed === r.unreal.items && r.unreal.finite, r.unreal);
+    ok('details: old projects open with no details', r.upgraded);
+    await p.evaluate(() => { sel = { type: 'cities', o: features.cities[0] }; removeSelected(); }); await p.waitForTimeout(700);
+    ok('details: removing a city removes its details', await p.evaluate(() => features.details.length === 0 && features.cities.length === 0));
+    await p.evaluate(() => { features = emptyFeatures(); featVersion++; setTool('fdetail'); }); await p.waitForTimeout(300);
+    const ui = await p.evaluate(() => ({ head: [...document.querySelectorAll('#ffields h3')].map(h => h.textContent), sliders: document.querySelectorAll('#ffields input[type=range]').length }));
+    ok('details tool: panel with sliders', ui.head.includes('New street details') && ui.sliders >= 10, ui);
+    await p.evaluate(() => [...document.querySelectorAll('#ffields button')].find(x => x.textContent === 'Cover the whole map').click()); await p.waitForTimeout(700);
+    ok('details tool: cover the whole map selects the new area', await p.evaluate(() => features.details.length === 1 && sel && sel.type === 'details'));
+    await p.evaluate(() => { const l = [...document.querySelectorAll('#ffields label')].find(x => x.textContent.startsWith('Parked cars')), i = l.querySelector('input'); i.value = 0; i.dispatchEvent(new Event('change')); }); await p.waitForTimeout(700);
+    ok('details tool: a slider changes the selected area', await p.evaluate(() => sel && sel.o.parked === 0));
+    await p.evaluate(() => { setTool('fdetail'); draft = { tool: 'fdetail', pts: [[.4, .4], [.6, .4], [.6, .6]] }; finishDraft(); }); await p.waitForTimeout(700);
+    ok('details tool: drawing an area adds one', await p.evaluate(() => features.details.length === 2 && features.details[1].pts.length === 3));
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

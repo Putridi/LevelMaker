@@ -1,6 +1,7 @@
 # Terrain Tool Studio helpers for the Unreal editor.
 #   terraintool.paint()       paint the open level's landscape from an export's albedo.png
-#   terraintool.import_fbx()  import every .fbx in an export folder into /Game/TerrainTool
+#   terraintool.import_fbx()  import every .fbx in an export folder into /Game/TerrainTool, with their colours
+#   terraintool.colour_folder('/Game/MyPack')  give meshes imported by hand their colours (one master material)
 # Both ask for the export folder. You can also pass it: terraintool.paint(r'C:\Users\you\Desktop\My terrain_UE4_2017')
 import json
 import os
@@ -125,6 +126,99 @@ def use_folder(folder):
     unreal.log('Assets will be imported under ' + (root or '/Game/TerrainTool*'))
 
 
+# ---- colours: begin (patch_sites.py copies this block into the level script, keep it free of double quotes and backslashes) ----
+def _tt_hex(text):
+    text = str(text or '')
+    at = text.find('M_TT_')
+    if at < 0:
+        return None
+    h = text[at + 5:at + 11]
+    return h.lower() if len(h) == 6 and all(c in '0123456789abcdefABCDEF' for c in h) else None
+
+
+def _tt_linear(h):
+    def ch(v):
+        v = int(v, 16) / 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return unreal.LinearColor(ch(h[0:2]), ch(h[2:4]), ch(h[4:6]), 1.0)
+
+
+def colour_meshes(paths, mat_folder):
+    # Every flat colour of the tool (material M_TT_rrggbb) becomes an instance of one master material, so the
+    # meshes keep their colours whatever the FBX importer made of them, and share a few cheap materials.
+    lib = unreal.EditorAssetLibrary
+    mel = getattr(unreal, 'MaterialEditingLibrary', None)
+    if mel is None:
+        unreal.log_warning('Terrain tool: turn on Editor Scripting Utilities to give the meshes their colours.')
+        return 0
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    master_path = mat_folder + '/M_TT_Master'
+    master = lib.load_asset(master_path) if lib.does_asset_exist(master_path) else None
+    if master is None:
+        master = tools.create_asset('M_TT_Master', mat_folder, unreal.Material, unreal.MaterialFactoryNew())
+        colour = mel.create_material_expression(master, unreal.MaterialExpressionVectorParameter, -400, 0)
+        colour.set_editor_property('parameter_name', 'Colour')
+        colour.set_editor_property('default_value', unreal.LinearColor(0.5, 0.5, 0.5, 1.0))
+        mel.connect_material_property(colour, '', unreal.MaterialProperty.MP_BASE_COLOR)
+        rough = mel.create_material_expression(master, unreal.MaterialExpressionScalarParameter, -400, 200)
+        rough.set_editor_property('parameter_name', 'Roughness')
+        rough.set_editor_property('default_value', 0.9)
+        mel.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(master)
+        lib.save_loaded_asset(master)
+    made = {}
+    changed = 0
+    for path in paths:
+        try:
+            mesh = lib.load_asset(path)
+            if not isinstance(mesh, unreal.StaticMesh):
+                continue
+            dirty = False
+            for i, slot in enumerate(mesh.get_editor_property('static_materials')):
+                mat = slot.get_editor_property('material_interface')
+                h = _tt_hex(slot.get_editor_property('material_slot_name')) or (_tt_hex(mat.get_name()) if mat else None)
+                if not h:
+                    continue
+                inst = made.get(h)
+                if inst is None:
+                    inst_path = mat_folder + '/MI_TT_' + h
+                    inst = lib.load_asset(inst_path) if lib.does_asset_exist(inst_path) else None
+                    if inst is None:
+                        inst = tools.create_asset('MI_TT_' + h, mat_folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+                        mel.set_material_instance_parent(inst, master)
+                        mel.set_material_instance_vector_parameter_value(inst, 'Colour', _tt_linear(h))
+                        lib.save_loaded_asset(inst)
+                    made[h] = inst
+                if mat != inst:
+                    mesh.set_material(i, inst)
+                    dirty = True
+            if dirty:
+                lib.save_loaded_asset(mesh)
+                changed += 1
+        except Exception as error:
+            unreal.log_warning('Terrain tool: could not colour %s: %s' % (path, error))
+    unreal.log('Terrain tool: %d meshes now use %d colour instances of %s' % (changed, len(made), master_path))
+    return changed
+# ---- colours: end ----
+
+
+def _imported(task_list):
+    out = []
+    for t in task_list:
+        try:
+            out += [str(x) for x in t.get_editor_property('imported_object_paths')]
+        except Exception:
+            pass
+    return out
+
+
+def colour_folder(content_folder='/Game/TerrainTool'):
+    """Gives every mesh under a Content Browser folder its colours (one master material, an instance per colour).
+    Use it on meshes imported by hand, for example a Building Maker pack:  terraintool.colour_folder('/Game/MyPack')"""
+    paths = [p.split('.')[0] for p in unreal.EditorAssetLibrary.list_assets(content_folder, recursive=True)]
+    return colour_meshes(paths, content_folder.rstrip('/') + '/Materials')
+
+
 def _import(task_list):
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     tools.import_asset_tasks(task_list)
@@ -224,6 +318,7 @@ def import_fbx(folder=None):
         unreal.log_warning('No .fbx files found in ' + folder)
         return
     _import(tasks)
+    colour_meshes(_imported(tasks), FBX_FOLDER + '/Materials')
     unreal.log('Imported %d FBX files into %s' % (len(tasks), FBX_FOLDER))
 
 
@@ -477,6 +572,7 @@ def place_foliage(folder=None, meshes=None):
                 tasks.append(t)
     if tasks:
         _import(tasks)
+        colour_meshes(_imported(tasks), FOLIAGE_FOLDER + '/Materials')
     world = editor_world()
     version = engine_version()
     if version != (0, 0) and version < (4, 26) and not hasattr(unreal, 'TerrainToolNative'):
