@@ -296,6 +296,41 @@ const suites = {
     await p.close();
   },
 
+  async 'terrain gardens and hand-moved buildings'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; });
+    const road = (o) => p.evaluate((o) => {
+      features = emptyFeatures(); $('water').value = 0; featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.3, .5], [.5, .5], [.7, .5]], id: 'r1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4, ...o } };
+      features.paths.push(path); relayout(path);
+      const m = mapM(), depth = features.rows.flatMap(r => r.plots).map(q => { const Q = quadOf(q); return Math.hypot(Q[3][0] - Q[0][0], Q[3][1] - Q[0][1]); });
+      return { plots: depth.length, mean: depth.reduce((a, b) => a + b, 0) / Math.max(1, depth.length), sheds: features.buildings.filter(b => b.type === 'shed').length, houses: features.buildings.length };
+    }, o);
+    const small = await road({ gmin: 3, gmax: 6, big: 0 }), large = await road({ gmin: 25, gmax: 40, big: 0 });
+    ok('back garden range makes deeper plots', small.plots > 4 && large.plots > 2 && large.mean > small.mean + 12, [small, large]);
+    const one = await road({ out: 1, outMax: 1, gmin: 12, gmax: 20 }), many = await road({ out: 1, outMax: 4, gmin: 12, gmax: 20 }), none = await road({ out: 0, gmin: 12, gmax: 20 });
+    ok('outbuildings slider and most per plot', none.sheds === 0 && one.sheds > 2 && many.sheds > one.sheds, [none.sheds, one.sheds, many.sheds]);
+    const loose = await p.evaluate(() => {
+      const run = (out) => { features = emptyFeatures(); featVersion++; Object.assign(opt.village, { place: 'circle', layout: 'loose', style: 'europe', seed: 7, out, outMax: 2, margin: 3, marginMax: 9, streets: true, details: false }); village(.5, .5, 120); return { n: features.buildings.length, sheds: features.buildings.filter(b => b.shed).length, yards: new Set(features.buildings.filter(b => !b.shed).map(b => b.margin)).size }; };
+      return [run(0), run(1)];
+    });
+    ok('detached village: sheds beside houses and a yard size range', loose[0].sheds === 0 && loose[1].sheds > 3 && loose[0].yards > 3, loose);
+    const kept = await p.evaluate(() => {
+      features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.3, .5], [.5, .5], [.7, .5]], id: 'r2', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const b = features.buildings.find(x => x.row && x.type !== 'shed' && x.type !== 'garage');
+      b.u += 3 / mapM(); handMoved(b); const at = [b.u, b.v];
+      path.pts[1] = [.5, .53]; relayout(path);
+      const still = features.buildings.includes(b) && b.u === at[0] && b.v === at[1];
+      const clash = features.buildings.filter(x => x !== b && overlap(corners(x, 0), corners(b, 0))).length;
+      return { still, clash, row: !!b.row, hand: !!b.hand, n: features.buildings.length };
+    });
+    ok('a building moved by hand stays when its road moves, and new plots keep clear of it', kept.still && !kept.row && kept.hand && kept.clash === 0 && kept.n > 5, kept);
+    const giz = await p.evaluate(() => typeof GZ === 'object' && /handMoved/.test(document.documentElement.innerHTML));
+    ok('gizmo, drag and turn mark buildings as moved by hand', giz);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+  },
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);

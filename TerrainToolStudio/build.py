@@ -20,6 +20,7 @@ run('src/patch_details.py')   # street details: traffic, lamps, benches, bins an
 run('src/patch_bridges.py')   # each bridge is one mesh that follows its curve
 run('src/patch_viewport.py')  # Unreal-style viewport: Top / Front / 3D / Split, full screen, view modes
 run('src/patch_gizmo.py')     # move / rotate / scale gizmo with Unreal's keys
+run('src/patch_options.py')   # garden range, outbuildings, buildings moved by hand stay put
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition

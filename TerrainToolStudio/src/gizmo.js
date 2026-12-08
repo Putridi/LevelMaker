@@ -109,6 +109,8 @@ const GZ=(()=>{
   function end(e){
     removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
     if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
+    // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
+    if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
     const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
 
   // handles take the pointer before the tools do
