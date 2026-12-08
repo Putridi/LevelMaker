@@ -180,7 +180,10 @@ function makeBuilding(P,seed){
   function window_(x,y,z,yaw,nx,ny,f){
     const ww=win.w,wh=win.h,look=win.look,gl=S.glass,fr=S.trim;
     if(P.detail<2){put('box',x,y,z,ww,.14,wh,gl,{yaw,kind:'glass'});return}
-    put('box',x,y,z-.06,ww+.2,.12,wh+.12,fr,{yaw});put('box',x+nx*.03,y+ny*.03,z,ww,.14,wh,gl,{yaw,kind:'glass'});
+    // with the glass removed the frame is a ring round the opening, so the window is a real hole (with glass, one plate behind it is lighter)
+    if(!P.noGlass)put('box',x,y,z-.06,ww+.2,.12,wh+.12,fr,{yaw});else{const tx=ny,ty=-nx,o=ww/2+.05;put('box',x,y,z-.06,ww+.2,.12,.08,fr,{yaw});put('box',x,y,z+wh-.02,ww+.2,.12,.08,fr,{yaw});
+     put('box',x+tx*o,y+ty*o,z-.06,.1,.12,wh+.12,fr,{yaw});put('box',x-tx*o,y-ty*o,z-.06,.1,.12,wh+.12,fr,{yaw})}
+    put('box',x+nx*.03,y+ny*.03,z,ww,.14,wh,gl,{yaw,kind:'glass'});
     put('box',x+nx*.12,y+ny*.12,z-.12,ww+.4,.3,.1,fr,{yaw});
     if(look==='carved'){put('box',x+nx*.1,y+ny*.1,z+wh+.02,ww+.5,.24,.16,fr,{yaw});put('gable',x+nx*.1,y+ny*.1,z+wh+.18,ww+.5,.24,.3,fr,{yaw});put('box',x+nx*.1,y+ny*.1,z-.4,ww+.34,.24,.26,fr,{yaw});
       for(const s of[-1,1]){const o=s*(ww/2+.1);put('box',x+(yaw?0:o)+nx*.08,y+(yaw?o:0)+ny*.08,z-.05,yaw?.12:.16,yaw?.16:.12,wh+.1,fr,{yaw:0})}}
@@ -215,7 +218,7 @@ function makeBuilding(P,seed){
   }
   // hollow shell: real walls with openings cut for every window and door, floors with a stairwell, rooms and doorways
   if(shell){
-    const t=.3,wallcol=wall;
+    const t=.3,wallcol=wall,dways=[];makeBuilding.doorways=dways;
     // doorways between wings that touch
     for(const v of vols)for(let side=0;side<4;side++){const horiz=side<2,sg=side%2===0?1:-1;
       for(const o of vols){if(o===v)continue;
@@ -246,7 +249,7 @@ function makeBuilding(P,seed){
           hall={v,ax:O.ax,e,outer,bd,s0:landOuter?outer:bd,dirS:landOuter?-e:e,Lh,run,tread,riser,sn,strips:[sa,two?sb:sa],ulo,uhi,alo,ahi,X0,X1,Y0,Y1,rest:O.L-Lh>.01,dpos:side<0?uhi-.7:ulo+.7};break}}}
     const hallXY=(s,u)=>hall.ax==='y'?[u,hall.s0+hall.dirS*s]:[hall.s0+hall.dirS*s,u];
     // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
-    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
+    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;for(const d of doors)dways.push({x:alongY?pos:d.c,y:alongY?d.c:pos,z:zb,alongY,w:d.w});const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
       let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
     // rooms: a house plan, not a row of rooms opening into each other. A space deep enough gets a corridor along its long axis
     // with rooms on both sides (one side when shallower); rooms differ in size (one big living room, a small bathroom) and each
@@ -309,9 +312,12 @@ function makeBuilding(P,seed){
         else if(hv){const st=hall.strips[(f-1)%2],p1=hallXY(.8,st[0]),p2=hallXY(.8+hall.run,st[1]);slabHoles(X0,X1,Y0,Y1,zb-.2,.2,[{x0:Math.min(p1[0],p2[0]),x1:Math.max(p1[0],p2[0]),y0:Math.min(p1[1],p2[1]),y1:Math.max(p1[1],p2[1])}])}
         else slab(X0,X1,Y0,Y1,f===v.floors?v.top-.2:zb-.2,.2);
         if(f>=1&&f<v.floors)for(const c of vc){const lower=v.z0+(f-1)*storey,S2='#8f8a7d';
-          for(let k=0;k<sn1;k++)put('box',c.cx-.7,c.yL-(k+.5)*tread,lower,1.2,tread,(k+1)*riser,S2,{kind:'stair',collide:true});
-          put('box',c.cx,c.yB+.55,lower,2.6,1.1,sn1*riser,S2,{kind:'stair',collide:true});
-          for(let k=0;k<sn2;k++)put('box',c.cx+.7,c.yB+1.1+(k+.5)*tread,lower,1.2,tread,(sn1+k+1)*riser,S2,{kind:'stair',collide:true})}
+          // steps and landings are slabs, not solid blocks down to the floor: the flight of the floor above sits right over this one,
+          // and a solid one left only about half a storey of headroom at the top of each flight
+          const step=(x,y,lx,ly,top,th)=>put('box',x,y,lower+Math.max(0,top-th),lx,ly,Math.min(top,th),S2,{kind:'stair',collide:true});
+          for(let k=0;k<sn1;k++)step(c.cx-.7,c.yL-(k+.5)*tread,1.2,tread,(k+1)*riser,.45);
+          step(c.cx,c.yB+.55,2.6,1.1,sn1*riser,.3);
+          for(let k=0;k<sn2;k++)step(c.cx+.7,c.yB+1.1+(k+.5)*tread,1.2,tread,(sn1+k+1)*riser,.45)}
         if(hv){const k=f-1,st=hall.strips[k%2],odd=k%2===1,lower=v.z0+k*storey,uc=(st[0]+st[1])/2;
           for(let i=0;i<hall.sn;i++){const sc=.8+(odd?hall.run-(i+.5)*hall.tread:(i+.5)*hall.tread),p=hallXY(sc,uc);put('box',p[0],p[1],lower,hall.ax==='y'?st[1]-st[0]:hall.tread,hall.ax==='y'?hall.tread:st[1]-st[0],(i+1)*hall.riser,'#8f8a7d',{kind:'stair',collide:true})}}
         if(f===v.floors)break;
@@ -339,6 +345,13 @@ function makeBuilding(P,seed){
         else{const j=ops.find(o=>o.v===v&&!o.isWin&&o.w===1.3),ax=j?(j.side<2?'y':'x'):null;rooms(zb,X0,X1,Y0,Y1,ax,j?1:0)}
       }}
 
+    // no doorway opens onto a wall: where a partition (or a stair-core wall) stands right in front of a doorway, a doorway-wide gap is cut in it
+    {const inBox=(q,x,y,z)=>{const c=Math.cos(q.yaw||0),s=Math.sin(q.yaw||0),dx=x-q.x,dy=y-q.y,lx=dx*c+dy*s,ly=-dx*s+dy*c;return Math.abs(lx)<q.len/2+.02&&Math.abs(ly)<q.depth/2+.02&&z>q.z&&z<q.z+q.height};
+     for(const d of dways)for(const sd of[-1,1])for(const off of[.3,.6,.9]){const x=d.x+(d.alongY?sd*off:0),y=d.y+(d.alongY?0:sd*off),z=d.z+1.2;
+       const i=pieces.findIndex(q=>q.kind==='wall'&&q.collide&&!q.yaw&&Math.min(q.len,q.depth)<=.22&&inBox(q,x,y,z));if(i<0)continue;
+       const q=pieces[i],alongX=q.len>=q.depth,L=alongX?q.len:q.depth,c0=alongX?q.x:q.y,lo=c0-L/2,hi=c0+L/2,mid=alongX?x:y,g0=Math.max(lo,mid-.55),g1=Math.min(hi,mid+.55);
+       pieces.splice(i,1);for(const [a,b] of[[lo,g0],[g1,hi]])if(b-a>.04)pieces.push({...q,[alongX?'x':'y']:(a+b)/2,[alongX?'len':'depth']:b-a});
+       if(q.z+q.height>d.z+2.15)pieces.push({...q,[alongX?'x':'y']:(g0+g1)/2,[alongX?'len':'depth']:g1-g0,z:d.z+2.1,height:q.z+q.height-(d.z+2.1)});break}}
     // a concrete frame: columns at the corners and between window bays, running the full height
     for(const v of vols){const seen=new Set();
       const addCol=(x,y)=>{const k=x.toFixed(2)+','+y.toFixed(2);if(seen.has(k))return;seen.add(k);put('box',x,y,v.z0,.4,.4,v.top-v.z0,mixHex(wall,.86),{kind:'col',collide:true})};
@@ -1054,7 +1067,7 @@ function makeKit(P,seed){
   const item=(name,fn,info={})=>{const pieces=[],put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||''});fn(put);
     out.push({name:`KIT_${L}_${name}`,pieces,info:{style:P.style,shape:'kit',floors:1,width:info.w||bay,depth:info.d||t,height:info.h||H,volumes:1,pieces:pieces.length,colour:S.walls[0]}})};
   const wall=S.walls[0],roof=S.roofs[0],gl=S.glass,fr=S.trim;
-  const frame=(put,x,z)=>{put('box',x,.13,z-.06,w.w+.2,.12,w.h+.12,fr);put('box',x,.1,z,w.w,.14,w.h,gl,{kind:'glass'});put('box',x,.2,z-.12,w.w+.4,.3,.1,fr)};
+  const frame=(put,x,z)=>{const o=w.w/2+.05;if(!P.noGlass)put('box',x,.13,z-.06,w.w+.2,.12,w.h+.12,fr);else{put('box',x,.13,z-.06,w.w+.2,.12,.08,fr);put('box',x,.13,z+w.h-.02,w.w+.2,.12,.08,fr);put('box',x-o,.13,z-.06,.1,.12,w.h+.12,fr);put('box',x+o,.13,z-.06,.1,.12,w.h+.12,fr);}put('box',x,.1,z,w.w,.14,w.h,gl,{kind:'glass'});put('box',x,.2,z-.12,w.w+.4,.3,.1,fr)};
   // a wall panel, front face on +y, with an optional opening
   const panel=(put,op)=>{const x0=-bay/2,x1=bay/2;
     if(!op){put('box',0,0,0,bay,t,H,wall,{collide:true});return}
@@ -1133,7 +1146,7 @@ function mergeBoxes(parts){
    weathering make dozens of near-identical colours; merging them leaves a handful, and one map for the whole pack means every
    building in it reuses the same materials. Glass keeps its own colours. tol: largest colour distance merged (0-255 scale);
    cap: at most this many colours (0 = no limit), merging the least used into their nearest. */
-const MATMODES={all:[0,0],close:[12,0],few:[22,16],fewest:[34,8]};
+const MATMODES={three:[40,3],all:[0,0],close:[12,0],few:[22,16],fewest:[34,8]};
 function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],cap=M[1],map=new Map();if(!tol&&!cap)return null;
   const hex=c=>typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c),v3=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),dist=(a,b)=>{const r=(a[0]+b[0])/2,dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt((2+r/256)*dr*dr+4*dg*dg+(2+(255-r)/256)*db*db)/3};
   for(const glass of[false,true]){const use=new Map();
@@ -1142,7 +1155,7 @@ function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],
     for(const [c,a] of [...use.entries()].sort((x,y)=>y[1]-x[1])){const v=v3(c);let best=null,bd=1e9;for(const r of reps){const d=dist(v,r.v);if(d<bd){bd=d;best=r}}
       if(best&&bd<=tol){own.set(c,best);best.a+=a}else{const r={c,v,a};reps.push(r);own.set(c,r)}}
     // over the cap: the least-used colour joins its nearest neighbour, again and again
-    const lim=glass?Math.max(2,Math.round(cap/4)):cap;
+    const lim=cap===3?(glass?1:2):glass?Math.max(2,Math.round(cap/4)):cap;   // 3 in all: two for the building, one for glass
     while(lim&&reps.length>lim){reps.sort((x,y)=>x.a-y.a);const r=reps.shift();let best=reps[0],bd=1e9;for(const o of reps){const d=dist(r.v,o.v);if(d<bd){bd=d;best=o}}best.a+=r.a;r.to=best}
     for(const [c,r] of own){let x=r;while(x.to)x=x.to;map.set((glass?'g':'')+c,x.c)}}
   return map}

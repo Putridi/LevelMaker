@@ -9,6 +9,7 @@
 button{background:#383838;color:#d4d4d4;border:1px solid #484848;border-radius:4px;padding:5px 12px;font:inherit;cursor:pointer}
 button:hover{background:#474747;border-color:#585858}
 button.main{background:#0070e0;border-color:#0070e0;color:#fff}button.main:hover{background:#26a0ff;border-color:#26a0ff}
+[hidden]{display:none!important}
 label{display:grid;grid-template-columns:1fr 150px;gap:8px;align-items:center;margin:6px 0}
 label.pair{grid-template-columns:1fr 70px 70px}
 select,input[type=number]{background:#0f0f0f;color:#ddd;border:1px solid #383838;border-radius:3px;padding:3px 6px;font:inherit;width:100%}
@@ -331,18 +332,22 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div id="phBox">
 <div class="phAct"><button id="phFreeze" class="main" title="Stop here and keep the building exactly as it is now. You can still go back to the intact building later.">Keep this result</button><button id="phKeepCopy" title="Keep the destroyed building as a new copy in the list under the preview, and put this one back as it was">Keep as a copy</button><button id="phExit" title="Throw this destruction away and put the building back how it was before physics">Put it back</button></div>
 <h3>Destroy</h3>
-<label><span>Preset</span><select id="phPreset"><option value="">Custom</option><option value="light">Light blast</option><option value="heavy">Heavy blast</option><option value="shell">Artillery shell</option><option value="quake">Earthquake</option></select></label>
-<label><span>Destroy with</span><select id="phTool"><option value="explode">Explosive</option><option value="ball">Wrecking ball</option><option value="drop">Heavy object (drop or throw)</option><option value="trail">Drag a trail of destruction</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></select></label>
+<label title="Pick what to destroy the building with, then click the building"><span>Destroy with</span><select id="phWith">
+<optgroup label="Explosives"><option value="light">Light blast (grenade)</option><option value="heavy">Heavy blast (demolition charge)</option><option value="shell">Artillery shell</option><option value="explode" selected>Explosive (set your own power and size)</option></optgroup>
+<optgroup label="Impacts"><option value="ball">Wrecking ball</option><option value="drop:block">Drop or throw: concrete block 3 m</option><option value="drop:container">Drop or throw: shipping container</option><option value="drop:car">Drop or throw: car</option><option value="drop:boulder">Drop or throw: boulder</option><option value="drop:beam">Drop or throw: steel beam 9 m</option><option value="drop:slab">Drop or throw: concrete slab</option></optgroup>
+<optgroup label="Other"><option value="trail">Drag a trail of destruction</option><option value="quake">Earthquake</option><option value="knock">Knock out a part</option><option value="remove">Remove a part</option></optgroup></select></label>
+<select id="phTool" hidden><option value="explode">explode</option><option value="ball">ball</option><option value="drop">drop</option><option value="trail">trail</option><option value="quake">quake</option><option value="knock">knock</option><option value="remove">remove</option></select>
+<p class="note" id="phHint"></p>
 <div class="row"><button id="phCollapse" title="Knock out the ground-floor walls on one side and let the building fall">Collapse it</button><button id="phRec" title="Record the preview as a video file while the physics runs">Record video</button><button id="phUndoHit" title="Go back to before the last hit">Undo last hit</button></div>
 <div class="row"><button id="phRun">Pause</button><button id="phReset" title="Start the destruction again from the intact building">Start again</button></div>
 <p class="stat" id="phStats"></p>
 <h3>Tool settings</h3>
-<label><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
-<label><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
-<label><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
-<label><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
-<label><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
-<label title="0 drops it straight down"><span>Throw speed</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
+<label id="rowPow"><span>Blast power</span><input type="range" id="phPow" min="2" max="100" value="40"></label>
+<label id="rowRad"><span>Blast radius (m)</span><input type="range" id="phRad" min="0.6" max="14" step=".2" value="6"></label>
+<label id="rowBall"><span>Ball radius (m)</span><input type="range" id="phBall" min=".6" max="2.5" step=".1" value="1.3"></label>
+<label hidden><span>Object</span><select id="phObj"><option value="block">Concrete block 3 m</option><option value="container">Shipping container</option><option value="car">Car</option><option value="boulder">Boulder</option><option value="beam">Steel beam 9 m</option><option value="slab">Concrete slab</option></select></label>
+<label id="rowH"><span>Drop height (m)</span><input type="range" id="phH" min="3" max="30" value="10"></label>
+<label id="rowSpd" title="0 drops it straight down"><span>Throw speed</span><input type="range" id="phSpd" min="0" max="40" value="0"></label>
 <h3>Structure</h3>
 <label title="Low values collapse easily"><span>Structure strength</span><input type="range" id="phWeak" min="1.05" max="4" step=".05" value="1.4"></label>
 <label title="0: parts break off whole. 1: they shatter into many chunks"><span>Fracture amount</span><input type="range" id="phFrac" min="0" max="1" step=".05" value=".5"></label>
@@ -613,7 +618,7 @@ const $=id=>document.getElementById(id);
 const ids=['kind','interior','noGlass','noDoors','clevel','condition','style','downtown','f0','f1','w0','w1','d0','d1','shape','roof','windows','balconies','stairs','detail','count','seed'];
 $('pTheme').innerHTML=$('cTheme').innerHTML=Object.entries(THEMES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
 $('style').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
-const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed')}};
+const read=()=>{const n=id=>+$(id).value;return{kind:$('kind').value,interior:$('interior').value==='1',condition:$('condition').value,level:+$('clevel').value,style:$('style').value,downtown:$('downtown').checked,floors:[n('f0'),n('f1')],width:[n('w0'),n('w1')],depth:[n('d0'),n('d1')],shape:$('shape').value,roof:$('roof').value,windows:$('windows').value,balconies:$('balconies').value,stairs:$('stairs').value,detail:n('detail'),count:n('count'),seed:n('seed'),noGlass:$('noGlass').checked}};
 function clevSync(){const v=+$('clevel').value;$('condition').value=v===0?'intact':v<=55?'damaged':'ruin';$('clevT').textContent=v===0?'Intact':v<=25?'Lightly damaged · '+v+'%':v<=55?'Damaged · '+v+'%':v<=80?'Heavily damaged · '+v+'%':'Ruin · '+v+'%'}
 clevSync();
 // choosing a style fills in sensible sizes for it
@@ -742,7 +747,9 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   const cy=Math.cos(W.yaw),sy=Math.sin(W.yaw),sp0=ln?(K.Shift&&fw>0?S.run:S.sp)/ln:0,tx=(fw*cy+sd*sy)*sp0,ty=(fw*sy-sd*cy)*sp0,ac=Math.min(1,dt*(ln?11:15));
   W.mx=(W.mx||0)+(tx-(W.mx||0))*ac;W.my=(W.my||0)+(ty-(W.my||0))*ac;if(Math.hypot(W.mx,W.my)<.02&&!ln){W.mx=0;W.my=0}
   {const vx=W.mx,vy=W.my,n=Math.max(1,Math.ceil(Math.hypot(vx,vy)*dt/.1));if(vx||vy)
-    for(let i=0;i<n;i++){const r=walkPush(W.x+vx*dt/n,W.y+vy*dt/n,W.z,S.h);W.x=r[0];W.y=r[1]}}
+    for(let i=0;i<n;i++){const nx=W.x+vx*dt/n,ny=W.y+vy*dt/n;let r=walkPush(nx,ny,W.z,STANCE[W.stance].h);
+      // a low lintel or window head: duck under it on your own, and stand up again once past
+      if(r[2]&&W.stance===0&&!W.air){const r2=walkPush(nx,ny,W.z,STANCE[1].h);if(!r2[2]){W.stance=1;r=r2}}W.x=r[0];W.y=r[1]}}
   const gz=walkGround(W.x,W.y,W.z);
   if(K.Space&&!W.spaceHeld){W.spaceHeld=true;W.jb=.14}
   W.jb=Math.max(0,(W.jb||0)-dt);W.coy=W.air?(W.coy||0)+dt:0;
@@ -767,18 +774,27 @@ function walkTick(dt){const W=view.walk,F=view.fly,it=items[selected];if(!W||!it
   F.x=W.x+ox+Math.sin(W.yaw)*sway;F.y=W.y+oy-Math.cos(W.yaw)*sway;F.z=W.cz+W.eye+bob-W.dip;F.yaw=W.yaw;F.pitch=W.pitch;F.fov=W.fv}
 function walkSpawn(it){const mk=(it.info&&it.info.markers||[]).find(m=>m.kind==='spawn');if(mk)return{x:mk.x,y:mk.y,z:mk.z||0,yaw:(mk.yaw||0)*Math.PI/180};
   const r=(it.info&&it.info.rooms||[])[0];if(r)return{x:(r.x0+r.x1)/2,y:(r.y0+r.y1)/2,z:r.z0||0,yaw:0};return{x:0,y:0,z:0,yaw:0}}
-function walkEnter(){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}
+// Walk first puts a little person on the cursor: click where you want to start (Enter: the player start, Esc or right-click: cancel)
+const WALK_CUR='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="#ffd24a" stroke="#000" stroke-width="1.2"><circle cx="16" cy="6" r="3.6"/><path d="M12 11h8l1.5 9h-2.5l-.8 10h-2.2l-.5-7h-1l-.5 7h-2.2l-.8-10h-2.5z"/></g><circle cx="16" cy="31" r="1.4" fill="#fff" stroke="#000"/></svg>')+'") 16 31, crosshair';
+let walkPick=false;
+function walkPickSet(on){walkPick=on;big.style.cursor=on?WALK_CUR:'';$('walkBtn').classList.toggle('on',on||!!view.walk);if(on)toast('Click where you want to start walking. Enter starts at the player start, Esc cancels.')}
+function walkButton(){if(view.walk){walkLeave();return}if(walkPick){walkPickSet(false);return}if(!items[selected])return;if(view.fly){walkEnter();return}walkPickSet(true)}
+function walkPickAt(e){const it=items[selected];walkPickSet(false);if(!it||!it.pk)return;walkBuild(it);const h=hitAt(e),C=it.pk;let x,y,z;
+  if(h){x=h.x-C.cp*C.sy*.4;y=h.y+C.cp*C.cy*.4;z=h.z}else{const g=planeAt(e,C,0);x=g.x;y=g.y;z=0}
+  walkEnter({x,y,z:walkGround(x,y,z+.3),yaw:Math.atan2(-C.cy,C.sy),free:true})}
+addEventListener('keydown',e=>{if(!walkPick)return;if(e.key==='Escape'){walkPickSet(false);e.preventDefault()}else if(e.key==='Enter'){walkPickSet(false);walkEnter();e.preventDefault()}},true);
+function walkEnter(at){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}if(at&&at.type)at=null;
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
-  const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=walkSpawn(it2);
+  const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=at&&at.free?at:walkSpawn(it2);
   {// a destroyed scene can have rubble on the start point: take the nearest free spot instead
     const gz0=Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02;if(walkPush(sp.x,sp.y,gz0,STANCE[0].h)[2]){let ok=false;for(let r=.6;r<=8&&!ok;r+=.6)for(let a=0;a<12&&!ok;a++){const x=sp.x+Math.cos(a/12*6.283)*r,y=sp.y+Math.sin(a/12*6.283)*r,g=walkGround(x,y,gz0+.5);if(!walkPush(x,y,g+.02,STANCE[0].h)[2]){sp.x=x;sp.y=y;sp.z=g;ok=true}}}}
   // the lit marker is where a player would stand; find the floor under it
   const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
-  view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
+  view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;Studio.grabKeys&&Studio.grabKeys(true);$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
   walkHud(true);big.requestPointerLock&&big.requestPointerLock();show()}
 function walkLeave(){if(document.pointerLockElement)document.exitPointerLock();view={yaw:-.75,pitch:.5,zoom:1};if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}walkCleanup();show()}
-function walkCleanup(){WALK.on=false;$('walkBtn').classList.remove('on');walkHud(false);for(const k in WALK.keys)delete WALK.keys[k]}
+function walkCleanup(){WALK.on=false;Studio.grabKeys&&Studio.grabKeys(false);$('walkBtn').classList.remove('on');walkHud(false);for(const k in WALK.keys)delete WALK.keys[k]}
 function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
 function walkHudPos(){const r=big.getBoundingClientRect(),d=WALK.hud;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';const lk=document.pointerLockElement===big,W=view.walk;
@@ -805,7 +821,7 @@ function tourGo(i){let o=$('tourBox');if(o)o.remove();document.querySelectorAll(
 const tourCss=document.createElement('style');tourCss.textContent='.tourHi{outline:3px solid #ffb04a!important;outline-offset:2px;position:relative;z-index:250}';document.head.append(tourCss);
 $('help').insertAdjacentHTML('afterend','<button id="tourBtn" title="A short guided tour of the main parts">Tour</button>');$('tourBtn').onclick=()=>tourGo(0);
 if(!localStorage.getItem('studioTour'))setTimeout(()=>tourGo(0),1200);
-$('walkBtn').onclick=walkEnter;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
+$('walkBtn').onclick=walkButton;$('draftBtn').onclick=()=>{DRAFT.on=!DRAFT.on;localStorage.setItem('studioDraft',DRAFT.on?'1':'0');$('draftBtn').classList.toggle('on',DRAFT.on);show()};$('draftBtn').classList.toggle('on',DRAFT.on);
 big.addEventListener('click',()=>{if(view.walk&&document.pointerLockElement!==big&&big.requestPointerLock)big.requestPointerLock()});
 addEventListener('mousemove',e=>{const W=view.walk;if(!W||document.pointerLockElement!==big)return;W.yaw-=e.movementX*.0022;W.pitch=Math.max(-1.5,Math.min(1.5,W.pitch-e.movementY*.0022))});
 const WALKK=['KeyQ','KeyR','KeyM','KeyE','KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyZ'];
@@ -911,6 +927,7 @@ function hitGizmo(e,it){const gz=it.gz,C=it.pk;if(!gz||!C)return null;const rc=b
   if(tool==='rotate'){for(let j=0;j<gz.ring.length-1;j++)if(nearSeg(px,py,gz.ring[j],gz.ring[j+1])<tol)return{kind:'rot'}}return null}
 big.onpointerdown=e=>{
   if(view.walk)return;
+  if(walkPick){e.preventDefault();if(e.button===0)walkPickAt(e);else walkPickSet(false);return}
   big.setPointerCapture(e.pointerId);hideMenu();const it=items[selected];
   if(e.button===1)e.preventDefault();
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
@@ -975,7 +992,7 @@ function phStart(){
   let it=cur();if(!it)return;
   if(it.P&&!it.P.interior&&it.key){$('interior').value='1';build();it=cur();if(!it)return}
   if(PHY.on)return;
-  if(it.info&&it.info.shape==='kit'){$('phCell').value='0.9';$('phPow').value=7;$('phRad').value=.8;$('phFrac').value=.35}   // a single wall panel: small parts, a small blast
+  if(it.info&&it.info.shape==='kit'){$('phCell').value='0.9';$('phPow').value=7;$('phRad').value=.8;$('phFrac').value=.35;$('phWith').value='explode';phWith(false)}   // a single wall panel: small parts, a small blast
   setTool('select');pushUndo(it);PHY.orig=JSON.stringify(it.pieces);PHY.item=it;PHY.on=true;PHY.running=true;$('phRun').textContent='Pause';
   $('phBox').style.display='block';$('dmgBox').style.display='none';$('selBox').style.display='none';
   phBuild();$('phBtn').classList.add('on');tbSync();requestAnimationFrame(phLoop)}
@@ -1047,13 +1064,25 @@ function phUndoHit(){if(!PHY.on||!PHY.log||!PHY.log.length)return;const log=PHY.
 $('phUndoHit').onclick=phUndoHit;
 $('phCollapse').onclick=()=>{if(!PHY.sim)return;PHY.sim.collapse();PHY.running=true;$('phRun').textContent='Pause'};
 const PRESETS={light:{pow:25,rad:4,frac:.4},heavy:{pow:80,rad:9,frac:.6},shell:{pow:100,rad:12,frac:.8}};
-$('phPreset').onchange=()=>{const v=$('phPreset').value;if(!v)return;if(v==='quake'){if(PHY.sim){PHY.sim.quake(70);PHY.running=true;$('phRun').textContent='Pause'}return}
-  const q=PRESETS[v];$('phTool').value='explode';$('phPow').value=q.pow;$('phRad').value=q.rad;$('phFrac').value=q.frac;if(PHY.sim)PHY.sim.setFrac(q.frac)};
+// one list for everything that destroys: explosives (with their settings), impacts, and the rest
+const WITH_HINT={light:'Click the building to set off a small blast.',heavy:'Click the building to set off a big demolition charge.',shell:'Click the building where the shell lands. It hits with full power over 12 m.',
+  explode:'Click the building to set off a blast. Set its power and size below.',ball:'Click the building: a wrecking ball swings into it from the camera side.',drop:'Click the building: the object drops on it, or is thrown at it if Throw speed is above 0.',
+  trail:'Drag across the building to blast a path through it.',quake:'Click anywhere on the building to shake it. Blast power sets how strong the earthquake is.',knock:'Click a part to knock it out of the building.',remove:'Click a part to take it out without a blast.'};
+function phWith(set){const v=$('phWith').value,[tl,obj]=v.split(':'),q=PRESETS[v];
+  $('phTool').value=q?'explode':tl;if(obj)$('phObj').value=obj;
+  if(q&&set!==false){$('phPow').value=q.pow;$('phRad').value=q.rad;$('phFrac').value=q.frac;if(PHY.sim)PHY.sim.setFrac(q.frac)}
+  const t=$('phTool').value,show={rowPow:t==='explode'||t==='trail'||t==='quake',rowRad:t==='explode'||t==='trail',rowBall:t==='ball',rowH:t==='drop',rowSpd:t==='drop'};
+  for(const k in show)$(k).hidden=!show[k];$('phHint').textContent=WITH_HINT[q?v:t]||''}
+$('phWith').onchange=()=>phWith();
+// moving a blast slider by hand turns a named explosive into your own
+for(const id of['phPow','phRad'])$(id).addEventListener('input',()=>{if(PRESETS[$('phWith').value]){$('phWith').value='explode';phWith(false)}});
+phWith(false);
 function phTrail(e){const sim=PHY.sim,h=hitAt(e);if(!h||!sim)return;const C=h.C,pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4],R=Math.max(.6,+$('phRad').value*.5),l=st.last;
   if(l&&Math.hypot(pt[0]-l[0],pt[1]-l[1],pt[2]-l[2])<R*.8)return;st.last=pt;sim.explode(pt,+$('phPow').value*.6,R);PHY.running=true;$('phRun').textContent='Pause'}
 function phApply(e){const it=PHY.item,sim=PHY.sim,h=hitAt(e);if(!h)return;const C=h.C,tl=$('phTool').value,f=[-C.sy,C.cy];
   const pt=[h.x-C.cp*C.sy*.4,h.y+C.cp*C.cy*.4,h.z-C.sp*.4];
   if(tl==='explode')sim.explode(pt,+$('phPow').value,+$('phRad').value);
+  else if(tl==='quake')sim.quake(+$('phPow').value);
   else if(tl==='ball'){const r=+$('phBall').value,L=14,th=55*Math.PI/180,zc=Math.max(h.z,r+.1),anchor=[h.x-f[0]*r,h.y-f[1]*r,zc+L];
     sim.addBall(anchor,L,r,[anchor[0]-f[0]*L*Math.sin(th),anchor[1]-f[1]*L*Math.sin(th),anchor[2]-L*Math.cos(th)])}
   else if(tl==='drop'){const spd=+$('phSpd').value,ty=$('phObj').value,hh={block:3,container:2.6,car:1.5,boulder:3.2,beam:.5,slab:.5}[ty]||2,yaw=Math.atan2(f[1],f[0]);
@@ -1193,13 +1222,13 @@ function exportAll(){
   <label style="display:block;margin-bottom:10px">File name<br><input id="pdName" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px" value="${packFileName()}"></label>
   <label style="display:block;margin-bottom:10px">What to export<br><select id="pdScope" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="all">Everything: all ${items.length} in one zip (mass export)</option><option value="one">Only the selected one: ${(items[selected]&&items[selected].name)||'none selected'} (zip with its data)</option><option value="fbx">Only the selected one: just its .fbx file</option></select></label>
   <label style="display:block;margin-bottom:10px">Mesh layout<br><select id="pdMesh" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="compiled">Compiled: a few meshes per building (best for the game)</option><option value="single">Single mesh per building</option><option value="raw">Raw: every piece its own mesh (for artists)</option></select></label>
-  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="close">Merge close colours (recommended)</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option></select></label>
+  <label style="display:block;margin-bottom:10px" title="Every colour becomes a material in the engine, and every material on a mesh is a draw call. Merging close colours keeps the look and cuts both. The same colours are used by every building in the pack, so they share materials.">Materials<br><select id="pdMat" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="three">3 materials shared by every building (recommended)</option><option value="close">Merge close colours</option><option value="few">Few materials (up to 16, shared by the whole pack)</option><option value="fewest">Fewest materials (up to 8, flatter look)</option><option value="all">Keep every colour</option></select></label>
   <label style="display:block;margin-bottom:10px" title="Only matters for destroyed buildings. Collision on every brick and shard makes big files and slow physics in the engine.">Debris collision<br><select id="pdDeb" style="width:100%;margin-top:3px;background:#111;color:#ddd;border:1px solid #555;padding:5px"><option value="big">Big lumps only (recommended)</option><option value="all">Every piece bigger than a brick</option><option value="none">None (debris is only for looks)</option></select></label>
   <label style="display:block;margin-bottom:14px"><input type="checkbox" id="pdGeo"> Remove hidden faces (smaller meshes, collision unchanged)</label>
   <div id="pdSize" style="min-height:18px;color:#c8c8c8;margin-bottom:6px"></div><div id="pdMsg" style="min-height:18px;color:#9fd2ff;margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end"><button id="pdCancel">Cancel</button><button id="pdCheck">Check size</button><button id="pdSave" class="main">Save as…</button></div></div>`;
   document.body.append(d);
-  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(last.mat&&MATMODES[last.mat])$d('pdMat').value=last.mat;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
+  const $d=id=>d.querySelector('#'+id);$d('pdMesh').value=$('optMesh').value;$d('pdGeo').checked=$('optGeo').checked;{const sc=$d('pdScope'),has=!!items[selected];let last={};try{last=JSON.parse(localStorage.getItem('makerExport')||'{}')}catch(e){}sc.value=has&&items.length===1?'one':(last.scope&&(last.scope==='all'||has)?last.scope:'all');if(last.mesh)$d('pdMesh').value=last.mesh;if(last.mat3&&MATMODES[last.mat3])$d('pdMat').value=last.mat3;if(last.deb&&DEBCOLS[last.deb])$d('pdDeb').value=last.deb;if(typeof last.geo==='boolean')$d('pdGeo').checked=last.geo;const nm=$d('pdName'),sync=()=>{const it=items[selected];if(sc.value==='all')nm.value=packFileName();else if(it)nm.value=sc.value==='fbx'?it.name+'.fbx':it.name+'.zip'};sc.onchange=()=>{sync();sizeSoon()};sync()}
   // the pack is built once for the size readout and the same file is saved, unless an option changes
   let cacheKey='',cacheBlob=null,sizeTimer=0;
   const applyOpts=()=>{for(const[id,src]of[['pdMesh','optMesh'],['pdGeo','optGeo']]){const a=$d(id),b=$(src);if(a.type==='checkbox'?b.checked!==a.checked:b.value!==a.value){if(a.type==='checkbox')b.checked=a.checked;else b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))}}};
@@ -1217,7 +1246,7 @@ function exportAll(){
   $d('pdSave').onclick=async()=>{
     const scope=$d('pdScope').value,one=items[selected];if(scope!=='all'&&!one){$d('pdMsg').style.color='#ff8a8a';$d('pdMsg').textContent='Select a building in the list first.';return}
     const ext=scope==='fbx'?'.fbx':'.zip',name=($d('pdName').value.trim()||packFileName()).replace(/\.(zip|fbx)$/i,'')+ext,types=scope==='fbx'?[{description:'FBX model',accept:{'model/fbx':['.fbx']}}]:[{description:'Zip file',accept:{'application/zip':['.zip']}}];
-    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked,mat:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
+    try{localStorage.setItem('makerExport',JSON.stringify({scope,mesh:$d('pdMesh').value,geo:$d('pdGeo').checked,mat3:$d('pdMat').value,deb:$d('pdDeb').value}))}catch(e){}
     let handle=null;
     if(window.showSaveFilePicker&&!/Electron/i.test(navigator.userAgent)){try{handle=await showSaveFilePicker({suggestedName:name,types})}catch(e){if(e&&e.name==='AbortError')return;handle=null}}
     $d('pdSave').disabled=true;$d('pdMsg').textContent='Building the pack…';await new Promise(r=>setTimeout(r,60));
@@ -2388,7 +2417,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
         const t=wiz.data.target;box.insertAdjacentHTML('beforeend','<h3>Exporting</h3>');const msg=make('p','','Working…');box.append(msg);wiz.busy(true);
         try{
           if(t==='library'){const it=cur();if(!it){msg.textContent='Select one building first (not the street preview), then go back.';return}$('toTerrain').click();msg.textContent='Choose a name in the window that opened. The building is then in the content browser of every terrain tool.';wiz.data.done=true;return}
-          let mode='close',deb='big';try{const l=JSON.parse(localStorage.getItem('makerExport')||'{}');if(l.mat)mode=l.mat;if(l.deb)deb=l.deb}catch(e){}
+          let mode='three',deb='big';try{const l=JSON.parse(localStorage.getItem('makerExport')||'{}');if(l.mat3)mode=l.mat3;if(l.deb)deb=l.deb}catch(e){}
           PAL=paletteMap(items.map(it=>it.pieces),mode);DEBCOL=DEBCOLS[deb]||DEBCOLS.big;let blob=null;
           try{blob=await Studio.task('Building the FBX pack…',()=>exportAllRun(items))}finally{PAL=null}
           if(!blob){msg.textContent='Cancelled. Press Back and Export again when you are ready.';return}

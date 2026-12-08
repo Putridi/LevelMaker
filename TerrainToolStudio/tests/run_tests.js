@@ -49,7 +49,7 @@ const suites = {
       await build(q, 'european');
       const px = await q.evaluate(() => { const c = document.getElementById('big'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return { n, gl: !!(items[selected].pk && items[selected].pk.gl) }; });
       ok(`${gl ? 'GPU' : 'software'} view draws the building`, px.n > 5000 && (!gl || px.gl || true), px);
-      await q.evaluate(() => document.getElementById('walkBtn').click()); await q.waitForTimeout(500);
+      await q.evaluate(() => document.getElementById('walkBtn').click()); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
       const w = await q.evaluate(() => !!view.walk);
       ok(`${gl ? 'GPU' : 'software'} walk mode starts`, w);
       ok(`${gl ? 'GPU' : 'software'} no errors`, q.errors.length === 0, q.errors.slice(0, 2));
@@ -146,11 +146,39 @@ const suites = {
       ok(`${st}: collapse comes down (${r.staticStart} -> ${r.staticLeft} static)`, r.staticLeft < r.staticStart * 0.95, r);
       ok(`${st}: fracture chunks use convex hulls (${r.hulls})`, r.hulls > 0, r);
       ok(`${st}: no NaN positions`, r.nan === 0);
-      ok(`${st}: almost no resting floaters`, r.floaters <= Math.max(16, r.total * 0.015), r);   // box test; tilted roof panels on rubble leave small gaps under their boxes
+      ok(`${st}: almost no resting floaters`, r.floaters <= Math.max(4, r.total * 0.003), r);   // box test; tilted roof panels on rubble can leave a small gap under their boxes
       ok(`${st}: nothing flies away`, r.maxZ < 60, r);
       ok(`${st}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
       await p.close();
     }
+    // big blocks under heavy fire: nothing left asleep in mid-air (parts used to fall asleep while still slow at the start of a fall)
+    for (const st of ['american', 'middleeast']) {
+      const p = await page(b, 'maker.html', { gl: false });
+      await p.evaluate(seed); await build(p, st, st === 'american' ? [5, 6] : [1, 2]);
+      await p.click('#phBtn'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const s = PHY.sim, live = () => s.bodies.filter(x => !x.gone); for (let k = 0; k < 60; k++) s.step(1 / 70);
+        const L0 = live().filter(x => x.static), w = L0.filter(x => x.kind === 'wall' && x.pos[2] < 5); let c = w[0]; for (const x of w) if (x.pos[0] < c.pos[0]) c = x;
+        s.explode([c.pos[0] - .4, c.pos[1], c.pos[2]], 100, 12); for (let k = 0; k < 300; k++) s.step(1 / 70); s.explode([c.pos[0] + 4, c.pos[1], c.pos[2] + 3], 100, 12); for (let k = 0; k < 2200; k++) s.step(1 / 70);
+        const L = live(); let dyn = 0, st = 0;
+        for (const x of L) { if (x.tool || !x.bb || x.bb[2] < .45) continue; const lo = x.bb[2] - .3; let sup = false; for (const c2 of L) { if (c2 === x || c2.tool || !c2.bb) continue; const q = c2.bb; if (q[2] > x.bb[2] + .1 || q[5] < lo || q[0] > x.bb[3] || q[3] < x.bb[0] || q[1] > x.bb[4] || q[4] < x.bb[1]) continue; sup = true; break; } if (!sup) { if (x.static) { if (x.decor) st++ } else dyn++ } }
+        return { dyn, decor: st, total: L.length } });
+      ok(`${st}: after two shells nothing hangs in the air (${r.dyn} loose, ${r.decor} details)`, r.dyn <= 3 && r.decor <= 2, r);
+      await p.close();
+    }
+    // one list for every way to destroy; named explosives set their own power and size
+    {const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european'); await p.click('#phBtn'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => { const pick = v => { $('phWith').value = v; $('phWith').dispatchEvent(new Event('change')); return { tool: $('phTool').value, obj: $('phObj').value, pow: +$('phPow').value, rad: +$('phRad').value, ball: !$('rowBall').hidden, h: !$('rowH').hidden, pw: !$('rowPow').hidden, hint: $('phHint').textContent } };
+        const shell = pick('shell'), car = pick('drop:car'), quake = pick('quake'), knock = pick('knock'); pick('shell'); $('phPow').value = 50; $('phPow').dispatchEvent(new Event('input')); return { shell, car, quake, knock, after: $('phWith').value, preset: !!document.getElementById('phPreset') } });
+      ok('destroy: one list, no separate preset box', !r.preset);
+      ok('destroy: the artillery shell sets full power and a 12 m blast, and says to click', r.shell.tool === 'explode' && r.shell.pow === 100 && r.shell.rad === 12 && /click/i.test(r.shell.hint), r.shell);
+      ok('destroy: a dropped car picks the object and shows the drop settings only', r.car.tool === 'drop' && r.car.obj === 'car' && r.car.h && !r.car.ball && !r.car.pw, r.car);
+      ok('destroy: earthquake and knock out are in the same list', r.quake.tool === 'quake' && r.quake.pw && r.knock.tool === 'knock' && !r.knock.pw, r);
+      ok('destroy: moving a slider turns a named explosive into your own', r.after === 'explode', r);
+      const q = await p.evaluate(() => { const n0 = PHY.sim.bodies.filter(x => x.static).length; $('phWith').value = 'shell'; $('phWith').dispatchEvent(new Event('change')); const w = PHY.sim.bodies.filter(x => x.static && x.kind === 'wall' && x.pos[2] < 2)[0]; PHY.sim.explode(w.pos.slice(), +$('phPow').value, +$('phRad').value); for (let k = 0; k < 200; k++) PHY.sim.step(1 / 70); return { n0, n1: PHY.sim.bodies.filter(x => x.static).length } });
+      ok('destroy: an artillery shell knocks a lot down', q.n1 < q.n0 * .8, q);
+      ok('destroy: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();}
     // balconies stay up when the damage is elsewhere
     const p = await page(b, 'maker.html', { gl: false });
     await p.evaluate(seed); await build(p, 'european');
@@ -164,6 +192,11 @@ const suites = {
 
   // after physics: keep the result, keep it as a copy, or go back to the intact building; and lighter exports
   async 'maker keep or put back, lighter exports'(b) {
+    {const p = await page(b, 'maker.html', { gl: false });
+      await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; $('clevel').value = 80; $('clevel').dispatchEvent(new Event('input')); build(); }); await p.waitForTimeout(400);
+      const m = await p.evaluate(() => { const lists = items.map(it => it.pieces), M = paletteMap(lists, 'three'); PAL = M; const names = new Set(); for (const it of items) for (const x of (fbxPack('x', it.pieces).match(/M_TT_[0-9a-fA-F]{6}/g) || [])) names.add(x); PAL = null; return { n: names.size, first: document.querySelector('#style') && MATMODES.three ? 1 : 0 } });
+      ok('export: damaged variants share at most 3 materials across the pack', m.n > 0 && m.n <= 3, m);
+      await p.close();}
     const p = await page(b, 'maker.html', { gl: false });
     await p.evaluate(seed); await build(p, 'european');
     await p.click('#phBtn'); await p.waitForTimeout(400);
@@ -195,7 +228,10 @@ const suites = {
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
-    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(600);
+    // Walk puts a person on the cursor first; Enter starts at the player start
+    await p.evaluate(() => document.getElementById('walkBtn').click());
+    ok('walk: the button first asks where to start (person on the cursor)', await p.evaluate(() => !view.walk && /url\(/.test(document.getElementById('big').style.cursor)));
+    await p.keyboard.press('Enter'); await p.waitForTimeout(600);
     const x0 = await p.evaluate(() => [view.walk.x, view.walk.y]);
     await p.keyboard.down('KeyW'); await p.waitForTimeout(2200); await p.keyboard.up('KeyW');
     const x1 = await p.evaluate(() => [view.walk.x, view.walk.y, view.walk.z]);
@@ -210,6 +246,13 @@ const suites = {
     // leaving walk mode restores the orbit camera
     await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(300);
     ok('walk: leaving returns to orbit', await p.evaluate(() => !view.walk && !view.fly));
+    // clicking the view starts the walk where you clicked, on the floor there
+    {const c = await p.evaluate(() => { const r = document.getElementById('big').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * .8]; });
+      await p.evaluate(() => document.getElementById('walkBtn').click()); await p.mouse.click(c[0], c[1]); await p.waitForTimeout(400);
+      const w = await p.evaluate(() => view.walk && { x: view.walk.x, y: view.walk.y, z: view.walk.z });
+      ok('walk: a click in the view starts the walk at that spot', !!w && Number.isFinite(w.x) && w.z < 1.5, w);
+      ok('walk: walk mode holds Ctrl+W so it does not close the tab', await p.evaluate(() => { let prevented = false; const e = new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', ctrlKey: true, bubbles: true, cancelable: true }); dispatchEvent(e); prevented = e.defaultPrevented; return prevented }));
+      await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(300);}
     // orbit camera: wheel zoom and F reset
     const box = await p.evaluate(() => { const r = document.getElementById('big').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     await p.mouse.move(box[0], box[1]); await p.mouse.wheel(0, -500); await p.waitForTimeout(300);

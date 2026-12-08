@@ -6899,6 +6899,8 @@ addEventListener('keydown',e=>{
   const k=combo(e);if(!k)return;
   if(k==='Ctrl+K'||k==='Ctrl+Shift+P'){e.preventDefault();e.stopImmediatePropagation();palOpen?closePalette():hooks.palette?hooks.palette():openPalette();return}
   if(k==='Ctrl+,'){e.preventDefault();e.stopImmediatePropagation();openPrefs();return}
+  // while the page holds the keyboard (walk mode: Ctrl crouches, W walks) Ctrl+W is a game key, not close tab
+  if(keyGrab&&k==='Ctrl+W'){e.preventDefault();return}
   if(hosted&&(k==='Ctrl+Tab'||k==='Ctrl+Shift+Tab'||k==='Ctrl+W'||k==='Ctrl+Shift+H')){e.preventDefault();e.stopImmediatePropagation();host.post({t:'key',key:k});return}
   if(palOpen||document.querySelector('.st-modal'))return;
   // your own shortcuts from Preferences come before the page's built-in ones
@@ -7074,6 +7076,7 @@ function thumb(canvas,w=240,h=150){try{if(!canvas||!canvas.width)return'';const 
 
 /* ---------------- the tab host and the desktop program ---------------- */
 const host={hosted,post(m){if(hosted)try{parent.postMessage({studio:1,...m},'*')}catch(e){}}};
+let keyGrab=false;const grabKeys=on=>{keyGrab=!!on;host.post({t:'grab',on:keyGrab})};
 function go(url){if(hosted)return host.post({t:'open',url});if(hooks.go)return hooks.go(url);location.href=url}
 function home(){if(hosted)return host.post({t:'home'});if(hooks.home)return hooks.home();location.href='index.html'}
 // links and window.open to the program's own pages open as tabs in the host
@@ -7298,7 +7301,7 @@ function init(o){
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
 return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
-  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
+  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */

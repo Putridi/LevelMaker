@@ -134,7 +134,7 @@ function create(pieces,opts){
   const grid=new Map(),cells=(a,f)=>{for(let x=Math.floor(a[0]/CS);x<=Math.floor(a[3]/CS);x++)for(let y=Math.floor(a[1]/CS);y<=Math.floor(a[4]/CS);y++)for(let z=Math.floor(a[2]/CS);z<=Math.floor(a[5]/CS);z++)f(key(x,y,z))};
   for(const b of mains){b.bb=aabb(b);if(b.kind==='rubble'||b.kind==='rebar')continue;cells(b.bb,k=>{let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(b)})}
   const gap=(bb,p)=>Math.hypot(Math.max(bb[0]-p[0],0,p[0]-bb[3]),Math.max(bb[1]-p[1],0,p[1]-bb[4]),Math.max(bb[2]-p[2],0,p[2]-bb[5]));
-  pcs.forEach((p,i)=>{if(roles[i]!=='detail')return;const c=[p.x,p.y,p.z+p.height/2];let best=null,bd=1.0;
+  pcs.forEach((p,i)=>{if(roles[i]!=='detail')return;const c=[p.x,p.y,p.z+p.height/2];let best=null,bd=p.z>.3?3:1.0;   // raised details (parapet caps, roof ornaments) ride on the nearest part even if it is a step away, so they never hang in the air
     const k0=[Math.floor(c[0]/CS),Math.floor(c[1]/CS),Math.floor(c[2]/CS)];
     for(let x=k0[0]-1;x<=k0[0]+1;x++)for(let y=k0[1]-1;y<=k0[1]+1;y++)for(let z=k0[2]-1;z<=k0[2]+1;z++){const l=grid.get(key(x,y,z));if(!l)continue;for(const b of l){const d=gap(b.bb,c);if(d<bd||(d===bd&&best&&b.m>best.m)){bd=d;best=b}}}
     if(best){const Rp=pieceR(p),Rr=mm([best.R[0],best.R[3],best.R[6],best.R[1],best.R[4],best.R[7],best.R[2],best.R[5],best.R[8]],Rp),cr=mtv(best.R,sub([p.x,p.y,p.z],best.pos));best.kids.push({pi:i,Rr,cr});byPiece[i]=best}
@@ -182,8 +182,11 @@ function create(pieces,opts){
   updateCarry();
   {// anything that is already unsupported when the physics starts (a building you cut in half, say) stays up until it is damaged
     const rt=struct.filter(b=>b.bb[2]<.2),seen0=new Set(rt),q0=[...rt];while(q0.length){const x=q0.pop();for(const n of x.nb)if(!seen0.has(n)){seen0.add(n);q0.push(n)}}
-    for(const b of struct)if(!seen0.has(b))b.gf=true;
-    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false&&!b.held)b.gf=true;updateCarry()}
+    for(const b of struct)if(!seen0.has(b)){b.gf=true;b.gfr=true}
+    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false&&!b.held)b.gf=true;updateCarry()
+    // what an unwelded part leaned on at the start: once that is gone it falls too (a parapet cap, a roof detail)
+    for(const b of struct)b.nb0=b.nb.length;
+    for(const b of struct)if(!b.nb.length)b.touch0=struct.some(a=>a!==b&&Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25)}
   // a part of the building that sticks out too far past anything holding it up breaks off where the reach is longest
   const REACH=2.6;
   const overhangs=()=>{const st=struct.filter(b=>b.static&&!b.tool&&!b.gf&&!b.oh&&!b.decor&&!b.rf&&b.bb[2]>=.5),base=struct.filter(b=>b.static&&!b.decor),F=new Set();
@@ -277,8 +280,10 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}
     for(const c of bodies)if(c.sub&&c.asleep&&len(sub(c.pos,b.pos))<c.rad+3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
+    // a part that hung on its neighbours from the start (an eave, a cut-off floor) stops being special once one of them has gone
+    for(const b of struct)if(b.gf&&!b.gfr&&b.static&&b.nb.length<b.nb0)b.gf=false;
     // cut off from the ground?
-    const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gf));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
+    const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gfr));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
     while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
     const fall=struct.filter(b=>b.static&&!b.seen&&!b.pend);const why=sim.why;if(why)for(const b of fall)why.set(b,'cut off');
     // storeys that can no longer carry what is above
@@ -292,8 +297,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // loose parts that were never welded to anything (chimneys, roof sections, balcony details) hang on whatever touches them
     for(const b of struct){if(!b.static||b.pend||b.nb.length||b.tool||b.gone)continue;
       // on the ground, or hanging there since the start and never hit: it stays (a blast elsewhere must not drop it)
-      if(b.bb[2]<.3||(b.gf&&!(b.dmg>0)))continue;let ok=false;
-      for(const a of struct){if(a===b||!a.static||a.pend||a.gone)continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
+      if(b.bb[2]<.3||(b.gf&&!b.touch0&&!(b.dmg>0)))continue;let ok=false;
+      for(const a of struct){if(a===b||!a.static||a.pend||a.gone||(!a.nb.length&&a.bb[2]>=.3))continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
       if(!ok){fail.push(b);if(why)why.set(b,'loose')}}
     const solid=[...new Set([...fall,...fail])],cr=[...new Set(crush)].filter(b=>!solid.includes(b));if(!solid.length&&!cr.length){if(sim.tint)sim.stress();return}
     const t0=sim.t+(fail.length||cr.length?.35+Math.random()*.25:.05);for(const b of solid)b.pend=true;for(const b of cr)b.pend=true;
@@ -548,6 +553,8 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     if(sim.t-(sim.ovlT||0)>1){sim.ovlT=sim.t;for(const [k,v] of OVL)if(sim.t-v.t>.5)OVL.delete(k)}
     sim.stamp=stamp;
     for(const A of dyn){if(A.asleep)continue;if(A.bb[2]<.2||A.shape==='ball')for(const c of groundContacts(A))contacts.push({A:GROUND,B:A,p:c.p,n:c.n,d:c.d,sb:c.sa})}
+    // what is touching something this step (only those may fall asleep: a part in free fall never does)
+    for(const c of contacts){if(c.A!==GROUND)c.A.tc=sim.t;c.B.tc=sim.t}
     // solve
     const T2=performance.now();
     const h=dt,fillDir=(c,k,dx,dy,dz,rax,ray,raz,rbx,rby,rbz)=>{const J=c.J,o=k*17,A=c.A,B=c.B,ia=c.ia,ib=c.ib2;J[o]=dx;J[o+1]=dy;J[o+2]=dz;
@@ -595,7 +602,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
       const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
-      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){if(!topple(b)){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200&&(b.tool||sim.t-(b.tc??-9)<.15)){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){if(!topple(b)){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
@@ -604,7 +611,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
         for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
         if(!sup){b.asleep=false;b.sleep=0}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
-      if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
+      if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small&&sim.t-(b.tc??-9)<.15);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
     if(sim.toolLife>0)for(const b of bodies)if(b.tool&&!b.gone&&sim.t-b.born>sim.toolLife){b.gone=true;b.static=false;for(const k of b.kids){pcs[k.pi].hide=true;sim.moved.add(k.pi)}}
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
