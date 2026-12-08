@@ -96,6 +96,31 @@ rep("||tool==='fvillage'&&opt.village.place==='line'){", "||tool==='fvillage'&&o
 rep("    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}",
     "    else if(d.tool==='fsite'){placeSiteArea(d.pts);sel=null}\n    else if(d.tool==='ffield'){sel={type:'fields',o:addField(d.pts,opt.field)}}")
 
+# ---- right-click anything on the map (2D or 3D) for a menu: delete it, duplicate, turn, remove a whole site ----
+rep("\nfunction removeSelected(){", r"""
+const TNAME={paths:'road',walls:'wall',buildings:'building',fields:'fields',forests:'wood',cities:'city',bases:'base',markers:'marker',bridges:'bridge',details:'street details',areas:'area',rows:'plot'};
+function mapMenu(x,y,items){let m=document.getElementById('mapMenu');if(m)m.parentNode.removeChild(m);m=document.createElement('div');m.id='mapMenu';
+  m.style.cssText='position:fixed;z-index:90;background:#1d242b;border:1px solid #3d4752;border-radius:6px;box-shadow:0 6px 20px #0009;padding:4px;min-width:190px;font:12px sans-serif;color:#dde';
+  for(const it of items){if(!it){const h=document.createElement('div');h.style.cssText='height:1px;background:#3d4752;margin:3px 0';m.append(h);continue}
+    const d=document.createElement('div');d.textContent=it[0];d.style.cssText='padding:6px 10px;border-radius:4px;cursor:pointer'+(it[2]?';color:#ff8a80':'');d.onmouseenter=()=>d.style.background='#2a6df4';d.onmouseleave=()=>d.style.background='';
+    d.onclick=()=>{m.parentNode&&m.parentNode.removeChild(m);it[1]()};m.append(d)}
+  document.body.append(m);m.style.left=Math.min(x,innerWidth-m.offsetWidth-6)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-6)+'px';
+  setTimeout(()=>addEventListener('pointerdown',function f(e){if(!m.contains(e.target)){m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',f,true)}},true),0)}
+// right-click without dragging: picks what is under the pointer and offers what can be done with it
+function mapContext(e,p){if(!p||!FEATURE_TOOLS.includes(tool))return false;const h=hitTest(p[0]/(N-1),p[1]/(N-1));if(!h)return false;
+  const whole={type:h.type,o:h.o};if(h.type==='rows')whole.plot=h.plot;sel=whole;showFields();schedule();
+  const nm=TNAME[h.type]||'this',items=[];
+  if(h.type==='buildings'){items.push(['Duplicate  (Ctrl+D)',()=>change(()=>{const b=JSON.parse(JSON.stringify(h.o));delete b.row;delete b.plot;b.u=clamp(b.u+(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})],
+      ['Turn 90°',()=>rotateSelected(90)],['Turn 45°',()=>rotateSelected(45)]);
+    if(h.o.lift)items.push(['Put it back on the ground  (End)',()=>change(()=>{h.o.lift=0})]);
+    if(h.o.site)items.push(['Delete the whole site',()=>removeSite(h.o.site),true]);items.push(null)}
+  if(h.point!==undefined&&h.o.pts&&h.o.pts.length>(REGIONS.includes(h.type)?3:2))items.push(['Delete this point',()=>{sel={type:h.type,o:h.o,point:h.point};removeSelected()}]);
+  items.push([`Delete ${nm}  (Del)`,()=>{sel=whole;removeSelected()},true]);
+  mapMenu(e.clientX,e.clientY,items);return true}
+function removeSelected(){""")
+rep("const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&placing()){",
+    "const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&mapContext(e,toPoint(e))){}else if(click&&placing()){")
+
 if crlf:
     s = s.replace('\n', '\r\n')
 open(path, 'w', encoding='utf-8', newline='').write(s)

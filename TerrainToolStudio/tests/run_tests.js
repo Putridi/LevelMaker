@@ -336,6 +336,14 @@ const suites = {
       out.depth = [dig(10), dig(40)]; opt.site.place = 'click'; return out; });
     ok('sites drawn as an area stay inside it with the fence on the outline', ['dock', 'quarry', 'power', 'airport'].every(k => area[k].n > 3 && area[k].out === 0 && area[k].fence === 1) && area.smallNote, area);
     ok('quarry depth setting digs deeper', area.depth[1] > area.depth[0] * 3, area.depth);
+    await p.evaluate(() => { H.fill(.2); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; setTool('fsel'); showFields(); VP.layout('top'); schedule(); });
+    await p.waitForTimeout(400);
+    const at = await p.evaluate(() => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((.5 - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((.5 - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    await p.mouse.click(at[0], at[1], { button: 'right' }); await p.waitForTimeout(200);
+    const menu = await p.evaluate(() => [...document.querySelectorAll('#mapMenu div')].map(d => d.textContent).filter(Boolean));
+    ok('right-click a building on the map: menu with Duplicate, Turn and Delete', menu.some(t => /Duplicate/.test(t)) && menu.some(t => /Delete building/.test(t)), menu);
+    await p.click('#mapMenu div:has-text("Delete building")'); await p.waitForTimeout(600);
+    ok('Delete from the menu removes it, Undo brings it back', await p.evaluate(() => features.buildings.length === 0) && await p.evaluate(async () => { undo(); await new Promise(r => setTimeout(r, 300)); return features.buildings.length === 1; }));
     const giz = await p.evaluate(() => typeof GZ === 'object' && /handMoved/.test(document.documentElement.innerHTML));
     ok('gizmo, drag and turn mark buildings as moved by hand', giz);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
@@ -563,6 +571,29 @@ const suites = {
     await p.close();
   },
 
+  async 'maker viewport widget and view modes'(b) {
+    const p = await page(b, 'maker.html', { w: 1500, h: 900, wait: 2000 });
+    const px = async () => p.evaluate(() => { const c = $('big'), g = document.createElement('canvas'); g.width = 60; g.height = 40; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 60, 40); return Array.from(x.getImageData(0, 0, 60, 40).data).join(','); });
+    ok('widget with view and mode lists and full screen', await p.evaluate(() => !!$('vpCam') && $('vpMode').options.length === 5 && !!$('vpMax')));
+    const lit = await px();
+    for (const m of ['unlit', 'wire', 'clay', 'collision']) { await p.selectOption('#vpMode', m); await p.waitForTimeout(300); const now = await px(); ok(`${m} looks different from lit`, now !== lit); }
+    ok('collision mode shows its key', await p.evaluate(() => $('vpLegend').style.display === 'block'));
+    ok('collision colours: walls have collision, a light or marker does not', await p.evaluate(() => pieceCollides({ kind: 'wall', len: 4, depth: .3, height: 3 }) && !pieceCollides({ kind: 'light' }) && !pieceCollides({ kind: 'prop', len: .3, depth: .3, height: .3 })));
+    await p.selectOption('#vpCam', 'top'); await p.waitForTimeout(200);
+    ok('Top looks straight down', await p.evaluate(() => Math.abs(view.pitch - 1.5707) < .01));
+    await p.keyboard.press('Alt+1'); await p.waitForTimeout(200);
+    ok('Alt+1 goes back to perspective', await p.evaluate(() => view.pitch < 1.46 && $('vpCam').value === 'persp'));
+    await p.keyboard.press('Alt+j'); await p.waitForTimeout(100);
+    ok('Alt+J picks Wireframe and it is remembered', await p.evaluate(() => VMODE === 'wire' && localStorage.getItem('studioViewMode') === 'wire'));
+    await p.click('#vpMax'); await p.waitForTimeout(200);
+    const big = await p.evaluate(() => { const r = $('stage').getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight - 2; });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    ok('full screen fills the window, Esc leaves it', big && await p.evaluate(() => !document.body.classList.contains('vpMax')));
+    await p.selectOption('#vpMode', 'lit');
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
   async 'maker plan editor: simple toolbar and moving stairs'(b) {
     const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
     await p.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300);
@@ -599,6 +630,18 @@ const suites = {
     ok('the red gizmo arrow moves along X only', s1[0] >= s0[0] + 2 && s1[1] === s0[1], [s0, s1]);
     await p.keyboard.press('Control+z'); await p.waitForTimeout(100);
     ok('Undo puts it back', await p.evaluate(s0 => { const s = cusFl().stairs.at(-1); return s.x === s0[0] && s.y === s0[1]; }, s0));
+    // right-click a wall: the menu deletes it; Delete with the pointer over a stair deletes the stair
+    const wall = await p.evaluate(() => { const w = cusFl().walls[0]; return { n: cusFl().walls.length, x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 }; });
+    await p.mouse.click(...at(wall.x, wall.y), { button: 'right' }); await p.waitForTimeout(150);
+    const pm = await p.evaluate(() => [...document.querySelectorAll('#cbMenu div')].map(d => d.textContent));
+    ok('right-click a wall in the plan: Delete wall', pm.some(t => /Delete wall/.test(t)), pm);
+    await p.click('#cbMenu div:has-text("Delete wall")');
+    ok('the wall is gone', await p.evaluate(n => cusFl().walls.length === n - 1, wall.n));
+    await p.evaluate(() => { CUS.sel = null; });
+    const sb = await p.evaluate(() => { const s = cusFl().stairs.at(-1), b = stairBox(s); return { n: cusFl().stairs.length, c: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] }; });
+    await p.mouse.move(...at(sb.c[0], sb.c[1])); await p.keyboard.press('Delete');
+    ok('Delete removes the stair under the pointer', await p.evaluate(n => cusFl().stairs.length === n - 1, sb.n));
+
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

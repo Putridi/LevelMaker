@@ -20,14 +20,15 @@ void main(){vC=aC;vW=aP;vId=aId;
     const FHEAD=`#version 300 es
 precision highp float;precision highp int;
 in vec4 vC;in vec3 vW;flat in float vId;in float vD;uniform float uCull;`;
-    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;
+    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;uniform int uVM;
 layout(location=0)out vec4 o;
 void main(){if(uCull>.5&&!gl_FrontFacing)discard;vec3 c=vC.rgb;
- if(vId>-.5){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
+ if(vId>-.5&&uVM==0){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
   vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));vec3 tc=uMode==0?vec3(uOrb.y*uOrb.z,-uOrb.x*uOrb.z,uOrb.w):uFp-vW;if(dot(n,tc)<0.)n=-n;
   float lit=max(0.,dot(n,normalize(vec3(-.45,-.6,.75))));c*=mix(vec3(.9,.95,1.08),vec3(1.07,1.03,.93),smoothstep(.15,.7,lit));
   float wall=1.-abs(n.z);c*=mix(1.,mix(.55,1.,smoothstep(0.,1.6,vW.z)),wall);}
- for(int i=0;i<64;i++){if(i>=uNL)break;vec3 d=vW-uL[i];float d2=dot(d,d);
+ if(vId<-1.5){o=vC;return;}
+ for(int i=0;i<64;i++){if(i>=uNL||uVM!=0)break;vec3 d=vW-uL[i];float d2=dot(d,d);
   for(int k=0;k<3;k++){float rr=k==0?2.8:(k==1?1.9:1.);float q=d2/(rr*rr);if(q<=1.){float a=q>.82?.105:.07;c=mix(c,vec3(1.,.886,.588),a);}}}
  o=vec4(c,1.);}`;
     const FS1=FHEAD+`layout(location=0)out vec4 o;layout(location=1)out vec4 z;
@@ -40,7 +41,7 @@ precision highp float;uniform float uH,uHz;out vec4 o;
 void main(){float y=uH-gl_FragCoord.y;float t=clamp(y/max(1.,uHz),0.,1.);vec3 c=y<uHz?vec3(28.+30.*t,38.+34.*t,52.+40.*t):vec3(40.,46.,52.);o=vec4(floor(c)/255.,1.);}`;
     const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
     const prog=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.bindAttribLocation(p,0,'aP');gl.bindAttribLocation(p,1,'aC');gl.bindAttribLocation(p,2,'aId');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
-      const u={};for(const n of['uMode','uOrb','uOS','uSz','uDR','uBias','uFp','uFr','uFu','uFf','uFP','uCull','uNL','uL','uH','uHz'])u[n]=gl.getUniformLocation(p,n);return{p,u}};
+      const u={};for(const n of['uVM','uMode','uOrb','uOS','uSz','uDR','uBias','uFp','uFr','uFu','uFf','uFP','uCull','uNL','uL','uH','uHz'])u[n]=gl.getUniformLocation(p,n);return{p,u}};
     GLR.P=[prog(VS,FS0),prog(VS,FS1)];GLR.sky=prog(SV,SF);GLR.cv=cv;GLR.gl=gl;GLR.ok=true;
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();GLR.ok=false;GLR.disabled=true;try{show()}catch(x){}});
   }catch(e){console.warn('GPU view unavailable, using the software renderer',e);GLR.ok=false}
@@ -57,7 +58,7 @@ function glGeo(item,pj,fg,fly){
   const polys=pj.polys,gk=[item.proj._gid,polys.length,fg?fg.x+','+fg.y:'',GROUND.polys?GROUND.key:'',fly?1:0,pj.hasGround?1:0].join('|');
   let G=item._gl;
   if(!G||G.gk!==gk){
-    if(G){for(const v of[G.B,G.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(G)}
+    if(G){for(const v of[G.B,G.E].concat(G.L?[G.L.v]:[])){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(G)}
     let nt=0;const off=new Int32Array(polys.length);for(let i=0;i<polys.length;i++){off[i]=nt*3;nt+=Math.max(0,polys[i].pts.length-2)}
     const P=new Float32Array(nt*9),I=new Float32Array(nt*3);
     for(let i=0;i<polys.length;i++){const pl=polys[i],pp=pl.pts;let v=off[i];for(let k=1;k<pp.length-1;k++)for(const q of[pp[0],pp[k],pp[k+1]]){P[v*3]=q[0];P[v*3+1]=q[1];P[v*3+2]=q[2];I[v]=pl.pi;v++}}
@@ -78,15 +79,20 @@ function glGeo(item,pj,fg,fly){
     G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col,item};
     GLR.live.add(G);
     // buildings that were regenerated or removed no longer need their GPU buffers
-    for(const o of GLR.live)if(o!==G&&!items.includes(o.item)){for(const v of[o.B,o.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(o)}
+    for(const o of GLR.live)if(o!==G&&!items.includes(o.item)){for(const v of[o.B,o.E].concat(o.L?[o.L.v]:[])){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(o)}
   }
   // colours: shaded per face, tinted when selected
-  const sel=item.sel,ss=sel&&sel.size?(sel.size<300?[...sel].join(','):sel.size+':'+[...sel].reduce((a,b)=>a+b,0)):'',ck=[ss,item.litStamp||0,item.litFn?1:0,item.ver||0].join('|');
+  const sel=item.sel,ss=sel&&sel.size?(sel.size<300?[...sel].join(','):sel.size+':'+[...sel].reduce((a,b)=>a+b,0)):'',ck=[ss,item.litStamp||0,item.litFn?1:0,item.ver||0,typeof VMODE==='string'?VMODE:''].join('|');
   if(G.colKey!==ck){const col=G.col,LF=item.litFn;
-    for(let i=0;i<polys.length;i++){const pl=polys[i],n=Math.max(0,pl.pts.length-2);if(!n)continue;let c=shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))c=c.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
+    for(let i=0;i<polys.length;i++){const pl=polys[i],n=Math.max(0,pl.pts.length-2);if(!n)continue;let c=typeof vmCol==='function'?vmCol(pl,item,LF?LF(pl):1):shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))c=c.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
       for(let v=G.off[i];v<G.off[i]+n*3;v++){col[v*4]=c[0];col[v*4+1]=c[1];col[v*4+2]=c[2];col[v*4+3]=255}}
     gl.bindBuffer(gl.ARRAY_BUFFER,G.B.b2);gl.bufferSubData(gl.ARRAY_BUFFER,0,col);G.colKey=ck}
   return G}
+// every face's outline as lines, for the Wireframe view mode (kept with the geometry)
+function glLines(G,pj){if(G.L)return G.L;const gl=GLR.gl,pos=[];for(const pl of pj.polys){if(pl.pi<0)continue;const pp=pl.pts;for(let k=0;k<pp.length;k++){const a=pp[k],b=pp[(k+1)%pp.length];pos.push(a[0],a[1],a[2],b[0],b[1],b[2])}}
+  const n=pos.length/3,P=new Float32Array(pos),I=new Float32Array(n).fill(-2),C=new Uint8Array(n*4);for(let i=0;i<n;i++){C[i*4]=120;C[i*4+1]=205;C[i*4+2]=255;C[i*4+3]=255}
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const mkb=(d,loc,size,type,norm)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,type,norm,0,0);return b};
+  const v={vao,b1:mkb(P,0,3,gl.FLOAT,false),b2:mkb(C,1,4,gl.UNSIGNED_BYTE,true),b3:mkb(I,2,1,gl.FLOAT,false)};G.L={v,n};return G.L}
 function glFrame(item,pj,view,W,H,fg){
   const gl=GLR.gl,cv=GLR.cv,fly=!!view.fly,G=glGeo(item,pj,fg,fly);
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
@@ -113,14 +119,16 @@ function glFrame(item,pj,view,W,H,fg){
   const setU=(pr,pass)=>{const u=pr.u;gl.uniform1i(u.uMode,U.mode);gl.uniform2f(u.uSz,W,H);
     if(U.mode===0){gl.uniform4fv(u.uOrb,U.orb);gl.uniform3fv(u.uOS,U.os);gl.uniform1f(u.uDR,U.dr)}
     else{gl.uniform3fv(u.uFp,U.fp);gl.uniform3fv(u.uFr,U.fr);gl.uniform3fv(u.uFu,U.fu);gl.uniform3fv(u.uFf,U.ff);gl.uniform3fv(u.uFP,U.fP)}
-    if(pass===0){gl.uniform1i(u.uNL,lights.length);if(lights.length){const a=new Float32Array(192);lights.forEach((q,i)=>{a[i*3]=q.x;a[i*3+1]=q.y;a[i*3+2]=q.z});gl.uniform3fv(u.uL,a)}}};
+    if(pass===0){gl.uniform1i(u.uVM,typeof VMODE==='string'&&VMODE!=='lit'?1:0);gl.uniform1i(u.uNL,lights.length);if(lights.length){const a=new Float32Array(192);lights.forEach((q,i)=>{a[i*3]=q.x;a[i*3+1]=q.y;a[i*3+2]=q.z});gl.uniform3fv(u.uL,a)}}};
   const scene=pass=>{const pr=GLR.P[pass];gl.useProgram(pr.p);setU(pr,pass);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);
     // ground and shadows (not culled)
     gl.disable(gl.CULL_FACE);gl.uniform1f(pr.u.uCull,0);gl.bindVertexArray(G.E.vao);
     if(G.ground){gl.uniform1f(pr.u.uBias,U.mode===0?50:0);gl.drawArrays(gl.TRIANGLES,0,G.ground)}
     if(G.next>G.ground){gl.uniform1f(pr.u.uBias,0);if(U.mode===1){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-2)}gl.drawArrays(gl.TRIANGLES,G.ground,G.next-G.ground);gl.disable(gl.POLYGON_OFFSET_FILL)}
-    gl.uniform1f(pr.u.uCull,1);gl.uniform1f(pr.u.uBias,0);gl.bindVertexArray(G.B.vao);if(G.nt)gl.drawArrays(gl.TRIANGLES,0,G.nt*3)};
+    const wire=pass===0&&typeof VMODE==='string'&&VMODE==='wire';if(wire){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1)}
+    gl.uniform1f(pr.u.uCull,1);gl.uniform1f(pr.u.uBias,0);gl.bindVertexArray(G.B.vao);if(G.nt)gl.drawArrays(gl.TRIANGLES,0,G.nt*3);
+    if(wire){gl.disable(gl.POLYGON_OFFSET_FILL);const L=glLines(G,pj);if(L.n){gl.uniform1f(pr.u.uCull,0);gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(L.v.vao);gl.drawArrays(gl.LINES,0,L.n);gl.depthFunc(gl.LESS)}}};
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.depthMask(true);
   if(fly){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.useProgram(GLR.sky.p);gl.uniform1f(GLR.sky.u.uH,H);gl.uniform1f(GLR.sky.u.uHz,C.hz);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)}
   else{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}

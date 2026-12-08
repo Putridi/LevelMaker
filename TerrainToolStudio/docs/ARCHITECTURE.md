@@ -78,3 +78,5 @@ Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interi
 - Walk mode keyboard: `Studio.grabKeys(on)` posts `{t:'grab'}` to the tab host, which then ignores Ctrl+W / close-tab for that tab.
 - Export: `mergeBoxes` (cm) joins stair steps into one sloped 8-point hull per flight; `MATMODES.three` gives 2 building colours + glass; `UE_PY` sets `CTF_USE_SIMPLE_AS_COMPLEX`.
 - `makeBuilding.doorways` lists interior doorways; a post-pass cuts thin partitions in front of them.
+- `src/patch_options.py` (after `patch_gizmo.py`): garden range (`gardenOf`, `villageGarden`), `handMoved(b)`, site areas (`placeSiteArea` in `sites.js`), `mapContext`/`mapMenu` right-click menu on the map.
+- Plan editor: `TOOLHELP`, `drawBarSync` (grouped Draw row driving hidden `[data-t]` buttons), `cusPickAt`, `gizFrame`/`gizHit`/`gizDraw`, `selRotate`, `opLock`, `cusEraseAt(raw,dry)`, `cusCtx`.

@@ -92,6 +92,13 @@ label.tick{grid-template-columns:20px 1fr}
 #prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
 #prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
 #ptb .g.prOff{display:none!important}
+#vpw{position:absolute;top:44px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;background:#1b2128e6;border:1px solid #333b44;border-radius:6px;padding:3px 4px;font-size:12px}
+#vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:3px 7px;font-size:12px;cursor:pointer}
+#vpw button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#vpw .lbl{color:#8a97a4;padding:0 2px}
+body.vpMax #stage{position:fixed!important;inset:0!important;z-index:50!important;width:auto!important;height:auto!important;background:#0f1317}
+#vpLegend{position:absolute;left:8px;bottom:30px;z-index:6;background:#1b2128e6;border:1px solid #333b44;border-radius:6px;padding:4px 8px;font-size:12px;color:#cdd;display:none}
+#vpLegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}
 #ptb .prHide{display:none!important}
 #ptb button.cat{display:inline-flex;align-items:center;gap:4px}
 #ptb button.cat .dd{opacity:.7;font-size:10px}
@@ -404,7 +411,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><select id="walkPre" title="Walk preset: eye height and speeds, to judge scale for your game"><option value="0">Walk: default</option><option value="1">Tactical (slower, 1.7 m)</option><option value="2">Arcade (fast)</option><option value="3">Child (1.3 m)</option></select><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
-</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
+</div><div id="vpw" title="Viewport: camera angle, view mode and full screen"><span class="lbl">View</span><select id="vpCam" title="Camera angle (Alt+1 Perspective, Alt+2 Top, Alt+3 Front, Alt+4 Side)"><option value="persp">Perspective</option><option value="top">Top</option><option value="front">Front</option><option value="back">Back</option><option value="left">Left</option><option value="right">Right</option></select><select id="vpMode" title="View mode (Alt+G Lit, Alt+H Unlit, Alt+J Wireframe, Alt+K Clay, Alt+C Collision)"><option value="lit">Lit</option><option value="unlit">Unlit</option><option value="wire">Wireframe</option><option value="clay">Clay</option><option value="collision">Collision</option></select><button id="vpMax" title="Full screen viewport (F11, Esc to leave)">⛶</button></div><div id="vpLegend"><i style="background:#4f9de0"></i>has collision in the export<i style="background:#4a4d50"></i>no collision (small props, debris, lights)</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
 </div>
 <script>
 /* Dockable panels, in the manner of a game engine editor.
@@ -3280,14 +3287,15 @@ void main(){vC=aC;vW=aP;vId=aId;
     const FHEAD=`#version 300 es
 precision highp float;precision highp int;
 in vec4 vC;in vec3 vW;flat in float vId;in float vD;uniform float uCull;`;
-    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;
+    const FS0=FHEAD+`uniform int uNL;uniform vec3 uL[64];uniform int uMode;uniform vec4 uOrb;uniform vec3 uFp;uniform int uVM;
 layout(location=0)out vec4 o;
 void main(){if(uCull>.5&&!gl_FrontFacing)discard;vec3 c=vC.rgb;
- if(vId>-.5){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
+ if(vId>-.5&&uVM==0){// finish: warm sun and cool shade, and dirt that gathers at the foot of walls
   vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));vec3 tc=uMode==0?vec3(uOrb.y*uOrb.z,-uOrb.x*uOrb.z,uOrb.w):uFp-vW;if(dot(n,tc)<0.)n=-n;
   float lit=max(0.,dot(n,normalize(vec3(-.45,-.6,.75))));c*=mix(vec3(.9,.95,1.08),vec3(1.07,1.03,.93),smoothstep(.15,.7,lit));
   float wall=1.-abs(n.z);c*=mix(1.,mix(.55,1.,smoothstep(0.,1.6,vW.z)),wall);}
- for(int i=0;i<64;i++){if(i>=uNL)break;vec3 d=vW-uL[i];float d2=dot(d,d);
+ if(vId<-1.5){o=vC;return;}
+ for(int i=0;i<64;i++){if(i>=uNL||uVM!=0)break;vec3 d=vW-uL[i];float d2=dot(d,d);
   for(int k=0;k<3;k++){float rr=k==0?2.8:(k==1?1.9:1.);float q=d2/(rr*rr);if(q<=1.){float a=q>.82?.105:.07;c=mix(c,vec3(1.,.886,.588),a);}}}
  o=vec4(c,1.);}`;
     const FS1=FHEAD+`layout(location=0)out vec4 o;layout(location=1)out vec4 z;
@@ -3300,7 +3308,7 @@ precision highp float;uniform float uH,uHz;out vec4 o;
 void main(){float y=uH-gl_FragCoord.y;float t=clamp(y/max(1.,uHz),0.,1.);vec3 c=y<uHz?vec3(28.+30.*t,38.+34.*t,52.+40.*t):vec3(40.,46.,52.);o=vec4(floor(c)/255.,1.);}`;
     const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
     const prog=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.bindAttribLocation(p,0,'aP');gl.bindAttribLocation(p,1,'aC');gl.bindAttribLocation(p,2,'aId');gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
-      const u={};for(const n of['uMode','uOrb','uOS','uSz','uDR','uBias','uFp','uFr','uFu','uFf','uFP','uCull','uNL','uL','uH','uHz'])u[n]=gl.getUniformLocation(p,n);return{p,u}};
+      const u={};for(const n of['uVM','uMode','uOrb','uOS','uSz','uDR','uBias','uFp','uFr','uFu','uFf','uFP','uCull','uNL','uL','uH','uHz'])u[n]=gl.getUniformLocation(p,n);return{p,u}};
     GLR.P=[prog(VS,FS0),prog(VS,FS1)];GLR.sky=prog(SV,SF);GLR.cv=cv;GLR.gl=gl;GLR.ok=true;
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();GLR.ok=false;GLR.disabled=true;try{show()}catch(x){}});
   }catch(e){console.warn('GPU view unavailable, using the software renderer',e);GLR.ok=false}
@@ -3317,7 +3325,7 @@ function glGeo(item,pj,fg,fly){
   const polys=pj.polys,gk=[item.proj._gid,polys.length,fg?fg.x+','+fg.y:'',GROUND.polys?GROUND.key:'',fly?1:0,pj.hasGround?1:0].join('|');
   let G=item._gl;
   if(!G||G.gk!==gk){
-    if(G){for(const v of[G.B,G.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(G)}
+    if(G){for(const v of[G.B,G.E].concat(G.L?[G.L.v]:[])){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(G)}
     let nt=0;const off=new Int32Array(polys.length);for(let i=0;i<polys.length;i++){off[i]=nt*3;nt+=Math.max(0,polys[i].pts.length-2)}
     const P=new Float32Array(nt*9),I=new Float32Array(nt*3);
     for(let i=0;i<polys.length;i++){const pl=polys[i],pp=pl.pts;let v=off[i];for(let k=1;k<pp.length-1;k++)for(const q of[pp[0],pp[k],pp[k+1]]){P[v*3]=q[0];P[v*3+1]=q[1];P[v*3+2]=q[2];I[v]=pl.pi;v++}}
@@ -3338,15 +3346,20 @@ function glGeo(item,pj,fg,fly){
     G=item._gl={gk,off,nt,ground,next:ext.length,B:mk(P,I,col),E:mk(E,EI,ec),colKey:null,col,item};
     GLR.live.add(G);
     // buildings that were regenerated or removed no longer need their GPU buffers
-    for(const o of GLR.live)if(o!==G&&!items.includes(o.item)){for(const v of[o.B,o.E]){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(o)}
+    for(const o of GLR.live)if(o!==G&&!items.includes(o.item)){for(const v of[o.B,o.E].concat(o.L?[o.L.v]:[])){gl.deleteVertexArray(v.vao);gl.deleteBuffer(v.b1);gl.deleteBuffer(v.b2);gl.deleteBuffer(v.b3)}GLR.live.delete(o)}
   }
   // colours: shaded per face, tinted when selected
-  const sel=item.sel,ss=sel&&sel.size?(sel.size<300?[...sel].join(','):sel.size+':'+[...sel].reduce((a,b)=>a+b,0)):'',ck=[ss,item.litStamp||0,item.litFn?1:0,item.ver||0].join('|');
+  const sel=item.sel,ss=sel&&sel.size?(sel.size<300?[...sel].join(','):sel.size+':'+[...sel].reduce((a,b)=>a+b,0)):'',ck=[ss,item.litStamp||0,item.litFn?1:0,item.ver||0,typeof VMODE==='string'?VMODE:''].join('|');
   if(G.colKey!==ck){const col=G.col,LF=item.litFn;
-    for(let i=0;i<polys.length;i++){const pl=polys[i],n=Math.max(0,pl.pts.length-2);if(!n)continue;let c=shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))c=c.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
+    for(let i=0;i<polys.length;i++){const pl=polys[i],n=Math.max(0,pl.pts.length-2);if(!n)continue;let c=typeof vmCol==='function'?vmCol(pl,item,LF?LF(pl):1):shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))c=c.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
       for(let v=G.off[i];v<G.off[i]+n*3;v++){col[v*4]=c[0];col[v*4+1]=c[1];col[v*4+2]=c[2];col[v*4+3]=255}}
     gl.bindBuffer(gl.ARRAY_BUFFER,G.B.b2);gl.bufferSubData(gl.ARRAY_BUFFER,0,col);G.colKey=ck}
   return G}
+// every face's outline as lines, for the Wireframe view mode (kept with the geometry)
+function glLines(G,pj){if(G.L)return G.L;const gl=GLR.gl,pos=[];for(const pl of pj.polys){if(pl.pi<0)continue;const pp=pl.pts;for(let k=0;k<pp.length;k++){const a=pp[k],b=pp[(k+1)%pp.length];pos.push(a[0],a[1],a[2],b[0],b[1],b[2])}}
+  const n=pos.length/3,P=new Float32Array(pos),I=new Float32Array(n).fill(-2),C=new Uint8Array(n*4);for(let i=0;i<n;i++){C[i*4]=120;C[i*4+1]=205;C[i*4+2]=255;C[i*4+3]=255}
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const mkb=(d,loc,size,type,norm)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,type,norm,0,0);return b};
+  const v={vao,b1:mkb(P,0,3,gl.FLOAT,false),b2:mkb(C,1,4,gl.UNSIGNED_BYTE,true),b3:mkb(I,2,1,gl.FLOAT,false)};G.L={v,n};return G.L}
 function glFrame(item,pj,view,W,H,fg){
   const gl=GLR.gl,cv=GLR.cv,fly=!!view.fly,G=glGeo(item,pj,fg,fly);
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
@@ -3373,14 +3386,16 @@ function glFrame(item,pj,view,W,H,fg){
   const setU=(pr,pass)=>{const u=pr.u;gl.uniform1i(u.uMode,U.mode);gl.uniform2f(u.uSz,W,H);
     if(U.mode===0){gl.uniform4fv(u.uOrb,U.orb);gl.uniform3fv(u.uOS,U.os);gl.uniform1f(u.uDR,U.dr)}
     else{gl.uniform3fv(u.uFp,U.fp);gl.uniform3fv(u.uFr,U.fr);gl.uniform3fv(u.uFu,U.fu);gl.uniform3fv(u.uFf,U.ff);gl.uniform3fv(u.uFP,U.fP)}
-    if(pass===0){gl.uniform1i(u.uNL,lights.length);if(lights.length){const a=new Float32Array(192);lights.forEach((q,i)=>{a[i*3]=q.x;a[i*3+1]=q.y;a[i*3+2]=q.z});gl.uniform3fv(u.uL,a)}}};
+    if(pass===0){gl.uniform1i(u.uVM,typeof VMODE==='string'&&VMODE!=='lit'?1:0);gl.uniform1i(u.uNL,lights.length);if(lights.length){const a=new Float32Array(192);lights.forEach((q,i)=>{a[i*3]=q.x;a[i*3+1]=q.y;a[i*3+2]=q.z});gl.uniform3fv(u.uL,a)}}};
   const scene=pass=>{const pr=GLR.P[pass];gl.useProgram(pr.p);setU(pr,pass);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);
     // ground and shadows (not culled)
     gl.disable(gl.CULL_FACE);gl.uniform1f(pr.u.uCull,0);gl.bindVertexArray(G.E.vao);
     if(G.ground){gl.uniform1f(pr.u.uBias,U.mode===0?50:0);gl.drawArrays(gl.TRIANGLES,0,G.ground)}
     if(G.next>G.ground){gl.uniform1f(pr.u.uBias,0);if(U.mode===1){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-2)}gl.drawArrays(gl.TRIANGLES,G.ground,G.next-G.ground);gl.disable(gl.POLYGON_OFFSET_FILL)}
-    gl.uniform1f(pr.u.uCull,1);gl.uniform1f(pr.u.uBias,0);gl.bindVertexArray(G.B.vao);if(G.nt)gl.drawArrays(gl.TRIANGLES,0,G.nt*3)};
+    const wire=pass===0&&typeof VMODE==='string'&&VMODE==='wire';if(wire){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1)}
+    gl.uniform1f(pr.u.uCull,1);gl.uniform1f(pr.u.uBias,0);gl.bindVertexArray(G.B.vao);if(G.nt)gl.drawArrays(gl.TRIANGLES,0,G.nt*3);
+    if(wire){gl.disable(gl.POLYGON_OFFSET_FILL);const L=glLines(G,pj);if(L.n){gl.uniform1f(pr.u.uCull,0);gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(L.v.vao);gl.drawArrays(gl.LINES,0,L.n);gl.depthFunc(gl.LESS)}}};
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.depthMask(true);
   if(fly){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);gl.useProgram(GLR.sky.p);gl.uniform1f(GLR.sky.u.uH,H);gl.uniform1f(GLR.sky.u.uHz,C.hz);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)}
   else{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}
@@ -3476,7 +3491,7 @@ function raster(item,pj,view,W,H,dpr){
   const gx=(bx[0]+bx[1])/2,gy=(bx[2]+bx[3])/2,gr=Math.max(bx[1]-bx[0],bx[3]-bx[2])*.62+3;
   if(!pj.hasGround)fan(put3([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[gx+a*gr,gy+b*gr,-.02])),4,pack([58,64,56]),50,-1);
   for(const sh of pj.hasGround?[]:shadow){if(sh.length<3)continue;if(nv+sh.length*3+12>V.length){const nvA=new Float64Array(V.length*2);nvA.set(V);raster.V=nvA;return raster(item,pj,view,W,H,dpr)}fan(put3(sh.map(p=>[p[0],p[1],0])),sh.length,pack([40,45,38]),0,-1)}
-  const LF=item.litFn;for(let i=0;i<polys.length;i++){if(off[i]<0)continue;const pl=polys[i];let col=shadeHex(pl.colour,pl.shade*(LF?LF(pl):1));if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
+  const LF=item.litFn;for(let i=0;i<polys.length;i++){if(off[i]<0)continue;const pl=polys[i];let col=vmCol(pl,item,LF?LF(pl):1);if(sel&&sel.has(pl.pi))col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);
     fan(off[i],cntA[i],pack(col),0,pl.pi)}
   return{w,h,W,H,ox,oy,sc,cy,sy,cp,sp,zb,ib,buf,SS,k:W/w};
 }
@@ -3511,8 +3526,8 @@ function rasterFly(item,pj,view,W,H,dpr){
     else near=true;
     if(!near){if(maxx<0||minx>w||maxy<0||miny>h)continue;let ar=0;for(let k=0;k<n;k++){const k2=k+1===n?0:k+1;ar+=SX[k]*SY[k2]-SX[k2]*SY[k]}if(ar<=0)continue;if(maxx-minx<.4&&maxy-miny<.4&&!isSel)continue}
     let P=null;if(near){const q=pts.map(cam);if(q.every(p=>p[2]<NEAR))continue;P=prj(clip(q));if(P.length<3)continue;let ar=0;for(let k=0;k<P.length;k++){const a=P[k],b=P[(k+1)%P.length];ar+=a[0]*b[1]-b[0]*a[1]}if(ar<=0)continue}
-    const lit=item.litFn?item.litFn(pl):1,key=pl.shade*lit+(isSel?1e3:0);let pc;
-    if(pl.fk===key)pc=pl.fp;else{let col=shadeHex(pl.colour,pl.shade*lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
+    const lit=item.litFn?item.litFn(pl):1,key=VMODE+(pl.shade*lit+(isSel?1e3:0));let pc;
+    if(pl.fk===key)pc=pl.fp;else{let col=vmCol(pl,item,lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
     if(P)for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi);
     else for(let k=1;k<n-1;k++)triS(SX[0],SY[0],SZ[0],SX[k],SY[k],SZ[k],SX[k+1],SY[k+1],SZ[k+1],pc,0,pl.pi)}
   return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
@@ -3580,7 +3595,7 @@ function draw(canvas,item,view){
   if(isBig&&showFig){fg=figOf(item);const f=project(figPieces(fg));pj={polys:item.proj.polys.concat(f.polys.map(p=>({...p,pi:FIG+p.pi}))),shadow:item.proj.shadow.concat(f.shadow)}}
   if(isBig&&GROUND.polys)pj={polys:pj.polys.concat(GROUND.polys),shadow:pj.shadow,hasGround:true};
   item.litFn=isBig?litFn(item):null;
-  const useGL=isBig&&glWanted(item,view),fl2=isBig&&view.fly,key=[useGL?'g':'s',W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0].join();
+  const useGL=isBig&&glWanted(item,view),fl2=isBig&&view.fly,key=[useGL?'g':'s',W,H,view.yaw,view.pitch,view.zoom,view.pan?view.pan.join('/'):'',fl2?[view.fly.x,view.fly.y,view.fly.z,view.fly.yaw,view.fly.pitch,view.fly.fov||0].join('/'):'',item.ver||0,fg?fg.x+'/'+fg.y:'',lowNow?1:0,view.walk?1:0,view.walk?WQ.q.toFixed(2):'',GROUND.polys?GROUND.key:'',$('cLit')&&$('cLit').checked?1:0,VMODE].join();
   let C=isBig&&item.cache&&item.cache.key===key?item.cache:null;
   if(!C){// the software renderer's cost follows the pixel count, so big or high-density screens get a pixel budget: walking about 0.8 million pixels, anything else about 3 million
     const budget=isBig?(view.walk?8e5:view.fly&&lowNow?1.2e6:3e6):1e9;let q=lowNow?.5:isBig&&PHY.on?.7:1;q=Math.min(q,Math.sqrt(budget/(W*H)));if(view.walk)q*=WQ.q;
@@ -3641,6 +3656,15 @@ function gallery(){
   requestAnimationFrame(()=>items.forEach((it,i)=>draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1})));
 }
 function makeStreet(){const b=items.filter(i=>i.info.shape!=='kit'&&i.info.style!=='street');if(b.length<2){street=null;return}const L=layoutStreet(b,+$('seed').value);street={pieces:L.pieces,info:L.info,name:'SM_Street_'+b[0].info.style,place:L.place}}
+// ---- view modes of the building viewport (Lit, Unlit, Clay, Wireframe, Collision) ----
+let VMODE=(()=>{try{return localStorage.getItem('studioViewMode')||'lit'}catch(e){return'lit'}})();
+// whether a piece gets collision in the export (the same test as compileExport)
+function pieceCollides(p){if(!p||p.collide===false||p.kind==='marker'||p.kind==='light')return false;if(typeof smallDebris==='function'&&smallDebris(p))return false;
+  if(p.kind==='furniture'||p.kind==='prop')return(p.len||0)*(p.depth||0)*(p.height||0)>=.25;return true}
+function vmCol(pl,item,lit){const m=VMODE;
+  if(m==='unlit')return shadeHex(pl.colour,1);if(m==='clay')return shadeHex('#c8c3b8',pl.shade*lit);if(m==='wire')return GLR.ok&&!GLR.disabled?[24,28,34]:shadeHex('#39424c',pl.shade*1.4);
+  if(m==='collision'){const q=item&&item.pieces&&item.pieces[pl.pi];return pieceCollides(q)?shadeHex('#4f9de0',pl.shade):shadeHex('#4a4d50',pl.shade*.85)}
+  return shadeHex(pl.colour,pl.shade*lit)}
 function show(){
   items.forEach((it,i)=>it.thumb&&it.thumb.classList.toggle('on',i===selected));
   const it=streetOn&&street?street:items[selected];if(!it)return;draw($('big'),it,view);
@@ -4681,27 +4705,41 @@ pc.addEventListener('pointerdown',e=>{pc.setPointerCapture(e.pointerId);if(e.but
   if(t==='tube'){const tp=CUS.tubeP,now=e.timeStamp;{const sn=cusTubeSnap(cusRaw(e));if(sn)p=sn}if(!tp){CUS.tubeP=[p];CUS.tAt=now}else{const l=tp[tp.length-1];if(Math.hypot(l[0]-p[0],l[1]-p[1])<.01||now-CUS.tAt<450&&Math.hypot(l[0]-p[0],l[1]-p[1])*CG<1.5){CUS.tJust=now;cusTubeDone();return}tp.push(p);CUS.tAt=now}CUS.tpaint={pts:[cusRaw(e)],on:false};cusDraw();return}
   if(t==='fur'){cusPush();(fl.items=fl.items||[]).push({k:$('pFur').value,x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
   if(t==='stairU'||t==='stairS'||t==='ladder'){cusPush();fl.stairs.push({kind:t==='stairU'?'U':t==='ladder'?'L':'S',x:p[0],y:p[1],dir:CUS.dir});cusSave();cusDraw();return}
-  if(t==='erase'){const raw=cusRaw(e);cusPush();
-    const pi=(fl.plats||[]).findIndex(q=>raw[0]>=q.x0&&raw[0]<=q.x1&&raw[1]>=q.y0&&raw[1]<=q.y1);if(pi>=0&&!(fl.items||[]).some(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3)){fl.plats.splice(pi,1);cusSave();cusDraw();return}
-    const ti=(fl.tubes||[]).findIndex(tb=>tubePath(tb.pts).some(q=>Math.hypot(q[0]-raw[0]*CG,q[1]-raw[1]*CG)<tb.r));
-    if(CUS.f>0){const lf=cusPlan().floors[CUS.f-1],hi=lf.stairs.findIndex(s2=>{if(s2.kind!=='H')return false;const g2=stairGeom('H',cusPlan().storey),T2=stairXf(s2),c=[T2(g2.hole[0],g2.hole[1]),T2(g2.hole[2],g2.hole[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(hi>=0){lf.stairs.splice(hi,1);cusSave();cusDraw();return}}
-    if(ti>=0){fl.tubes.splice(ti,1);cusSave();cusDraw();return}
-    const mi=(fl.marks||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.6/CG+.3);if(mi>=0){fl.marks.splice(mi,1);cusSave();cusDraw();return}
-    const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){fl.items.splice(ii,1);cusSave();cusDraw();return}
-    const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){fl.ops.splice(oi,1);cusSave();cusDraw();return}
-    const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){fl.stairs.splice(si,1);cusSave();cusDraw();return}
-    const li=(fl.lows||[]).findIndex(L=>{const hor=L[1]===L[3],u=hor?raw[0]:raw[1],v=hor?raw[1]:raw[0],a=hor?L[0]:L[1],b=hor?L[2]:L[3],line=hor?L[1]:L[0];return u>=a-.2&&u<=b+.2&&Math.abs(v-line)<.5});if(li>=0){fl.lows.splice(li,1);cusSave();cusDraw();return}
-    const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])));cusSave();cusDraw();return}
-    const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){fl.rooms.splice(ri,1);cusSave();cusDraw();return}CUS.hist.pop()}});
-pc.addEventListener('pointermove',e=>{if(CUS.slot==='layout'&&!CUS.pan){layMove(e);return}if(CUS.sd){cusSelMove(e);return}
+  if(t==='erase'){const raw=cusRaw(e);cusPush();if(cusEraseAt(raw)){cusSave();cusDraw()}else CUS.hist.pop();return}});
+pc.addEventListener('pointermove',e=>{CUS.hoverRaw=cusRaw(e);if(CUS.slot==='layout'&&!CUS.pan){layMove(e);return}if(CUS.sd){cusSelMove(e);return}
   if(CUS.tpaint){const tp=CUS.tpaint,r=cusRaw(e),l=tp.pts[tp.pts.length-1];if(Math.hypot(r[0]-l[0],r[1]-l[1])>.25){tp.pts.push(r);if(Math.hypot(r[0]-tp.pts[0][0],r[1]-tp.pts[0][1])>.8)tp.on=true}CUS.hover=cusPt(e);cusDraw();return}if(CUS.pan){if(Math.hypot(e.clientX-CUS.pan.x,e.clientY-CUS.pan.y)>4)CUS.pan.moved=true;CUS.ox=CUS.pan.ox+e.clientX-CUS.pan.x;CUS.oy=CUS.pan.oy+e.clientY-CUS.pan.y;cusDraw();return}CUS.hover=cusPt(e);if(CUS.tool==='sel'&&CUS.slot!=='layout'){const h=gizHit(e);CUS.gizHot=h;pc.style.cursor=h?'pointer':cusPickAt(cusFl(),cusRaw(e))?'move':''}else pc.style.cursor='';cusDraw()});
-pc.addEventListener('pointerup',e=>{if(CUS.slot==='layout'&&!CUS.pan){layUp(e);return}if(CUS.sd){cusSelUp(e);return}if(CUS.pan){const pn=CUS.pan;CUS.pan=null;if(pn.btn===2&&!pn.moved&&CUS.tubeP){if(CUS.tubeP.length<2)$('pInfo').textContent='Add at least 2 points first. Esc cancels.';else cusTubeDone()}return}
+pc.addEventListener('pointerup',e=>{if(CUS.slot==='layout'&&!CUS.pan){layUp(e);return}if(CUS.sd){cusSelUp(e);return}if(CUS.pan){const pn=CUS.pan;CUS.pan=null;if(pn.btn===2&&!pn.moved&&CUS.tubeP){if(CUS.tubeP.length<2)$('pInfo').textContent='Add at least 2 points first. Esc cancels.';else cusTubeDone()}else if(pn.btn===2&&!pn.moved)cusCtx(e);return}
   if(CUS.tpaint){const tp=CUS.tpaint;CUS.tpaint=null;if(tp.on&&CUS.tubeP){const tol=.75/CG,thin=q=>{if(q.length<3)return q;const a=q[0],b=q[q.length-1],ex=b[0]-a[0],ey=b[1]-a[1],L=ex*ex+ey*ey;let far=0,at=0;for(let i=1;i<q.length-1;i++){const t=L?Math.max(0,Math.min(1,((q[i][0]-a[0])*ex+(q[i][1]-a[1])*ey)/L)):0,d=Math.hypot(q[i][0]-a[0]-ex*t,q[i][1]-a[1]-ey*t);if(d>far){far=d;at=i}}return far>tol?thin(q.slice(0,at+1)).slice(0,-1).concat(thin(q.slice(at))):[a,b]};
     for(const q of thin(tp.pts).slice(1))CUS.tubeP.push([+q[0].toFixed(2),+q[1].toFixed(2)]);CUS.tAt=-1e9}cusDraw();return}const d=CUS.drag;CUS.drag=null;if(!d)return;const p=cusPt(e),fl=cusFl();
   if(CUS.tool==='plat'){if(Math.abs(p[0]-d[0])>=1&&Math.abs(p[1]-d[1])>=1){cusPush();(fl.plats=fl.plats||[]).push({x0:Math.min(p[0],d[0]),y0:Math.min(p[1],d[1]),x1:Math.max(p[0],d[0]),y1:Math.max(p[1],d[1]),h:+$('pPlatH').value});cusSave()}}
   else if(CUS.tool==='room'){if(Math.abs(p[0]-d[0])>=2&&Math.abs(p[1]-d[1])>=2){cusPush();cusAddRoom(fl,d[0],d[1],p[0],p[1]);cusSave()}}
   else if(CUS.tool==='low'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=.5){cusPush();(fl.lows=fl.lows||[]).push([Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey),$('pLowK').value]);cusSave()}}
   else if(CUS.tool==='wall'){let ex=p[0],ey=p[1];if(Math.abs(ex-d[0])>=Math.abs(ey-d[1]))ey=d[1];else ex=d[0];if(Math.abs(ex-d[0])+Math.abs(ey-d[1])>=1){cusPush();cusAddWall(fl,[Math.min(d[0],ex),Math.min(d[1],ey),Math.max(d[0],ex),Math.max(d[1],ey)]);cusSave()}}cusDraw()});
+// what is under a point, and deleting it: used by Erase, the right-click menu and the Delete key
+function cusEraseAt(raw,dry){const fl=cusFl();
+    const pi=(fl.plats||[]).findIndex(q=>raw[0]>=q.x0&&raw[0]<=q.x1&&raw[1]>=q.y0&&raw[1]<=q.y1);if(pi>=0&&!(fl.items||[]).some(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3)){if(!dry)fl.plats.splice(pi,1);return'platform'}
+    const ti=(fl.tubes||[]).findIndex(tb=>tubePath(tb.pts).some(q=>Math.hypot(q[0]-raw[0]*CG,q[1]-raw[1]*CG)<tb.r));
+    if(CUS.f>0){const lf=cusPlan().floors[CUS.f-1],hi=lf.stairs.findIndex(s2=>{if(s2.kind!=='H')return false;const g2=stairGeom('H',cusPlan().storey),T2=stairXf(s2),c=[T2(g2.hole[0],g2.hole[1]),T2(g2.hole[2],g2.hole[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(hi>=0){if(!dry)lf.stairs.splice(hi,1);return'hatch'}}
+    if(ti>=0){if(!dry)fl.tubes.splice(ti,1);return'tunnel'}
+    const mi=(fl.marks||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.6/CG+.3);if(mi>=0){if(!dry)fl.marks.splice(mi,1);return'marker'}
+    const ii=(fl.items||[]).findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<.8/CG+.3);if(ii>=0){if(!dry)fl.items.splice(ii,1);return'furniture'}
+    const oi=fl.ops.findIndex(o=>Math.hypot(o.x-raw[0],o.y-raw[1])<(OPW[o.t]||1)/CG/2+.3);if(oi>=0){if(!dry)fl.ops.splice(oi,1);return'opening'}
+    const si=fl.stairs.findIndex(s=>{const g=stairGeom(s.kind,cusPlan().storey),T=stairXf(s),c=[T(g.foot[0],g.foot[1]),T(g.foot[2],g.foot[3])],x=raw[0]*CG,y=raw[1]*CG;return x>=Math.min(c[0][0],c[1][0])&&x<=Math.max(c[0][0],c[1][0])&&y>=Math.min(c[0][1],c[1][1])&&y<=Math.max(c[0][1],c[1][1])});if(si>=0){if(!dry)fl.stairs.splice(si,1);return'stair'}
+    const li=(fl.lows||[]).findIndex(L=>{const hor=L[1]===L[3],u=hor?raw[0]:raw[1],v=hor?raw[1]:raw[0],a=hor?L[0]:L[1],b=hor?L[2]:L[3],line=hor?L[1]:L[0];return u>=a-.2&&u<=b+.2&&Math.abs(v-line)<.5});if(li>=0){if(!dry)fl.lows.splice(li,1);return'low wall'}
+    const nw=cusNearWall(fl,raw[0],raw[1],.7);if(nw){const wi=fl.walls.indexOf(nw.w);if(!dry){fl.walls.splice(wi,1);fl.ops=fl.ops.filter(o=>!(nw.hor?(o.y===nw.w[1]&&o.x>=nw.w[0]&&o.x<=nw.w[2]):(o.x===nw.w[0]&&o.y>=nw.w[1]&&o.y<=nw.w[3])))}return'wall'}
+    const ri=fl.rooms.findIndex(r=>{const q=customRect(r);return raw[0]>q.x0&&raw[0]<q.x1&&raw[1]>q.y0&&raw[1]<q.y1});if(ri>=0){if(!dry)fl.rooms.splice(ri,1);return'room'}return null}
+
+// right-click a thing in the plan: a menu to delete, move, turn or copy it (right-drag still pans)
+function cusCtx(e){const raw=cusRaw(e),fl=cusFl(),items=[];
+  if(CUS.slot==='layout'){const h=layHit(raw);if(!h)return;CUS.li=h.id;cusDraw();
+    items.push(['Turn 90°  (R)',()=>layRotate()],['Duplicate  (Ctrl+D)',()=>$('lDup').click()],null,['Delete  (Del)',()=>$('lDel').click()])}
+  else{const what=cusEraseAt(raw,true);if(!what)return;const pk=cusPickAt(fl,raw);
+    if(pk){CUS.tool='sel';CUS.sel=pk;cusSyncBar();selSay(pk);cusDraw();
+      items.push(['Turn 90°  (R)',()=>{cusPush();if(selRotate(CUS.sel))cusSave();else{CUS.hist.pop();toast('Doors and windows turn with their wall')}cusDraw()}],
+        ['Duplicate  (Ctrl+D)',()=>{const b=selBox(CUS.sel);if(!b)return;cusPush();const w=CUS.sel.what;CUS.sel=selPaste(cusFl(),selClone(CUS.sel),[b.x0+2,b.y0+2]);if(CUS.sel)CUS.sel.what=w;cusSave();cusDraw()}],
+        ['Copy  (Ctrl+C)',()=>{CUS.clip=selClone(CUS.sel);toast('Copied')}],null)}
+    items.push([`Delete ${what}  (Del)`,()=>{cusPush();if(cusEraseAt(raw)){if(CUS.sel&&pk)CUS.sel=null;cusSave();$('pInfo').textContent=what.replace(/^./,c=>c.toUpperCase())+' deleted';cusDraw()}else CUS.hist.pop()}])}
+  cbMenu(e.clientX,e.clientY,items)}
 pc.addEventListener('contextmenu',e=>e.preventDefault());
 pc.addEventListener('wheel',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k=Math.exp(-e.deltaY*.0015),nz=Math.max(6,Math.min(120,CUS.zoom*k)),f=nz/CUS.zoom;CUS.ox=mx-(mx-CUS.ox)*f;CUS.oy=my-(my-CUS.oy)*f;CUS.zoom=nz;cusDraw()},{passive:false});
 document.querySelectorAll('#ptb [data-t]').forEach(b=>b.onclick=()=>{if(CUS.tubeP&&b.dataset.t!=='tube')cusTubeDone();CUS.tool=b.dataset.t;cusSyncBar();cusDraw()});
@@ -4768,6 +4806,24 @@ const TOOLHELP={sel:'Click anything (stairs, furniture, a door, a marker) to pic
   const sb=ed&&ed.querySelector('[data-t="sel"]');if(sb)sb.textContent='Select / move';
   if($('pAuto')&&$('pTpl'))$('pAuto').parentNode.append($('pTpl'));
   if($('pRot')){$('pRot').textContent='Turn (R)';$('pRot').title='Turns what you place next by 90 degrees, or the picked thing with Select / move'}})();
+// ---- viewport widget: camera angles, view modes, full screen ----
+(function(){const CAMS={top:[0,1.5707],front:[0,0],back:[Math.PI,0],left:[Math.PI/2,0],right:[-Math.PI/2,0]};let saved=null;
+  const setCam=k=>{if(view.fly||view.walk)return;if(k==='persp'){if(saved){view.yaw=saved[0];view.pitch=saved[1];saved=null}else{view.yaw=.7;view.pitch=.5}}else{if(!saved)saved=[view.yaw,view.pitch];view.yaw=CAMS[k][0];view.pitch=CAMS[k][1]}$('vpCam').value=k;show()};
+  const setMode=m=>{VMODE=m;try{localStorage.setItem('studioViewMode',m)}catch(e){}$('vpMode').value=m;$('vpLegend').style.display=m==='collision'?'block':'none';
+    for(const it of items)if(it&&it.proj)for(const pl of it.proj.polys)pl.fk=null;show()};
+  const setMax=on=>{document.body.classList.toggle('vpMax',on);$('vpMax').classList.toggle('on',on);setTimeout(()=>{try{dispatchEvent(new Event('resize'))}catch(e){}show()},30)};
+  $('vpCam').onchange=()=>setCam($('vpCam').value);$('vpMode').onchange=()=>setMode($('vpMode').value);$('vpMax').onclick=()=>setMax(!document.body.classList.contains('vpMax'));
+  $('vpMode').value=VMODE;$('vpLegend').style.display=VMODE==='collision'?'block':'none';
+  // orbiting by hand leaves the fixed angle
+  big.addEventListener('pointerdown',e=>{if(e.button===0&&$('vpCam').value!=='persp'){saved=null;$('vpCam').value='persp'}});
+  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target&&e.target.tagName)||''))return;if(typeof CUS!=='undefined'&&CUS.open)return;
+    if(e.key==='F11'){e.preventDefault();setMax(!document.body.classList.contains('vpMax'));return}
+    if(e.key==='Escape'&&document.body.classList.contains('vpMax')){setMax(false);return}
+    if(!e.altKey)return;const k=e.key.toLowerCase(),cam={'1':'persp','2':'top','3':'front','4':'right'}[k],mode={g:'lit',h:'unlit',j:'wire',k:'clay',c:'collision'}[k];
+    if(cam){setCam(cam);e.preventDefault()}else if(mode){setMode(mode);e.preventDefault()}});
+  // sits just under the viewport toolbar, however many rows it wraps to
+  const place=()=>{const t=$('vtb');if(t)$('vpw').style.top=(t.offsetTop+t.offsetHeight+6)+'px'};place();if(window.ResizeObserver)new ResizeObserver(place).observe($('vtb'));
+  window.makerView={setCam,setMode,setMax}})();
 $('pRot').onclick=()=>{if(CUS.tool==='sel'&&CUS.sel&&CUS.slot!=='layout'){cusPush();if(selRotate(CUS.sel))cusSave();else CUS.hist.pop()}else CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
 $('pAddF').onclick=()=>{cusPush();cusPlan().floors.push({walls:[],rooms:[],ops:[],stairs:[]});CUS.f=CUS.plan.floors.length-1;cusSave();cusSyncBar();cusDraw()};
@@ -4915,7 +4971,8 @@ addEventListener('keydown',e=>{if(!CUS.open||/INPUT|SELECT|TEXTAREA/.test(e.targ
   else if(c&&k==='d'&&CUS.sel&&CUS.slot!=='layout'){const b=selBox(CUS.sel);if(b){cusPush();const w=CUS.sel.what;CUS.sel=selPaste(cusFl(),selClone(CUS.sel),[b.x0+2,b.y0+2]);if(CUS.sel)CUS.sel.what=w;cusSave();cusDraw();toast('Duplicated')}e.preventDefault()}
   else if(CUS.sel&&CUS.tool==='sel'&&CUS.slot!=='layout'&&/^arrow/.test(k)){const st=cusSnap(),dx=k==='arrowleft'?-st:k==='arrowright'?st:0,dy=k==='arrowup'?-st:k==='arrowdown'?st:0,lk=opLock(cusFl(),CUS.sel);cusPush();selShift(CUS.sel,lk==='y'?0:dx,lk==='x'?0:dy);cusSave();cusDraw();e.preventDefault()}
   else if(c&&k==='a'){const b=cusFl();CUS.sel=cusSelIn(b,{x0:-1e4,y0:-1e4,x1:1e4,y1:1e4});if(!selCount(CUS.sel))CUS.sel=null;cusDraw();e.preventDefault()}
-  else if((k==='delete'||k==='backspace')&&CUS.sel){cusPush();selDelete(cusFl(),CUS.sel);CUS.sel=null;cusSave();cusDraw();e.preventDefault()}},true);
+  else if((k==='delete'||k==='backspace')&&CUS.sel){cusPush();selDelete(cusFl(),CUS.sel);CUS.sel=null;cusSave();cusDraw();e.preventDefault()}
+  else if(k==='delete'&&!CUS.sel&&CUS.slot!=='layout'&&CUS.hoverRaw){cusPush();const w=cusEraseAt(CUS.hoverRaw);if(w){cusSave();$('pInfo').textContent=w.replace(/^./,c=>c.toUpperCase())+' deleted';cusDraw()}else CUS.hist.pop();e.preventDefault()}},true);
 
 /* ----- plan editor: game markers, sightlines, dark spots, flow check, walk test ----- */
 const MKC={spawn:['#2fb34a','S'],enemy:['#d9372b','E'],cover:['#d9a82b','C'],objective:['#2a6df4','O'],patrol:['#b04ad9','P'],exit:['#f2f2f2','X']};

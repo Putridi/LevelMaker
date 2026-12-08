@@ -983,7 +983,7 @@ function bindView(c,toPoint,drag,zoom){
   c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);
     if(e.button===0){const p=toPoint(e);if(p){moveEdit(p);beginEdit(p,e)}}else nav={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.button===1||e.shiftKey,button:e.button,moved:false}};
   c.onpointermove=e=>{if(nav){nav.moved=nav.moved||Math.hypot(e.clientX-nav.x0,e.clientY-nav.y0)>5;if(nav.moved){drag(e.clientX-nav.x,e.clientY-nav.y,nav.pan);nav.x=e.clientX;nav.y=e.clientY;schedule()}}else{reverse=e.shiftKey;moveEdit(toPoint(e))}};
-  c.onpointerup=e=>{if(nav){if(e.button===nav.button){const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&placing()){endEdit();sel=null;setTool('fsel')}}}else endEdit()};
+  c.onpointerup=e=>{if(nav){if(e.button===nav.button){const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&mapContext(e,toPoint(e))){}else if(click&&placing()){endEdit();sel=null;setTool('fsel')}}}else endEdit()};
   c.onpointercancel=()=>{nav=null;endEdit(true)};
   c.onpointerleave=()=>{if(!editing){cursor=null;schedule()}};
   c.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1/1.15:1.15,e);schedule()};
@@ -5784,6 +5784,25 @@ function featureDrag(p){
 function featureUp(){if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
 // a road edited by hand is kept as it is: its field or village stops redrawing it
 function keepRoad(p){delete p.branchOf;delete p.base;delete p.forest;delete p.city;const f=p.field&&features.fields.find(f=>f.id===p.field);if(f){for(const o of features.paths)if(o.field===f.id)delete o.field;f.roads=0}}
+const TNAME={paths:'road',walls:'wall',buildings:'building',fields:'fields',forests:'wood',cities:'city',bases:'base',markers:'marker',bridges:'bridge',details:'street details',areas:'area',rows:'plot'};
+function mapMenu(x,y,items){let m=document.getElementById('mapMenu');if(m)m.parentNode.removeChild(m);m=document.createElement('div');m.id='mapMenu';
+  m.style.cssText='position:fixed;z-index:90;background:#1d242b;border:1px solid #3d4752;border-radius:6px;box-shadow:0 6px 20px #0009;padding:4px;min-width:190px;font:12px sans-serif;color:#dde';
+  for(const it of items){if(!it){const h=document.createElement('div');h.style.cssText='height:1px;background:#3d4752;margin:3px 0';m.append(h);continue}
+    const d=document.createElement('div');d.textContent=it[0];d.style.cssText='padding:6px 10px;border-radius:4px;cursor:pointer'+(it[2]?';color:#ff8a80':'');d.onmouseenter=()=>d.style.background='#2a6df4';d.onmouseleave=()=>d.style.background='';
+    d.onclick=()=>{m.parentNode&&m.parentNode.removeChild(m);it[1]()};m.append(d)}
+  document.body.append(m);m.style.left=Math.min(x,innerWidth-m.offsetWidth-6)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-6)+'px';
+  setTimeout(()=>addEventListener('pointerdown',function f(e){if(!m.contains(e.target)){m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',f,true)}},true),0)}
+// right-click without dragging: picks what is under the pointer and offers what can be done with it
+function mapContext(e,p){if(!p||!FEATURE_TOOLS.includes(tool))return false;const h=hitTest(p[0]/(N-1),p[1]/(N-1));if(!h)return false;
+  const whole={type:h.type,o:h.o};if(h.type==='rows')whole.plot=h.plot;sel=whole;showFields();schedule();
+  const nm=TNAME[h.type]||'this',items=[];
+  if(h.type==='buildings'){items.push(['Duplicate  (Ctrl+D)',()=>change(()=>{const b=JSON.parse(JSON.stringify(h.o));delete b.row;delete b.plot;b.u=clamp(b.u+(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})],
+      ['Turn 90°',()=>rotateSelected(90)],['Turn 45°',()=>rotateSelected(45)]);
+    if(h.o.lift)items.push(['Put it back on the ground  (End)',()=>change(()=>{h.o.lift=0})]);
+    if(h.o.site)items.push(['Delete the whole site',()=>removeSite(h.o.site),true]);items.push(null)}
+  if(h.point!==undefined&&h.o.pts&&h.o.pts.length>(REGIONS.includes(h.type)?3:2))items.push(['Delete this point',()=>{sel={type:h.type,o:h.o,point:h.point};removeSelected()}]);
+  items.push([`Delete ${nm}  (Del)`,()=>{sel=whole;removeSelected()},true]);
+  mapMenu(e.clientX,e.clientY,items);return true}
 function removeSelected(){
   if(!sel)return;const s=sel;
   change(()=>{

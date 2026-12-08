@@ -153,3 +153,9 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Physics: shell and collapse a big block, look for parts hanging in the air.
 - [ ] Variants panel: right-click a thumbnail, try rename, duplicate, copy/paste, delete, export this one.
 - [ ] Custom house editor: stairs end on a landing at the floor above.
+- [ ] Building Maker viewport widget: Top / Front / Side views, Lit / Unlit / Wireframe / Clay / Collision, full screen (F11).
+- [ ] Plan editor: the Draw row with drop-downs; pick up a stair with Select / move, drag it, use the arrows, R to turn it.
+- [ ] Right-click a wall or a room in the plan editor and delete it; right-click a building, road or wall on the terrain map (2D and 3D) and delete it.
+- [ ] Village / road plots: Back garden smallest / largest and Most outbuildings per plot; detached village yard range and sheds.
+- [ ] Move a building next to a road with the gizmo, then move the road: the building should stay.
+- [ ] Site tool > How to place it > Draw its area: draw round some ground; quarry depth slider.
