@@ -525,7 +525,7 @@ const suites = {
       const n = N; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 1.6) + v * .05; }
       featVersion++; refresh && refresh();
       setTool('fdam'); showFields(); const toolPanel = /New dam/.test($('ffields').textContent);
-      opt.dam = { style: 'gravity', depth: 10 };
+      opt.dam = { style: 'masonry', depth: 10 };
       draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true);
       await new Promise(r => setTimeout(r, 200));
       const w = features.walls[0], started = !!damSet, d0 = w.depth;
@@ -536,29 +536,34 @@ const suites = {
       const set = !damSet && w.depth === deeper;
       const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
       const water = all.filter(q => /Water/.test(q.name) || q.nocol).length, body = all.filter(q => q.dam === 0);
-      const crestTop = Math.max(...body.filter(q => q.len > .5 && q.depth > .5).map(q => q.z0 * mh + (q.lift || 0) + q.height));
+      let crestTop = -1e9; for (const q of body) if (q.shape === 'mesh' && q.colour === '#9b9483') for (const v of q.mv) crestTop = Math.max(crestTop, v[2] * mh + v[3]);
       sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Spillway level/.test($('ffields').textContent) && !/reservoir/i.test($('ffields').textContent);
       // every style builds, and the theme picks one when left on Match the area
       const styles = {};
-      for (const st of ['gravity', 'arch', 'earth', 'stone', 'timber', 'gabion']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[st].max); featVersion++; const q = pieces().filter(x => x.dam === 0); styles[st] = { n: q.length, wedge: q.some(x => x.shape === 'wedge'), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) }; }
+      for (const st of ['buttress', 'arch', 'gravity', 'masonry', 'earth', 'timber', 'gabion', 'stone']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[damStyle(w)].max); featVersion++; const q = pieces().filter(x => x.dam === 0), M = q.filter(x => x.shape === 'mesh');
+        // every mesh is closed with its faces turned outwards: positive volume, every edge shared by exactly two faces
+        let closed = true, vol = 0; for (const p of M) { const e = new Map(); for (const f of p.mf) f.forEach((a, k) => { const b = f[(k + 1) % f.length], key = a < b ? a + ',' + b : b + ',' + a; e.set(key, (e.get(key) || 0) + 1); }); for (const c of e.values()) if (c !== 2) closed = false;
+          MESHP.trisTrue(p, (_, a, b, c) => { vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; }); }
+        const boxVol = (() => { const t = solid('box'); let v = 0; for (const f of t.f) for (let k = 1; k + 1 < f.length; k++) { const a = t.v[f[0]], b = t.v[f[k]], c = t.v[f[k + 1]]; v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); } return Math.sign(v); })();
+        styles[st] = { n: q.length, meshes: M.length, closed, out: Math.sign(vol) === boxVol, hulls: M.reduce((t, p) => t + (p.hulls || []).length, 0), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) || M.some(p => p.mv.some(v => !v.every(isFinite))) }; }
       w.style = 'auto'; for (let i = 0; i < 8; i++) features.buildings.push(makeBuilding('apartment', () => .5, .45 + i * .004, .42, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
       featVersion++; const auto = damStyle(w);
-      w.style = 'gravity'; w.depth = 10; featVersion++;
+      w.style = 'gravity'; w.depth = 30; featVersion++;
       const meshes = unrealMeshes(), dm = meshes.find(x => x.name === 'SM_TT_Dam0'), wm = meshes.some(x => /Water/.test(x.name)), damMeshes = meshes.filter(x => x.group === 'Dams').length;
       // turning it round moves the sloping downstream face to the other side
-      const faceY = () => { const q = pieces().filter(x => x.dam === 0 && x.shape === 'wedge'); return q.reduce((t, x) => t + x.y, 0) / q.length - .5 * m; };
+      const faceY = () => { const q = pieces().filter(x => x.dam === 0 && x.shape === 'mesh'); let t = 0, n = 0; for (const p of q) for (const v of p.mv) { t += v[1]; n++; } return t / n - .5 * m; };
       const y0 = faceY(); w.flip = true; featVersion++; const y1 = faceY(); const flipped = Math.sign(y0) !== Math.sign(y1);
       // Esc during the drag puts the depth back
-      w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 10;
-      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.every(x => x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
+      w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 30;
+      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
     ok('moving the mouse down makes the dam taller; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
     ok('no water is made: only the dam', r.water === 0 && !r.wm && r.damMeshes === 1, r);
     ok('dam top stands at the height set above the valley floor', Math.abs(r.crestTop - r.crest) < 1.3 && Math.abs(r.crest - r.lo - r.deeper) < .2, r);
-    ok('every style builds clean pieces with sloping faces', Object.values(r.styles).every(s => s.n > 10 && !s.bad) && ['gravity', 'earth', 'stone', 'timber'].every(k => r.styles[k].wedge), r.styles);
-    ok('Match the area picks a concrete dam near Soviet blocks', r.auto === 'gravity', r.auto);
-    ok('export: one dam mesh with collision', r.dm && r.group === 'Dams', r);
+    ok('every style builds closed meshes with outward faces and collision pieces', Object.values(r.styles).every(s => s.meshes >= 1 && s.closed && s.out && s.hulls > 3 && !s.bad), r.styles);
+    ok('Match the area picks the buttress dam near Soviet blocks', r.auto === 'buttress', r.auto);
+    ok('export: one dam mesh, drawn without collision, with convex collision pieces', r.dm && r.group === 'Dams', r);
     ok('selected dam panel; Turn round moves the downstream face; Esc restores the height', r.selPanel && r.flipped && r.back, r);
     ok('no page errors', p.errors.length === 0, p.errors);
     await p.close();

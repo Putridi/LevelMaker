@@ -44,5 +44,13 @@ rep("    const house=p.name.startsWith('Building'),bridge=p.name.startsWith('Bri
 rep("      else if(bridge){g={name:'SM_TT_'+p.name,group:'Bridges',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}",
     "      else if(bridge){g={name:'SM_TT_'+p.name,group:'Bridges',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}\n"
     "      else if(dam){g={name:`SM_TT_Dam${p.dam}`,group:'Dams',x:p.x,y:p.y,z:p.z0*mh,rot:0,list:[]}}")
+# mesh pieces made of several solids (dams) draw every outline in the top views
+rep("if(p.shape==='mesh'){c.beginPath();p.outline.forEach((q,i)=>c[i?'lineTo':'moveTo'](...at(q)));c.closePath();c.fillStyle=p.colour;c.fill();",
+    "if(p.shape==='mesh'){c.beginPath();for(const o of p.outlines||[p.outline])o.forEach((q,i)=>c[i?'lineTo':'moveTo'](...at(q)));c.closePath();c.fillStyle=p.colour;c.fill();")
+rep("if(p.shape==='mesh'){trace(p.outline,true);c.fillStyle=p.colour;c.fill();",
+    "if(p.shape==='mesh'){c.beginPath();for(const o of p.outlines||[p.outline]){o.forEach((q,i)=>c[i?'lineTo':'moveTo'](...at(q)));c.closePath()}c.fillStyle=p.colour;c.fill();")
+# a dam mesh is drawn as one mesh but collides through convex pieces, one per stretch, so curves and slopes can be walked on
+rep("    const parts=g.list.map(p=>{if(p.shape==='mesh')return MESHP.part(p,g.x,g.y,g.z,g.rot);",
+    "    const parts=g.list.flatMap(p=>{if(p.shape==='mesh'&&p.hulls){const q=MESHP.part(p,g.x,g.y,g.z,g.rot);q.collide=false;return[q,...p.hulls.map(h=>({...MESHP.part(h,g.x,g.y,g.z,g.rot),hullOnly:true}))]}if(p.shape==='mesh')return MESHP.part(p,g.x,g.y,g.z,g.rot);")
 open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)
 print('dams: Dam tool with styles, height by dragging')
