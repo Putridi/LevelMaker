@@ -322,7 +322,7 @@ function lay(out){
   const at=(x,y)=>{const i=Math.floor((x-bx0)/cell),j=Math.floor((y-by0)/cell);return i<0||j<0||i>=GW||j>=GH?255:grid[j*GW+i]};
   // obstacles grow by half a cell so thin walls are never missed; roads a little; details not at all
   const mark=(x,y,len,dep,yaw,bit,t=0)=>{cells(x,y,len,dep,yaw,i=>{grid[i]|=bit;return false},t);const i=Math.floor((x-bx0)/cell),j=Math.floor((y-by0)/cell);if(i>=0&&j>=0&&i<GW&&j<GH)grid[j*GW+i]|=bit};
-  for(const p of out){if(p.det||(p.lift||0)>3||p.height+(p.lift||0)<.45)continue;const e=(p.len+p.depth)/2;if(p.x+e<bx0||p.x-e>bx1||p.y+e<by0||p.y-e>by1)continue;mark(p.x,p.y,p.len,p.depth,p.yaw,1,cell*.5)}
+  for(const p of(typeof MESHP!=="undefined"?MESHP.boxes(out):out)){if(p.det||(p.lift||0)>3||p.height+(p.lift||0)<.45)continue;const e=(p.len+p.depth)/2;if(p.x+e<bx0||p.x-e>bx1||p.y+e<by0||p.y-e>by1)continue;mark(p.x,p.y,p.len,p.depth,p.yaw,1,cell*.5)}
   const roads=[];
   for(const p of features.paths){
     if(!p.pts||p.pts.length<2)continue;const dug=isDug(p),half=(p.width||3)/2,S=spline(p.pts,2);
