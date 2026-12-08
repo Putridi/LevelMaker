@@ -630,6 +630,7 @@ const suites = {
     ok('the red gizmo arrow moves along X only', s1[0] >= s0[0] + 2 && s1[1] === s0[1], [s0, s1]);
     await p.keyboard.press('Control+z'); await p.waitForTimeout(100);
     ok('Undo puts it back', await p.evaluate(s0 => { const s = cusFl().stairs.at(-1); return s.x === s0[0] && s.y === s0[1]; }, s0));
+
     // right-click a wall: the menu deletes it; Delete with the pointer over a stair deletes the stair
     const wall = await p.evaluate(() => { const w = cusFl().walls[0]; return { n: cusFl().walls.length, x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 }; });
     await p.mouse.click(...at(wall.x, wall.y), { button: 'right' }); await p.waitForTimeout(150);
@@ -641,6 +642,16 @@ const suites = {
     const sb = await p.evaluate(() => { const s = cusFl().stairs.at(-1), b = stairBox(s); return { n: cusFl().stairs.length, c: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] }; });
     await p.mouse.move(...at(sb.c[0], sb.c[1])); await p.keyboard.press('Delete');
     ok('Delete removes the stair under the pointer', await p.evaluate(n => cusFl().stairs.length === n - 1, sb.n));
+    // the same gizmo in the Layout tab, on a placed piece
+    await p.evaluate(() => document.getElementById('pSavePc').click()); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Gizmo piece'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Tests'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    const li = await p.evaluate(() => { cusSlot('layout'); const id = Object.keys(PLIB).find(k => PLIB[k].name === 'Gizmo piece'); layPlace(id, [4, 4]); const i = layInst().at(-1); CUS.li = i.id; cusDraw(); const f = gizFrame(), c = $('pc').getBoundingClientRect(); return { id: i.id, x: i.x, y: i.y, ax: c.left + f.cx + f.L * .7, ay: c.top + f.cy, Z: CUS.zoom * CG }; });
+    await p.mouse.move(li.ax, li.ay); await p.mouse.down(); await p.mouse.move(li.ax + li.Z * 4, li.ay + li.Z * 4, { steps: 6 }); await p.mouse.up();
+    const lm = await p.evaluate(id => { const i = layGet(id); return { x: i.x, y: i.y }; }, li.id);
+    ok('Layout: the red gizmo arrow moves a piece along X only', lm.x >= li.x + 2 && lm.y === li.y, [li, lm]);
+    await p.keyboard.press('ArrowDown');
+    ok('Layout: arrow keys nudge the piece', await p.evaluate(([id, y]) => layGet(id).y > y, [li.id, lm.y]));
 
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
