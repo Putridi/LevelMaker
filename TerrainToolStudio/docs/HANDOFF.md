@@ -187,7 +187,9 @@ Test status at last full run: see the end of this file.
   - whether the assets look right on the user's PC. They were checked from screenshots in headless Chromium only.
 - **Ideas not done:** Unity cylinders for wheels; instancing details in the Unity script; a slider for parked cars on driveways; people and animals.
 
-Test status (latest): full suite 231 checks. The last full run had 228 passing; the 3 failures were checks that still expected the panel list from before the Problems panel was added. They were fixed and that suite (`dockable layout and help page`, 17 checks) passes. `tests/desktop_tests.js`: 32 of 32 under xvfb on Linux. Installer build #144 (version 1.1.144) succeeded on Windows, Mac and Linux on GitHub.
+Test status (latest, after street details): full suite **250 of 250 pass** (headless Chromium), including the 19 street details checks. Installer build 1.1.145 has the Building Maker bug (nothing builds); 1.1.146 and later have the fix.
+
+Before that: full suite 231 checks. The last full run had 228 passing; the 3 failures were checks that still expected the panel list from before the Problems panel was added. They were fixed and that suite (`dockable layout and help page`, 17 checks) passes. `tests/desktop_tests.js`: 32 of 32 under xvfb on Linux. Installer build #144 (version 1.1.144) succeeded on Windows, Mac and Linux on GitHub.
 
 Earlier:
 test status: full suite 192 of 192 before the last small shell changes (help headings, layer chip tick); after them the `pages`, `terrain` (61) and new `dockable layout and help page` (17) suites pass. Total checks now 209. The dock and the in-page dialogs were checked in headless Chromium only, **not yet in the Electron desktop app**.
