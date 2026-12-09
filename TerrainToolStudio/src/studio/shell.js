@@ -64,7 +64,8 @@ const paintBrush=[lineOf('pden'),$('pdenNote'),lineOf('eden')];
 const typeNodes=[$('types'),lineOf('addType'),lineOf('obey'),lineOf('eraseSel'),lineOf('clumps'),lineOf('fill'),lineOf('tidy'),$('plantTotal'),$('plantNote')];
 const plantShow=[lineOf('showPlants'),lineOf('plantScale'),lineOf('showFig'),lineOf('figMul'),lineOf('figPlace')];
 const layerNodes=after(hLayers),plantOut=after(hPlantOut);
-const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewNodes=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
+const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewAll=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
+const levelNodes=[lineOf('water'),lineOf('vert')],viewNodes=viewAll.filter(e=>!levelNodes.includes(e));
 const exportName=[...old.querySelectorAll(':scope>details>summary')].map(e=>e.textContent.trim()).find(n=>/export/i.test(n)),exportNodes=body(exportName);
 
 const tiles=g=>{g.classList.remove('grid');g.classList.add('tiles');
@@ -106,7 +107,7 @@ const PLANTS=['plant','unplant','single','hedge'],PLAN=['fmark','fbound','fbalan
 const toolMode=t=>t==='fsel'?null:SCULPT.includes(t)?'sculpt':PLANTS.includes(t)?'foliage':PLAN.includes(t)?'planning':'build';
 const MODES={
   world:['World','Map setup and view',[cat('Project',project),cat('Map',mapNodes),cat('View',viewNodes),cat('About',intro,false)]],
-  sculpt:['Landscape','Shape the ground',[cat('Sculpt brushes',[brushGrid]),cat('Stamps (click once)',[stampGrid]),cat('Lines (drag a path)',[lineGrid]),cat('Generate a landscape',land),cat('Auto smooth',smooth),cat('Whole map',whole,false)]],
+  sculpt:['Landscape','Shape the ground',[cat('Sculpt brushes',[brushGrid]),cat('Stamps (click once)',[stampGrid]),cat('Lines (drag a path)',[lineGrid]),cat('Generate a landscape',land),cat('Water level and height',levelNodes),cat('Auto smooth',smooth),cat('Whole map',whole,false)]],
   paint:['Textures','Textures paint themselves by slope and height',[cat('Auto texture painting',texture)]],
   foliage:['Foliage','Trees, bushes and grass',[cat('Foliage brush',[plantGrid,plantHelp]),cat('What the brush paints',[palette]),cat('Plant settings, filters and fill',typeNodes,false),cat('Spawn by texture layer',layerNodes,false)]],
   build:['Build','Roads, villages, cities and more',[cat('Place',[buildGrid]),cat('Build options',options)]],
@@ -259,7 +260,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
@@ -568,7 +569,7 @@ function draw3dLines(){
   if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
   Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
   const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
-  if(!show3d)return;
+  if(!show3d||GAMEVIEW)return;
   const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
@@ -689,6 +690,7 @@ function holdArea(p,e){
 const plainBeginEdit=beginEdit;
 beginEdit=function(p,e){
   underneath=null;
+  if(GAMEVIEW&&FEATURE_TOOLS.includes(tool))return;   // game view: look only
   if(!draft&&FEATURE_TOOLS.includes(tool)){
     if(e.altKey){if(altPoint(p,e))return}
     else if(tool==='fsel'&&holdArea(p,e))return;

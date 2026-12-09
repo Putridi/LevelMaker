@@ -66,7 +66,30 @@ try:
     except Exception:
         pass
     add_entries(target, 'TerrainToolStudio')
+    # a drop-down button in the level editor's toolbar with the same commands (UE 5.x; the name changed between versions).
+    # Left out when the native plugin is built, which brings its own button.
+    toolbar_done = ''
+    for bar in ('LevelEditor.LevelEditorToolBar.User', 'LevelEditor.LevelEditorToolBar.PlayToolBar', 'LevelEditor.LevelEditorToolBar'):
+        try:
+            tb = menus.find_menu(bar)
+            if tb is None:
+                continue
+            try:
+                if tb.find_entry('TerrainToolStudioButton') is not None:
+                    toolbar_done = 'native button present'
+                    break
+            except Exception:
+                pass
+            tb.add_section('TerrainToolStudioBar', 'Terrain Tool Studio')
+            drop = tb.add_sub_menu(tb.get_name(), 'TerrainToolStudioBar', 'TerrainToolStudioDrop', 'Terrain Tool',
+                                   'Terrain Tool Studio: bring a landscape, foliage and meshes from an export into this level')
+            drop.add_section('TerrainToolStudio', 'From an export')
+            add_entries(drop, 'TerrainToolStudio')
+            toolbar_done = bar
+            break
+        except Exception as bar_error:
+            unreal.log_warning('Terrain Tool Studio: toolbar %s not used (%s)' % (bar, bar_error))
     menus.refresh_all_widgets()
-    unreal.log('Terrain Tool Studio: menu added under Tools > Load from an export.')
+    unreal.log('Terrain Tool Studio: menu added under Tools > Load from an export. Toolbar: %s' % (toolbar_done or 'not added'))
 except Exception as e:
     unreal.log_warning('Terrain Tool Studio: could not add the menu (%s). In the Output Log Cmd box use: py import terraintool; terraintool.place_foliage()' % e)

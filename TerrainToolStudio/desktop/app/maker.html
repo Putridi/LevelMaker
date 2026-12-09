@@ -1060,7 +1060,10 @@ function modal(title,body,buttons=[],o={}){
   return{back,box,body:box.querySelector('.st-win-body'),row,close}}
 
 /* ---------------- Preferences ---------------- */
+let prefsWin=null;
 function openPrefs(section){
+  // one Preferences window only: asking again brings the open one forward
+  if(prefsWin&&prefsWin.back.isConnected){if(section&&prefsWin.show)prefsWin.show(section);prefsWin.box.focus({preventScroll:true});return}
   const nav=el('nav','st-pf-nav'),pages=el('div','st-pf-pages'),body=el('div','st-pf',nav,pages);
   const sec={};
   const add=(k,title,ic,...kids)=>{const s=el('section','',el('h2','',title),...kids);s.dataset.k=k;sec[k]=s;pages.append(s);const b=el('button','',title);b.type='button';b.prepend(iconNode(ic));b.dataset.k=k;b.onclick=()=>show(k);nav.append(b)};
@@ -1108,7 +1111,8 @@ function openPrefs(section){
     add('updates','Updates','download',row('Check for updates when the program starts',check('updates'),desk.platform==='darwin'?'You are told when a new version is on the release page.':'New versions are downloaded in the background and installed when you close the program. You are asked first.'),el('div','st-pf-find',now),st)}
   const reset=el('button','','Reset all preferences');reset.type='button';reset.onclick=()=>{if(!confirm('Put every preference back to how it was when the program was installed?'))return;prefs={...DEF};store.set(PREF,prefs);applyPrefs();emit('prefs',prefs);w.close();openPrefs(section)};
   add('reset','Reset','refresh',el('p','st-pf-note','Puts every preference back as it was. Your projects, layouts and the content browser are not touched.'),reset);
-  const w=modal('Preferences',body,[['Close',null,true]],{wide:true});
+  const w=modal('Preferences',body,[['Close',null,true]],{wide:true,onClose:()=>{prefsWin=null}});
+  prefsWin=w;w.show=k=>{if(sec[k])show(k)};
   show(section&&sec[section]?section:'general')}
 
 /* ---------------- a step-by-step window (the export wizard uses it) ---------------- */

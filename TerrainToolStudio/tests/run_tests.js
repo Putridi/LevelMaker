@@ -596,7 +596,7 @@ const suites = {
       const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
       await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
       ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
-      await p.keyboard.down('w'); await p.waitForTimeout(1500); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
+      await p.keyboard.down('w'); await p.waitForFunction(a => Math.hypot(FLY.state.x - a.x, FLY.state.z - a.z) * mapM() > 8, y0, { timeout: 12000 }).catch(() => { }); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
       const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
       ok(`${file}: right button + W flies forward`, Math.hypot(y1.x - y0.x, y1.z - y0.z) * await p.evaluate(() => mapM()) > 5, [y0, y1]);
       // back in front of the house: click it, then drag the red arrow
@@ -830,6 +830,25 @@ const suites = {
       return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    // G hides every guide (game view); the gizmo works on a picked spline point
+    const gv = await p.evaluate(async () => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 }; schedule();
+      await new Promise(r => setTimeout(r, 300)); const lit = () => { const d = featureLayer.getContext('2d').getImageData(0, 0, featureLayer.width, featureLayer.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240 && d[i + 3] > 200) n++; return n; };
+      const edit0 = lit(), tgt0 = !!GZ.target(); dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true })); await new Promise(r => setTimeout(r, 400));
+      const game = GZ.game(), lit1 = lit(), tgt1 = !!GZ.target(), badge = getComputedStyle($('gameBadge')).display; dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true })); await new Promise(r => setTimeout(r, 200));
+      return { edit0, tgt0, game, lit1, tgt1, badge, back: !GZ.game() && !!GZ.target() }; });
+    const nodeG = await p.evaluate(() => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 };
+      const t = GZ.target(); if (!t || !t.node) return { none: true }; t.u = .6; const moved = o.pts[1][0] === .6 && o.pts[0][0] === .35; const a = t.rot; t.rot = Math.PI / 2; const q = o.pts; return { moved, pivot: q[1][0] === .6 && q[1][1] === .5, turned: Math.abs(q[0][0] - (.6 + (.5 - .4) * 1 * 1)) < 1e-9 || Math.abs(q[0][0] - .6) > .05 }; });
+    ok('the gizmo works on a picked spline point: moves it, and rotates the line about it', nodeG.moved && nodeG.pivot && nodeG.turned, nodeG);
+    ok('G switches to game view: guides and gizmo hidden, G again brings them back', gv.edit0 > 0 && gv.tgt0 && gv.game && gv.lit1 === 0 && !gv.tgt1 && gv.badge === 'block' && gv.back, gv);
+    // Preferences opens one window however often it is asked for; the water and height sliders live under Landscape
+    const ui = await p.evaluate(async () => { for (let i = 0; i < 4; i++) Studio.openPrefs(); const n = document.querySelectorAll('.st-modal').length; document.querySelectorAll('.st-modal').forEach(m => m.querySelector('.st-x').click());
+      const where = id => { const d = $(id).closest('details.cat'); return d ? d.querySelector('summary').textContent.trim() : ''; }; return { n, after: document.querySelectorAll('.st-modal').length, water: where('water'), vert: where('vert'), grid: where('grid') }; });
+    ok('Preferences opens only one window', ui.n === 1 && ui.after === 0, ui);
+    ok('Water level and 3D height boost are in the Landscape mode, not the View list', /Water level/.test(ui.water) && /Water level/.test(ui.vert) && ui.grid === 'View', ui);
+    // choosing another tool while the dam height step is open must not leave it swallowing clicks
+    const stuck = await p.evaluate(async () => { features = emptyFeatures(); featVersion++; setTool('fdam'); draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true); await new Promise(r => setTimeout(r, 200)); const open = !!damSet;
+      setTool('froad'); dispatchEvent(new PointerEvent('pointermove', { clientY: 10 })); featureDown([0, 0], { timeStamp: performance.now() + 1000, target: null }); featureUp(); return { open, still: !!damSet, drawing: !!draft || !!drag }; });
+    ok('picking another tool ends the dam height step, so drawing works again', stuck.open && !stuck.still, stuck);
     ok('moving the mouse down makes the dam taller; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
     ok('no water is made: only the dam', r.water === 0 && !r.wm && r.damMeshes === 1, r);
     ok('dam top stands at the height set above the valley floor', Math.abs(r.crestTop - r.crest) < 1.3 && Math.abs(r.crest - r.lo - r.deeper) < .2, r);

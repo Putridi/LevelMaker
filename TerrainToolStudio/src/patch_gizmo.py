@@ -26,6 +26,10 @@ rep("const put=(lx,ly,o)=>{const[x,y]=toWorld(b,lx,ly);out.push({shape:'box',nam
 rep("group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh,rot:b.rot,list:[]}",
     "group:'Buildings',x:b.u*m,y:b.v*m,z:(b.z??heightAtM(b.u*m,b.v*m))*mh+(b.lift||0),rot:b.rot,list:[]}")
 
+# game view (G): the guides are not drawn and nothing is picked
+rep("shown=FEATURE_TOOLS.includes(tool),px=devicePixelRatio,s=scale2()/m;", "shown=FEATURE_TOOLS.includes(tool)&&!GAMEVIEW,px=devicePixelRatio,s=scale2()/m;")
+rep("  if(opt.mark.show){paintMarks(c,at,px,s);", "  if(opt.mark.show&&!GAMEVIEW){paintMarks(c,at,px,s);")
+rep("tool,mapM(),N,sel&&sel.point,opt.mark.show].join();", "tool,mapM(),N,sel&&sel.point,opt.mark.show,GAMEVIEW].join();")
 rep("Delete removes, Q / E rotate.'", "W move, E rotate, R scale with the gizmo. Delete removes.'")
 
 if crlf:
