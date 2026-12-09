@@ -21,7 +21,8 @@ Note: `BUILD_NATIVE.bat` copies `desktop/plugin/TerrainToolStudio/Content/Python
 - Desktop app: Unreal > Install native Unreal plugin... now asks "Into the engine (all projects)" or "Into one project...".
 - Python-only plugin (for engines the native one cannot build for, e.g. OHD's 4.25 SDK): Unreal > Install Unreal plugin... with an engine/SDK folder now copies to `Engine\Plugins\Marketplace\TerrainToolStudio` and sets `EnabledByDefault`/`Installed` true. It refuses (asks) if the native plugin is already in that engine. `PythonScriptPlugin` is now a required (not optional) dependency of the Python plugin, so enabling it switches Python on: before, a project with the Python Editor Script Plugin off showed nothing at all.
 
-### "I enabled it but see nothing"
+### "I enabled it but see nothing" / "ticked in Plugins but no toolbar button"
+The plugin called **Terrain Tool Studio** is the Python one: it adds Tools > Terrain Tool Studio > Load from an export. Since 2026-12-09 `init_unreal.py` also tries to add a "Terrain Tool" drop-down to the level editor toolbar (UE 5.x, untested in a real editor; the Output Log line "Toolbar: ..." says which toolbar it used or why not). The window with tabs comes only from the native plugin, called **Terrain Tool Studio (window)**, which must be built.
 1. Which plugin? The Python plugin only adds Tools-menu entries; the native one adds the toolbar button and window, and must be BUILT (copying the source folder into a Blueprint project does not load it: no Binaries).
 2. Edit > Plugins: Python Editor Script Plugin must be on; restart the editor after enabling anything.
 3. Window > Output Log, search `Terrain Tool Studio`: "menu added" means the Tools entries are there; a warning gives the reason.

@@ -4188,10 +4188,11 @@ function damFields(o,range,choose,button,head,tick,selected){
 // after the line is drawn: the mouse sets the height until the next click
 let damSet=null,damY=0;
 // the height step belongs to one dam: if that dam has gone (undo, delete, a reload of the map), the step ends with it
-const damLive=()=>{if(damSet&&!features.walls.includes(damSet.w)){damSet=null;showFields()}return damSet};
+// picking another tool also ends it, keeping the height as it is; otherwise it would swallow every click meant for drawing
+const damLive=()=>{if(damSet&&!features.walls.includes(damSet.w)){damSet=null;showFields()}else if(damSet&&damSet.tool!==tool)damEnd(true);return damSet};
 addEventListener('pointermove',e=>{damY=e.clientY;if(!damLive())return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
   if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Dam ${w.depth} m tall. Click to set it; Esc puts it back.`}},true);
-function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the dam taller, up for lower. Click to set it.'}
+function damStart(w){damSet={t0:performance.now(),tool,w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the dam taller, up for lower. Click to set it.'}
 function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth=d.d0;damOpt().depth=d.w.depth;featVersion++;const was=shownNow();refresh(was);showFields();
   $('hint').textContent=keep?`Dam set: ${d.w.depth} m tall. Drag the height slider to change it.`:'Height left as it was.'}
 function wallPieces(out,line,kind,height,name){
@@ -7704,7 +7705,10 @@ function modal(title,body,buttons=[],o={}){
   return{back,box,body:box.querySelector('.st-win-body'),row,close}}
 
 /* ---------------- Preferences ---------------- */
+let prefsWin=null;
 function openPrefs(section){
+  // one Preferences window only: asking again brings the open one forward
+  if(prefsWin&&prefsWin.back.isConnected){if(section&&prefsWin.show)prefsWin.show(section);prefsWin.box.focus({preventScroll:true});return}
   const nav=el('nav','st-pf-nav'),pages=el('div','st-pf-pages'),body=el('div','st-pf',nav,pages);
   const sec={};
   const add=(k,title,ic,...kids)=>{const s=el('section','',el('h2','',title),...kids);s.dataset.k=k;sec[k]=s;pages.append(s);const b=el('button','',title);b.type='button';b.prepend(iconNode(ic));b.dataset.k=k;b.onclick=()=>show(k);nav.append(b)};
@@ -7752,7 +7756,8 @@ function openPrefs(section){
     add('updates','Updates','download',row('Check for updates when the program starts',check('updates'),desk.platform==='darwin'?'You are told when a new version is on the release page.':'New versions are downloaded in the background and installed when you close the program. You are asked first.'),el('div','st-pf-find',now),st)}
   const reset=el('button','','Reset all preferences');reset.type='button';reset.onclick=()=>{if(!confirm('Put every preference back to how it was when the program was installed?'))return;prefs={...DEF};store.set(PREF,prefs);applyPrefs();emit('prefs',prefs);w.close();openPrefs(section)};
   add('reset','Reset','refresh',el('p','st-pf-note','Puts every preference back as it was. Your projects, layouts and the content browser are not touched.'),reset);
-  const w=modal('Preferences',body,[['Close',null,true]],{wide:true});
+  const w=modal('Preferences',body,[['Close',null,true]],{wide:true,onClose:()=>{prefsWin=null}});
+  prefsWin=w;w.show=k=>{if(sec[k])show(k)};
   show(section&&sec[section]?section:'general')}
 
 /* ---------------- a step-by-step window (the export wizard uses it) ---------------- */
@@ -8011,7 +8016,8 @@ const paintBrush=[lineOf('pden'),$('pdenNote'),lineOf('eden')];
 const typeNodes=[$('types'),lineOf('addType'),lineOf('obey'),lineOf('eraseSel'),lineOf('clumps'),lineOf('fill'),lineOf('tidy'),$('plantTotal'),$('plantNote')];
 const plantShow=[lineOf('showPlants'),lineOf('plantScale'),lineOf('showFig'),lineOf('figMul'),lineOf('figPlace')];
 const layerNodes=after(hLayers),plantOut=after(hPlantOut);
-const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewNodes=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
+const statusLine=$('status'),project=body('Project').filter(e=>e!==statusLine),mapNodes=body('Map'),viewAll=body('View'),smooth=body('Auto smooth'),land=body('Auto landscape'),whole=body('Whole map'),texture=body('Auto texture painting');
+const levelNodes=[lineOf('water'),lineOf('vert')],viewNodes=viewAll.filter(e=>!levelNodes.includes(e));
 const exportName=[...old.querySelectorAll(':scope>details>summary')].map(e=>e.textContent.trim()).find(n=>/export/i.test(n)),exportNodes=body(exportName);
 
 const tiles=g=>{g.classList.remove('grid');g.classList.add('tiles');
@@ -8053,7 +8059,7 @@ const PLANTS=['plant','unplant','single','hedge'],PLAN=['fmark','fbound','fbalan
 const toolMode=t=>t==='fsel'?null:SCULPT.includes(t)?'sculpt':PLANTS.includes(t)?'foliage':PLAN.includes(t)?'planning':'build';
 const MODES={
   world:['World','Map setup and view',[cat('Project',project),cat('Map',mapNodes),cat('View',viewNodes),cat('About',intro,false)]],
-  sculpt:['Landscape','Shape the ground',[cat('Sculpt brushes',[brushGrid]),cat('Stamps (click once)',[stampGrid]),cat('Lines (drag a path)',[lineGrid]),cat('Generate a landscape',land),cat('Auto smooth',smooth),cat('Whole map',whole,false)]],
+  sculpt:['Landscape','Shape the ground',[cat('Sculpt brushes',[brushGrid]),cat('Stamps (click once)',[stampGrid]),cat('Lines (drag a path)',[lineGrid]),cat('Generate a landscape',land),cat('Water level and height',levelNodes),cat('Auto smooth',smooth),cat('Whole map',whole,false)]],
   paint:['Textures','Textures paint themselves by slope and height',[cat('Auto texture painting',texture)]],
   foliage:['Foliage','Trees, bushes and grass',[cat('Foliage brush',[plantGrid,plantHelp]),cat('What the brush paints',[palette]),cat('Plant settings, filters and fill',typeNodes,false),cat('Spawn by texture layer',layerNodes,false)]],
   build:['Build','Roads, villages, cities and more',[cat('Place',[buildGrid]),cat('Build options',options)]],

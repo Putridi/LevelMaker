@@ -596,7 +596,7 @@ const suites = {
       const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
       await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
       ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
-      await p.keyboard.down('w'); await p.waitForTimeout(1500); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
+      await p.keyboard.down('w'); await p.waitForFunction(a => Math.hypot(FLY.state.x - a.x, FLY.state.z - a.z) * mapM() > 8, y0, { timeout: 12000 }).catch(() => { }); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
       const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
       ok(`${file}: right button + W flies forward`, Math.hypot(y1.x - y0.x, y1.z - y0.z) * await p.evaluate(() => mapM()) > 5, [y0, y1]);
       // back in front of the house: click it, then drag the red arrow
@@ -830,6 +830,15 @@ const suites = {
       return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    // Preferences opens one window however often it is asked for; the water and height sliders live under Landscape
+    const ui = await p.evaluate(async () => { for (let i = 0; i < 4; i++) Studio.openPrefs(); const n = document.querySelectorAll('.st-modal').length; document.querySelectorAll('.st-modal').forEach(m => m.querySelector('.st-x').click());
+      const where = id => { const d = $(id).closest('details.cat'); return d ? d.querySelector('summary').textContent.trim() : ''; }; return { n, after: document.querySelectorAll('.st-modal').length, water: where('water'), vert: where('vert'), grid: where('grid') }; });
+    ok('Preferences opens only one window', ui.n === 1 && ui.after === 0, ui);
+    ok('Water level and 3D height boost are in the Landscape mode, not the View list', /Water level/.test(ui.water) && /Water level/.test(ui.vert) && ui.grid === 'View', ui);
+    // choosing another tool while the dam height step is open must not leave it swallowing clicks
+    const stuck = await p.evaluate(async () => { features = emptyFeatures(); featVersion++; setTool('fdam'); draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true); await new Promise(r => setTimeout(r, 200)); const open = !!damSet;
+      setTool('froad'); dispatchEvent(new PointerEvent('pointermove', { clientY: 10 })); featureDown([0, 0], { timeStamp: performance.now() + 1000, target: null }); featureUp(); return { open, still: !!damSet, drawing: !!draft || !!drag }; });
+    ok('picking another tool ends the dam height step, so drawing works again', stuck.open && !stuck.still, stuck);
     ok('moving the mouse down makes the dam taller; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
     ok('no water is made: only the dam', r.water === 0 && !r.wm && r.damMeshes === 1, r);
     ok('dam top stands at the height set above the valley floor', Math.abs(r.crestTop - r.crest) < 1.3 && Math.abs(r.crest - r.lo - r.deeper) < .2, r);

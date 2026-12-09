@@ -377,3 +377,11 @@ The three object shaders (plants, building/wall pieces, mesh pieces) now pass `w
 - Both shaders (ground `relight()` and the objects' `objLight()` in `patch_fly.py`) compare the sun ray against `ground + underside .. ground + top`, so a ray that passes under a tree's crown is not blocked (before, a tree shaded everything down to the ground). Bug fixed on the way: the object heights are above the ground and must be added to the terrain height at the sample point.
 - Buildings, walls and trees therefore shade each other, themselves (far sides) and the ground; seen: a 42 m block's shadow over houses and a row of trees, trees' shadows on the ground. The ground's direct light is `.30 + .62 * min(1.5 * sun_dot_normal, 1)` so shadows keep some contrast with a low sun.
 - Still: objects ignore the first 3 m of height of occluders when they receive (roof/crown self-shadow guard); a 1024 x 1024 map, so 2 m texels on 2 km maps; the fixed face shading remains. Tests: `terrain fly camera: buildings receive shadows` (tall block, houses, trees).
+
+## Fixes, 2026-12-09
+- **Dam height step swallowed drawing.** After a dam was confirmed with a right-click, `damSet` stayed live until a click in the view, and while live every press in the views was eaten, so no other tool could draw and nodes could not be dragged. `damLive()` in `src/dams.js` now ends the step (keeping the height) as soon as the tool changes. Test in `run_tests.js` (dam section).
+- **Water level and 3D height boost** moved from World > View to Landscape mode ("Water level and height", `src/studio/shell.js`).
+- **Preferences** opens one window only; asking again brings the open one forward (`openPrefs` in `src/studio/studio.js`).
+- **Python plugin toolbar drop-down**: `init_unreal.py` adds a "Terrain Tool" drop-down to the level editor toolbar (UE 5.x). Not run in a real editor. The window with tabs is still only the native plugin ("Terrain Tool Studio (window)").
+- `tests/full_run.js` runs a whole program-to-Unreal export and the scripts against the mock; the mock gained `get_all_level_actors`, `destroy_actor`, `ScopedSlowTask`, `set_actor_scale3d`.
+- Fly-camera W test now waits until the camera has moved (it was timing-sensitive on software GL).
