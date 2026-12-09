@@ -35,7 +35,7 @@ rep("yards=[['none','None'],...names(WALLS)]", "yards=[['none','None'],...names(
 rep("const fieldFields=f=>{const walls=names(WALLS),", "const fieldFields=f=>{const walls=names(WALLS).filter(w=>!LINE_ONLY.has(w[0])),")
 # power lines do not keep houses away, and nobody walks into a car park or quay as if it were a building
 rep("  return features.walls.some(w=>w.pts.some((q,i)=>{if(!i)return false;", "  return features.walls.some(w=>w.kind!=='power'&&w.pts.some((q,i)=>{if(!i)return false;")
-rep("for(const b of features.buildings){if(/helipad|barrier/.test(b.type))continue;", "for(const b of features.buildings){if(/helipad|barrier|carpark|quay|runway/.test(b.type))continue;")
+rep("for(const b of features.buildings){if(/helipad|barrier/.test(b.type))continue;", "for(const b of features.buildings){if(/helipad|barrier|carpark|quay|runway/.test(b.type)||BUILD[b.type]&&(BUILD[b.type].flat||BUILD[b.type].soft))continue;")
 rep("for(const o of features.paths.filter(p=>!isDug(p)).concat(features.bridges))for(const q of spline(o.pts,cs/2))road[cell(...q)]=1;",
     "for(const o of features.paths.filter(p=>!isDug(p)&&p.kind!=='rail').concat(features.bridges))for(const q of spline(o.pts,cs/2))road[cell(...q)]=1;")
 
