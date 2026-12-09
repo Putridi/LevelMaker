@@ -300,6 +300,37 @@ const suites = {
       await p.close();
     }
   },
+  // an interior level that was destroyed and kept must stay destroyed when you walk or fly in it (these used to rebuild it from its plan)
+  async 'maker interior: kept destruction survives walk and fly'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);
+    await p.evaluate(() => { const k = document.getElementById('kind'); k.value = 'interior'; k.dispatchEvent(new Event('change')); cusOpen(); CUS.plan = cusExample('office'); CUS.f = 0; cusSave(); });
+    await p.click('#pDone'); await p.waitForTimeout(1500);
+    const n0 = await p.evaluate(() => items[selected].pieces.length);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 250; k++) s.step(1 / 70); });
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(500);
+    const n1 = await p.evaluate(() => items[selected].pieces.length);
+    ok('kept destruction has a different piece count from the intact level', n1 !== n0, { n0, n1 });
+    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+    const n2 = await p.evaluate(() => ({ n: items[selected].pieces.length, walk: !!view.walk }));
+    ok('walking into the kept destruction does not rebuild the level', n2.n === n1 && n2.walk, { n1, n2 });
+    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(400);
+    const n3 = await p.evaluate(() => items[selected].pieces.length);
+    ok('leaving walk mode keeps it too', n3 === n1, { n1, n3 });
+    await p.click('#flyBtn'); await p.waitForTimeout(400); await p.click('#flyBtn'); await p.waitForTimeout(400);
+    ok('and so does the fly camera', await p.evaluate(() => items[selected].pieces.length) === n1);
+    // and going to the fly camera while the physics are still running (before keeping) must not rebuild the level either
+    await p.evaluate(() => { document.getElementById('restoreIntact') && document.getElementById('restoreIntact').click(); }); await p.waitForTimeout(500);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    const m0 = await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 250; k++) s.step(1 / 70); return { bodies: s.bodies.filter(x => !x.gone).length, st: s.bodies.filter(x => x.static && !x.gone).length }; });
+    await p.click('#flyBtn'); await p.waitForTimeout(500);
+    const m1 = await p.evaluate(() => ({ on: PHY.on, bodies: PHY.sim ? PHY.sim.bodies.filter(x => !x.gone).length : -1, fly: !!view.fly }));
+    await p.click('#flyBtn'); await p.waitForTimeout(500);
+    const m2 = await p.evaluate(() => ({ on: PHY.on, bodies: PHY.sim ? PHY.sim.bodies.filter(x => !x.gone).length : -1 }));
+    ok('the fly camera during physics keeps the destroyed scene', m1.on && m2.on && m1.bodies === m0.bodies && m2.bodies === m0.bodies && m1.fly, { m0, m1, m2 });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
