@@ -461,6 +461,27 @@ const suites = {
     ok('variants: Rename sets the mesh name', await p.evaluate(() => items[0].name === 'SM_My_house'));
     await (await p.$$('#gallery canvas'))[1].click({ button: 'right' }); await click('Export this one');
     ok('variants: Export this one opens the export window for it', await p.evaluate(() => { const d = document.getElementById('packDlg'); const v = d && d.querySelector('#pdScope').value; if (d) d.parentNode.removeChild(d); return v === 'one' && selected === 1 }));
+    // Save building: asks where to save (the desktop Save dialog, stubbed here) and writes one building; Open brings it back as a variant
+    ok('save building: a Save building button on the toolbar', await p.evaluate(() => { const b = document.getElementById('saveBld'); return !!b && b.offsetWidth > 0 && /Save building/.test(b.textContent) }));
+    await p.evaluate(() => { window.__saved = null; Studio.desk = { saveFile: async o => { window.__saved = { ...o, text: new TextDecoder().decode(o.data) }; return { path: 'C:/Buildings/' + o.name, name: o.name } }, openFile: async () => window.__saved && { name: window.__saved.name, data: new TextEncoder().encode(window.__saved.text).buffer } }; items[2].pieces[0].x += 1.5; touch(items[2]); });
+    await (await p.$$('#gallery canvas'))[2].click({ button: 'right' }); await p.waitForTimeout(100);
+    const l2 = await p.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
+    ok('save building: right-click on a variant has Save building and Open a saved building', l2.includes('Save building…') && l2.includes('Open a saved building…'), l2);
+    await click('Save building'); await p.waitForTimeout(200);
+    const sv = await p.evaluate(() => { const o = window.__saved; if (!o) return null; const d = JSON.parse(o.text); return { name: o.name, asks: !o.path && !o.export, filter: o.filters[0].extensions.join(), app: d.app, n: d.pieces.length, same: JSON.stringify(d.pieces) === JSON.stringify(items[2].pieces), edited: d.pieces[0].x === items[2].pieces[0].x, info: !!d.info } });
+    ok('save building: asks where to save and writes that building with its hand edits', sv && sv.asks && sv.name.endsWith('.ttbuilding') && sv.filter === 'ttbuilding' && sv.app === 'TerrainToolStudioBuilding' && sv.same && sv.edited && sv.info, sv);
+    await p.evaluate(() => { window.__saved.name = 'other.ttbuilding' }); await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Open a saved building');
+    const op = await p.evaluate(() => { const it = items[items.length - 1]; return { n: items.length, sel: selected === items.length - 1, name: it.name, src: items[2].name, same: JSON.stringify(it.pieces) === JSON.stringify(items[2].pieces), sep: it.pieces !== items[2].pieces, opened: OPENED.length } });
+    ok('open building: the saved file comes back as a new variant', op.sel && op.same && op.sep && op.opened === 1 && op.name === op.src + '_2', op);
+    await p.evaluate(() => { $('seed').value = 7; build(); }); await p.waitForTimeout(200);
+    ok('open building: it stays in the list when the settings change', await p.evaluate(() => items.some(it => it.opened && it === OPENED[0]) && items.length === 4));
+    ok('open building: project files carry it', await p.evaluate(() => (makerProject().opened || []).length === 1 && makerProject().opened[0].pieces.length > 0));
+    const oi = await p.evaluate(() => items.indexOf(OPENED[0]));
+    await (await p.$$('#gallery canvas'))[oi].click({ button: 'right' }); await click('Delete');
+    ok('open building: Delete removes it for good', await p.evaluate(() => OPENED.length === 0 && !items.some(it => it.opened) && JSON.parse(localStorage.getItem('studioMakerOpened') || '[]').length === 0));
+    // in a browser without the desktop program: the browser's save picker when it has one
+    const br = await p.evaluate(async () => { Studio.desk = null; let got = null; window.showSaveFilePicker = async o => ({ name: o.suggestedName, createWritable: async () => ({ write: async b => { got = await b.text() }, close: async () => {} }) }); await saveBuilding(items[0]); return { got: !!got && JSON.parse(got).name === items[0].name } });
+    ok('save building: in a browser it uses the save picker (asks where)', br.got, br);
     ok('variants: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
