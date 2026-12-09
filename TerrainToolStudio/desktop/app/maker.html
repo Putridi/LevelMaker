@@ -22,6 +22,7 @@ label.tick{grid-template-columns:20px 1fr}
 #vtb button,#vtb select{background:transparent;color:#d8d8d8;border:1px solid transparent;border-radius:3px;padding:3px 8px;font-size:12px;width:auto}
 #vtb button:hover{background:#333}#vtb select{background:#1d1d1d;border-color:#333}
 #vtb button.on{background:#0070e0;border-color:#0070e0;color:#fff}
+#vtb .g{flex-wrap:wrap;max-width:100%;box-sizing:border-box}   /* a long group wraps inside the panel instead of running off its edge */
 #vtb input[type=range]{width:90px}
 #ctx{position:fixed;display:none;z-index:70;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
 #ctx button{display:flex;justify-content:space-between;width:100%;gap:16px;background:none;border:0;color:#dde;padding:5px 10px;font-size:12px;text-align:left;border-radius:4px}
@@ -95,6 +96,7 @@ label.tick{grid-template-columns:20px 1fr}
 #vpw{position:absolute;top:-25px;right:34px;z-index:6;display:flex;gap:4px;align-items:center;font-size:12px}   /* in the line of the panel's tab strip */
 #vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:0 7px;height:22px;font-size:12px;cursor:pointer}
 #vpw button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#vpw #vpCam{min-width:108px}
 #vpw .lbl{color:#8a97a4;padding:0 2px}
 /* modular kit: content browser along the bottom of the viewport */
 #kitDock{position:absolute;left:8px;right:8px;bottom:8px;z-index:7;height:178px;display:flex;flex-direction:column;background:#161b21f2;border:1px solid #333b44;border-radius:6px;font-size:12px;color:#cfd6dd}

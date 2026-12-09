@@ -1240,6 +1240,7 @@ const suites = {
       await p.selectOption('#vpCam', k); await p.waitForTimeout(150);
       ok(`${k} view turns the camera to its side`, await p.evaluate(([y, pt]) => Math.abs(view.yaw - y) < .01 && Math.abs(view.pitch - pt) < .01, [yaw, pitch]));
     }
+    ok('every toolbar button, Fly camera included, is inside the viewport', await p.evaluate(() => { const s = $('stage').getBoundingClientRect(); return [...document.querySelectorAll('#vtb button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || r.right <= s.right + 1; }); }));
     ok('widget sits in line with the panel tab strip, not down in the viewport', await p.evaluate(() => { const w = $('vpw').getBoundingClientRect(), s = $('stage').getBoundingClientRect(); return w.bottom <= s.top + 2 && w.top >= s.top - 32 && w.right <= s.right; }));
     await p.keyboard.press('Alt+1'); await p.waitForTimeout(200);
     ok('Alt+1 goes back to perspective', await p.evaluate(() => view.pitch < 1.46 && $('vpCam').value === 'persp'));
