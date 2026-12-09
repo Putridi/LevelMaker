@@ -113,7 +113,7 @@ function glFrame(item,pj,view,W,H,fg){
     const F=view.fly,fov=F.fov||1.2,Fl=(H/2)/Math.tan(fov/2),cyw=Math.cos(F.yaw),syw=Math.sin(F.yaw),cpt=Math.cos(F.pitch),spt=Math.sin(F.pitch),f=[cpt*cyw,cpt*syw,spt],r=[syw,-cyw,0],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
     U.mode=1;U.fp=[F.x,F.y,F.z];U.fr=r;U.fu=u;U.ff=f;U.fP=[Fl,.06,2500];
     C={w:W,h:H,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,SS:1,k:1,fly:true,gl:true,
-      hz:H/2+Math.tan(F.pitch)*Fl}
+      hz:H/2+Math.tan(F.pitch)*Fl,cam:{p:[F.x,F.y,F.z],f,r,u,Fl,hw:W/2,hh:H/2}}
   }
   const lights=!PHY.on&&item.P&&item.P.interior&&$('cLight').checked&&$('cLightRow').style.display!=='none'&&item.lights?item.lights:[];
   const setU=(pr,pass)=>{const u=pr.u;gl.uniform1i(u.uMode,U.mode);gl.uniform2f(u.uSz,W,H);

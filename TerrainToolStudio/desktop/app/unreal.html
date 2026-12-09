@@ -182,6 +182,7 @@ label b:empty{display:none}
 #busy{z-index:300}
 #dropveil.on{display:flex}
 #lines3d{position:absolute;flex:none;background:none;pointer-events:none}
+#gizmo3d{background:none}
 #ue #tag3d{position:absolute;left:96px;top:8px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33}
 #ue #tag3d.on{border-color:var(--hi2);color:#fff}
 .plist{display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto;padding:10px 14px}.plist button{text-align:left}.plist p{color:#8a8a8a;margin:6px 0}
@@ -823,6 +824,7 @@ const VP=(()=>{
     ['clay','Clay','Alt+5','Grey with sun and shade, to judge shapes'],['collision','Collision','Alt+C','What players collide with: each object in its own colour; grass, crops and wires have none'],
     ['cost','Complexity','Alt+8','Like shader complexity in Unreal: green is cheap to draw, red and white are heavy (triangles in each patch of map)']];
   const SIDES={front:[0,'Front (from the south)'],back:[Math.PI,'Back (from the north)'],left:[-Math.PI/2,'Left (from the west)'],right:[Math.PI/2,'Right (from the east)']};
+  const CAMS=[['persp','Perspective','The 3D view (Alt+G)'],['top','Top','Looking straight down: the 2D map (Alt+J)'],['front','Front','Flat view from the south (Alt+H)'],['back','Back','Flat view from the north'],['left','Left','Flat view from the west'],['right','Right','Flat view from the east (Alt+K swaps Left and Right)']];
   const st={layout:'split',mode:'lit',side:'front',max:false,build:true,det:true};
   try{Object.assign(st,JSON.parse(localStorage.getItem('studioViewport')||'{}'))}catch(e){}
   st.max=false;
@@ -875,10 +877,12 @@ const VP=(()=>{
 
   /* ---- shader uniforms: called after each program is in use ---- */
   const locs=new WeakMap();
-  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat')};locs.set(pr,l)}
+  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone'),sunu:gl.getUniformLocation(pr,'sunu'),terr:gl.getUniformLocation(pr,'terr'),ob:gl.getUniformLocation(pr,'ob'),obk:gl.getUniformLocation(pr,'obk'),rcv:gl.getUniformLocation(pr,'rcv'),hm:gl.getUniformLocation(pr,'hm')};locs.set(pr,l)}
     if(st.mode==='cost')heatGrid();
     const cells=Math.min(N-1,Math.round(40*Math.max(1,v3.zoom)));
-    if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);if(l.heat)gl.uniform1i(l.heat,2)}
+    if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);
+    const ev=typeof FLY!=='undefined'?FLY.env():null;   // fog and the light's colour while flying (fly.js)
+    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.sunu){const L=ev&&ev.shadows?ev.light:[0,1,0];gl.uniform4f(l.sunu,L[0],L[1],L[2],ev&&ev.shadows?1:0);gl.uniform4f(l.terr,maxH(),cellM(),mapM(),N);gl.uniform1i(l.ob,3);gl.uniform1f(l.obk,ev&&ev.obj?1:0);gl.uniform1f(l.rcv,ev&&ev.recv?1:0)}if(l.hm)gl.uniform1i(l.hm,0);if(l.heat)gl.uniform1i(l.heat,2)}
   const key=()=>st.mode+(st.build?1:0)+(st.det?1:0);
 
   /* ---- layouts ---- */
@@ -891,9 +895,12 @@ const VP=(()=>{
     $('v2').style.display=v==='top'||v==='split'?'':'none';$('v3').style.display=v==='top'?'none':'';
     document.querySelectorAll('[data-v]').forEach(o=>o.classList.toggle('on',o.dataset.v===v));
     const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=flat?SIDES[st.side][1].split(' ')[0]:'Perspective';document.body.classList.toggle('vp-split',v==='split');
-    sideSel.style.display=flat?'':'none';
+    syncCam();
     if(!quiet){dispatchEvent(new Event('resize'));schedule()}}
-  function side(s){if(!SIDES[s])return;st.side=s;save();if(v3.ortho){v3.yaw=SIDES[s][0];const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=SIDES[s][1].split(' ')[0];schedule()}}
+  function side(s){if(!SIDES[s])return;st.side=s;save();if(v3.ortho){v3.yaw=SIDES[s][0];const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=SIDES[s][1].split(' ')[0];schedule()}syncCam()}
+  // the one camera list: Perspective, Top (the 2D map), and the four flat sides
+  function camera(k){if(k==='persp')layout(st.layout==='split'?'split':'3d');else if(k==='top')layout('top');else if(SIDES[k]){side(k);layout('front')}}
+  function syncCam(){if(typeof camSel==='undefined')return;camSel.value=st.layout==='top'?'top':st.layout==='front'?st.side:'persp';if(typeof splitBtn!=='undefined')splitBtn.classList.toggle('on',st.layout==='split')}
   function mode(m){if(!MODES.some(x=>x[0]===m)||m===st.mode)return;st.mode=m;save();modeSel.value=m;paintAll();schedule()}
   function maximise(on){st.max=on===undefined?!st.max:on;document.body.classList.toggle('vp-max',st.max);maxBtn.classList.toggle('on',st.max);maxBtn.title=st.max?'Back to the panels (F11 or Esc)':'Full screen viewport (F11)';
     if(!st.max&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -911,7 +918,9 @@ const VP=(()=>{
   const lay=el('div',{className:'vp-lay'});
   for(const[v,text,tip]of LAY){let b=nav&&nav.querySelector(`[data-v="${v==='top'?'2d':v}"]`);if(!b)b=el('button');b.dataset.v=v;b.type='button';b.className='';b.title=tip;b.innerHTML=ICON[v]+`<span>${text}</span>`;b.onclick=()=>layout(v);lay.append(b)}
   if(nav)nav.querySelectorAll('[data-v]').forEach(b=>b.remove());
-  const sideSel=el('select',{title:'Which side the flat view looks from'});for(const[k,[,t]]of Object.entries(SIDES))sideSel.add(new Option(t,k));sideSel.value=st.side;sideSel.onchange=()=>side(sideSel.value);
+  lay.style.display='none';   // the old layout buttons stay in the page (other code clicks them) but one list replaces them
+  const camSel=el('select',{title:'Camera: Perspective, Top, Front, Back, Left or Right'});for(const[k,t,tip]of CAMS){const o=new Option(t,k);o.title=tip;camSel.add(o)}camSel.onchange=()=>{camera(camSel.value);camSel.blur()};
+  const splitBtn=el('button',{type:'button',title:'Show the 2D map and the 3D view side by side'});splitBtn.innerHTML=ICON.split+'<span>2D + 3D</span>';splitBtn.onclick=()=>layout(st.layout==='split'?'3d':'split');
   const modeSel=el('select',{title:'View mode (Alt+2 wireframe, Alt+3 unlit, Alt+4 lit, Alt+5 clay, Alt+8 complexity, Alt+C collision)'});
   for(const[k,t,keyName,tip]of MODES){const o=new Option(`${t}  (${keyName})`,k);o.title=tip;modeSel.add(o)}modeSel.value=st.mode;modeSel.onchange=()=>{mode(modeSel.value);modeSel.blur()};
   // Show: what is drawn
@@ -924,11 +933,12 @@ const VP=(()=>{
   showBtn.onclick=e=>{e.stopPropagation();syncs.forEach(f=>f());showMenu.classList.toggle('open')};
   addEventListener('pointerdown',e=>{if(!showMenu.contains(e.target)&&e.target!==showBtn)showMenu.classList.remove('open')});
   const maxBtn=el('button',{type:'button',className:'vp-max-btn',title:'Full screen viewport (F11)'});maxBtn.innerHTML='<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';maxBtn.onclick=()=>maximise();
-  bar.append(lay,sideSel,modeSel,el('span',{className:'vp-wrap'},showBtn,showMenu),maxBtn);
+  bar.append(lay,camSel,splitBtn,modeSel,el('span',{className:'vp-wrap'},showBtn,showMenu),maxBtn);
   (document.querySelector('main')||document.body).append(bar);
   const css=el('style',{textContent:`
 main{position:relative}
-#vpBar{position:absolute;top:6px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;font:12px system-ui,sans-serif}
+#vpBar{position:absolute;top:-25px;right:34px;z-index:6;display:flex;gap:4px;align-items:center;font:12px system-ui,sans-serif}
+#vpBar button,#vpBar select{height:22px!important;padding-top:0!important;padding-bottom:0!important}
 #vpBar button,#vpBar select{background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;border-radius:4px;padding:3px 7px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px;height:26px}
 #vpBar button:hover,#vpBar select:hover{border-color:#5a8fd6;color:#fff}
 #vpBar button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}
@@ -953,7 +963,7 @@ body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!importa
     if(go){e.preventDefault();go()}});
   addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&st.max)maximise(false)});
 
-  return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,mode,maximise,init:()=>layout(st.layout,true),bar};
+  return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,camera,mode,maximise,init:()=>layout(st.layout,true),bar};
 })();
 const vscale=()=>+$('vert').value*maxH()/mapM();   // world height of a full-white pixel, map width = 1
 const surfaceY=h=>(Math.max(h,+$('water').value)-.2)*vscale();
@@ -963,24 +973,25 @@ if(gl){
   const pr=gl.createProgram();
   gl.attachShader(pr,sh(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
-in vec2 p;uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n;uniform vec2 pan;uniform vec4 vp;out vec2 uv;
+in vec2 p;uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n;uniform vec2 pan;uniform vec4 vp;out vec2 uv;out float fd;
 void main(){vec2 t=(p*(n-1.)+.5)/n;float h=texture(hm,t).r;vec3 q=vec3(p.x-pan.x,(max(h,wl)-.2)*vs,p.y-pan.y);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);uv=p;}`));
+float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);uv=p;}`));
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
 in vec2 uv;uniform sampler2D col;uniform vec2 brush;uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;
+in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform float wl,obk;uniform vec4 sunu,terr;float hAt(vec2 u){return texture(hm,(u*(n-1.)+.5)/n).r;}vec3 relight(vec3 c,vec2 u){if(sunu.w<.5||vp.z!=0.)return c;float h=hAt(u);if(h<wl)return c;float e=1./(n-1.);vec2 g=vec2(hAt(u+vec2(e,0.))-hAt(u-vec2(e,0.)),hAt(u+vec2(0.,e))-hAt(u-vec2(0.,e)))*terr.x/(2.*terr.y);float old=clamp(.82+(g.x+g.y)*.75/sqrt(1.+dot(g,g)),.38,1.3);vec3 nn=normalize(vec3(-g.x,1.,-g.y));float dif=max(dot(nn,sunu.xyz),0.),sh=1.;if(sunu.y>.02&&dif>0.){float h0=h*terr.x+.6;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=u+sunu.xz*t/(terr.y*(n-1.));if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float rh=h0+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hAt(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>0.&&rh>gh+o.g)over=max(over,gh+o.r-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}return c/old*(.30+.62*min(dif*1.5,1.)*sh);}
 void main(){
 if(vp.z==2.){vec2 g=uv*vp.w,f=abs(fract(g-.5)-.5)/fwidth(g);float e=g.x-g.y,k=abs(fract(e+.5)-.5)/fwidth(e),l=min(min(f.x,f.y),k);if(l>.8)discard;o=vec4(mix(vec3(.62,.82,.95),vec3(.3,.4,.48),l),1);return;}
-vec3 c=texture(col,(uv*(n-1.)+.5)/n).rgb;
+vec3 c=relight(texture(col,(uv*(n-1.)+.5)/n).rgb,uv);
 if(grid>0.){vec2 g=abs(fract(uv*grid-.5)-.5)/fwidth(uv*grid);c=mix(c,vec3(1),.25*(1.-clamp(min(g.x,g.y),0.,1.)));}
 if(br>0.){float d=distance(uv,brush),w=fwidth(d)*1.6;
 c=mix(c,vec3(1.,.87,.33),.14*(1.-smoothstep(br*(1.-soft),br+.00001,d)));
 c=mix(c,vec3(0),.7*(1.-smoothstep(w,w*2.2,abs(d-br))));
 c=mix(c,vec3(1.,.87,.33),1.-smoothstep(w*.6,w*1.2,abs(d-br)));
 c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}
-o=vec4(c,1);}`));
+o=vec4(grade(c),1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
   const M=Math.min(768,gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const v=new Float32Array(M*M*2),ix=new Uint32Array((M-1)*(M-1)*6);
@@ -1000,7 +1011,7 @@ o=vec4(c,1);}`));
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_SKIP_PIXELS,0);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0)};
   const U={};for(const k of['hm','col','yaw','pitch','zoom','vs','wl','aspect','n','pan','brush','br','soft','grid'])U[k]=gl.getUniformLocation(pr,k);
   gl.uniform1i(U.hm,0);gl.uniform1i(U.col,1);gl.enable(gl.DEPTH_TEST);
-  render=()=>{if(!glc.clientWidth)return;fit(glc);gl.useProgram(pr);gl.viewport(0,0,glc.width,glc.height);gl.clearColor(...(VP.state.mode==='wire'?[.05,.06,.07]:[.08,.09,.11]),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  render=()=>{if(!glc.clientWidth)return;fit(glc);gl.useProgram(pr);gl.viewport(0,0,glc.width,glc.height);gl.clearColor(...(VP.state.mode==='wire'?[.05,.06,.07]:[.08,.09,.11]),1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(typeof FLY!=='undefined'&&FLY.on())FLY.sky();gl.useProgram(pr);
     gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
     gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     gl.uniform2f(U.brush,cursor?cursor[0]/(N-1):0,cursor?cursor[1]/(N-1):0);gl.uniform1f(U.br,cursor&&(!FEATURE_TOOLS.includes(tool)||ringTool())?radiusPx()/(N-1):0);gl.uniform1f(U.soft,+$('soft').value);
@@ -1013,7 +1024,8 @@ function pickAt(ndcx,ndcy,aspect){
     const y=Y*cp+Z*sp,z1=-Y*sp+Z*cp;return[cy*X+sy*z1+v3.x,y+v3.oy,-sy*X+cy*z1+v3.z]};
   const under=q=>q[0]>=0&&q[0]<=1&&q[2]>=0&&q[2]<=1&&q[1]<=surfaceY(getH(q[0]*(N-1),q[2]*(N-1)));
   const step=Math.min(.004,.004/v3.zoom*2);
-  for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;for(let k=0;k<12;k++){const m=(a+b)/2;under(at(m))?b=m:a=m}const q=at(b);return[q[0]*(N-1),q[2]*(N-1)]}
+  const fl=typeof FLY!=='undefined'&&FLY.on();
+  for(let d=fl?.0003:.05,inc=step;d<4;d+=inc){inc=fl?Math.max(.0002,d*.012):step;if(under(at(d))){let a=Math.max(fl?.0003:.05,d-inc),b=d;for(let k=0;k<12;k++){const m=(a+b)/2;under(at(m))?b=m:a=m}const q=at(b);return[q[0]*(N-1),q[2]*(N-1)]}}
   return null;
 }
 const pick=e=>{const b=glc.getBoundingClientRect();return pickAt((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,b.width/b.height)};
@@ -1034,16 +1046,17 @@ bindView(map,toGrid,(dx,dy)=>{const b=map.getBoundingClientRect(),k=map.width/b.
   const b=map.getBoundingClientRect(),mx=(e.clientX-b.left)*map.width/b.width-map.width/2,my=(e.clientY-b.top)*map.height/b.height-map.height/2,old=scale2();
   v2.z=clamp(v2.z*f,.5,40);const k=1/old-1/scale2();v2.x=clamp(v2.x+mx*k);v2.y=clamp(v2.y+my*k)});
 bindView(glc,pick,(dx,dy,pan)=>{
+  if(typeof FLY!=='undefined'&&FLY.on()){FLY.look(dx,dy,pan);return}
   if(v3.ortho){const k=4/(glc.clientHeight*2.6*v3.zoom*Math.min(1,glc.clientWidth/glc.clientHeight)),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw);v3.x=clamp(v3.x-dx*k*c);v3.z=clamp(v3.z+dx*k*s);v3.oy+=dy*k;return}
   if(pan){const k=1/(glc.clientHeight*v3.zoom*.65),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),mz=-dy*k/Math.max(.35,Math.sin(v3.pitch)),mx=-dx*k;v3.x=clamp(v3.x+c*mx+s*mz);v3.z=clamp(v3.z-s*mx+c*mz)}
-  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
+  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{if(typeof FLY!=='undefined'&&FLY.on()){FLY.wheel(f);return}const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
 // Unreal-style keys in the 3D view: hold the right mouse button and use WASD to glide over the map, F frames the whole map
 {let rmb=false;const held={};glc.addEventListener('pointerdown',e=>{if(e.button===2)rmb=true});addEventListener('pointerup',e=>{if(e.button===2){rmb=false;for(const k in held)delete held[k]}});
  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
   if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=v3.ortho?1.6:1;v3.oy=v3.ortho?surfaceY(getH((N-1)/2,(N-1)/2)):0;schedule();return}
   if(rmb&&'wasdqe'.includes(k)&&k.length===1){held[k]=true;e.preventDefault()}});
  addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
- let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
+ let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length&&!(typeof FLY!=='undefined'&&FLY.on())){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
    v3.x=clamp(v3.x+(-s*fw+c*sd)*sp);v3.z=clamp(v3.z+(-c*fw-s*sd)*sp);if(held.q)v3.zoom=clamp(v3.zoom/(1+dt*1.5),.4,40);if(held.e)v3.zoom=clamp(v3.zoom*(1+dt*1.5),.4,40);schedule()}requestAnimationFrame(tick)})(0)}
 
 /* --- the transform gizmo, as in Unreal: W move, E rotate, R scale, Space to cycle, Q to hide --- */
@@ -1073,7 +1086,7 @@ const GZ=(()=>{
   function P3(u,v,metres){   // a point at a height in metres above the ground level z (0..1 of maxH) under the object
     const o=target(),m=mapM(),W=glc.width,Ht=glc.height,aspect=W/Ht;
     const y=(baseZ(o)-.2)*vscale()+metres/m-v3.oy,x=u-v3.x,z=v-v3.z,cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
-    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<.05)return null;
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<(typeof FLY!=='undefined'&&FLY.on()?.00015:.05))return null;
     return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]}
   // handle positions in device pixels for one view: centre, axis ends, the size of the gizmo in metres
   function frame(view){
@@ -1082,7 +1095,7 @@ const GZ=(()=>{
       const end=a=>[O[0]+a[0]*L*s,O[1]+a[1]*L*s];return{view,O,L,s,X:end(A.x),Y:end(A.y),Z:null,A}}
     if(!glc.clientWidth||$('v3').style.display==='none')return null;
     const h0=lift+top,O=P3(o.u,o.v,h0);if(!O)return null;
-    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(hyp(one[0]-O[0],one[1]-O[1])+hyp(two[0]-O[0],two[1]-O[1]))/2);
+    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);if(!one||!two)return null;const px=Math.max(1e-3,(hyp(one[0]-O[0],one[1]-O[1])+hyp(two[0]-O[0],two[1]-O[1]))/2);
     const L=95*devicePixelRatio/px,A=axesOf(o),end=a=>P3(o.u+a[0]*L/m,o.v+a[1]*L/m,h0);
     return{view,O,L,s:px,X:end(A.x),Y:end(A.y),Z:P3(o.u,o.v,h0+L),A,h0}}
 
@@ -1334,6 +1347,139 @@ const MS=(()=>{
   function buildingTools(rows,el,button){rows.push(el('div',{className:'row'},button('Move to the road edge',toRoad)),snapTick(el))}
   return{active,set,current,grab,apply,done,down,move,up,key,paint,paintBox,fields,buildingTools,snapB,turn,remove,duplicate,state:st,
     get items(){return list()},whole};
+})();
+
+/* --- fly camera for the 3D view: a free first-person camera, as in Unreal's editor viewport ---
+   The 3D renderer is an orbit camera: it looks at a target from 2 map units away, and every shader, the picking code and the gizmo
+   read the same few numbers (v3.x, v3.z, v3.oy = the target, v3.yaw, v3.pitch, v3.zoom = the lens). A fly camera is the same camera
+   seen the other way round, so it is stored as an eye position and looking direction and written into those numbers each frame.
+   Everything that already works in the 3D view (tools, picking, the gizmo, view modes) therefore works while flying.
+   Heights are in the shaders' own units ((height - .2) * vertical scale), so a metre is 1 / mapM(). */
+const FLY=(()=>{
+  const F={on:false,x:.5,z:.5,y:0,yaw:0,pitch:.3,speed:30,fov:70,saved:null,keys:{},rmb:false,dirty:false,hud:null,btn:null};
+  const dir=()=>{const cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),cy=Math.cos(F.yaw),sy=Math.sin(F.yaw);return{f:[-cp*sy,-sp,-cp*cy],r:[cy,0,-sy],u:[Math.sin(F.pitch)*sy,Math.cos(F.pitch),Math.sin(F.pitch)*cy]}};
+  const ground=()=>surfaceY(getH(F.x*(N-1),F.z*(N-1)));
+  const lens=()=>1/(2.6*Math.tan(F.fov*Math.PI/360));
+  function apply(){const d=dir(),g=ground()+.5/mapM();if(F.y<g)F.y=g;F.x=Math.min(1.5,Math.max(-.5,F.x));F.z=Math.min(1.5,Math.max(-.5,F.z));
+    v3.ortho=0;v3.yaw=F.yaw;v3.pitch=F.pitch;v3.zoom=lens();v3.x=F.x+2*d.f[0];v3.z=F.z+2*d.f[2];v3.oy=F.y+2*d.f[1];F.dirty=false;schedule();hud()}
+  function hud(){if(!F.hud)return;const m=mapM(),h=Math.max(0,(F.y-ground())*m);F.hud.textContent=`Fly camera · speed ${F.speed.toFixed(F.speed<10?1:0)} m/s · ${h<10?h.toFixed(1):Math.round(h)} m above the ground`}
+  function enter(){if(F.on)return;
+    if(VP.state.layout==='top'||VP.state.layout==='front')VP.layout('3d');
+    F.saved={x:v3.x,z:v3.z,oy:v3.oy,yaw:v3.yaw,pitch:v3.pitch,zoom:v3.zoom,ortho:v3.ortho};
+    // start looking at the same spot as the orbit camera, from a third of a map away along the same line of sight
+    F.yaw=v3.yaw;F.pitch=Math.max(.2,Math.min(1.2,v3.pitch));const d=dir(),gy=surfaceY(getH(v3.x*(N-1),v3.z*(N-1))),L=.3;F.x=v3.x-L*d.f[0];F.z=v3.z-L*d.f[2];F.y=gy-L*d.f[1];
+    F.fov=70;F.on=true;
+    if(!F.hud){F.hud=document.createElement('div');F.hud.id='flyHud';$('v3').append(F.hud)}F.hud.style.display='';
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Fly camera';if(F.btn)F.btn.classList.add('on');if(F.sbtn)F.sbtn.style.display='';apply()}
+  function leave(restore=true){if(!F.on)return;F.on=false;F.keys={};if(F.hud)F.hud.style.display='none';if(F.btn)F.btn.classList.remove('on');if(F.sbtn)F.sbtn.style.display='none';
+    if(restore&&F.saved&&!v3.ortho)Object.assign(v3,F.saved);const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()}
+  function look(dx,dy,pan){if(pan){const d=dir(),k=mapM(),s=F.speed*.0035/k*(1+0*dx);F.x+=(-d.r[0]*dx+d.u[0]*dy)*s;F.z+=(-d.r[2]*dx+d.u[2]*dy)*s;F.y+=d.u[1]*dy*s}
+    else{F.yaw-=dx*.004;F.pitch=Math.max(-1.5,Math.min(1.5,F.pitch+dy*.004))}apply()}
+  function wheel(f){if(F.rmb){F.speed=Math.max(.5,Math.min(2000,F.speed*(f>1?1.25:.8)));hud();return}
+    const d=dir(),s=(f>1?1:-1)*F.speed*.4/mapM();F.x+=d.f[0]*s;F.y+=d.f[1]*s;F.z+=d.f[2]*s;apply()}
+  function home(){F.x=.5;F.z=.5+.35;F.yaw=0;F.pitch=.6;F.y=ground()+Math.max(60,mapM()*.08)/mapM();apply()}
+  function setFov(v){F.fov=Math.max(30,Math.min(110,v));apply()}
+  function toggle(){F.on?leave():enter()}
+  let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
+    if(F.on){if(v3.ortho){leave(false)}else{const k=F.keys;if(F.rmb&&(k.w||k.s||k.a||k.d||k.q||k.e)){const d=dir(),sp=F.speed*dt*(k.shift?3:1)/mapM(),fw=(k.w?1:0)-(k.s?1:0),sd=(k.d?1:0)-(k.a?1:0),up=(k.e?1:0)-(k.q?1:0);
+      F.x+=(d.f[0]*fw+d.r[0]*sd)*sp;F.y+=(d.f[1]*fw+up)*sp;F.z+=(d.f[2]*fw+d.r[2]*sd)*sp;apply()}}}
+    requestAnimationFrame(tick)})(0);
+  const dropKeys=()=>{F.keys={}};
+  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on)F.rmb=true},true);
+  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys()}});addEventListener('blur',()=>{F.rmb=false;dropKeys()});
+  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
+    if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(k==='escape'&&!(typeof draft!=='undefined'&&draft)&&!VP.state.max){leave();return}
+    if(k==='f'&&!e.repeat&&!e.altKey&&$('v3').style.display!=='none'){e.stopImmediatePropagation();home();return}
+    if(F.rmb&&('wasdqe'.includes(k)&&k.length===1||k==='shift')){F.keys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
+  addEventListener('keyup',e=>{delete F.keys[e.key.toLowerCase()]});
+  // the button in the viewport bar
+  if(VP.bar){const b=document.createElement('button');b.type='button';b.id='flyBtn';b.title='Fly camera (Alt+F): hold the right mouse button and use W A S D, Q / E for down and up, the wheel for speed. The left button still works with every tool and the gizmo.';
+    b.innerHTML='<svg viewBox="0 0 16 16"><path d="M1.5 8.5l13-6-4.6 12-2.2-4.8z M7.7 9.7l3-3"/></svg><span>Fly</span>';b.onclick=toggle;VP.bar.insertBefore(b,VP.bar.firstChild);F.btn=b;
+    const css=document.createElement('style');css.textContent='#flyHud{position:absolute;left:10px;bottom:10px;z-index:5;background:#101214cc;color:#dde;border:1px solid #3a3d42;border-radius:5px;padding:4px 9px;font:12px system-ui,sans-serif;pointer-events:none}';document.head.append(css)}
+  /* Time of day, sky colours, light colour and distance fog while flying. Everything is adjustable from the Sky panel and kept in this browser.
+     The ground colour texture already has its sun and shade baked in, so time of day changes the sky, the light's colour and strength and the haze, but
+     the baked shadows do not move. */
+  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true,objShadows:true,recv:true};
+  try{Object.assign(E,JSON.parse(localStorage.getItem('studioFlyEnv')||'{}'))}catch(e){}
+  const saveEnv=()=>{try{localStorage.setItem('studioFlyEnv',JSON.stringify(E))}catch(e){}};
+  const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const PAL={hz:[[.07,.09,.16],[.80,.86,.92],[1,.62,.34]],mid:[[.03,.05,.11],[.46,.64,.86],[.78,.52,.55]],top:[[.01,.02,.06],[.16,.34,.70],[.24,.30,.56]],tone:[[.28,.34,.52],[1,1,1],[1.25,.82,.55]]};
+  /* Shadows from buildings, walls and trees: their top heights are drawn into a 1024 x 1024 map of metres above the ground (the "ob" texture,
+     texture unit 3), and the ground shader's march toward the sun adds it to the terrain's height. Rebuilt when features, plants or the map change. */
+  const OB={R:1024,tex:null,arr:null,key:'',n:0,max:0};let obKey='';
+  function objects(){
+    const key=[featVersion,typeof plantVersion!=='undefined'?plantVersion:0,mapM(),N].join();if(key===OB.key&&OB.tex)return;OB.key=key;obKey=key;
+    const R=OB.R,m=mapM(),cell=m/R;if(!OB.arr)OB.arr=new Float32Array(R*R*2);const a=OB.arr;a.fill(0);let n=0,mx=0;
+    // two numbers a texel: the top of what stands there and the underside of it (0 for a building, the crown's underside for a tree), both in metres above the ground
+    const put=(i,j,h,lo=0)=>{const k=(j*R+i)*2;if(a[k]<h){if(!a[k])n++;a[k]=h;a[k+1]=lo;if(h>mx)mx=h}else if(a[k]===h||lo<a[k+1])a[k+1]=Math.min(a[k+1],lo)};
+    for(const p of pieces()){if(p.shape==='mesh')continue;const h0=(p.lift||0)+(p.height||0);if(!(h0>=2))continue;
+      const round=p.shape==='cyl'||p.shape==='cone'||p.shape==='dome'||p.shape==='ball',h=h0*(p.shape==='cone'?.65:p.shape==='dome'||p.shape==='ball'?.8:1),
+        hx=Math.max((p.len||1)/2,cell*.6),hy=Math.max((p.depth||1)/2,cell*.6),c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),r=Math.hypot(hx,hy);
+      const i0=Math.max(0,Math.floor((p.x-r)/cell)),i1=Math.min(R-1,Math.floor((p.x+r)/cell)),j0=Math.max(0,Math.floor((p.y-r)/cell)),j1=Math.min(R-1,Math.floor((p.y+r)/cell));
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-p.x,dy=(j+.5)*cell-p.y,lx=dx*c+dy*s,ly=-dx*s+dy*c;
+        if(round?(lx*lx/(hx*hx)+ly*ly/(hy*hy)<=1):(Math.abs(lx)<=hx&&Math.abs(ly)<=hy))put(i,j,h)}}
+    try{const types=new Map(foliage.types.map(t=>[t.id,t]));
+      for(const p of allPlants()){const t=types.get(p[2]);if(!t)continue;const sc=p[3]||1,h=t.height*sc;if(!(h>=3))continue;const rr=Math.max(cell*.7,t.width*sc/2),x=p[0]*m,y=p[1]*m,
+        i0=Math.max(0,Math.floor((x-rr)/cell)),i1=Math.min(R-1,Math.floor((x+rr)/cell)),j0=Math.max(0,Math.floor((y-rr)/cell)),j1=Math.min(R-1,Math.floor((y+rr)/cell));
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-x,dy=(j+.5)*cell-y;if(dx*dx+dy*dy<=rr*rr)put(i,j,h*.9,h*.3)}}}catch(e){}
+    OB.n=n;OB.max=mx;
+    if(!OB.tex)OB.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,OB.tex);
+    for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,R,R,0,gl.RG,gl.FLOAT,a);gl.activeTexture(gl.TEXTURE0)}
+  let envKey='',envVal=null;
+  function env(){
+    if(!F.on)return null;
+    if(E.shadows&&E.objShadows)objects();
+    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,E.objShadows,E.recv,obKey,mapM()].join();if(key===envKey)return envVal;envKey=key;
+    const a=(E.tod-6)/12*Math.PI,el=Math.sin(a)*.906,ce=Math.sqrt(1-el*el),sun=[Math.cos(a)*ce,el,.4*ce],sl=Math.hypot(...sun);
+    const dk=ss(-.02,.3,el),sk=Math.exp(-Math.pow((el-.02)/.17,2)),mix=n=>lerp(lerp(PAL[n][0],PAL[n][1],dk),PAL[n][2],sk*.85);
+    const hz=mix('hz'),tone=mix('tone').map(v=>v*E.sun),vis=150*Math.pow(60,1-E.fog);
+    const sd=sun.map(v=>v/sl);
+    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,obj:E.shadows&&E.objShadows&&!!OB.tex,recv:E.shadows&&E.recv,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
+      k:E.fogOn&&E.fog>0?3/vis*mapM():0};
+    return envVal}
+  const fmtT=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+  // the Sky panel: time of day, light, fog
+  if(VP.bar){const wrap=document.createElement('span');wrap.className='vp-wrap';wrap.style.display='none';const btn=document.createElement('button');btn.type='button';btn.id='flySkyBtn';btn.textContent='Sky ▾';btn.title='Time of day, sky and distance fog for the fly camera';
+    const pan=document.createElement('div');pan.className='vp-show';pan.id='flySky';pan.style.minWidth='250px';
+    const row=(label,min,max,step,get,set,fmt)=>{const l=document.createElement('label');l.style.cssText='display:grid;grid-template-columns:92px 1fr 48px;gap:6px;align-items:center';const t=document.createElement('span');t.textContent=label;const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=step;const v=document.createElement('span');v.style.textAlign='right';
+      i.oninput=()=>{set(+i.value);saveEnv();schedule();v.textContent=fmt(+i.value)};l.append(t,i,v);pan.append(l);return()=>{i.value=get();v.textContent=fmt(get())}};
+    const tick=(label,get,set)=>{const l=document.createElement('label');const i=document.createElement('input');i.type='checkbox';i.onchange=()=>{set(i.checked);saveEnv();schedule()};l.append(i,' '+label);pan.append(l);return()=>i.checked=get()};
+    const pre=document.createElement('div');pre.style.cssText='display:flex;gap:4px;margin-bottom:4px';
+    for(const[n,h]of[['Dawn',6.3],['Noon',12.5],['Dusk',18.3],['Night',23.5]]){const b=document.createElement('button');b.type='button';b.textContent=n;b.style.flex='1';b.onclick=()=>{E.tod=h;saveEnv();schedule();F.panel.sync()};pre.append(b)}pan.append(pre);
+    const syncs=[row('Time of day',0,24,.25,()=>E.tod,v=>E.tod=v,fmtT),row('Light strength',.3,1.6,.05,()=>E.sun,v=>E.sun=v,v=>Math.round(v*100)+'%'),
+      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v),tick('Buildings, walls and trees cast shadows',()=>E.objShadows,v=>E.objShadows=v),tick('Buildings, walls and trees receive shadows',()=>E.recv,v=>E.recv=v)];
+    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants cast and receive shadows.';pan.append(note);
+    F.panel={sync:()=>syncs.forEach(s=>s())};F.panel.sync();
+    btn.onclick=e=>{e.stopPropagation();F.panel.sync();pan.classList.toggle('open')};addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))pan.classList.remove('open')});
+    wrap.append(btn,pan);const fb=VP.bar.querySelector('#flyBtn');VP.bar.insertBefore(wrap,fb?fb.nextSibling:VP.bar.firstChild);F.sbtn=wrap}
+  /* The sky: a full-screen gradient drawn right after the clear, before the ground, while flying. Each pixel's ray comes from the same
+     lens the shaders use (x = ndc.x * max(aspect,1) / (2.6 zoom), y = ndc.y / (2.6 zoom * min(aspect,1))), so the horizon sits where the ground's far edge is. */
+  let skyPr=null;
+  function sky(){
+    const ev=env();if(!ev||!E.sky||VP.state.mode==='wire')return;
+    if(!skyPr){const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);return sh};
+      const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,'#version 300 es\nout vec2 n;void main(){vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));n=v*2.-1.;gl_Position=vec4(n,1.,1.);}'));
+      gl.attachShader(p,mk(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec2 n;out vec4 o;uniform vec3 f,r,u;uniform vec2 k;uniform vec3 sun,hz,mid,top;uniform float glow,night;
+void main(){vec3 d=normalize(f+r*(n.x/k.x)+u*(n.y/k.y));float e=d.y;
+vec3 c=mix(hz,mid,smoothstep(0.,.22,e));c=mix(c,top,smoothstep(.15,.85,e));
+c=mix(c,hz*.85,smoothstep(0.,-.25,e));
+float s=max(dot(d,sun),0.);c+=mix(vec3(1.,.92,.75),vec3(1.,.6,.3),smoothstep(.3,0.,sun.y))*(pow(s,600.)*1.6+pow(s,12.)*.18+pow(s,3.)*.05*step(0.,sun.y))*glow;
+vec3 g=floor(d*260.);c+=vec3(step(.9993,fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453)))*night*smoothstep(0.,.1,e);
+o=vec4(c,1.);}`));
+      gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){skyPr=-1;return}
+      skyPr={p,f:gl.getUniformLocation(p,'f'),r:gl.getUniformLocation(p,'r'),u:gl.getUniformLocation(p,'u'),k:gl.getUniformLocation(p,'k'),sun:gl.getUniformLocation(p,'sun'),hz:gl.getUniformLocation(p,'hz'),mid:gl.getUniformLocation(p,'mid'),top:gl.getUniformLocation(p,'top'),glow:gl.getUniformLocation(p,'glow'),night:gl.getUniformLocation(p,'night')}}
+    if(skyPr===-1)return;
+    const d=dir(),a=Math.max(.01,glc.width/Math.max(1,glc.height)),z=2.6*v3.zoom,vao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),dt=gl.isEnabled(gl.DEPTH_TEST),bl=gl.isEnabled(gl.BLEND),cf=gl.isEnabled(gl.CULL_FACE);
+    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(skyPr.p);
+    gl.uniform3fv(skyPr.f,d.f);gl.uniform3fv(skyPr.r,d.r);gl.uniform3fv(skyPr.u,d.u);gl.uniform2f(skyPr.k,z/Math.max(a,1),z*Math.min(a,1));
+    gl.uniform3fv(skyPr.sun,ev.sun);gl.uniform3fv(skyPr.hz,ev.hz);gl.uniform3fv(skyPr.mid,ev.mid);gl.uniform3fv(skyPr.top,ev.top);gl.uniform1f(skyPr.glow,ev.sunGlow);gl.uniform1f(skyPr.night,ev.night);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
+  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
 })();
 
 function labels(){
@@ -1687,16 +1833,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 inst;layout(location=2) in vec4 tint;
-uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
 void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec2 t=(inst.xy*(n-1.)+.5)/n;float h=texture(hm,t).r;
 float k=cos(tint.w),s=sin(tint.w);
-vec3 q=vec3(inst.x-pan.x,(max(h,wl)-.2)*vs,inst.y-pan.y)+vec3((vert.x*k-vert.z*s)*inst.w,vert.y*inst.z,(vert.x*s+vert.z*k)*inst.w)*disp/mapm;
+vec3 q=vec3(inst.x-pan.x,(max(h,wl)-.2)*vs,inst.y-pan.y)+vec3((vert.x*k-vert.z*s)*inst.w,vert.y*inst.z,(vert.x*s+vert.z*k)*inst.w)*disp/mapm;wp=vec3(q.x+pan.x,q.z+pan.y,h*terr.x+vert.y*inst.z*disp);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(vert.w<0.?vec3(.38,.28,.19):tint.rgb,abs(vert.w),inst.xy);if(vp.z==4.){c=vec3(.33,.76,.68)*abs(vert.w);if(inst.z<2.5)gl_Position=vec4(9,9,9,1);}}`));
+float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(vert.w<0.?vec3(.38,.28,.19):tint.rgb,abs(vert.w),inst.xy);if(vp.z==4.){c=vec3(.33,.76,.68)*abs(vert.w);if(inst.z<2.5)gl_Position=vec4(9,9,9,1);}}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float rh=w.z+.3+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hT(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>3.&&rh>gh+o.g)over=max(over,gh+o.r-3.-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   // detailed shapes, and simpler ones for when there are very many plants
   const meshes=[false,true].map(light=>Object.fromEntries(TREE_KINDS.map(kind=>[kind,treeTriangles(kind,light)])));
@@ -4277,7 +4423,9 @@ function damFields(o,range,choose,button,head,tick,selected){
   return rows}
 // after the line is drawn: the mouse sets the height until the next click
 let damSet=null,damY=0;
-addEventListener('pointermove',e=>{damY=e.clientY;if(!damSet)return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
+// the height step belongs to one dam: if that dam has gone (undo, delete, a reload of the map), the step ends with it
+const damLive=()=>{if(damSet&&!features.walls.includes(damSet.w)){damSet=null;showFields()}return damSet};
+addEventListener('pointermove',e=>{damY=e.clientY;if(!damLive())return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
   if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Dam ${w.depth} m tall. Click to set it; Esc puts it back.`}},true);
 function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the dam taller, up for lower. Click to set it.'}
 function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth=d.d0;damOpt().depth=d.w.depth;featVersion++;const was=shownNow();refresh(was);showFields();
@@ -6282,7 +6430,7 @@ function damageAt(u,v,repair){
     else if(hit>.1){const want=+clamp(.35+.65*hit).toFixed(2);if(want>now){b.ruin=want;n++}}}
   return n}
 function featureDown(p,e){
-  if(damSet){if(e.timeStamp-damSet.t0>250)damSet.down=true;return}
+  if(damLive()){if(e.timeStamp-damSet.t0>250)damSet.down=true;return}
   editing=false;lastView=e.target;
   const u=p[0]/(N-1),v=p[1]/(N-1),m=mapM();
   if(tool==='froad'&&placeRound){placeRound=false;roundaboutAt(u,v);return}
@@ -6331,7 +6479,7 @@ function featureDrag(p){
   else o.pts=drag.start.map((q,k)=>sel.side===undefined||k===sel.side||k===(sel.side+1)%o.pts.length?[clamp(q[0]+du),clamp(q[1]+dv)]:q.slice());
   featVersion++;
 }
-function featureUp(){if(damSet){if(damSet.down)damEnd(true);return}if(drag&&drag.dmg){const d=drag;drag=null;if(!d.n)undoStack.pop();const was=shownNow();refresh(was);$('fnote').textContent=d.n?`${d.n} building${d.n>1?'s':''} ${d.repair?'repaired':'damaged'}. Undo puts them back.`:'No buildings under the brush.';showFields();return}if(MS.up())return;if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
+function featureUp(){if(damLive()){if(damSet.down)damEnd(true);return}if(drag&&drag.dmg){const d=drag;drag=null;if(!d.n)undoStack.pop();const was=shownNow();refresh(was);$('fnote').textContent=d.n?`${d.n} building${d.n>1?'s':''} ${d.repair?'repaired':'damaged'}. Undo puts them back.`:'No buildings under the brush.';showFields();return}if(MS.up())return;if(drag&&drag.sight){drag=null;sight.live=false;showFields();return}if(drag&&drag.paint)return paintedLine();const moved=drag&&drag.moved;drag=null;if(moved){const was=shownNow();if(sel&&sel.type==='buildings')handMoved(sel.o);else if(sel&&sel.type==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(sel&&sel.type==='fields')relayoutField(sel.o);else if(sel&&sel.type==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}else if(sel&&sel.type==='forests')relayoutForest(sel.o);else if(sel&&sel.type==='cities')relayoutCity(sel.o);refresh(was);clearUnder();showFields()}}
 // a road edited by hand is kept as it is: its field or village stops redrawing it
 function keepRoad(p){delete p.branchOf;delete p.base;delete p.forest;delete p.city;const f=p.field&&features.fields.find(f=>f.id===p.field);if(f){for(const o of features.paths)if(o.field===f.id)delete o.field;f.roads=0}}
 const TNAME={paths:'road',walls:'wall',buildings:'building',fields:'fields',forests:'wood',cities:'city',bases:'base',markers:'marker',bridges:'bridge',details:'street details',areas:'area',rows:'plot'};
@@ -6378,7 +6526,7 @@ const rotateSelected=deg=>{if(MS.active())return MS.turn(deg);if(sel&&!sel.o.pts
 function featureKey(e){
   if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
   const k=e.key.toLowerCase();
-  if(damSet&&(k==='escape'||k==='enter')){damEnd(k==='enter');e.preventDefault();return}
+  if(damLive()&&(k==='escape'||k==='enter')){damEnd(k==='enter');e.preventDefault();return}
   if(draft){if(k==='enter')finishDraft();else if(k==='escape'){draft=null;schedule()}else if(k==='backspace'){draft.pts.pop();schedule()}else return;e.preventDefault();return}
   if(k==='escape'&&placing()){e.preventDefault();sel=null;setTool('fsel');return}
   if(FEATURE_TOOLS.includes(tool)&&MS.key(e,k))return;
@@ -6557,16 +6705,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 place;layout(location=2) in vec4 size;layout(location=3) in vec4 tint;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
 void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);float k=cos(size.w),s=sin(size.w);vec2 l=vec2(vert.x*size.x,vert.z*size.z);
 float ground=mix(place.z,place.w,vert.x+.5);
-vec3 q=vec3((place.x+l.x*k-l.y*s)/mapm-pan.x,(ground-.2)*vs+(vert.y*size.y+tint.w)/mapm,(place.y+l.x*s+l.y*k)/mapm-pan.y);
+vec3 q=vec3((place.x+l.x*k-l.y*s)/mapm-pan.x,(ground-.2)*vs+(vert.y*size.y+tint.w)/mapm,(place.y+l.x*s+l.y*k)/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,ground*terr.x+vert.y*size.y+tint.w);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tint.rgb,vert.w,place.xy/mapm);}`));
+float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tint.rgb,vert.w,place.xy/mapm);}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float rh=w.z+.3+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hT(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>3.&&rh>gh+o.g)over=max(over,gh+o.r-3.-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   const batches=['box','gable','cyl','cone','dome','bank','ball',...DET.shapes].map(shape=>{const mesh=new Float32Array(prism(shape)),vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
@@ -6577,14 +6725,14 @@ precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;vo
   gl.attachShader(mp,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 tone;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
-void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);
+void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,vert.z*terr.x+vert.w);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
-float d=mix(2.-q.z,2.,vp.x);gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tone.rgb,tone.w,vert.xy/mapm);}`));
+float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tone.rgb,tone.w,vert.xy/mapm);}`));
   gl.attachShader(mp,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float rh=w.z+.3+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hT(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>3.&&rh>gh+o.g)over=max(over,gh+o.r-3.-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(mp);if(!gl.getProgramParameter(mp,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(mp));
   const MU={};for(const k of['yaw','pitch','zoom','vs','wl','aspect','mapm','pan'])MU[k]=gl.getUniformLocation(mp,k);
   const mvao=gl.createVertexArray(),mvb=gl.createBuffer();gl.bindVertexArray(mvao);gl.bindBuffer(gl.ARRAY_BUFFER,mvb);
@@ -8293,7 +8441,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));

@@ -9,6 +9,7 @@ const VP=(()=>{
     ['clay','Clay','Alt+5','Grey with sun and shade, to judge shapes'],['collision','Collision','Alt+C','What players collide with: each object in its own colour; grass, crops and wires have none'],
     ['cost','Complexity','Alt+8','Like shader complexity in Unreal: green is cheap to draw, red and white are heavy (triangles in each patch of map)']];
   const SIDES={front:[0,'Front (from the south)'],back:[Math.PI,'Back (from the north)'],left:[-Math.PI/2,'Left (from the west)'],right:[Math.PI/2,'Right (from the east)']};
+  const CAMS=[['persp','Perspective','The 3D view (Alt+G)'],['top','Top','Looking straight down: the 2D map (Alt+J)'],['front','Front','Flat view from the south (Alt+H)'],['back','Back','Flat view from the north'],['left','Left','Flat view from the west'],['right','Right','Flat view from the east (Alt+K swaps Left and Right)']];
   const st={layout:'split',mode:'lit',side:'front',max:false,build:true,det:true};
   try{Object.assign(st,JSON.parse(localStorage.getItem('studioViewport')||'{}'))}catch(e){}
   st.max=false;
@@ -61,10 +62,12 @@ const VP=(()=>{
 
   /* ---- shader uniforms: called after each program is in use ---- */
   const locs=new WeakMap();
-  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat')};locs.set(pr,l)}
+  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone'),sunu:gl.getUniformLocation(pr,'sunu'),terr:gl.getUniformLocation(pr,'terr'),ob:gl.getUniformLocation(pr,'ob'),obk:gl.getUniformLocation(pr,'obk'),rcv:gl.getUniformLocation(pr,'rcv'),hm:gl.getUniformLocation(pr,'hm')};locs.set(pr,l)}
     if(st.mode==='cost')heatGrid();
     const cells=Math.min(N-1,Math.round(40*Math.max(1,v3.zoom)));
-    if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);if(l.heat)gl.uniform1i(l.heat,2)}
+    if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);
+    const ev=typeof FLY!=='undefined'?FLY.env():null;   // fog and the light's colour while flying (fly.js)
+    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.sunu){const L=ev&&ev.shadows?ev.light:[0,1,0];gl.uniform4f(l.sunu,L[0],L[1],L[2],ev&&ev.shadows?1:0);gl.uniform4f(l.terr,maxH(),cellM(),mapM(),N);gl.uniform1i(l.ob,3);gl.uniform1f(l.obk,ev&&ev.obj?1:0);gl.uniform1f(l.rcv,ev&&ev.recv?1:0)}if(l.hm)gl.uniform1i(l.hm,0);if(l.heat)gl.uniform1i(l.heat,2)}
   const key=()=>st.mode+(st.build?1:0)+(st.det?1:0);
 
   /* ---- layouts ---- */
@@ -77,9 +80,12 @@ const VP=(()=>{
     $('v2').style.display=v==='top'||v==='split'?'':'none';$('v3').style.display=v==='top'?'none':'';
     document.querySelectorAll('[data-v]').forEach(o=>o.classList.toggle('on',o.dataset.v===v));
     const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=flat?SIDES[st.side][1].split(' ')[0]:'Perspective';document.body.classList.toggle('vp-split',v==='split');
-    sideSel.style.display=flat?'':'none';
+    syncCam();
     if(!quiet){dispatchEvent(new Event('resize'));schedule()}}
-  function side(s){if(!SIDES[s])return;st.side=s;save();if(v3.ortho){v3.yaw=SIDES[s][0];const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=SIDES[s][1].split(' ')[0];schedule()}}
+  function side(s){if(!SIDES[s])return;st.side=s;save();if(v3.ortho){v3.yaw=SIDES[s][0];const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=SIDES[s][1].split(' ')[0];schedule()}syncCam()}
+  // the one camera list: Perspective, Top (the 2D map), and the four flat sides
+  function camera(k){if(k==='persp')layout(st.layout==='split'?'split':'3d');else if(k==='top')layout('top');else if(SIDES[k]){side(k);layout('front')}}
+  function syncCam(){if(typeof camSel==='undefined')return;camSel.value=st.layout==='top'?'top':st.layout==='front'?st.side:'persp';if(typeof splitBtn!=='undefined')splitBtn.classList.toggle('on',st.layout==='split')}
   function mode(m){if(!MODES.some(x=>x[0]===m)||m===st.mode)return;st.mode=m;save();modeSel.value=m;paintAll();schedule()}
   function maximise(on){st.max=on===undefined?!st.max:on;document.body.classList.toggle('vp-max',st.max);maxBtn.classList.toggle('on',st.max);maxBtn.title=st.max?'Back to the panels (F11 or Esc)':'Full screen viewport (F11)';
     if(!st.max&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -97,7 +103,9 @@ const VP=(()=>{
   const lay=el('div',{className:'vp-lay'});
   for(const[v,text,tip]of LAY){let b=nav&&nav.querySelector(`[data-v="${v==='top'?'2d':v}"]`);if(!b)b=el('button');b.dataset.v=v;b.type='button';b.className='';b.title=tip;b.innerHTML=ICON[v]+`<span>${text}</span>`;b.onclick=()=>layout(v);lay.append(b)}
   if(nav)nav.querySelectorAll('[data-v]').forEach(b=>b.remove());
-  const sideSel=el('select',{title:'Which side the flat view looks from'});for(const[k,[,t]]of Object.entries(SIDES))sideSel.add(new Option(t,k));sideSel.value=st.side;sideSel.onchange=()=>side(sideSel.value);
+  lay.style.display='none';   // the old layout buttons stay in the page (other code clicks them) but one list replaces them
+  const camSel=el('select',{title:'Camera: Perspective, Top, Front, Back, Left or Right'});for(const[k,t,tip]of CAMS){const o=new Option(t,k);o.title=tip;camSel.add(o)}camSel.onchange=()=>{camera(camSel.value);camSel.blur()};
+  const splitBtn=el('button',{type:'button',title:'Show the 2D map and the 3D view side by side'});splitBtn.innerHTML=ICON.split+'<span>2D + 3D</span>';splitBtn.onclick=()=>layout(st.layout==='split'?'3d':'split');
   const modeSel=el('select',{title:'View mode (Alt+2 wireframe, Alt+3 unlit, Alt+4 lit, Alt+5 clay, Alt+8 complexity, Alt+C collision)'});
   for(const[k,t,keyName,tip]of MODES){const o=new Option(`${t}  (${keyName})`,k);o.title=tip;modeSel.add(o)}modeSel.value=st.mode;modeSel.onchange=()=>{mode(modeSel.value);modeSel.blur()};
   // Show: what is drawn
@@ -110,11 +118,12 @@ const VP=(()=>{
   showBtn.onclick=e=>{e.stopPropagation();syncs.forEach(f=>f());showMenu.classList.toggle('open')};
   addEventListener('pointerdown',e=>{if(!showMenu.contains(e.target)&&e.target!==showBtn)showMenu.classList.remove('open')});
   const maxBtn=el('button',{type:'button',className:'vp-max-btn',title:'Full screen viewport (F11)'});maxBtn.innerHTML='<svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';maxBtn.onclick=()=>maximise();
-  bar.append(lay,sideSel,modeSel,el('span',{className:'vp-wrap'},showBtn,showMenu),maxBtn);
+  bar.append(lay,camSel,splitBtn,modeSel,el('span',{className:'vp-wrap'},showBtn,showMenu),maxBtn);
   (document.querySelector('main')||document.body).append(bar);
   const css=el('style',{textContent:`
 main{position:relative}
-#vpBar{position:absolute;top:6px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;font:12px system-ui,sans-serif}
+#vpBar{position:absolute;top:-25px;right:34px;z-index:6;display:flex;gap:4px;align-items:center;font:12px system-ui,sans-serif}
+#vpBar button,#vpBar select{height:22px!important;padding-top:0!important;padding-bottom:0!important}
 #vpBar button,#vpBar select{background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;border-radius:4px;padding:3px 7px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px;height:26px}
 #vpBar button:hover,#vpBar select:hover{border-color:#5a8fd6;color:#fff}
 #vpBar button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}
@@ -139,5 +148,5 @@ body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!importa
     if(go){e.preventDefault();go()}});
   addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&st.max)maximise(false)});
 
-  return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,mode,maximise,init:()=>layout(st.layout,true),bar};
+  return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,camera,mode,maximise,init:()=>layout(st.layout,true),bar};
 })();

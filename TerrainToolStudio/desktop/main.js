@@ -7,6 +7,39 @@ const fs = require('fs');
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 const loadState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { return {}; } };
 
+// ----- uninstall: take the Unreal plugins out of the engines and projects they were put in -----
+// The installer's uninstall step runs this program once with --remove-plugins (see build/installer.nsh), before the program's own files go.
+const PLUGIN_NAMES = ['TerrainToolStudio', 'TerrainToolStudioNative'];
+const settingsPath = path.join(app.getPath('userData'), 'settings.json');
+function readSettingsFile() { try { return JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch (e) { return {}; } }
+// only ever deletes a folder that is named like our plugin AND holds our .uplugin file
+function removeOnePlugin(dir) {
+  try {
+    const name = path.basename(dir);
+    if (!PLUGIN_NAMES.includes(name) || !fs.existsSync(path.join(dir, name + '.uplugin'))) return null;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return !fs.existsSync(dir);
+  } catch (e) { return false; }
+}
+function removeAllPlugins() {
+  const st = readSettingsFile(), list = new Set(st.pluginInstalls || []);
+  // places the plugins go when installed from the menu or the build script, in case the list was lost
+  const roots = [];
+  if (st.engineDir) roots.push(path.join(st.engineDir, 'Engine', 'Plugins', 'Marketplace'), path.join(st.engineDir, 'Engine', 'Plugins'));
+  if (st.projectFile) roots.push(path.join(path.dirname(st.projectFile), 'Plugins'));
+  if (st.pluginDir) roots.push(st.pluginDir, path.join(st.pluginDir, 'Plugins'), path.join(st.pluginDir, 'Engine', 'Plugins', 'Marketplace'));
+  for (const r of roots) for (const n of PLUGIN_NAMES) list.add(path.join(r, n));
+  const removed = [], failed = [];
+  for (const d of list) { const r = removeOnePlugin(d); if (r === true) removed.push(d); else if (r === false) failed.push(d); }
+  try { fs.writeFileSync(settingsPath, JSON.stringify({ ...st, pluginInstalls: failed })); } catch (e) {}
+  return { removed, failed };
+}
+if (process.argv.includes('--remove-plugins')) {
+  const r = removeAllPlugins();
+  try { fs.writeFileSync(path.join(app.getPath('temp'), 'terrain-tool-studio-uninstall.log'), JSON.stringify(r, null, 1)); } catch (e) {}
+  app.exit(0);
+}
+
 // a second copy started with a file hands it to the running one (see 'second-instance') and stops
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
@@ -31,6 +64,8 @@ function pluginTarget(dir) {
   if (fs.existsSync(path.join(dir, 'Plugins'))) return path.join(dir, 'Plugins');
   return null;
 }
+// every place a plugin was put, so uninstalling the program can take them out again
+function recordPlugin(dir) { const l = new Set(loadSettings().pluginInstalls || []); l.add(dir); saveSettings({ pluginInstalls: [...l] }); }
 async function installPlugin() {
   const src = pluginSource();
   if (!src) return dialog.showMessageBox(win, { type: 'error', message: 'The Unreal plugin files were not found in this install.' });
@@ -68,6 +103,7 @@ async function installPlugin() {
       fs.writeFileSync(up, JSON.stringify(j, null, '\t'));
     }
     saveSettings({ pluginDir: pick.filePaths[0], pluginAsked: true });
+    recordPlugin(dest);
     dialog.showMessageBox(win, { type: 'info', title: 'Unreal plugin installed', message: 'Plugin copied to ' + dest,
       detail: (inEngine ? 'It is in the engine, so every project on this engine gets it. ' : '') + 'Restart the Unreal editor. In Edit > Plugins make sure Python Editor Script Plugin and Terrain Tool Studio are ticked (restart again if asked). Then look under Tools for the Terrain Tool Studio entries. If nothing appears, open Window > Output Log and search for "Terrain Tool Studio".' });
   } catch (e) {
@@ -113,6 +149,7 @@ async function installNative() {
     message: 'Build the plugin for ' + path.basename(engine) + ' and install it ' + (project ? 'into ' + path.basename(project) : 'into the engine for all projects') + '?',
     detail: 'A console window opens and shows the progress (a few minutes). Close Unreal first. When it says INSTALLED, open ' + (project ? 'your project' : 'any project') + ': the Terrain Tool button is in the toolbar and the commands are under Tools.\n\nThe plugin includes the Python commands, so you do not need the Python-only plugin as well.\n\nNeeds Visual Studio with the C++ game development workload. If it fails, the window lists the error lines.' });
   if (go !== 0) return;
+  recordPlugin(project ? path.join(path.dirname(project), 'Plugins', 'TerrainToolStudioNative') : path.join(engine, 'Engine', 'Plugins', 'Marketplace', 'TerrainToolStudioNative'));
   const args = project ? [engine, project] : [engine, '', 'engine'];
   spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), ...args], { detached: true, stdio: 'ignore' }).unref();
 }
@@ -303,6 +340,12 @@ function menu() {
     { label: 'View', submenu: [{ label: 'Search commands and settings...', accelerator: 'CmdOrCtrl+K', click: cmd('palette') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
     { label: 'Unreal', submenu: [
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
+      { label: 'Remove the Unreal plugins we installed...', click: () => {
+        const l = loadSettings().pluginInstalls || [];
+        if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Remove the Unreal plugins', message: 'Delete the Terrain Tool Studio plugins from Unreal?', detail: (l.length ? l.join('\n') : 'The folders used last time.') + '\n\nClose the Unreal editor first.' }) !== 0) return;
+        const r = removeAllPlugins();
+        dialog.showMessageBox(win, { type: r.failed.length ? 'warning' : 'info', message: r.removed.length ? 'Removed ' + r.removed.length + ' plugin folder(s).' : 'No installed plugin was found.', detail: r.failed.length ? 'Could not delete (close Unreal, or run as administrator for Program Files):\n' + r.failed.join('\n') : r.removed.join('\n') });
+      } },
       { label: 'Install native Unreal plugin (builds it; engine or one project)...', click: () => installNative() },
       { label: 'Unreal / SDK setup guide', click: cmd('go', 'setup.html') } ] },
     { role: 'windowMenu' },

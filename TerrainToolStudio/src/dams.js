@@ -201,7 +201,9 @@ function damFields(o,range,choose,button,head,tick,selected){
   return rows}
 // after the line is drawn: the mouse sets the height until the next click
 let damSet=null,damY=0;
-addEventListener('pointermove',e=>{damY=e.clientY;if(!damSet)return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
+// the height step belongs to one dam: if that dam has gone (undo, delete, a reload of the map), the step ends with it
+const damLive=()=>{if(damSet&&!features.walls.includes(damSet.w)){damSet=null;showFields()}return damSet};
+addEventListener('pointermove',e=>{damY=e.clientY;if(!damLive())return;const w=damSet.w,want=clamp(damSet.d0+(e.clientY-damSet.y0)*damSet.rate,1,damMax(w));
   if(Math.abs(want-w.depth)>.05){w.depth=+want.toFixed(1);featVersion++;schedule();$('hint').textContent=`Dam ${w.depth} m tall. Click to set it; Esc puts it back.`}},true);
 function damStart(w){damSet={t0:performance.now(),w,y0:damY,d0:w.depth,rate:Math.max(.05,Math.min(.5,damMax(w)/400))};$('hint').textContent='Move the mouse down to make the dam taller, up for lower. Click to set it.'}
 function damEnd(keep){const d=damSet;damSet=null;if(!d)return;if(!keep)d.w.depth=d.d0;damOpt().depth=d.w.depth;featVersion++;const was=shownNow();refresh(was);showFields();

@@ -276,6 +276,131 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  // the fly camera can pick, move and turn pieces with the gizmo, as the orbit view does
+  async 'maker fly camera gizmo'(b) {
+    for (const gl of [false, true]) {
+      const p = await page(b, 'maker.html', { gl }); await p.evaluate(seed); await build(p, 'european', [2, 2]);
+      await p.click('#flyBtn'); await p.waitForTimeout(500); await p.keyboard.press('w'); await p.waitForTimeout(100);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): W keeps the Move tool instead of leaving it`, await p.evaluate(() => tool === 'move' && !!view.fly));
+      const rc = await p.evaluate(() => { const r = big.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+      const pk = await p.evaluate(() => { const it = items[selected], C = it.pk; for (let y = Math.floor(C.h * .3); y < C.h * .8; y += 7) for (let x = Math.floor(C.w * .2); x < C.w * .8; x += 7) { const id = C.ib[y * C.w + x]; if (id >= 0 && id < it.pieces.length) return [x, y, C.w]; } return null; });
+      const sc = rc[2] / pk[2];
+      await p.mouse.click(rc[0] + pk[0] * sc, rc[1] + pk[1] * sc); await p.waitForTimeout(300);
+      const g = await p.evaluate(() => { const it = items[selected], g = it.gz; return { sel: [...it.sel], g: !!g, p0: g && g.P0, ax: g && g.axes.map(a => a.p1), q: it.pieces[[...it.sel][0]] && [it.pieces[[...it.sel][0]].x, it.pieces[[...it.sel][0]].y, it.pieces[[...it.sel][0]].z], W: it.pk.W }; });
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): clicking a piece selects it and shows the gizmo`, g.sel.length === 1 && g.g, g);
+      if (!g.g) { await p.close(); continue; }
+      const k = rc[2] / g.W, a0 = g.p0, ax = g.ax[0], mid = [a0[0] + (ax[0] - a0[0]) * .7, a0[1] + (ax[1] - a0[1]) * .7];
+      await p.mouse.move(rc[0] + mid[0] * k, rc[1] + mid[1] * k); await p.mouse.down(); await p.mouse.move(rc[0] + (mid[0] + 40) * k, rc[1] + mid[1] * k, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+      const after = await p.evaluate(id => { const q = items[selected].pieces[id]; return [q.x, q.y, q.z]; }, g.sel[0]);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): dragging the red arrow moves the piece along X only`, Math.abs(after[0] - g.q[0]) > .4 && Math.abs(after[1] - g.q[1]) < 1e-6 && Math.abs(after[2] - g.q[2]) < 1e-6, { before: g.q, after });
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+      const back = await p.evaluate(id => { const q = items[selected].pieces[id]; return [q.x, q.y, q.z]; }, g.sel[0]);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): undo puts it back`, Math.hypot(back[0] - g.q[0], back[1] - g.q[1], back[2] - g.q[2]) < 1e-6, { back, was: g.q });
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
+  // a block blasted in the middle, left to settle and then blasted low down on one side: big chunks must not hang in the air
+  async 'maker physics: no chunk hovers after a second blast'(b) {
+    for (const seedN of [3, 4]) {
+      const p = await page(b, 'maker.html', { gl: false });
+      await p.evaluate(sd => { let q = sd; Math.random = () => (q = q * 16807 % 2147483647) / 2147483647; }, seedN);
+      await build(p, 'soviet', [9, 9]); await p.click('#phBtn'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const s = PHY.sim; let fk = 0; performance.now = () => (fk += .0005);
+        const st = s.bodies.filter(b => b.static), bb = st.reduce((a, b) => [Math.min(a[0], b.pos[0]), Math.min(a[1], b.pos[1]), Math.max(a[2], b.pos[0]), Math.max(a[3], b.pos[1])], [1e9, 1e9, -1e9, -1e9]);
+        const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+        s.explode([cx, cy, 6], 100, 12); for (let k = 0; k < 70 * 25; k++) s.step(1 / 70);
+        s.explode([cx, bb[1], 3], 120, 14); for (let k = 0; k < 70 * 40; k++) s.step(1 / 70);
+        // a sleeping chunk with nothing at all under any part of its underside, or a still one whose weight is out beyond what holds it
+        const live = s.bodies.filter(x => !x.gone && !x.tool && x.bb), bad = [];
+        for (const c of live) { if (!c.sub || !c.mem || c.static || c.m < 3000 || c.bb[2] < .6) continue;
+          let sup = false; for (const o of live) { if (o === c) continue; const q = o.bb; if (q[2] > c.bb[2] + .1 || q[5] < c.bb[2] - .3 || q[0] > c.bb[3] || q[3] < c.bb[0] || q[1] > c.bb[4] || q[4] < c.bb[1]) continue; sup = true; break }
+          if (!sup && c.asleep) bad.push({ m: Math.round(c.m), z: +c.bb[2].toFixed(1) }) }
+        return { bad, chunks: live.filter(x => x.sub && x.mem && !x.static).length, tips: live.reduce((a, x) => a + (x.tipN || 0), 0) } });
+      ok(`blast, settle, blast low on one side (seed ${seedN}): no heavy chunk is asleep in mid-air`, r.bad.length === 0, r);
+      ok(`blast twice (seed ${seedN}): no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
+  // modular kit builder: drag parts from the content browser into the viewport, group, save prefabs, export pieces
+  async 'maker modular kit builder'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);
+    await p.evaluate(() => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(800);
+    const s0 = await p.evaluate(() => ({ dock: getComputedStyle(document.getElementById('kitDock')).display, tiles: document.querySelectorAll('#kdTiles .tile').length, asm: items[0].kitAsm, sel: selected, n: items[0].pieces.length }));
+    ok('kit: the content browser shows the parts and the assembly is open', s0.dock !== 'none' && s0.tiles >= 10 && s0.asm && s0.sel === 0 && s0.n === 0, s0);
+    const bb = await p.evaluate(() => { const r = big.getBoundingClientRect(); return [r.width, r.height]; });
+    for (let i = 0; i < 3; i++) { await p.dragAndDrop('#kdTiles .tile:nth-child(' + (i + 1) + ')', '#big', { targetPosition: { x: bb[0] / 2 + i * 90 - 90, y: bb[1] / 2 - 60 } }); await p.waitForTimeout(250); }
+    const d = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size, sel: items[0].sel.size, snapped: items[0].pieces.every(q => Math.abs(q.x * 2 - Math.round(q.x * 2)) < 1e-6 || q.x !== 0) }));
+    ok('kit: dragging three parts into the viewport adds them, each as its own group', d.n > 3 && d.groups === 3 && d.sel > 0, d);
+    // clicking a piece selects its whole group, and the gizmo moves all of it
+    const g = await p.evaluate(() => { const it = items[0]; const q = it.pieces[0]; return { all: it.pieces.filter(x => x.g === q.g).length, one: grpOf(it, 0).length }; });
+    ok('kit: a piece knows the rest of its group', g.all === g.one && g.all >= 1, g);
+    await p.evaluate(() => { selectAll(); kitGroup(); });
+    ok('kit: Group joins everything into one group', await p.evaluate(() => new Set(items[0].pieces.map(q => q.g)).size === 1));
+    // two separate groups: picking one piece selects only its own group
+    const two = await p.evaluate(() => { const it = items[0], h = Math.floor(it.pieces.length / 2); for (let i = 0; i < it.pieces.length; i++) it.pieces[i].g = i < h ? 100 : 101; const x0 = it.pieces.map(q => q.x); it.sel = new Set(grpOf(it, 0)); nudge(1, 0, 0); const moved = it.pieces.map((q, i) => Math.abs(q.x - x0[i] - 1) < 1e-9); return { h, movedFirst: moved.slice(0, h).every(Boolean), othersStill: moved.slice(h).every(m => !m) }; });
+    ok('kit: moving one piece of a group moves the whole group and nothing else', two.movedFirst && two.othersStill, two);
+    await p.evaluate(() => { selectAll(); kitGroup(); });
+    await p.evaluate(() => { window.askText = async () => 'Test house'; }); await p.click('#kdSave'); await p.waitForTimeout(300);
+    const lib = await p.evaluate(() => { const L = Object.values(KIT.lib.items); const q = L[0]; return { n: L.length, name: q && q.name, minz: q && Math.min(...q.pieces.map(x => x.z)), grp: q && q.pieces.some(x => x.g), stored: !!localStorage.getItem('studioKitLib') }; });
+    ok('kit: Save as prefab stores it in the library with its lowest piece on the ground', lib.n === 1 && lib.name === 'Test house' && lib.minz === 0 && !lib.grp && lib.stored, lib);
+    await p.evaluate(() => { KIT.folder = ''; kdRender(); });
+    ok('kit: the prefab shows in My prefabs', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1));
+    await p.click('#kdTiles .tile'); await p.waitForTimeout(250);
+    const pf = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size }));
+    ok('kit: clicking a prefab places it as one new group', pf.groups === 2 && pf.n > 6, pf);
+    await p.evaluate(() => undoEdit());
+    ok('kit: undo takes the prefab out again', await p.evaluate(() => new Set(items[0].pieces.map(q => q.g)).size === 1));
+    // changing the style rebuilds the parts but keeps what was built by hand
+    const n1 = await p.evaluate(() => items[0].pieces.length);
+    await p.evaluate(() => { const e = document.getElementById('style'); e.value = 'soviet'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(700);
+    ok('kit: the assembly survives a change of style', await p.evaluate(n => items[0].kitAsm && items[0].pieces.length === n, n1));
+    // folders and moving prefabs
+    await p.evaluate(() => { KIT.lib.folders.push('Houses'); const id = Object.keys(KIT.lib.items)[0]; KIT.lib.items[id].folder = 'Houses'; KIT.folder = 'Houses'; kdRender(); });
+    ok('kit: a prefab inside a folder shows when the folder is open', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1 && [...document.querySelectorAll('#kdTree div')].some(d => d.textContent === 'Houses')));
+    // export: a part, a prefab and the whole assembly each give a zip with an FBX
+    const files = []; p.on('download', dl => files.push(dl.suggestedFilename()));
+    await p.evaluate(() => kitExportOne('part', kdParts()[0].name)); await p.waitForTimeout(1500);
+    await p.evaluate(() => kitExportOne('pf', Object.keys(KIT.lib.items)[0])); await p.waitForTimeout(1500);
+    await p.evaluate(() => kitExport([items[0]], 'asm')); await p.waitForTimeout(1500);
+    ok('kit: a part, a prefab and the assembly can each be exported', files.length === 3 && files.every(f => /\.zip$/.test(f)), files);
+    // reload keeps the assembly and the library
+    await p.reload(); await p.waitForTimeout(1200);
+    ok('kit: assembly and prefabs are still there after a reload', await p.evaluate(n => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); return !!items[0].kitAsm && items[0].pieces.length === n && Object.keys(KIT.lib.items).length === 1; }, n1));
+    ok('kit: no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+    await p.close();
+  },
+  // an interior level that was destroyed and kept must stay destroyed when you walk or fly in it (these used to rebuild it from its plan)
+  async 'maker interior: kept destruction survives walk and fly'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);
+    await p.evaluate(() => { const k = document.getElementById('kind'); k.value = 'interior'; k.dispatchEvent(new Event('change')); cusOpen(); CUS.plan = cusExample('office'); CUS.f = 0; cusSave(); });
+    await p.click('#pDone'); await p.waitForTimeout(1500);
+    const n0 = await p.evaluate(() => items[selected].pieces.length);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 250; k++) s.step(1 / 70); });
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep'); await p.waitForTimeout(500);
+    const n1 = await p.evaluate(() => items[selected].pieces.length);
+    ok('kept destruction has a different piece count from the intact level', n1 !== n0, { n0, n1 });
+    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+    const n2 = await p.evaluate(() => ({ n: items[selected].pieces.length, walk: !!view.walk }));
+    ok('walking into the kept destruction does not rebuild the level', n2.n === n1 && n2.walk, { n1, n2 });
+    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(400);
+    const n3 = await p.evaluate(() => items[selected].pieces.length);
+    ok('leaving walk mode keeps it too', n3 === n1, { n1, n3 });
+    await p.click('#flyBtn'); await p.waitForTimeout(400); await p.click('#flyBtn'); await p.waitForTimeout(400);
+    ok('and so does the fly camera', await p.evaluate(() => items[selected].pieces.length) === n1);
+    // and going to the fly camera while the physics are still running (before keeping) must not rebuild the level either
+    await p.evaluate(() => { document.getElementById('restoreIntact') && document.getElementById('restoreIntact').click(); }); await p.waitForTimeout(500);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    const m0 = await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 250; k++) s.step(1 / 70); return { bodies: s.bodies.filter(x => !x.gone).length, st: s.bodies.filter(x => x.static && !x.gone).length }; });
+    await p.click('#flyBtn'); await p.waitForTimeout(500);
+    const m1 = await p.evaluate(() => ({ on: PHY.on, bodies: PHY.sim ? PHY.sim.bodies.filter(x => !x.gone).length : -1, fly: !!view.fly }));
+    await p.click('#flyBtn'); await p.waitForTimeout(500);
+    const m2 = await p.evaluate(() => ({ on: PHY.on, bodies: PHY.sim ? PHY.sim.bodies.filter(x => !x.gone).length : -1 }));
+    ok('the fly camera during physics keeps the destroyed scene', m1.on && m2.on && Math.abs(m1.bodies - m0.bodies) <= 8 && Math.abs(m2.bodies - m0.bodies) <= 8 && m1.fly, { m0, m1, m2 });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
@@ -391,6 +516,109 @@ const suites = {
     const giz = await p.evaluate(() => typeof GZ === 'object' && /handMoved/.test(document.documentElement.innerHTML));
     ok('gizmo, drag and turn mark buildings as moved by hand', giz);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+  },
+  // the 3D view's fly camera: a first-person camera written into the orbit camera's numbers, so tools, picking and the gizmo still work
+  async 'terrain fly camera: buildings receive shadows'(b) {
+    const p = await page(b, 'er2.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); for (const u of [.5, .5035]) features.buildings.push(makeBuilding('house', () => .5, u, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; paintAll(); VP.layout('3d'); FLY.enter(); FLY.setEnv({ tod: 7, fog: 0 }); });
+    await p.evaluate(() => { const F = FLY.state, m = mapM(); F.x = .5175; F.z = .5 + .02 * Math.cos(Math.PI); F.y = surfaceY(getH(.5 * (N - 1), .5 * (N - 1))) + 22 / m; F.yaw = Math.PI; F.pitch = .4; FLY.apply(); FLY.setEnv({ recv: true }); });
+    await p.waitForTimeout(1000); const on = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: false })); await p.waitForTimeout(800); const off = await p.screenshot();
+    ok('a house in the morning shade of its neighbour is darker when buildings receive shadows', Buffer.compare(on, off) !== 0);
+    // a tall block, houses and a row of trees in its afternoon shadow: they are darker with shadows from objects than without
+    await p.evaluate(() => { features = emptyFeatures(); const mk = (ty, u, v) => features.buildings.push(makeBuilding(ty, () => .5, u, v, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      mk('highrise', .5, .5); mk('house', .5 + 22 / 2000, .5 - 9 / 2000); mk('house', .5 + 40 / 2000, .5 - 16 / 2000);
+      foliage.plants = []; const id = foliage.types.filter(q => q.height >= 6)[0].id; for (let i = 0; i < 6; i++) foliage.plants.push([.5 + (52 + i * 7) / 2000, .5 - (20 + i * 3) / 2000, id, 1, i * 40]);
+      featVersion++; plantsChanged(true); paintAll(); const F = FLY.state, m = mapM(); F.x = .52; F.z = .56; F.y = surfaceY(getH(.5 * (N - 1), .5 * (N - 1))) + 70 / m; F.yaw = .15; F.pitch = .55; FLY.apply(); FLY.setEnv({ tod: 15.3, fog: 0, recv: true, objShadows: true }); });
+    await p.waitForTimeout(1200); const t1 = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: false, objShadows: false })); await p.waitForTimeout(800); const t0 = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: true, objShadows: true })); await p.waitForTimeout(800);
+    const objs = await p.evaluate(() => FLY.objStats());
+    ok('the tall block, houses and trees all go into the shadow map', objs.n > 150 && objs.max >= 40, objs);
+    ok('shadows between buildings and trees change the picture', Buffer.compare(t1, t0) !== 0);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'terrain fly camera'(b) {
+    for (const file of ['er2.html', 'ohd.html']) {
+      const p = await page(b, file, { wait: 2000 });
+      await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; setTool('fsel'); showFields(); VP.layout('3d'); schedule(); });
+      await p.waitForTimeout(600);
+      ok(`${file}: the Fly button is in the viewport bar`, await p.evaluate(() => !!document.getElementById('flyBtn') && typeof FLY === 'object'));
+      const orbit = await p.evaluate(() => ({ x: v3.x, z: v3.z, oy: v3.oy, yaw: v3.yaw, pitch: v3.pitch, zoom: v3.zoom }));
+      await p.click('#flyBtn'); await p.waitForTimeout(300);
+      ok(`${file}: Fly turns it on with a perspective lens`, await p.evaluate(() => FLY.on() && !v3.ortho && v3.zoom > .3 && v3.zoom < 1.2));
+      // the sky: looking at the horizon, the top of the view is blue sky, not the dark background
+      const pxAt = async fy => { const r = await p.evaluate(() => { const q = glc.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top, h: q.height }; }); const png = await p.screenshot({ clip: { x: r.x, y: r.y + r.h * fy, width: 2, height: 2 } }); return await p.evaluate(async d => { const im = new Image(); im.src = d; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return Array.from(x.getImageData(0, 0, 1, 1).data); }, 'data:image/png;base64,' + png.toString('base64')); };
+      await p.evaluate(() => { const F = FLY.state; F.pitch = -.05; F.y += .02; FLY.apply(); }); await p.waitForTimeout(500);
+      const skyPx = await pxAt(.1);
+      ok(`${file}: flying shows a blue sky above the horizon`, skyPx[2] > skyPx[0] + 40 && skyPx[2] > 120, skyPx);
+      // time of day and fog: night is dark, a thick fog turns the far ground the colour of the haze, the panel is there while flying
+      ok(`${file}: the Sky panel button shows while flying`, await p.evaluate(() => document.getElementById('flySkyBtn').offsetParent !== null));
+      await p.evaluate(() => FLY.setEnv({ tod: 23.5, fog: .2 })); await p.waitForTimeout(400);
+      const night = await pxAt(.1);
+      ok(`${file}: at 23:30 the sky is dark`, night[0] + night[1] + night[2] < 150 && night[2] < skyPx[2] - 60, { night, skyPx });
+      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: 0 })); await p.waitForTimeout(400);
+      const clear = await pxAt(.9);
+      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: 1 })); await p.waitForTimeout(400);
+      const thick = await pxAt(.9);
+      ok(`${file}: thick fog turns the ground towards the haze`, Math.abs(thick[0] - 205) + Math.abs(thick[1] - 219) < Math.abs(clear[0] - 205) + Math.abs(clear[1] - 219), { clear, thick });
+      // moving shadows: the same ground at 9:00 and 16:00 is shaded from different sides; switching the sun shading off changes it too
+      const pitch0 = await p.evaluate(() => FLY.state.pitch); await p.evaluate(() => { FLY.state.pitch = .5; FLY.apply(); FLY.setEnv({ tod: 9, fog: 0, sun: 1, shadows: true }); }); await p.waitForTimeout(400);
+      const sample = async () => { const o = []; for (const f of [.55, .7, .85]) o.push(...await pxAt(f)); return o; };
+      const am = await sample();
+      await p.evaluate(() => FLY.setEnv({ tod: 16, shadows: true })); await p.waitForTimeout(400);
+      const pm = await sample();
+      await p.evaluate(() => FLY.setEnv({ tod: 16, shadows: false })); await p.waitForTimeout(400);
+      const off = await sample();
+      const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
+      ok(`${file}: the ground is shaded differently in the morning and the afternoon`, diff(am, pm) > 30, { am, pm });
+      ok(`${file}: the sun shading can be switched off`, diff(pm, off) > 15, { pm, off });
+      // shadows from buildings: the house goes into the shadow map and switching it off changes the picture
+      await p.evaluate(() => { FLY.setEnv({ tod: 17.5, fog: 0, shadows: true, objShadows: true }); }); await p.waitForTimeout(500);
+      const osOn = await p.evaluate(() => FLY.objStats()), shOn = await p.screenshot();
+      await p.evaluate(() => FLY.setEnv({ objShadows: false })); await p.waitForTimeout(500);
+      const shOff = await p.screenshot();
+      ok(`${file}: the house is in the shadow map (a few metres tall)`, osOn.n > 5 && osOn.max >= 3, osOn);
+      ok(`${file}: buildings' shadows show on the ground and can be switched off`, Buffer.compare(shOn, shOff) !== 0);
+      await p.evaluate(() => FLY.setEnv({ objShadows: true }));
+      await p.evaluate(p0 => { FLY.state.pitch = p0; FLY.apply(); FLY.setEnv({ tod: 12.5, fog: .35, shadows: true }); }, pitch0); await p.waitForTimeout(300);
+      // the eye 30 m from the house and 4 m up, looking at it
+      await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
+      await p.waitForTimeout(500);
+      const eye = await p.evaluate(() => { const F = FLY.state, d = [-Math.cos(F.pitch) * Math.sin(F.yaw), -Math.sin(F.pitch), -Math.cos(F.pitch) * Math.cos(F.yaw)]; return { ok: Math.abs(v3.x - (F.x + 2 * d[0])) < 1e-9 && Math.abs(v3.oy - (F.y + 2 * d[1])) < 1e-9 }; });
+      ok(`${file}: the orbit camera's numbers are the eye's, seen from 2 units behind`, eye.ok, eye);
+      const hit = await p.evaluate(() => { const r = glc.getBoundingClientRect(), g = pick({ clientX: r.left + r.width / 2, clientY: r.top + r.height * .7 }); const F = FLY.state; return g && Math.hypot(g[0] / (N - 1) - F.x, g[1] / (N - 1) - F.z) * mapM(); });
+      ok(`${file}: picking works close to the eye (ground a few metres ahead)`, hit !== null && hit > 2 && hit < 200, hit);
+      // looking and moving with the right button and W
+      const box = await p.evaluate(() => { const r = glc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
+      await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
+      ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
+      await p.keyboard.down('w'); await p.waitForTimeout(1500); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
+      const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
+      ok(`${file}: right button + W flies forward`, Math.hypot(y1.x - y0.x, y1.z - y0.z) * await p.evaluate(() => mapM()) > 5, [y0, y1]);
+      // back in front of the house: click it, then drag the red arrow
+      await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); }); await p.waitForTimeout(500);
+      const at = await p.evaluate(() => { const b = features.buildings[0], r = glc.getBoundingClientRect(), W = r.width, Ht = r.height, aspect = W / Ht, m = mapM(); const y = surfaceY(getH(b.u * (N - 1), b.v * (N - 1))) - v3.oy, x = b.u - v3.x, z = b.v - v3.z, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
+        const x1 = cy * x - sy * z, z1 = sy * x + cy * z, y2 = cp * y - sp * z1, d = 2 - (sp * y + cp * z1); return [(x1 * 2.6 * v3.zoom / Math.max(aspect, 1) / d + 1) * W / 2 + r.left, (1 - y2 * 2.6 * v3.zoom * Math.min(aspect, 1) / d) * Ht / 2 + r.top]; });
+      await p.mouse.click(at[0], at[1]); await p.waitForTimeout(400);
+      ok(`${file}: clicking a building from the fly camera selects it`, await p.evaluate(() => !!sel && sel.type === 'buildings'));
+      const red = await p.evaluate(() => { const c = document.getElementById('gizmo3d'), g = c.getContext('2d'), W = c.width, Hh = c.height, d = g.getImageData(0, 0, W, Hh).data, pts = []; for (let y = 0; y < Hh; y += 2) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4; if (d[i] > 200 && d[i + 1] < 110 && d[i + 2] < 110 && d[i + 3] > 200) pts.push([x, y]); } const r = c.getBoundingClientRect(); if (!pts.length) return null; pts.sort((a, b) => a[0] - b[0]); const a = pts[0], z = pts[pts.length - 1]; return { a: [r.left + a[0] * r.width / W, r.top + a[1] * r.height / Hh], z: [r.left + z[0] * r.width / W, r.top + z[1] * r.height / Hh] }; });
+      ok(`${file}: the gizmo shows beside the building`, !!red, red);
+      if (red) {
+        const u0 = await p.evaluate(() => [features.buildings[0].u, features.buildings[0].v, mapM()]), mid = [(red.a[0] + red.z[0]) / 2, (red.a[1] + red.z[1]) / 2];
+        await p.mouse.move(mid[0], mid[1]); await p.mouse.down(); await p.mouse.move(mid[0] + 60, mid[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(400);
+        const u1 = await p.evaluate(() => [features.buildings[0].u, features.buildings[0].v]), dx = (u1[0] - u0[0]) * u0[2], dz = (u1[1] - u0[1]) * u0[2];
+        ok(`${file}: dragging the red arrow moves the building along X only`, Math.abs(dx) > 2 && Math.abs(dz) < .05, { dx, dz });
+      }
+      await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+      const back = await p.evaluate(() => ({ on: FLY.on(), x: v3.x, z: v3.z, oy: v3.oy, yaw: v3.yaw, pitch: v3.pitch, zoom: v3.zoom }));
+      ok(`${file}: Escape leaves the fly camera and puts the orbit camera back`, !back.on && ['x', 'z', 'oy', 'yaw', 'pitch', 'zoom'].every(k => Math.abs(back[k] - orbit[k]) < 1e-9), { back, orbit });
+      ok(`${file}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
   },
   async 'terrain multi-pick, snapping and lining up'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
@@ -970,6 +1198,16 @@ const suites = {
     ok('3D view: wheel zooms toward the cursor', z[2] > 1 && z[0] > .5, z);
     await p.keyboard.press('f'); await p.waitForTimeout(200);
     ok('3D view: F frames the map', JSON.stringify(await g()) === JSON.stringify([.5, .5, 1]));
+    // the gizmo's overlay canvas sits on top of the 3D view: an opaque background on it hid the whole terrain
+    {const pix = await p.evaluate(() => { const g = document.getElementById('gizmo3d'), l = document.getElementById('lines3d'); return [g, l].map(e => e ? getComputedStyle(e).backgroundColor : 'missing'); });
+      ok('3D view: the overlay canvases are transparent (the terrain shows through)', pix.every(c => c === 'rgba(0, 0, 0, 0)'), pix);
+    }
+    // a dam waits for its height after it is drawn; undoing it in that moment used to leave the page stuck in that step, so no tool could draw
+    {const r = await p.evaluate(() => { pushUndo(); const w = { kind: 'dam', style: 'gravity', depth: 20, height: 3, pts: [[.3, .3], [.6, .6]] }; features.walls.push(w); sel = { type: 'walls', o: w }; damStart(w);
+        const waiting = !!damSet; return { waiting, n: features.walls.length }; });
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+      const q = await p.evaluate(() => ({ n: features.walls.length, live: !!damLive(), set: !!damSet }));
+      ok('undo of a dam that is still being set ends that step (tools can draw again)', r.waiting && r.n === 1 && q.n === 0 && !q.live && !q.set, { r, q }); }
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
@@ -1026,6 +1264,25 @@ const suites = {
     await p.close();
   },
 
+  async 'terrain viewport camera list'(b) {
+    for (const f of ['er2.html', 'ohd.html']) {
+      const p = await page(b, f, { w: 1500, h: 900, wait: 2000 });
+      const st = () => p.evaluate(() => [VP.state.layout, v3.ortho, +v3.yaw.toFixed(2), +v3.pitch.toFixed(2), document.querySelector('#vpBar select').value]);
+      ok(f + ' one list with Perspective, Top, Front, Back, Left, Right', await p.evaluate(() => [...document.querySelector('#vpBar select').options].map(o => o.value).join() === 'persp,top,front,back,left,right'));
+      await p.selectOption('#vpBar select >> nth=0', 'top'); await p.waitForTimeout(200);
+      ok(f + ' Top shows the 2D map only', (await st())[0] === 'top');
+      for (const [k, yaw] of [['front', 0], ['back', Math.PI], ['left', -Math.PI / 2], ['right', Math.PI / 2]]) {
+        await p.selectOption('#vpBar select >> nth=0', k); await p.waitForTimeout(250);
+        const r = await st(); ok(f + ' ' + k + ' is a flat view from that side', r[0] === 'front' && r[1] === 1 && Math.abs(r[2] - yaw) < .01 && r[3] === 0 && r[4] === k, r);
+      }
+      await p.selectOption('#vpBar select >> nth=0', 'persp'); await p.waitForTimeout(250);
+      const r = await st(); ok(f + ' Perspective goes back to the 3D view', r[0] === '3d' && r[1] === 0 && r[4] === 'persp', r);
+      ok(f + ' widget sits in line with the panel tab strip', await p.evaluate(() => { const w = document.getElementById('vpBar').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return w.bottom <= m.top + 2 && w.top >= m.top - 32 && w.right <= m.right; }));
+      ok(f + ' no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
+
   async 'maker viewport widget and view modes'(b) {
     const p = await page(b, 'maker.html', { w: 1500, h: 900, wait: 2000 });
     const px = async () => p.evaluate(() => { const c = $('big'), g = document.createElement('canvas'); g.width = 60; g.height = 40; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 60, 40); return Array.from(x.getImageData(0, 0, 60, 40).data).join(','); });
@@ -1036,6 +1293,12 @@ const suites = {
     ok('collision colours: walls have collision, a light or marker does not', await p.evaluate(() => pieceCollides({ kind: 'wall', len: 4, depth: .3, height: 3 }) && !pieceCollides({ kind: 'light' }) && !pieceCollides({ kind: 'prop', len: .3, depth: .3, height: .3 })));
     await p.selectOption('#vpCam', 'top'); await p.waitForTimeout(200);
     ok('Top looks straight down', await p.evaluate(() => Math.abs(view.pitch - 1.5707) < .01));
+    for (const [k, yaw, pitch] of [['front', 0, 0], ['back', Math.PI, 0], ['left', Math.PI / 2, 0], ['right', -Math.PI / 2, 0]]) {
+      await p.selectOption('#vpCam', k); await p.waitForTimeout(150);
+      ok(`${k} view turns the camera to its side`, await p.evaluate(([y, pt]) => Math.abs(view.yaw - y) < .01 && Math.abs(view.pitch - pt) < .01, [yaw, pitch]));
+    }
+    ok('every toolbar button, Fly camera included, is inside the viewport', await p.evaluate(() => { const s = $('stage').getBoundingClientRect(); return [...document.querySelectorAll('#vtb button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || r.right <= s.right + 1; }); }));
+    ok('widget sits in line with the panel tab strip, not down in the viewport', await p.evaluate(() => { const w = $('vpw').getBoundingClientRect(), s = $('stage').getBoundingClientRect(); return w.bottom <= s.top + 2 && w.top >= s.top - 32 && w.right <= s.right; }));
     await p.keyboard.press('Alt+1'); await p.waitForTimeout(200);
     ok('Alt+1 goes back to perspective', await p.evaluate(() => view.pitch < 1.46 && $('vpCam').value === 'persp'));
     await p.keyboard.press('Alt+j'); await p.waitForTimeout(100);

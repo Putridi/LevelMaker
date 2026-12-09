@@ -22,6 +22,7 @@ label.tick{grid-template-columns:20px 1fr}
 #vtb button,#vtb select{background:transparent;color:#d8d8d8;border:1px solid transparent;border-radius:3px;padding:3px 8px;font-size:12px;width:auto}
 #vtb button:hover{background:#333}#vtb select{background:#1d1d1d;border-color:#333}
 #vtb button.on{background:#0070e0;border-color:#0070e0;color:#fff}
+#vtb .g{flex-wrap:wrap;max-width:100%;box-sizing:border-box}   /* a long group wraps inside the panel instead of running off its edge */
 #vtb input[type=range]{width:90px}
 #ctx{position:fixed;display:none;z-index:70;background:#1d2227;border:1px solid #3a444f;border-radius:6px;padding:4px;min-width:260px;box-shadow:0 8px 24px #000a}
 #ctx button{display:flex;justify-content:space-between;width:100%;gap:16px;background:none;border:0;color:#dde;padding:5px 10px;font-size:12px;text-align:left;border-radius:4px}
@@ -92,10 +93,30 @@ label.tick{grid-template-columns:20px 1fr}
 #prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
 #prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
 #ptb .g.prOff{display:none!important}
-#vpw{position:absolute;top:44px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;background:#1b2128e6;border:1px solid #333b44;border-radius:6px;padding:3px 4px;font-size:12px}
-#vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:3px 7px;font-size:12px;cursor:pointer}
+#vpw{position:absolute;top:-25px;right:34px;z-index:6;display:flex;gap:4px;align-items:center;font-size:12px}   /* in the line of the panel's tab strip */
+#vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:0 7px;height:22px;font-size:12px;cursor:pointer}
 #vpw button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
+#vpw #vpCam{min-width:108px}
 #vpw .lbl{color:#8a97a4;padding:0 2px}
+/* modular kit: content browser along the bottom of the viewport */
+#kitDock{position:absolute;left:8px;right:8px;bottom:8px;z-index:7;height:178px;display:flex;flex-direction:column;background:#161b21f2;border:1px solid #333b44;border-radius:6px;font-size:12px;color:#cfd6dd}
+#kitDock.min{height:auto}#kitDock.min .kdBody{display:none}
+#kitDock .kdHead{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 6px;border-bottom:1px solid #2a323b}
+#kitDock .kdHead b{margin-right:4px}#kitDock.min .kdHead{border-bottom:0}
+#kitDock button{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:3px 8px;font-size:12px;cursor:pointer}
+#kitDock button:hover{border-color:#26a0ff}#kitDock button:disabled{opacity:.4;cursor:default}
+#kitDock .sp{flex:1}
+#kitDock .kdBody{flex:1;min-height:0;display:flex}
+#kdTree{width:150px;overflow:auto;border-right:1px solid #2a323b;padding:4px}
+#kdTree div{padding:2px 6px;border-radius:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kdTree div:hover{background:#222a33}#kdTree div.on{background:#1f4f86;color:#fff}#kdTree div.drop{outline:1px dashed #26a0ff}
+#kdTiles{flex:1;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;padding:6px}
+#kdTiles .tile{width:104px;cursor:grab;border:1px solid #2f3842;border-radius:4px;background:#1b2128;padding:3px}
+#kdTiles .tile:hover{border-color:#26a0ff}
+#kdTiles .tile canvas{width:100%;height:64px;display:block;background:radial-gradient(#242a30,#13161a);border-radius:3px}
+#kdTiles .tile span{display:block;text-align:center;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+#kdTiles .none{color:#8a97a4;padding:10px}
+#stage.kitDrop{outline:2px dashed #26a0ff;outline-offset:-3px}
 body.vpMax #stage{position:fixed!important;inset:0!important;z-index:50!important;width:auto!important;height:auto!important;background:#0f1317}
 #vpLegend{position:absolute;left:8px;bottom:30px;z-index:6;background:#1b2128e6;border:1px solid #333b44;border-radius:6px;padding:4px 8px;font-size:12px;color:#cdd;display:none}
 #vpLegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}
@@ -411,7 +432,15 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div class="g"><button id="phBtn" title="Physics: bring the building down. Press again to freeze it where it is and keep it">Physics</button></div>
 <div class="g"><button id="figBtn" title="Show a 1.7 m person to check scale (drag it to move it)">1.7 m person</button><button id="trailBtn" title="Show the painted trail">Trail</button><button id="shotBtn" title="Save the 3D view as a PNG picture">Screenshot</button><button id="turnBtn" title="Record a 6 second turntable video (WebM) of the building">Turntable</button><button id="draftBtn" class="on" title="Draw big scenes at lower resolution while you orbit, zoom or move, then sharpen when you stop">Fast orbit</button><button id="walkBtn" title="First person: walk, run, jump, crouch and go prone to feel the scale (WASD, mouse, Shift, Ctrl, Z, Space)">Walk</button><select id="walkPre" title="Walk preset: eye height and speeds, to judge scale for your game"><option value="0">Walk: default</option><option value="1">Tactical (slower, 1.7 m)</option><option value="2">Arcade (fast)</option><option value="3">Child (1.3 m)</option></select><button id="flyBtn" title="Free camera: hold right mouse and use WASD, like the Unreal viewport">Fly camera</button><button id="frame" title="Reset the view">Reset view</button></div>
 <div class="g" id="brushG"><span>Brush</span><input type="range" id="brush" min="1" max="9" step=".5" value="3.5"><label><input type="checkbox" id="erase"> Erase</label></div>
-</div><div id="vpw" title="Viewport: camera angle, view mode and full screen"><span class="lbl">View</span><select id="vpCam" title="Camera angle (Alt+1 Perspective, Alt+2 Top, Alt+3 Front, Alt+4 Side)"><option value="persp">Perspective</option><option value="top">Top</option><option value="front">Front</option><option value="back">Back</option><option value="left">Left</option><option value="right">Right</option></select><select id="vpMode" title="View mode (Alt+G Lit, Alt+H Unlit, Alt+J Wireframe, Alt+K Clay, Alt+C Collision)"><option value="lit">Lit</option><option value="unlit">Unlit</option><option value="wire">Wireframe</option><option value="clay">Clay</option><option value="collision">Collision</option></select><button id="vpMax" title="Full screen viewport (F11, Esc to leave)">⛶</button></div><div id="vpLegend"><i style="background:#4f9de0"></i>has collision in the export<i style="background:#4a4d50"></i>no collision (small props, debris, lights)</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div></div>
+</div><div id="vpw" title="Viewport: camera angle, view mode and full screen"><span class="lbl">View</span><select id="vpCam" title="Camera angle (Alt+1 Perspective, Alt+2 Top, Alt+3 Front, Alt+4 Side)"><option value="persp">Perspective</option><option value="top">Top</option><option value="front">Front</option><option value="back">Back</option><option value="left">Left</option><option value="right">Right</option></select><select id="vpMode" title="View mode (Alt+G Lit, Alt+H Unlit, Alt+J Wireframe, Alt+K Clay, Alt+C Collision)"><option value="lit">Lit</option><option value="unlit">Unlit</option><option value="wire">Wireframe</option><option value="clay">Clay</option><option value="collision">Collision</option></select><button id="vpMax" title="Full screen viewport (F11, Esc to leave)">⛶</button></div><div id="vpLegend"><i style="background:#4f9de0"></i>has collision in the export<i style="background:#4a4d50"></i>no collision (small props, debris, lights)</div><div id="ctx"></div><div id="hint">Left drag turns · middle drag pans · wheel zooms to the cursor · hold right mouse and press W A S D to fly · F frames the building</div>
+<div id="kitDock" style="display:none"><div class="kdHead"><b>Content browser</b>
+<button id="kdSave" title="Save everything in the assembly (or only the selected pieces) as a prefab you can drag in again">Save as prefab…</button>
+<button id="kdFolder" title="Make a folder for your prefabs">New folder</button>
+<button id="kdGrp" title="Make the selected pieces move as one (Ctrl+G)">Group</button><button id="kdUngrp" title="Split a group back into pieces (Ctrl+Shift+G)">Ungroup</button>
+<button id="kdTurn" title="Turn the selection a quarter turn">Turn 90°</button><button id="kdUp" title="Raise the selection by one storey">Up a storey</button><button id="kdDown" title="Lower the selection by one storey">Down</button>
+<button id="kdClear" title="Remove everything from the assembly">Clear</button>
+<span class="sp"></span><button id="kdExp" title="Export the selected prefab or part, or the whole assembly, as FBX">Export…</button><button id="kdMin" title="Show or hide this panel">▾</button></div>
+<div class="kdBody"><div id="kdTree"></div><div id="kdTiles"></div></div></div></div>
 </div>
 <script>
 /* Dockable panels, in the manner of a game engine editor.
@@ -3594,9 +3623,26 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
       for(const b of bodies){if(b.gone||b.tool||b.sub&&false||b.kind==='rebar'||!b.bb||b.bb[2]<.45)continue;if(b.static||!b.asleep)continue;cand.push(b)}
-      for(const b of cand){const x0=b.bb[0]+.02,y0=b.bb[1]+.02,x1=b.bb[3]-.02,y1=b.bb[4]-.02,lo=b.bb[2]-.3;let sup=false;
-        for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
-        if(!sup){b.asleep=false;b.sleep=0}}}
+      // a chunk's bounding box is loose (a whole upper block spans the hole under it), so chunks are judged by their member boxes
+      const mboxes=c=>{if(c.mbT===sim.swT)return c.mb;const L=[],R=c.R;for(const e of c.mem){const M=mm(R,e.R),o=add(c.pos,mv(R,e.cr)),h=e.b.h,ex=Math.abs(M[0])*h[0]+Math.abs(M[1])*h[1]+Math.abs(M[2])*h[2],ey=Math.abs(M[3])*h[0]+Math.abs(M[4])*h[1]+Math.abs(M[5])*h[2],ez=Math.abs(M[6])*h[0]+Math.abs(M[7])*h[1]+Math.abs(M[8])*h[2];L.push([o[0]-ex,o[1]-ey,o[2]-ez,o[0]+ex,o[1]+ey,o[2]+ez])}c.mb=L;c.mbT=sim.swT;return L};
+      const held=(q0,self)=>{const x0=q0[0]+.02,y0=q0[1]+.02,x1=q0[3]-.02,y1=q0[4]-.02,lo=q0[2]-.3;
+        for(const c of bodies){if(c===self||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>q0[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;
+          if(!(c.sub&&c.mem&&c.mem.length&&!c.static))return true;
+          for(const m of mboxes(c)){if(m[2]>q0[2]+.1||m[5]<lo||m[0]>x1||m[3]<x0||m[1]>y1||m[4]<y0)continue;return true}}
+        return false};
+      for(const b of cand){let sup;
+        if(b.sub&&b.mem&&b.mem.length){const mb=mboxes(b);let low=1e9;for(const m of mb)if(m[2]<low)low=m[2];sup=low<.45;if(!sup)for(const m of mb){if(m[2]>low+.6)continue;if(held(m,b)){sup=true;break}}}
+        else sup=held(b.bb,b);
+        if(!sup){b.asleep=false;b.sleep=0}}
+      // a big chunk that stands on only a small part of its underside, with its weight out beyond it (what held the other end has gone),
+      // would tip and slide off. Chunks that sit still, awake or asleep, are checked: the centre of mass must be over what holds them up
+      for(const C of bodies){if(C.gone||C.tool||C.static||!C.sub||!C.mem||C.mem.length<2||C.hinged||(C.tipN||0)>=5||sim.t-(C.tipT||-9)<1.2)continue;
+        if(len(C.v)+len(C.w)>.5)continue;const mb=mboxes(C);let low=1e9;for(const m of mb)if(m[2]<low)low=m[2];if(low<.45)continue;
+        let a0=1e9,b0=1e9,a1=-1e9,b1=-1e9,n=0;
+        for(const m of mb){if(m[2]>low+1.2)continue;if(held(m,C)){n++;a0=Math.min(a0,m[0]);b0=Math.min(b0,m[1]);a1=Math.max(a1,m[3]);b1=Math.max(b1,m[4])}}
+        if(!n)continue;const g=.35;
+        if(C.pos[0]<a0-g||C.pos[0]>a1+g||C.pos[1]<b0-g||C.pos[1]>b1+g){C.tipN=(C.tipN||0)+1;C.tipT=sim.t;C.asleep=false;C.sleep=0;
+          const dx=C.pos[0]-(a0+a1)/2,dy=C.pos[1]-(b0+b1)/2,l=Math.hypot(dx,dy)||1;C.v=[C.v[0]+dx/l*.9,C.v[1]+dy/l*.9,C.v[2]];wakeNear(C)}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
       if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small&&sim.t-(b.tc??-9)<.15);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
@@ -3743,7 +3789,7 @@ function glFrame(item,pj,view,W,H,fg){
     const F=view.fly,fov=F.fov||1.2,Fl=(H/2)/Math.tan(fov/2),cyw=Math.cos(F.yaw),syw=Math.sin(F.yaw),cpt=Math.cos(F.pitch),spt=Math.sin(F.pitch),f=[cpt*cyw,cpt*syw,spt],r=[syw,-cyw,0],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
     U.mode=1;U.fp=[F.x,F.y,F.z];U.fr=r;U.fu=u;U.ff=f;U.fP=[Fl,.06,2500];
     C={w:W,h:H,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,SS:1,k:1,fly:true,gl:true,
-      hz:H/2+Math.tan(F.pitch)*Fl}
+      hz:H/2+Math.tan(F.pitch)*Fl,cam:{p:[F.x,F.y,F.z],f,r,u,Fl,hw:W/2,hh:H/2}}
   }
   const lights=!PHY.on&&item.P&&item.P.interior&&$('cLight').checked&&$('cLightRow').style.display!=='none'&&item.lights?item.lights:[];
   const setU=(pr,pass)=>{const u=pr.u;gl.uniform1i(u.uMode,U.mode);gl.uniform2f(u.uSz,W,H);
@@ -3893,7 +3939,7 @@ function rasterFly(item,pj,view,W,H,dpr){
     if(pl.fk===key)pc=pl.fp;else{let col=vmCol(pl,item,lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
     if(P)for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi);
     else for(let k=1;k<n-1;k++)triS(SX[0],SY[0],SZ[0],SX[k],SY[k],SZ[k],SX[k+1],SY[k+1],SZ[k+1],pc,0,pl.pi)}
-  return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
+  return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true,cam:{p:[F.x,F.y,F.z],f,r,u,Fl,hw:w/2,hh:h/2}};
 }
 // a brush splat that follows the surfaces: every pixel whose 3D position is inside the sphere gets tinted
 function splat(buf,C,d,col,al){if(C.fly)return;
@@ -3934,13 +3980,19 @@ function drawParts(buf,C,L){if(C.fly||!L||!L.length)return;const zb=C.zb,W=C.w,H
 function pmix(c,cr,cg,cb,al,add){const A=c>>>24;let r=c&255,g=(c>>8)&255,b=(c>>16)&255;
   if(A===255){if(add){r=Math.min(255,r+cr*al);g=Math.min(255,g+cg*al);b=Math.min(255,b+cb*al)}else{r+=(cr-r)*al;g+=(cg-g)*al;b+=(cb-b)*al}return(255<<24)|(b<<16)|(g<<8)|r}
   const ad=A/255,ao=al+ad*(1-al);if(ao<=0)return c;const k=ad*(1-al);r=(cr*al+r*k)/ao;g=(cg*al+g*k)/ao;b=(cb*al+b*k)/ao;return(((ao*255)|0)<<24)|(b<<16)|(g<<8)|r}
-const scr=(C,p)=>{const xr=p[0]*C.cy+p[1]*C.sy,yw=-p[0]*C.sy+p[1]*C.cy;return[(C.ox+xr*C.sc)*C.k,(C.oy-(p[2]*C.cp+yw*C.sp)*C.sc)*C.k]};
+const scr=(C,p)=>{if(C.fly){const m=C.cam,dx=p[0]-m.p[0],dy=p[1]-m.p[1],dz=p[2]-m.p[2],z=dx*m.f[0]+dy*m.f[1]+dz*m.f[2];if(z<.05)return null;return[(m.hw+(dx*m.r[0]+dy*m.r[1])/z*m.Fl)*C.k,(m.hh-(dx*m.u[0]+dy*m.u[1]+dz*m.u[2])/z*m.Fl)*C.k]}
+  const xr=p[0]*C.cy+p[1]*C.sy,yw=-p[0]*C.sy+p[1]*C.cy;return[(C.ox+xr*C.sc)*C.k,(C.oy-(p[2]*C.cp+yw*C.sp)*C.sc)*C.k]};
 function gizmoGeom(item,C){
   const ix=[...item.sel];if(!ix.length)return null;let c=[0,0,0];for(const i of ix){const p=item.pieces[i];c[0]+=p.x;c[1]+=p.y;c[2]+=p.z+p.height/2}c=c.map(v=>v/ix.length);
   const yaw0=gLocal&&ix.length?item.pieces[ix[0]].yaw:0,co=Math.cos(yaw0),si=Math.sin(yaw0),ax=[[co,si,0],[-si,co,0],[0,0,1]];
-  const Lm=90*(window.devicePixelRatio>1?2:1)/(C.sc*C.k),P0=scr(C,c);
-  return{c,P0,Lm,yaw0,axes:ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
-    ring:Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]))}}
+  const px90=90*(window.devicePixelRatio>1?2:1);let Lm=px90/(C.sc*C.k);
+  // in the fly camera a metre covers fewer pixels the further away it is, so the arrows are sized by the distance to them
+  if(C.fly){const m=C.cam,z=(c[0]-m.p[0])*m.f[0]+(c[1]-m.p[1])*m.f[1]+(c[2]-m.p[2])*m.f[2];if(z<.3)return null;Lm=px90*z/(m.Fl*C.k)}
+  const P0=scr(C,c);if(!P0)return null;
+  const axes=ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
+    ring=Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]));
+  if(axes.some(a=>!a.p1)||ring.some(q=>!q))return null;
+  return{c,P0,Lm,yaw0,axes,ring}}
 /* a 1.7 m person to judge scale: orange so it stands out, never exported */
 const FIG=1e6;let showFig=false;
 function figOf(it){if(!it.fig){let x1=-1e9,y1=-1e9,x0=1e9;for(const p of it.pieces){x1=Math.max(x1,p.x+p.len/2);y1=Math.max(y1,p.y+p.depth/2);x0=Math.min(x0,p.x-p.len/2)}it.fig={x:Number.isFinite(x0)?(x0+x1)/2:0,y:(Number.isFinite(y1)?y1:3)+1.4}}return it.fig}
@@ -4007,10 +4059,10 @@ function draw(canvas,item,view){
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
   if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
-  if(isBig&&!view.fly&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')){const gz=gizmoGeom(item,C);item.gz=gz;g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
+  if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')&&!PHY.on){const gz=gizmoGeom(item,C);item.gz=gz;if(gz){g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
     else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}
-    g.fillStyle='#fff';g.beginPath();g.arc(gz.P0[0],gz.P0[1],4*dpr,0,6.2832);g.fill()}
+    g.fillStyle='#fff';g.beginPath();g.arc(gz.P0[0],gz.P0[1],4*dpr,0,6.2832);g.fill()}}
 }
 
 /* ----- state, controls, gallery ----- */
@@ -4032,6 +4084,20 @@ const ovr={};let gBase=null,gCount=0,skipBase=false;
 const condOf=v=>v===0?'intact':v<=55?'damaged':'ruin';
 function perItem(){const it=items[selected];return items.length>1&&$('kind').value==='building'&&it&&it.seed!==undefined&&!it.custom}
 function syncCond(){if(!perItem())return;const it=items[selected];$('detail').value=it.P.detail;$('clevel').value=it.P.level!==undefined?it.P.level:0;clevSync()}
+/* ----- modular kit builder: the assembly you put together by hand, and the prefab library (state; the browser and drag-and-drop are further down) ----- */
+const KIT={pieces:null,undo:[],redo:[],undoL:[],redoL:[],gid:1,folder:'@parts',min:false,n:0,asmName:'',lib:null,was:false};
+const KA_KEY='studioKitAsm',KL_KEY='studioKitLib';
+(function(){try{const a=JSON.parse(localStorage.getItem(KA_KEY)||'null');if(a&&Array.isArray(a.pieces)){KIT.pieces=a.pieces;KIT.asmName=a.name||''}}catch(e){}
+  try{const l=JSON.parse(localStorage.getItem(KL_KEY)||'null');KIT.lib=l&&l.items?l:{items:{},folders:[]}}catch(e){KIT.lib={items:{},folders:[]}}
+  KIT.gid=1+Math.max(0,...(KIT.pieces||[]).map(q=>q.g||0))})();
+let kitSaveT=0;
+function kitStore(){clearTimeout(kitSaveT);kitSaveT=setTimeout(()=>{try{localStorage.setItem(KA_KEY,JSON.stringify({pieces:KIT.pieces||[],name:KIT.asmName}))}catch(e){}},300)}
+function kitLibStore(){try{localStorage.setItem(KL_KEY,JSON.stringify(KIT.lib))}catch(e){toast('The library is full: delete some prefabs or export them first')}}
+// called when an item is edited: the assembly lives outside the item list (which is rebuilt from the settings), so it is copied back here
+function kitSync(it){KIT.pieces=it.pieces;KIT.undo=it.undo||[];KIT.redo=it.redo||[];KIT.undoL=it.undoL||[];KIT.redoL=it.redoL||[];kitStore()}
+function kitAsmItem(P){const L=String(P.style).replace(/^./,c=>c.toUpperCase()),ps=KIT.pieces||(KIT.pieces=[]);
+  const it={pieces:ps,name:KIT.asmName||`KIT_${L}_Assembly`,kitAsm:true,seed:0,sel:new Set(),undo:KIT.undo,redo:KIT.redo,undoL:KIT.undoL,redoL:KIT.redoL,custom:true,
+    info:{style:P.style,shape:'kit',floors:1,width:4,depth:4,height:3,volumes:1,pieces:ps.length,colour:'#9a9588'}};return it}
 function build(){
   if(typeof PHY!=='undefined'&&PHY.on)phStop(false);   // changing what is being made ends physics mode
   const P=read();try{localStorage.setItem('studioMaker',JSON.stringify(P))}catch(e){}
@@ -4039,9 +4105,10 @@ function build(){
   items=[];
   const PG=P,multi=P.kind==='building'&&P.count>1;
   if(!multi){gBase=null;for(const k in ovr)delete ovr[k]}else if(!skipBase&&(!gBase||gCount!==P.count)){gBase={detail:P.detail,level:P.level};gCount=P.count}
-  if(P.kind==='kit')items=makeKit(P,P.seed*1000+13);
+  if(P.kind==='kit'){items=makeKit(P,P.seed*1000+13);items.unshift(kitAsmItem(P));if(!KIT.was)selected=0}
   else if(P.kind==='custom'||P.kind==='interior'){const pl=cusPlan(),b=makeCustom(pl);items.push({...b,seed:0,P:{...P,style:pl.style,interior:true,custom:true},sel:new Set(),undo:[],redo:[],name:'SM_'+(pl.name||(P.kind==='interior'?'Interior':'Custom')).replace(/[^A-Za-z0-9_]/g,'_')})}
   else for(let i=0;i<P.count;i++){const sd=PG.seed*1000+i*7919+13,P0=PG,ov=multi&&gBase?ovr[sd]:null,lv=multi&&gBase?(ov&&ov.level!==undefined?ov.level:gBase.level):P0.level,P={...P0,detail:multi&&gBase?(ov&&ov.detail!==undefined?ov.detail:gBase.detail):P0.detail,level:lv,condition:multi&&gBase?condOf(lv):P0.condition},nm=`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`,key=dkey(P,sd),bl=dmg[key];const b=makeBuilding(bl&&bl.length?{...P,blasts:bl}:P,sd);items.push({...b,seed:sd,P,key,sel:new Set(),undo:[],redo:[],name:`SM_${STYLES[P.style].label.replace(/ /g,'')}${P.downtown?'Tower':''}${P.condition!=='intact'?'_'+P.condition:''}_${String(i+1).padStart(2,'0')}`})}
+  KIT.was=P.kind==='kit';if(KIT.ready)kitDockUI(KIT.was);
   // tick boxes: open window holes without glass, and open doorways without door leaves
   {const noG=$('noGlass').checked,noD=$('noDoors').checked;if(noG||noD)for(const it of items){if(!it.pieces)continue;it.pieces=it.pieces.filter(q=>!(noG&&q.kind==='glass')&&!(noD&&q.kind==='door'));if(it.info)it.info.pieces=it.pieces.length}}
   street=null;if(streetOn)makeStreet();
@@ -4134,14 +4201,19 @@ function enterFlyFromOrbit(){const it=items[selected];if(!it||view.fly||view.wal
   let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),dist=R*.95/clamp(o.zoom,.3,8);
   F.yaw=Math.atan2(d[1],d[0]);F.pitch=Math.asin(clamp(d[2],-1,1));F.x=c[0]-d[0]*dist;F.y=c[1]-d[1]*dist;F.z=c[2]-d[2]*dist;show();return true}
-$('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}show();return}
+$('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');ceilOff();show();return}
   const it=items[selected];if(!it)return;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),yaw=.9,pitch=-.55,f=[Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch)];
-  if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
+  if(tool==='paint')setTool('select');
   if(it.P&&it.P.interior&&$('cLightRow').style.display!==''&&false){}
-  if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
+  ceilOn();
   view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');if(!flyToldOnce){flyToldOnce=true;toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed. Press F to go back to the orbit view.')}show()};
 let flyCeil=false;const flyKeys={};
+// Fly and walk put a ceiling on the top deck while you are inside, which rebuilds the building from its plan. A building whose
+// pieces were moved by hand or kept after destruction must not be rebuilt, so it is left as it is.
+const handEdited=it=>!!(it&&(it.custom||it.intact))||PHY.on;   // PHY is declared further down; this runs only after it exists
+const ceilOn=()=>{if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked&&!handEdited(items[selected])){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}};
+const ceilOff=()=>{if(!flyCeil)return;flyCeil=false;if(handEdited(items[selected]))return;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))};
 /* ----- first-person walk mode: WASD, mouse look, Shift sprint, Ctrl crouch, Z prone, Space jump ----- */
 const WALK={on:false,keys:{},grid:null,pcs:null,cell:4,hud:null,lockSeen:false};
 const STANCE=[{h:1.8,eye:1.65,sp:3.2,run:5.6},{h:1.2,eye:1.05,sp:1.6,run:2.4},{h:.6,eye:.45,sp:.8,run:1.1}],WR=.3,WSTEP=.45;
@@ -4230,7 +4302,7 @@ function walkPickAt(e){const it=items[selected];walkPickSet(false);if(!it||!it.p
 addEventListener('keydown',e=>{if(!walkPick)return;if(e.key==='Escape'){walkPickSet(false);e.preventDefault()}else if(e.key==='Enter'){walkPickSet(false);walkEnter();e.preventDefault()}},true);
 function walkEnter(at){const it=items[selected];if(!it)return;if(view.walk){walkLeave();return}if(at&&at.type)at=null;
   if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
-  if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
+  ceilOn();
   const it2=items[selected];if(PHY.on)phStop(false);walkBuild(it2);const sp=at&&at.free?at:walkSpawn(it2);
   {// a destroyed scene can have rubble on the start point: take the nearest free spot instead
     const gz0=Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02;if(walkPush(sp.x,sp.y,gz0,STANCE[0].h)[2]){let ok=false;for(let r=.6;r<=8&&!ok;r+=.6)for(let a=0;a<12&&!ok;a++){const x=sp.x+Math.cos(a/12*6.283)*r,y=sp.y+Math.sin(a/12*6.283)*r,g=walkGround(x,y,gz0+.5);if(!walkPush(x,y,g+.02,STANCE[0].h)[2]){sp.x=x;sp.y=y;sp.z=g;ok=true}}}}
@@ -4238,7 +4310,7 @@ function walkEnter(at){const it=items[selected];if(!it)return;if(view.walk){walk
   const W={x:sp.x,y:sp.y,z:Math.max(sp.z,walkGround(sp.x,sp.y,sp.z+.1))+.02,yaw:sp.yaw,pitch:0,vz:0,air:true,stance:0,prone:false,eye:1.65};
   view={...view,fly:{x:W.x,y:W.y,z:W.z+W.eye,yaw:W.yaw,pitch:0,speed:3},walk:W};WALK.on=true;Studio.grabKeys&&Studio.grabKeys(true);$('walkBtn').classList.add('on');$('flyBtn').classList.remove('on');
   walkHud(true);big.requestPointerLock&&big.requestPointerLock();show()}
-function walkLeave(){if(document.pointerLockElement)document.exitPointerLock();view={yaw:-.75,pitch:.5,zoom:1};if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}walkCleanup();show()}
+function walkLeave(){if(document.pointerLockElement)document.exitPointerLock();view={yaw:-.75,pitch:.5,zoom:1};ceilOff();walkCleanup();show()}
 function walkCleanup(){WALK.on=false;Studio.grabKeys&&Studio.grabKeys(false);$('walkBtn').classList.remove('on');walkHud(false);for(const k in WALK.keys)delete WALK.keys[k]}
 function walkHud(on){if(!WALK.hud){const d=document.createElement('div');d.style.cssText='position:fixed;pointer-events:none;z-index:50;color:#fff;font:12px sans-serif;text-align:center;display:none';d.innerHTML='<div id="wkX" style="position:absolute;left:-8px;top:-10px;font-size:18px;text-shadow:0 0 3px #000">+</div><div id="wkT" style="position:absolute;left:-230px;width:460px;top:'+'0px;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px"></div>';document.body.append(d);WALK.hud=d}
   WALK.hud.style.display=on?'block':'none';if(on)walkHudPos()}
@@ -4294,10 +4366,12 @@ HIST.setTool(()=>CUS.open?({room:'Room',wall:'Wall',door:'Door',window:'Window',
 
 /* ----- editing pieces: selection, copy, paste, mirror, turn ----- */
 const cur=()=>{const it=streetOn?null:items[selected];if(!(it&&it.pieces&&it.info.style!=='street'))return null;if(!it.sel)it.sel=new Set();return it};   // every item has a selection set (kit and street items are made without one)
+const grpOf=(it,id)=>{const q=it.pieces[id];if(!q||!q.g)return[id];const o=[];for(let i=0;i<it.pieces.length;i++)if(it.pieces[i].g===q.g)o.push(i);return o};   // every piece of the group a piece belongs to (kit assemblies)
+const grpMap=(src,fn)=>{const m=new Map();return src.map(p=>{const q={...p};if(q.g){if(!m.has(q.g))m.set(q.g,KIT.gid++);q.g=m.get(q.g)}return fn?fn(q):q})};   // copies with fresh group ids
 const selIdx=it=>[...(it.sel||[])].sort((a,b)=>a-b);
 const snapJSON=it=>JSON.stringify(it.pieces);
 function selTouch(it){it.ver=(it.ver||0)+1;syncInsp();show()}
-function touch(it){it.ver=(it.ver||0)+1;it.proj=null;it.bx=null;it.cache=null;it.custom=true;it.info.pieces=it.pieces.length;if(it.thumb)draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1});syncInsp();show()}
+function touch(it){if(it.kitAsm)kitSync(it);it.ver=(it.ver||0)+1;it.proj=null;it.bx=null;it.cache=null;it.custom=true;it.info.pieces=it.pieces.length;if(it.thumb)draw(it.thumb,it,{yaw:-.75,pitch:.5,zoom:1});syncInsp();show()}
 function pushUndo(it){(it.undo||(it.undo=[])).push(snapJSON(it));const L=it.undoL||(it.undoL=[]);L.push(HIST.label());if(it.undo.length>80)it.undo.shift();if(L.length>it.undo.length)L.splice(0,L.length-it.undo.length);it.redo=[];it.redoL=[]}
 // labels line up with the newest steps; older steps (from before labels) read 'Edit'
 const histOf=(A,L)=>{A=A||[];L=L||[];return A.map((_,i)=>L[i-(A.length-L.length)]||{label:'Edit'})};
@@ -4307,12 +4381,12 @@ function redoEdit(){const it=cur();if(!it||!it.redo||!it.redo.length)return;(it.
 function centreOf(it,ix){const a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const i of ix){const p=it.pieces[i],c=[p.x,p.y,p.z+p.height/2];for(let k=0;k<3;k++){a[k]=Math.min(a[k],c[k]);b[k]=Math.max(b[k],c[k])}}return a.map((v,k)=>(v+b[k])/2)}
 function copySel(){const it=cur();if(!it)return;const ix=selIdx(it);if(!ix.length)return;clip=ix.map(i=>({...it.pieces[i]}));clipC=centreOf(it,ix)}
 function pasteAt(at){const it=cur();if(!it||!clip)return;mutate(it=>{const g=Math.max(gStep(),.5),dx=at?snapV(at.x,gStep())-clipC[0]:g,dy=at?snapV(at.y,gStep())-clipC[1]:g;it.sel=new Set();
-  for(const p of clip){it.pieces.push({...p,x:p.x+dx,y:p.y+dy});it.sel.add(it.pieces.length-1)}})}
+  for(const p of grpMap(clip)){it.pieces.push({...p,x:p.x+dx,y:p.y+dy});it.sel.add(it.pieces.length-1)}})}
 function dupSel(){const it=cur();if(!it||!it.sel.size)return;copySel();pasteAt(null)}
 function delSel(){mutate((it,ix)=>{const s=new Set(ix);it.pieces=it.pieces.filter((_,i)=>!s.has(i));it.sel=new Set()})}
 function mirror(axis,copy){mutate((it,ix)=>{if(!ix.length)return;let c;
   if(copy){const a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){const q=[p.x,p.y,p.z];for(let k=0;k<3;k++){a[k]=Math.min(a[k],q[k]);b[k]=Math.max(b[k],q[k])}}c=a.map((v,k)=>(v+b[k])/2)}else c=centreOf(it,ix);
-  const out=[];for(const i of ix){const p=copy?{...it.pieces[i]}:it.pieces[i];
+  const gm=new Map(),out=[];for(const i of ix){const p=copy?{...it.pieces[i]}:it.pieces[i];if(copy&&p.g){if(!gm.has(p.g))gm.set(p.g,KIT.gid++);p.g=gm.get(p.g)}
     if(axis==='x'){p.x=2*c[0]-p.x;p.yaw=Math.PI-p.yaw}else if(axis==='y'){p.y=2*c[1]-p.y;p.yaw=-p.yaw}else{p.z=2*c[2]-p.z-p.height}
     if(copy){it.pieces.push(p);out.push(it.pieces.length-1)}}
   if(copy)it.sel=new Set(out)})}
@@ -4325,7 +4399,7 @@ function selectNone(){const it=cur();if(!it)return;it.sel=new Set();selTouch(it)
 function selectSame(){const it=cur();if(!it||!it.sel.size)return;const f=it.pieces[[...it.sel][0]];it.sel=new Set();it.pieces.forEach((p,i)=>{if(p.shape===f.shape&&p.colour===f.colour&&(p.kind||'')===(f.kind||''))it.sel.add(i)});selTouch(it)}
 // inspector in the sidebar: exact numbers for one selected piece
 const FLD=[['ix','x'],['iy','y'],['iz','z'],['il','len'],['id','depth'],['ih','height']];
-function syncInsp(){syncCond();const it=cur(),n=it&&it.sel?it.sel.size:0;$('intactRow').style.display=it&&it.intact?'':'none';$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
+function syncInsp(){syncCond();if(KIT.ready)kdBtns();const it=cur(),n=it&&it.sel?it.sel.size:0;$('intactRow').style.display=it&&it.intact?'':'none';$('selInfo').textContent=!it?'Select a building, kit or prop to edit its pieces.':n?`${n} piece${n>1?'s':''} selected`:'Click a piece in the preview. Shift-click adds more.';
   $('insp').style.display=n===1?'':'none';if(n===1){const p=it.pieces[[...it.sel][0]];for(const[f,k]of FLD)$(f).value=+p[k].toFixed(3);$('ia').value=Math.round((p.yaw*180/Math.PI)%360*100)/100;$('ic').value=p.colour}}
 for(const[f,k]of FLD)$(f).onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]][k]=+$(f).value});
 $('ia').onchange=()=>mutate((it,ix)=>{if(ix.length===1)it.pieces[ix[0]].yaw=+$('ia').value*Math.PI/180});
@@ -4403,7 +4477,14 @@ function pickId(e,it){const C=it.pk;if(!C)return -1;const[ix,iy]=pxAt(e,C),x=Mat
 function hitAt(e){const it=items[selected],C=it&&it.pk;if(!C||C.fly)return null;const[fx,fy]=pxAt(e,C),ix=Math.floor(fx),iy=Math.floor(fy);
   if(ix<0||iy<0||ix>=C.w||iy>=C.h)return null;const d=C.zb[iy*C.w+ix];if(d>1e8)return null;
   const X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,yr=-Y*C.sp+d*C.cp,z=-Y*C.cp-d*C.sp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,z,C}}
-function planeAt(e,C,z){const[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,d=(-Y*C.cp-z)/C.sp,yr=-Y*C.sp+d*C.cp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,X,Y}}
+// the ray from the fly camera through the pointer
+function rayAt(e,C){const m=C.cam,[fx,fy]=pxAt(e,C),a=(fx-m.hw)/m.Fl,b=(fy-m.hh)/m.Fl;return{o:m.p,d:[m.f[0]+a*m.r[0]-b*m.u[0],m.f[1]+a*m.r[1]-b*m.u[1],m.f[2]+a*m.r[2]-b*m.u[2]]}}
+// where along an arrow (the line c + a*t) the pointer's ray passes closest; null when looking along it
+function axisT(e,C,c,a){const R=rayAt(e,C),v=R.d,w=[c[0]-R.o[0],c[1]-R.o[1],c[2]-R.o[2]],b=a[0]*v[0]+a[1]*v[1]+a[2]*v[2],cc=v[0]*v[0]+v[1]*v[1]+v[2]*v[2],d=a[0]*w[0]+a[1]*w[1]+a[2]*w[2],ee=v[0]*w[0]+v[1]*w[1]+v[2]*w[2],den=cc-b*b;
+  if(den<1e-4*cc)return null;return(b*ee-cc*d)/den}
+function planeAt(e,C,z){
+  if(C.fly){const R=rayAt(e,C),t=(z-R.o[2])/R.d[2];if(!Number.isFinite(t)||t<=0||Math.abs(R.d[2])<.02)return null;return{x:R.o[0]+R.d[0]*t,y:R.o[1]+R.d[1]*t}}
+  const[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,d=(-Y*C.cp-z)/C.sp,yr=-Y*C.sp+d*C.cp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,X,Y}}
 let regenT=0;
 const paintOn=()=>tool==='paint'&&items[selected]&&items[selected].key;
 function regen(){regenT=0;const it=items[selected];if(!it||!it.key)return;const bl=dmg[it.key]||[],b=makeBuilding(bl.length?{...it.P,blasts:bl}:it.P,it.seed);
@@ -4436,19 +4517,21 @@ big.onpointerdown=e=>{
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
-  if(showFig&&e.button===0&&tool!=='paint'){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
-  if(view.fly){st.mode='orbit';st.id=pickId(e,items[selected]);return}
+  if(showFig&&e.button===0&&tool!=='paint'&&!view.fly){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
+  // the fly camera can also pick, move and turn things: the left button works on pieces with Select, Move or Rotate and flies otherwise
+  if(view.fly&&!(e.button===0&&cur()&&(tool==='select'||tool==='move'||tool==='rotate'))){st.mode='orbit';st.id=pickId(e,items[selected]);return}
   if(PHY.on){st.mode='orbit';return}
   const ed=cur();
-  if(e.button===2&&ed){const id=pickId(e,ed);ctxAt=hitAt(e);if(id>=0&&!ed.sel.has(id)){ed.sel=new Set([id]);selTouch(ed)}st.id=id}
+  if(e.button===2&&ed){const id=pickId(e,ed);ctxAt=hitAt(e);if(id>=0&&!ed.sel.has(id)){ed.sel=new Set(grpOf(ed,id));selTouch(ed)}st.id=id}
   if(e.button===0&&ed&&tool!=='paint'){
     const g=hitGizmo(e,ed);
     if(g){const ix=selIdx(ed),gz=ed.gz,C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.gz=gz;st.C=C;st.pushed=false;
-      if(g.kind==='axis'){const a=gz.axes[g.i].a,[X,Y]=[(pxAt(e,C)[0]-C.ox)/C.sc,(pxAt(e,C)[1]-C.oy)/C.sc];st.mode='axis';st.a=a;st.X0=X;st.Y0=Y;st.sx=a[0]*C.cy+a[1]*C.sy;st.sy2=-(a[2]*C.cp+(-a[0]*C.sy+a[1]*C.cy)*C.sp)}
-      else{st.mode='rot';const p=planeAt(e,C,gz.c[2]);st.a0=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])}return}
+      if(g.kind==='axis'&&C.fly){const a=gz.axes[g.i].a,t0=axisT(e,C,gz.c,a);if(t0===null){st=null;return}st.mode='axisF';st.a=a;st.t0=t0}
+      else if(g.kind==='axis'){const a=gz.axes[g.i].a,[X,Y]=[(pxAt(e,C)[0]-C.ox)/C.sc,(pxAt(e,C)[1]-C.oy)/C.sc];st.mode='axis';st.a=a;st.X0=X;st.Y0=Y;st.sx=a[0]*C.cy+a[1]*C.sy;st.sy2=-(a[2]*C.cp+(-a[0]*C.sy+a[1]*C.cy)*C.sp)}
+      else{const p=planeAt(e,C,gz.c[2]);if(!p){st=null;return}st.mode='rot';st.a0=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])}return}
     const id=pickId(e,ed);st.id=id;
-    if(id>=0){if(e.shiftKey||e.ctrlKey||e.metaKey){if(ed.sel.has(id))ed.sel.delete(id);else ed.sel.add(id)}else if(!ed.sel.has(id))ed.sel=new Set([id]);selTouch(ed);
-      if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.mode='plane';st.C=C;st.z0=c[2];const p=planeAt(e,C,c[2]);st.p0=p;st.pushed=false}}}
+    if(id>=0){if(e.shiftKey||e.ctrlKey||e.metaKey){const G=grpOf(ed,id),on=ed.sel.has(id);for(const i of G)on?ed.sel.delete(i):ed.sel.add(i)}else if(!ed.sel.has(id))ed.sel=new Set(grpOf(ed,id));selTouch(ed);
+      if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));const p=planeAt(e,C,c[2]);if(p){st.mode='plane';st.C=C;st.z0=c[2];st.p0=p;st.pushed=false}}}}
 };
 big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
   if(!st){hover(e);return}
@@ -4469,8 +4552,9 @@ big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
   const set=(fn)=>{for(const o of st.orig)fn(ed.pieces[o.i],o);ed.ver=(ed.ver||0)+1;ed.proj=null;ed.bx=null;ed.cache=null;ed.custom=true;show()};
   if(st.mode==='axis'){const C=st.C,[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,den=st.sx*st.sx+st.sy2*st.sy2;if(den<.02)return;
     const t=snapV(((X-st.X0)*st.sx+(Y-st.Y0)*st.sy2)/den,gStep());set((p,o)=>{p.x=o.x+st.a[0]*t;p.y=o.y+st.a[1]*t;p.z=o.z+st.a[2]*t})}
-  else if(st.mode==='plane'){const p=planeAt(e,st.C,st.z0),dx=snapV(p.x-st.p0.x,gStep()),dy=snapV(p.y-st.p0.y,gStep());set((q,o)=>{q.x=o.x+dx;q.y=o.y+dy})}
-  else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
+  else if(st.mode==='axisF'){const t=axisT(e,st.C,st.gz.c,st.a);if(t===null)return;const d=snapV(t-st.t0,gStep());set((p,o)=>{p.x=o.x+st.a[0]*d;p.y=o.y+st.a[1]*d;p.z=o.z+st.a[2]*d})}
+  else if(st.mode==='plane'){const p=planeAt(e,st.C,st.z0);if(!p)return;const dx=snapV(p.x-st.p0.x,gStep()),dy=snapV(p.y-st.p0.y,gStep());set((q,o)=>{q.x=o.x+dx;q.y=o.y+dy})}
+  else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);if(!p)return;let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
     const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
 };
 big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptrail')return;if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
@@ -4482,7 +4566,7 @@ addEventListener('resize',()=>{show();items.forEach(it=>draw(it.thumb,it,{yaw:-.
 addEventListener('keydown',e=>{if(typeof CUS!=='undefined'&&CUS.open)return;if(PHY.on){if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName||'')){$('phRun').click();e.preventDefault()}return}
   if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
   const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
-  if(c&&k==='c'){copySel();e.preventDefault()}else if(c&&k==='v'){pasteAt(null);e.preventDefault()}else if(c&&k==='d'){dupSel();e.preventDefault()}
+  if(c&&k==='g'&&cur()&&cur().kitAsm){e.shiftKey?kitUngroup():kitGroup();e.preventDefault()}else if(c&&k==='c'){copySel();e.preventDefault()}else if(c&&k==='v'){pasteAt(null);e.preventDefault()}else if(c&&k==='d'){dupSel();e.preventDefault()}
   else if(c&&k==='z'){e.shiftKey?redoEdit():undoEdit();e.preventDefault()}else if(c&&k==='h'){openHistory($('histBtn'));e.preventDefault()}else if(c&&k==='y'){redoEdit();e.preventDefault()}else if(c&&k==='a'){selectAll();e.preventDefault()}
   else if(k==='delete'||k==='backspace'){delSel();e.preventDefault()}else if(k==='escape'){hideMenu();selectNone()}
   else if(!c&&k==='q')setTool('select');else if(!c&&k==='w')setTool('move');else if(!c&&k==='e')setTool('rotate');else if(!c&&k==='b')setTool('paint');
@@ -4983,7 +5067,7 @@ function exportAll(){
 // the colour atlas as a PNG: the one fixed palette shared by every export (see atlasNew), 16 px squares, nearest filtering
 async function atlasPNG(){const c=atlasCanvas();
   return await new Promise(r=>c.toBlob(b=>r(b),'image/png'))}
-async function exportAllRun(list){list=list||items;
+async function exportAllRun(list){list=(list||items).filter(it=>!it.kitAsm||(it.pieces&&it.pieces.length));
   OPTSTAT.b=OPTSTAT.a=0;
   const dir={building:'Buildings',kit:'Kit',custom:'Buildings',interior:'Interiors'}[$('kind').value],files=[],J=Studio.job;
   for(let i=0;i<list.length;i++){const it=list[i];if(J){J.set(.55*i/list.length,'Building '+it.name+' ('+(i+1)+' of '+list.length+')');await new Promise(r=>setTimeout(r,0));J.check()}files.push(...meshFiles(it,dir))}
@@ -5017,9 +5101,83 @@ async function exportAllRun(list){list=list||items;
   return await zip(files);
 }
 $('all').onclick=exportAll;
+/* ----- modular kit builder: content browser, drag and drop, groups, prefabs, piece export ----- */
+const KD=$('kitDock'),kdTree=$('kdTree'),kdTiles=$('kdTiles'),kdMk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const kdParts=()=>items.filter(i=>i.info&&i.info.shape==='kit'&&!i.kitAsm&&!/_Assembled_Example$/.test(i.name));
+const kdFolders=()=>{const s=new Set(KIT.lib.folders);for(const k in KIT.lib.items){const f=KIT.lib.items[k].folder;if(f){let a='';for(const q of f.split('/')){a=a?a+'/'+q:q;s.add(a)}}}return[...s].sort()};
+const kdPre=()=>String((kdParts()[0]||{name:'KIT_'}).name).replace(/^(KIT_[A-Za-z0-9]+)_.*$/,'$1');
+function kitDockUI(on){if(!KD)return;KD.style.display=on?'flex':'none';KD.classList.toggle('min',KIT.min);$('kdMin').textContent=KIT.min?'▴':'▾';if(on)kdRender();kdBtns()}
+function kdBtns(){const it=items[selected],a=it&&it.kitAsm,n=a&&it.sel?it.sel.size:0;$('kdGrp').disabled=n<2;$('kdUngrp').disabled=!n;$('kdTurn').disabled=!n;$('kdUp').disabled=!n;$('kdDown').disabled=!n;$('kdClear').disabled=!(a&&it.pieces.length)}
+// the folder tree and the tiles of the folder that is open
+function kdRender(){if(!KD||KD.style.display==='none')return;kdTree.textContent='';kdTiles.textContent='';
+  const row=(label,key,pad)=>{const d=kdMk('div',KIT.folder===key?'on':'',label);d.style.paddingLeft=(6+pad*12)+'px';d.onclick=()=>{KIT.folder=key;kdRender()};
+    if(key!=='@parts'){d.ondragover=e=>{if(KIT.drag){e.preventDefault();d.classList.add('drop')}};d.ondragleave=()=>d.classList.remove('drop');d.ondrop=e=>{e.preventDefault();d.classList.remove('drop');if(KIT.drag){const p=KIT.lib.items[KIT.drag];if(p){p.folder=key;kitLibStore();kdRender()}}}}
+    if(key&&key!=='@parts'){d.oncontextmenu=e=>{e.preventDefault();kdMenu(e,[['Rename folder…',()=>kdRenameFolder(key)],['Delete folder (prefabs move up)',()=>kdDeleteFolder(key)]])}}kdTree.append(d)};
+  row('Kit parts','@parts',0);row('My prefabs','',0);for(const f of kdFolders())row(f.split('/').pop(),f,1+f.split('/').length-1);
+  if(KIT.folder==='@parts'){const P=kdParts();if(!P.length)kdTiles.append(kdMk('div','none','No parts yet. Pick a style and press Randomise.'));for(const it of P)kdTile(it.name.replace(/^KIT_[A-Za-z0-9]+?_/,'').replace(/_/g,' '),it.pieces,'part',it.name)}
+  else{const L=Object.values(KIT.lib.items).filter(p=>(p.folder||'')===KIT.folder).sort((a,b)=>a.name.localeCompare(b.name));
+    if(!L.length)kdTiles.append(kdMk('div','none',KIT.folder?'This folder is empty. Drag a prefab onto it from another folder, or use Save as prefab…':'No prefabs yet. Build something in the viewport, then press Save as prefab…'));
+    for(const p of L)kdTile(p.name,p.pieces,'pf',p.id)}}
+function kdTile(label,pieces,kind,id){const d=kdMk('div','tile'),c=document.createElement('canvas');d.draggable=true;d.title=label+(kind==='pf'?' (prefab). Drag it into the viewport, or click to add it. Right-click for more.':' (kit part). Drag it into the viewport, or click to add it. Right-click for more.');
+  d.append(c,kdMk('span','',label));
+  d.ondragstart=e=>{KIT.drag=kind==='pf'?id:null;e.dataTransfer.setData('text/plain',`kit:${kind}:${id}`);e.dataTransfer.effectAllowed='copyMove'};d.ondragend=()=>{KIT.drag=null};
+  d.onclick=()=>kitAdd(kind,id,null);d.oncontextmenu=e=>{e.preventDefault();kdTileMenu(e,kind,id)};kdTiles.append(d);
+  requestAnimationFrame(()=>{try{draw(c,{pieces,info:{shape:'kit'},thumbOnly:true},{yaw:-.75,pitch:.5,zoom:1})}catch(e){}})}
+function kdMenu(e,rows){hideMenu();ctx.innerHTML='';for(const r of rows){if(!r){ctx.append(document.createElement('hr'));continue}const b=document.createElement('button');b.innerHTML=`<span>${r[0]}</span><i></i>`;b.onclick=()=>{hideMenu();r[1]()};ctx.append(b)}
+  ctx.style.display='block';const w=ctx.offsetWidth,h=ctx.offsetHeight;ctx.style.left=Math.min(e.clientX,innerWidth-w-6)+'px';ctx.style.top=Math.max(4,Math.min(e.clientY,innerHeight-h-6))+'px'}
+function kdTileMenu(e,kind,id){const rows=[['Add to the assembly',()=>kitAdd(kind,id,null)],['Export this as FBX…',()=>kitExportOne(kind,id)]];
+  if(kind==='pf')rows.push(null,['Rename…',()=>kdRename(id)],['Move to folder…',()=>kdMoveTo(id)],['Delete',()=>{const p=KIT.lib.items[id];if(p&&confirm(`Delete the prefab "${p.name}"?`)){delete KIT.lib.items[id];kitLibStore();kdRender()}}]);kdMenu(e,rows)}
+async function kdRename(id){const p=KIT.lib.items[id];if(!p)return;const n=((await askText('Prefab name:',p.name))||'').trim().slice(0,60);if(n){p.name=n;kitLibStore();kdRender()}}
+async function kdMoveTo(id){const p=KIT.lib.items[id];if(!p)return;const n=await askText('Move to which folder? (leave empty for the top level; use Houses/Garages for a folder inside a folder)',p.folder||'');if(n===null||n===undefined)return;p.folder=n.trim().replace(/[^A-Za-z0-9 _\-\/]/g,'').replace(/\/+/g,'/').replace(/^\/|\/$/g,'');kitLibStore();kdRender()}
+async function kdNewFolder(){const n=((await askText('Folder name:','My buildings'))||'').trim().replace(/[^A-Za-z0-9 _\-]/g,'').slice(0,40);if(!n)return;const f=KIT.folder&&KIT.folder!=='@parts'?KIT.folder+'/'+n:n;if(!KIT.lib.folders.includes(f))KIT.lib.folders.push(f);kitLibStore();KIT.folder=f;kdRender()}
+async function kdRenameFolder(f){const n=((await askText('New folder name:',f.split('/').pop()))||'').trim().replace(/[^A-Za-z0-9 _\-]/g,'').slice(0,40);if(!n)return;const nf=f.includes('/')?f.replace(/[^/]*$/,n):n,mv=s=>s===f?nf:s.startsWith(f+'/')?nf+s.slice(f.length):s;
+  KIT.lib.folders=KIT.lib.folders.map(mv);for(const k in KIT.lib.items)KIT.lib.items[k].folder=mv(KIT.lib.items[k].folder||'');if(KIT.folder===f)KIT.folder=nf;kitLibStore();kdRender()}
+function kdDeleteFolder(f){if(!confirm(`Delete the folder "${f}"? The prefabs inside it move up one level.`))return;const up=f.includes('/')?f.replace(/\/[^/]*$/,''):'',mv=s=>s===f?up:s.startsWith(f+'/')?up+(up?'':'')+s.slice(f.length):s;
+  KIT.lib.folders=KIT.lib.folders.filter(x=>x!==f&&!x.startsWith(f+'/'));for(const k in KIT.lib.items)KIT.lib.items[k].folder=mv(KIT.lib.items[k].folder||'').replace(/^\//,'');if(KIT.folder===f||KIT.folder.startsWith(f+'/'))KIT.folder=up;kitLibStore();kdRender()}
+// ---- putting things in the assembly
+const kdAsm=()=>{const it=items.find(i=>i.kitAsm);if(!it)return null;if(PHY.on)phStop(false);if(items[selected]!==it){selected=items.indexOf(it);tbSync();syncInsp();show()}return it};
+// kind 'part' (a generated kit piece, by name) or 'pf' (a saved prefab, by id); at = {x,y} on the ground, or null for the next free spot
+function kitAdd(kind,id,at){const it=kdAsm();if(!it)return;const src=kind==='pf'?(KIT.lib.items[id]||{}).pieces:(items.find(i=>i.name===id)||{}).pieces;if(!src||!src.length)return;
+  const bay=Math.max(.5,Math.round((items.find(i=>/_Wall_Plain$/.test(i.name))||{info:{width:3}}).info.width*10)/10),n=KIT.n++;
+  if(!at)at={x:snapV((n%6)*bay,gStep()),y:snapV(Math.floor(n/6)*bay,gStep())};
+  mutate(it=>{const g=KIT.gid++,out=new Set();for(const p of src){it.pieces.push({...p,g,x:p.x+at.x,y:p.y+at.y});out.add(it.pieces.length-1)}it.sel=out});kdBtns();return true}
+function kitGroup(){const it=cur();if(!it||!it.kitAsm||it.sel.size<2)return;mutate((it,ix)=>{const g=KIT.gid++;for(const i of ix)it.pieces[i].g=g});toast('Grouped: they move together now');kdBtns()}
+function kitUngroup(){const it=cur();if(!it||!it.kitAsm||!it.sel.size)return;mutate((it,ix)=>{for(const i of ix)delete it.pieces[i].g});toast('Ungrouped: click a piece to move it on its own');kdBtns()}
+const kdStorey=()=>{const w=items.find(i=>/_Wall_Plain$/.test(i.name));return w?w.info.height:3};
+function kitRaise(d){const it=cur();if(!it||!it.kitAsm||!it.sel.size)return;mutate((it,ix)=>{for(const i of ix)it.pieces[i].z=Math.max(0,+(it.pieces[i].z+d*kdStorey()).toFixed(3))})}
+function kitClear(){const it=cur();if(!it||!it.kitAsm||!it.pieces.length||!confirm('Remove every piece from the assembly? You can undo this with Ctrl+Z.'))return;mutate(it=>{it.pieces=[];it.sel=new Set()})}
+// ---- saving a prefab: the selection (or everything) with its centre at the origin and its lowest piece on the ground
+async function kitSavePrefab(){const it=items.find(i=>i.kitAsm);if(!it||!it.pieces.length){toast('Put some pieces in the viewport first');return}
+  const ix=it.sel&&it.sel.size?selIdx(it):it.pieces.map((_,i)=>i),ps=ix.map(i=>it.pieces[i]),name=((await askText(`Name for this prefab (${ps.length} pieces${it.sel&&it.sel.size?', the selected ones':''}):`,'My building'))||'').trim().slice(0,60);if(!name)return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z0=1e9;for(const p of ps){const r=Math.hypot(p.len,p.depth)/2;x0=Math.min(x0,p.x-r);x1=Math.max(x1,p.x+r);y0=Math.min(y0,p.y-r);y1=Math.max(y1,p.y+r);z0=Math.min(z0,p.z)}
+  const cx=+((x0+x1)/2).toFixed(2),cy=+((y0+y1)/2).toFixed(2),folder=KIT.folder==='@parts'?'':KIT.folder,id='kp'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const out=ps.map(p=>{const q={...p,x:+(p.x-cx).toFixed(3),y:+(p.y-cy).toFixed(3),z:+(p.z-z0).toFixed(3)};delete q.g;return q});
+  KIT.lib.items[id]={id,name,folder,pieces:out,date:Date.now()};kitLibStore();if(KIT.folder==='@parts')KIT.folder='';kdRender();toast(`Saved "${name}" to ${folder?'the folder '+folder:'My prefabs'}`)}
+// ---- export: one FBX per part or prefab, or the whole assembly (same material settings as the FBX pack)
+async function kitExport(list,zname){list=list.filter(i=>i.pieces&&i.pieces.length);if(!list.length){toast('Nothing to export yet');return}
+  let mode='atlas',deb='big';try{const l=JSON.parse(localStorage.getItem('makerExport')||'{}');if(l.mat4)mode=l.mat4;if(l.deb)deb=l.deb}catch(e){}
+  PAL=paletteMap(list.map(it=>it.pieces),mode);DEBCOL=DEBCOLS[deb]||DEBCOLS.big;FBX_ATLAS=mode==='atlas'?atlasNew():null;let blob=null;
+  try{blob=await Studio.task('Building the FBX files…',()=>exportAllRun(list))}catch(e){console.error(e);toast('The export failed: '+((e&&e.message)||e))}finally{PAL=null;FBX_ATLAS=null}
+  if(blob){download(blob,zname+'.zip');toast(`Exported ${list.length} piece${list.length===1?'':'s'}: ${zname}.zip in your Downloads folder`)}}
+const kdAsItem=(name,pieces)=>({name:'KIT_'+String(name).replace(/[^A-Za-z0-9_]+/g,'_').replace(/^KIT_/,''),pieces:pieces.map(p=>({...p})),info:{style:'kit',shape:'kit',floors:1,width:4,depth:4,height:3,volumes:1,pieces:pieces.length,colour:'#9a9588'},sel:new Set()});
+function kitExportOne(kind,id){if(kind==='pf'){const p=KIT.lib.items[id];if(p)kitExport([kdAsItem(p.name,p.pieces)],'Prefab_'+p.name.replace(/[^A-Za-z0-9_]+/g,'_'))}else{const it=items.find(i=>i.name===id);if(it)kitExport([it],it.name)}}
+function kdExportMenu(e){const a=items.find(i=>i.kitAsm),P=Object.values(KIT.lib.items);
+  kdMenu(e,[['The whole assembly (one FBX)',()=>a&&kitExport([a],a.name)],['Only the selected pieces (one FBX)',()=>{if(!a||!a.sel.size){toast('Select some pieces in the viewport first');return}kitExport([kdAsItem('Selection',selIdx(a).map(i=>a.pieces[i]))],'KIT_Selection')}],null,
+    ['Every kit part, one FBX each',()=>kitExport(kdParts(),kdPre()+'_Parts')],[`Every prefab in this folder, one FBX each`,()=>kitExport(P.filter(p=>(p.folder||'')===(KIT.folder==='@parts'?'':KIT.folder)).map(p=>kdAsItem(p.name,p.pieces)),'Prefabs')],['Every prefab I have saved',()=>kitExport(P.map(p=>kdAsItem(p.name,p.pieces)),'Prefabs_All')]])}
+// ---- dragging from the browser into the viewport: the piece lands on the ground under the cursor, on the snap grid
+(function(){const st0=$('stage');
+  const ok=e=>[...(e.dataTransfer&&e.dataTransfer.types||[])].includes('text/plain')&&$('kind').value==='kit';
+  st0.addEventListener('dragover',e=>{if(!ok(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';st0.classList.add('kitDrop')});
+  st0.addEventListener('dragleave',e=>{if(e.target===st0||!st0.contains(e.relatedTarget))st0.classList.remove('kitDrop')});
+  st0.addEventListener('drop',e=>{st0.classList.remove('kitDrop');if(!ok(e))return;const m=/^kit:(part|pf):(.+)$/.exec(e.dataTransfer.getData('text/plain')||'');if(!m)return;e.preventDefault();KIT.drag=null;
+    const it=kdAsm();if(!it)return;let at=null;const C=it.pk;if(C){const p=planeAt(e,C,0);if(p&&Number.isFinite(p.x)&&Math.abs(p.x)<500&&Math.abs(p.y)<500)at={x:snapV(p.x,gStep()),y:snapV(p.y,gStep())}}
+    kitAdd(m[1],m[2],at);if(tool==='select'||tool==='paint')setTool('move')})})();
+$('kdSave').onclick=kitSavePrefab;$('kdFolder').onclick=kdNewFolder;$('kdGrp').onclick=kitGroup;$('kdUngrp').onclick=kitUngroup;$('kdUp').onclick=()=>kitRaise(1);$('kdDown').onclick=()=>kitRaise(-1);$('kdClear').onclick=kitClear;
+KIT.ready=true;kitDockUI($('kind').value==='kit');
+$('kdTurn').onclick=()=>{const it=cur();if(it&&it.kitAsm)turnSel(90)};$('kdExp').onclick=e=>kdExportMenu(e);$('kdMin').onclick=()=>{KIT.min=!KIT.min;kitDockUI(true)};
 /* ----- save / open the whole project ----- */
 function makerProject(){try{localStorage.setItem('studioMaker',JSON.stringify(read()))}catch(e){}const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
-  const P={app:'TerrainToolStudioMaker',v:1,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
+  const P={app:'TerrainToolStudioMaker',v:1,kitAsm:{pieces:KIT.pieces||[],name:KIT.asmName},kitLib:KIT.lib,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
   if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}return P}
 const projTitle=()=>$('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project'):(STYLES[$('style').value]||{label:'Buildings'}).label+' buildings, seed '+$('seed').value;
 const projName=()=>($('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project').replace(/[^A-Za-z0-9_-]/g,'_'):'MakerProject_seed'+$('seed').value)+'.ttsproj';
@@ -5033,6 +5191,7 @@ async function saveProject(asNew){
 // a project file puts its settings and plans back, then the page starts again with them
 async function applyProject(text,name,path){const P=JSON.parse(text);if(!P||P.app!=='TerrainToolStudioMaker')throw new Error('not a project');
   const set=(k,v)=>{if(v)localStorage.setItem(k,JSON.stringify(v))};set('studioMaker',P.maker);set('studioCustomPlan',P.custom);set('studioInteriorPlan',P.interior);set('studioMakerTb',P.toolbar);
+  if(P.kitAsm)localStorage.setItem(KA_KEY,JSON.stringify(P.kitAsm));if(P.kitLib&&P.kitLib.items){const cur0=KIT.lib||{items:{},folders:[]};localStorage.setItem(KL_KEY,JSON.stringify({items:{...cur0.items,...P.kitLib.items},folders:[...new Set([...(cur0.folders||[]),...(P.kitLib.folders||[])])]}))}
   localStorage.setItem('studioMakerExtra',JSON.stringify({ovr:P.ovr||{},gBase:P.gBase||null,gCount:P.gCount||0,dmg:P.dmg||{}}));
   try{sessionStorage.setItem('studioMakerPath',path||'');sessionStorage.setItem('studioMakerRemember',JSON.stringify({name,path:path||''}))}catch(e){}
   if(!path||!Studio.desk)try{await Studio.recent.add({page:'maker',kind:'maker',label:'Building Maker',name:String(name).replace(/\.ttsproj(\.json)?$/,''),file:name,path:path||'',thumb:''},new Blob([text]))}catch(e){}
@@ -5435,8 +5594,6 @@ const TOOLHELP={sel:'Click anything (stairs, furniture, a door, a marker) to pic
     if(e.key==='Escape'&&document.body.classList.contains('vpMax')){setMax(false);return}
     if(!e.altKey)return;const k=e.key.toLowerCase(),cam={'1':'persp','2':'top','3':'front','4':'right'}[k],mode={g:'lit',h:'unlit',j:'wire',k:'clay',c:'collision'}[k];
     if(cam){setCam(cam);e.preventDefault()}else if(mode){setMode(mode);e.preventDefault()}});
-  // sits just under the viewport toolbar, however many rows it wraps to
-  const place=()=>{const t=$('vtb');if(t)$('vpw').style.top=(t.offsetTop+t.offsetHeight+6)+'px'};place();if(window.ResizeObserver)new ResizeObserver(place).observe($('vtb'));
   window.makerView={setCam,setMode,setMax}})();
 $('pRot').onclick=()=>{if(CUS.tool==='sel'&&CUS.sel&&CUS.slot!=='layout'){cusPush();if(selRotate(CUS.sel))cusSave();else CUS.hist.pop()}else CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;

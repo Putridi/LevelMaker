@@ -43,6 +43,9 @@ class Actor:
     def set_actor_label(self, text):
         self.label = text
 
+    def set_actor_scale3d(self, scale):
+        self.scale = scale
+
     def set_editor_property(self, name, value):
         if name == 'tags':
             self.tags = list(value)
@@ -224,6 +227,20 @@ class EditorLevelLibrary:
     def spawn_actor_from_class(cls, location, rotation=None):
         return cls(location, rotation or Rotator())
 
+    @staticmethod
+    def get_all_level_actors():
+        return list(PLACED)
+
+    @staticmethod
+    def destroy_actor(actor):
+        if actor in PLACED:
+            PLACED.remove(actor)
+        return True
+
+    @staticmethod
+    def get_editor_world():
+        return _Obj(path='/Temp/Untitled')
+
 
 _subs = {EditorActorSubsystem: EditorActorSubsystem(), UnrealEditorSubsystem: UnrealEditorSubsystem(),
          StaticMeshEditorSubsystem: StaticMeshEditorSubsystem()}
@@ -346,3 +363,24 @@ class MaterialEditingLibrary:
         inst.__dict__.setdefault('vectors', {})[name] = value
         return True
 
+
+
+# progress dialog and a few more the level builder touches
+class ScopedSlowTask:
+    def __init__(self, total, text=''):
+        self.total = total
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def make_dialog(self, can_cancel=False): pass
+    def should_cancel(self): return False
+    def enter_progress_frame(self, n=1, text=''): pass
+
+
+class Transform:
+    def __init__(self, location=None, rotation=None, scale=None):
+        self.location, self.rotation, self.scale = location, rotation, scale
