@@ -106,8 +106,9 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 <div class="grid" data-tools><button data-t="fmark">Spawns / objectives</button><button data-t="fbound">Play boundary</button><button data-t="fbalance">Team balance</button><button data-t="flos">Sightline check</button></div>
 <div id="ffields"></div>
 <p id="fnote"></p><p id="ftotal"></p>
-<label><span>All buildings get</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">Nothing</option></select></label>
-<div class="row"><button id="yardAdd">Apply to all</button><button id="fclearAll">Remove all</button></div>
+<label><span>Fence round every building</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">No fence (takes them away)</option></select></label>
+<div class="row"><button id="yardAdd">Apply to every building</button></div>
+<div class="row"><button id="fclearAll" title="Deletes every road, building, wall and other planned item. Plants and terrain are not touched.">Delete the whole plan</button></div>
 <label><span>Garden slope from road</span><input type="range" id="ftie" min="0" max="15" step="1" value="4"><b></b></label>
 <label><span>Clear plants under new ones</span><input type="checkbox" id="fclear" checked></label>
 <div class="row"><button id="fobj">3D model (OBJ)</button><button id="fcsv">List (CSV)</button></div>
@@ -3120,7 +3121,7 @@ function showFields(){
   const names=o=>Object.entries(o).map(([k,v])=>[k,v.label]),yards=[['none','None'],...names(WALLS)],head=t=>el('h3',{textContent:t});
   const pathFields=p=>[range('Width',1,16,.1,p,'width',' m'),range('Verge blend',0,20,.5,p,'shoulder',' m'),range('Steepest gradient',2,40,1,p,'grade','%'),range('Ironing out bumps',2,80,1,p,'smooth',' m'),
     choose('Surface',Object.keys(SURFACES).map(n=>[n,n]),p.surface,v=>p.surface=v),tick('Shape the terrain',p,'shape')];
-  const yardFields=o=>[choose('Around it',yards,o.yard,v=>o.yard=v),range('Gap from building',1,20,.5,o,'margin',' m'),range('Wall height',.6,4,.1,o,'yardH',' m'),tick('Gateway at the front',o,'gate')];
+  const yardFields=o=>[...(o.yard&&o.yard!=='none'?[el('div',{className:'row'},button('Remove the fence or wall',()=>change(()=>{o.yard='none'})))]:[]),choose('Around it',yards,o.yard,v=>o.yard=v),range('Gap from building',1,20,.5,o,'margin',' m'),range('Wall height',.6,4,.1,o,'yardH',' m'),tick('Gateway at the front',o,'gate')];
   const sizeFields=b=>[range('Width',2,40,.5,b,'w',' m'),range('Depth',2,30,.5,b,'d',' m'),range('Wall height',2,20,.1,b,'h',' m'),choose('Roof',[['gable','Pitched'],['flat','Flat']],b.roof,v=>b.roof=v),range('Ground blend',0,20,.5,b,'blend',' m')];
   const sidesList=[['none','None'],['both','Both sides'],['left','Left side'],['right','Right side']];
   const plotFields=c=>[choose('Village style',names(STYLES),c.style,v=>Object.assign(c,stylePlots(v),{style:v,wall:'style'})),choose('Plot walls',[['style','Suit the style'],...yards],c.wall,v=>c.wall=v),range('Wall height',.6,4,.1,c,'height',' m'),
@@ -3307,7 +3308,7 @@ const noFeatures=()=>{if(hasFeatures())return false;alert('There are no roads, b
 $('fobj').onclick=()=>{if(!noFeatures())download(new Blob([blockoutOBJ()]),fileName()+'_blockout.obj')};
 $('fcsv').onclick=()=>{if(!noFeatures())download(new Blob([featureCSV()],{type:'text/plain'}),fileName()+'_roads_buildings.csv')};
 $('yardAdd').onclick=()=>yardAll($('yardAllKind').value);
-$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Remove every road, building and wall?'))change(()=>{features=emptyFeatures();sel=null})};
+$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Delete the whole plan: every road, building, wall, site and other planned item?\n\nTo only take fences or walls away, cancel, set "Fence round every building" to "No fence" and press Apply. Or click one building and use "Remove the fence or wall". Plants and terrain are not touched.'))change(()=>{features=emptyFeatures();sel=null})};
 addEventListener('keydown',featureKey);
 
 /* --- block-out for game engines --- */

@@ -50,8 +50,8 @@ def setup_atlas(paths, mat_folder):
     png = os.path.join(HERE, 'Meshes', 'T_TT_Atlas.png')
     if not os.path.exists(png):
         return 0
+    lib = unreal.EditorAssetLibrary
     try:
-        lib = unreal.EditorAssetLibrary
         tools = unreal.AssetToolsHelpers.get_asset_tools()
         tex_path = mat_folder + '/T_TT_Atlas'
         if not lib.does_asset_exist(tex_path):
@@ -63,8 +63,11 @@ def setup_atlas(paths, mat_folder):
             task.replace_existing = True
             tools.import_asset_tasks([task])
         tex = lib.load_asset(tex_path)
-        tex.set_editor_property('filter', unreal.TextureFilter.TF_NEAREST)
-        tex.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        for key, value in (('filter', unreal.TextureFilter.TF_NEAREST), ('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)):
+            try:
+                tex.set_editor_property(key, value)
+            except Exception as error:
+                unreal.log_warning('Terrain tool: atlas texture setting %s not changed (%s)' % (key, error))
         lib.save_loaded_asset(tex)
         mat_path = mat_folder + '/M_TT_AtlasMaster'
         mat = lib.load_asset(mat_path) if lib.does_asset_exist(mat_path) else None
@@ -79,24 +82,33 @@ def setup_atlas(paths, mat_folder):
             mel.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
             mel.recompile_material(mat)
             lib.save_loaded_asset(mat)
-        n = 0
-        for p in paths:
+    except Exception as error:
+        unreal.log_warning('Terrain tool: atlas material not made (%s); the meshes keep their own materials.' % error)
+        return 0
+    # every mesh is done on its own, so one that fails cannot leave the rest without a material
+    n = 0
+    bad = []
+    for p in paths:
+        try:
             mesh = lib.load_asset(p) if lib.does_asset_exist(p) else None
             if not isinstance(mesh, unreal.StaticMesh):
                 continue
             changed = False
             for i, slot in enumerate(mesh.get_editor_property('static_materials')):
-                if 'Atlas' in str(slot.get_editor_property('material_slot_name')):
+                cur = slot.get_editor_property('material_interface')
+                if _tt_hex(slot.get_editor_property('material_slot_name')) or (cur and _tt_hex(cur.get_name())):
+                    continue   # a flat colour: colour_meshes (or the plugin) gives it its instance
+                if cur != mat:
                     mesh.set_material(i, mat)
                     changed = True
             if changed:
                 lib.save_loaded_asset(mesh)
                 n += 1
-        unreal.log('Terrain tool: %d meshes share the one atlas material M_TT_AtlasMaster' % n)
-        return n
-    except Exception as error:
-        unreal.log_warning('Terrain tool: atlas material not made (%s); the meshes keep their own colours.' % error)
-        return 0
+        except Exception as error:
+            bad.append(p.split('/')[-1])
+            unreal.log_warning('Terrain tool: could not give %s the atlas material: %s' % (p, error))
+    unreal.log('Terrain tool: %d meshes share the one atlas material M_TT_AtlasMaster%s' % (n, ('; NOT done for: ' + ', '.join(bad[:20])) if bad else ''))
+    return n
 """)
 s = s[:m.start(1)] + json.dumps(py) + s[m.end(1):]
 

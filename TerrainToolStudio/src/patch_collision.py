@@ -22,7 +22,7 @@ def rep(old, new, count=1):
 
 
 rep("add('SM_TT_'+word(p.name),()=>({kind:'block',group:'Bridges',size:[p.len*100,p.depth*100,p.height*100],parts:[MESHP.part(p,p.x,p.y,z)]}),",
-    "add('SM_TT_'+word(p.name),()=>({kind:'block',group:p.dam!==undefined?'Dams':'Bridges',size:[p.len*100,p.depth*100,p.height*100],parts:[{...MESHP.part(p,p.x,p.y,z),collide:false}],collision:'complex'}),")
+    "add(((b,k)=>{while(library.has(b+(k?'_'+k:'')))k++;return b+(k?'_'+k:'')})('SM_TT_'+word(p.name),0),()=>({kind:'block',group:p.dam!==undefined?'Dams':'Bridges',size:[p.len*100,p.depth*100,p.height*100],parts:[{...MESHP.part(p,p.x,p.y,z),collide:false}],collision:'complex'}),")
 rep("...(full?{fbx:full.fbx}:{})", "...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})")
 rep("files=level.library.filter(i=>!i.ref).map(i=>[`${dir}/Meshes/${i.name}.fbx`,i.fbx||fbx(i.name,i.parts)]);",
     "files=level.library.filter(i=>!i.ref).flatMap(i=>[[`${dir}/Meshes/${i.name}.fbx`,i.fbx||fbx(i.name,i.parts)],...(i.col?[[`${dir}/Meshes/Collision/${i.name}_Col.fbx`,i.col.replace(/SM_TT_Bld_lib\\w*?_Col/g,i.name+'_Col')]]:[])]);")

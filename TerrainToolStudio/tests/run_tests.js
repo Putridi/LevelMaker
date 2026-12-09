@@ -808,6 +808,8 @@ const suites = {
       const set = !damSet && w.depth === deeper;
       const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
       const water = all.filter(q => /Water/.test(q.name) || q.nocol).length, body = all.filter(q => q.dam === 0);
+      // every piece of a dam is its own mesh in the Unreal level (they share a piece name, which once collapsed them into one mesh placed many times)
+      const lvl = unrealLevel([]), dmLib = lvl.library.filter(i => i.group === 'Dams').length, dmPieces = body.filter(q => q.shape === 'mesh').length, dmRows = Object.entries(lvl.place).filter(([k]) => lvl.library.some(i => i.name === k && i.group === 'Dams')).reduce((a, [, v]) => a + v.length, 0);
       let crestTop = -1e9; for (const q of body) if (q.shape === 'mesh' && q.colour === '#9b9483') for (const v of q.mv) crestTop = Math.max(crestTop, v[2] * mh + v[3]);
       sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Spillway level/.test($('ffields').textContent) && !/reservoir/i.test($('ffields').textContent);
       // every style builds, and the theme picks one when left on Match the area
@@ -827,9 +829,10 @@ const suites = {
       const y0 = faceY(); w.flip = true; featVersion++; const y1 = faceY(); const flipped = Math.sign(y0) !== Math.sign(y1);
       // Esc during the drag puts the depth back
       w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 30;
-      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
+      return { dmLib, dmPieces, dmRows, toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    ok('every piece of a dam is its own mesh in the Unreal level, placed once', r.dmPieces > 1 && r.dmLib === r.dmPieces && r.dmRows === r.dmPieces, { lib: r.dmLib, pieces: r.dmPieces, rows: r.dmRows });
     // G hides every guide (game view); the gizmo works on a picked spline point
     const gv = await p.evaluate(async () => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 }; schedule();
       await new Promise(r => setTimeout(r, 300)); const lit = () => { const d = featureLayer.getContext('2d').getImageData(0, 0, featureLayer.width, featureLayer.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240 && d[i + 3] > 200) n++; return n; };

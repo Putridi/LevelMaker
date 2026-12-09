@@ -55,7 +55,7 @@ const keys=tools.filter(e=>e.tagName==='P').pop(),history=lineOf('undo');
 const buildGrid=build.find(e=>e.matches('[data-tools]'));
 const [hPlan,hOver,hEngine]=heads(build);
 const planGrid=grid(hPlan),overview=after(hOver),engine=after(hEngine);
-const options=[lineOf('yardAllKind'),lineOf('yardAdd'),lineOf('ftie'),lineOf('fclear'),lineOf('fkeep'),$('ftotal')];
+const options=[lineOf('yardAllKind'),lineOf('yardAdd'),lineOf('fclearAll'),lineOf('ftie'),lineOf('fclear'),lineOf('fkeep'),$('ftotal')];
 const fileRow=lineOf('fobj')||lineOf('fue')||lineOf('fcsv');
 const plantGrid=foliageNodes.find(e=>e.matches('[data-tools]')),plantHelp=plantGrid.nextElementSibling;
 const [hBrushSet,hLayers,hPlantOut]=heads(foliageNodes);

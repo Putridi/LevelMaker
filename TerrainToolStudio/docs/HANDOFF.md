@@ -401,3 +401,8 @@ User log (UE 5.8, H:/Projects/test): the native plugin loads, the toolbar button
 
 ## Height disconnect (Studio 3D vs Unreal)
 Exports are true scale (Scale Z = maxH*100/512, Location Z = maxH*50). The Studio 3D view multiplies heights by the "3D height boost" slider (default 2), so Unreal at the recommended scale looks flatter than the Studio, and meshes/plants (true heights) only line up at exactly the recommended Location/Scale. Fixes: a "Height x2 / Height: true" tag in the 3D view (click toggles true height; `#boostTag` in shell.js) and a HEIGHTS note in import_settings.txt (ohd_export.js).
+
+## Plugin materials and dams (latest)
+- Level export: every piece of a dam shares the piece name `WallN_dam`; `unrealLevel` now gives each mesh piece its own `SM_TT_...` name (`_1`, `_2`...). Before, only the first piece became a mesh and it was placed once per piece, so the dam arrived in Unreal as copies of its body. Test: "every piece of a dam is its own mesh".
+- `setup_atlas` (patch_materials.py) now works per mesh, so one failing mesh cannot leave the rest with no material; it gives the atlas material to every slot that is not an `M_TT_rrggbb` flat colour and logs `NOT done for:` names. Not verified in real Unreal.
+- Terrain "Build options": buttons renamed ("Apply to every building", "Delete the whole plan"); a selected building has "Remove the fence or wall".
