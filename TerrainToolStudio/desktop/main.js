@@ -151,7 +151,9 @@ async function installNative() {
   if (go !== 0) return;
   recordPlugin(project ? path.join(path.dirname(project), 'Plugins', 'TerrainToolStudioNative') : path.join(engine, 'Engine', 'Plugins', 'Marketplace', 'TerrainToolStudioNative'));
   const args = project ? [engine, project] : [engine, '', 'engine'];
-  spawn('cmd.exe', ['/c', 'start', 'Terrain Tool Studio plugin build', 'cmd.exe', '/k', path.join(src, 'BUILD_NATIVE.bat'), ...args], { detached: true, stdio: 'ignore' }).unref();
+  // paths hold spaces ("Terrain Tool Studio", "Program Files"), so the command line is quoted by hand: with /k, cmd drops the outer pair of quotes
+  const quoted = [path.join(src, 'BUILD_NATIVE.bat'), ...args].map(a => '"' + a + '"').join(' ');
+  spawn('cmd.exe', ['/d', '/c', 'start "Terrain Tool Studio plugin build" cmd.exe /d /k "' + quoted + '"'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
 }
 
 let win, pageReady = false;

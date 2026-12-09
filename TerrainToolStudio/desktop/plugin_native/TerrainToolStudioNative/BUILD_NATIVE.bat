@@ -100,6 +100,9 @@ if /I "%MODE%"=="engine" (
     set "TTSN_BAT=%~f0"
     set "TTSN_ENG=%ENGINE%"
     powershell -NoProfile -Command "$q=[char]34; Start-Process cmd.exe -Verb RunAs -ArgumentList ('/k ' + $q + $q + $env:TTSN_BAT + $q + ' ' + $q + $env:TTSN_ENG + $q + ' ' + $q + $q + ' engine elevated' + $q)"
+    if errorlevel 1 (echo Windows did not open the administrator window. Right-click BUILD_NATIVE.bat and choose Run as administrator.) else (echo A second window with the build should open now. If Windows asked for permission and you said No, run this again and say Yes.)
+    echo If no second window appears, right-click BUILD_NATIVE.bat and choose Run as administrator.
+    pause
     exit /b 0
   )
 )
