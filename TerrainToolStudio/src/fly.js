@@ -47,5 +47,29 @@ const FLY=(()=>{
   if(VP.bar){const b=document.createElement('button');b.type='button';b.id='flyBtn';b.title='Fly camera (Alt+F): hold the right mouse button and use W A S D, Q / E for down and up, the wheel for speed. The left button still works with every tool and the gizmo.';
     b.innerHTML='<svg viewBox="0 0 16 16"><path d="M1.5 8.5l13-6-4.6 12-2.2-4.8z M7.7 9.7l3-3"/></svg><span>Fly</span>';b.onclick=toggle;VP.bar.insertBefore(b,VP.bar.firstChild);F.btn=b;
     const css=document.createElement('style');css.textContent='#flyHud{position:absolute;left:10px;bottom:10px;z-index:5;background:#101214cc;color:#dde;border:1px solid #3a3d42;border-radius:5px;padding:4px 9px;font:12px system-ui,sans-serif;pointer-events:none}';document.head.append(css)}
-  return{state:F,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+  /* The sky: a full-screen gradient drawn right after the clear, before the ground, while flying. Each pixel's ray comes from the same
+     lens the shaders use (x = ndc.x * max(aspect,1) / (2.6 zoom), y = ndc.y / (2.6 zoom * min(aspect,1))), so the horizon sits where the ground's far edge is. */
+  let skyPr=null;
+  function sky(){
+    if(!F.on||VP.state.mode==='wire')return;
+    if(!skyPr){const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);return sh};
+      const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,'#version 300 es\nout vec2 n;void main(){vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));n=v*2.-1.;gl_Position=vec4(n,1.,1.);}'));
+      gl.attachShader(p,mk(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec2 n;out vec4 o;uniform vec3 f,r,u;uniform vec2 k;uniform vec3 sun;
+void main(){vec3 d=normalize(f+r*(n.x/k.x)+u*(n.y/k.y));float e=d.y;
+vec3 hz=vec3(.80,.86,.92),mid=vec3(.46,.64,.86),top=vec3(.16,.34,.70);
+vec3 c=mix(hz,mid,smoothstep(0.,.22,e));c=mix(c,top,smoothstep(.15,.85,e));
+c=mix(c,vec3(.70,.74,.76),smoothstep(0.,-.25,e));
+float s=max(dot(d,sun),0.);c+=vec3(1.,.92,.75)*(pow(s,600.)*1.6+pow(s,12.)*.18);
+o=vec4(c,1.);}`));
+      gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){skyPr=-1;return}
+      skyPr={p,f:gl.getUniformLocation(p,'f'),r:gl.getUniformLocation(p,'r'),u:gl.getUniformLocation(p,'u'),k:gl.getUniformLocation(p,'k'),sun:gl.getUniformLocation(p,'sun')}}
+    if(skyPr===-1)return;
+    const d=dir(),a=Math.max(.01,glc.width/Math.max(1,glc.height)),z=2.6*v3.zoom,vao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),dt=gl.isEnabled(gl.DEPTH_TEST),bl=gl.isEnabled(gl.BLEND),cf=gl.isEnabled(gl.CULL_FACE);
+    gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(skyPr.p);
+    gl.uniform3fv(skyPr.f,d.f);gl.uniform3fv(skyPr.r,d.r);gl.uniform3fv(skyPr.u,d.u);gl.uniform2f(skyPr.k,z/Math.max(a,1),z*Math.min(a,1));
+    gl.uniform3f(skyPr.sun,.45,.62,.64);   // a fixed sun, high in the south-east
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
+  return{state:F,sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
 })();

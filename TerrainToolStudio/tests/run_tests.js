@@ -527,6 +527,11 @@ const suites = {
       const orbit = await p.evaluate(() => ({ x: v3.x, z: v3.z, oy: v3.oy, yaw: v3.yaw, pitch: v3.pitch, zoom: v3.zoom }));
       await p.click('#flyBtn'); await p.waitForTimeout(300);
       ok(`${file}: Fly turns it on with a perspective lens`, await p.evaluate(() => FLY.on() && !v3.ortho && v3.zoom > .3 && v3.zoom < 1.2));
+      // the sky: looking at the horizon, the top of the view is blue sky, not the dark background
+      const pxAt = async fy => { const r = await p.evaluate(() => { const q = glc.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top, h: q.height }; }); const png = await p.screenshot({ clip: { x: r.x, y: r.y + r.h * fy, width: 2, height: 2 } }); return await p.evaluate(async d => { const im = new Image(); im.src = d; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return Array.from(x.getImageData(0, 0, 1, 1).data); }, 'data:image/png;base64,' + png.toString('base64')); };
+      await p.evaluate(() => { const F = FLY.state; F.pitch = -.05; F.y += .02; FLY.apply(); }); await p.waitForTimeout(500);
+      const skyPx = await pxAt(.1);
+      ok(`${file}: flying shows a blue sky above the horizon`, skyPx[2] > skyPx[0] + 40 && skyPx[2] > 120, skyPx);
       // the eye 30 m from the house and 4 m up, looking at it
       await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
       await p.waitForTimeout(500);

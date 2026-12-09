@@ -16,6 +16,8 @@ def rep(old, new, count=1):
 
 # the camera object, after the input handlers and the gizmo exist (it needs VP, getH, surfaceY, schedule)
 rep('\nfunction labels(){', '\n' + open('src/fly.js', encoding='utf-8').read().replace('\r\n', '\n') + '\nfunction labels(){')
+# the sky, drawn after the clear and before the ground while flying
+rep("gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);", "gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(typeof FLY!=='undefined'&&FLY.on())FLY.sky();gl.useProgram(pr);")
 # picking close to the eye: start nearer and take bigger steps the further the ray goes
 rep("  for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;",
     "  const fl=typeof FLY!=='undefined'&&FLY.on();\n  for(let d=fl?.0003:.05,inc=step;d<4;d+=inc){inc=fl?Math.max(.0002,d*.012):step;if(under(at(d))){let a=Math.max(fl?.0003:.05,d-inc),b=d;")
