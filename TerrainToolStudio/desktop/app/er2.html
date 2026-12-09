@@ -1020,7 +1020,8 @@ function pickAt(ndcx,ndcy,aspect){
     const y=Y*cp+Z*sp,z1=-Y*sp+Z*cp;return[cy*X+sy*z1+v3.x,y+v3.oy,-sy*X+cy*z1+v3.z]};
   const under=q=>q[0]>=0&&q[0]<=1&&q[2]>=0&&q[2]<=1&&q[1]<=surfaceY(getH(q[0]*(N-1),q[2]*(N-1)));
   const step=Math.min(.004,.004/v3.zoom*2);
-  for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;for(let k=0;k<12;k++){const m=(a+b)/2;under(at(m))?b=m:a=m}const q=at(b);return[q[0]*(N-1),q[2]*(N-1)]}
+  const fl=typeof FLY!=='undefined'&&FLY.on();
+  for(let d=fl?.0003:.05,inc=step;d<4;d+=inc){inc=fl?Math.max(.0002,d*.012):step;if(under(at(d))){let a=Math.max(fl?.0003:.05,d-inc),b=d;for(let k=0;k<12;k++){const m=(a+b)/2;under(at(m))?b=m:a=m}const q=at(b);return[q[0]*(N-1),q[2]*(N-1)]}}
   return null;
 }
 const pick=e=>{const b=glc.getBoundingClientRect();return pickAt((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,b.width/b.height)};
@@ -1041,16 +1042,17 @@ bindView(map,toGrid,(dx,dy)=>{const b=map.getBoundingClientRect(),k=map.width/b.
   const b=map.getBoundingClientRect(),mx=(e.clientX-b.left)*map.width/b.width-map.width/2,my=(e.clientY-b.top)*map.height/b.height-map.height/2,old=scale2();
   v2.z=clamp(v2.z*f,.5,40);const k=1/old-1/scale2();v2.x=clamp(v2.x+mx*k);v2.y=clamp(v2.y+my*k)});
 bindView(glc,pick,(dx,dy,pan)=>{
+  if(typeof FLY!=='undefined'&&FLY.on()){FLY.look(dx,dy,pan);return}
   if(v3.ortho){const k=4/(glc.clientHeight*2.6*v3.zoom*Math.min(1,glc.clientWidth/glc.clientHeight)),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw);v3.x=clamp(v3.x-dx*k*c);v3.z=clamp(v3.z+dx*k*s);v3.oy+=dy*k;return}
   if(pan){const k=1/(glc.clientHeight*v3.zoom*.65),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),mz=-dy*k/Math.max(.35,Math.sin(v3.pitch)),mx=-dx*k;v3.x=clamp(v3.x+c*mx+s*mz);v3.z=clamp(v3.z-s*mx+c*mz)}
-  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
+  else{v3.yaw+=dx*.008;v3.pitch=clamp(v3.pitch+dy*.006,.15,1.55)}},(f,e)=>{if(typeof FLY!=='undefined'&&FLY.on()){FLY.wheel(f);return}const p0=e&&pick(e);v3.zoom=clamp(v3.zoom*f,.4,40);if(p0){const p1=pick(e);if(p1){v3.x=clamp(v3.x+(p0[0]-p1[0])/(N-1));v3.z=clamp(v3.z+(p0[1]-p1[1])/(N-1))}}});
 // Unreal-style keys in the 3D view: hold the right mouse button and use WASD to glide over the map, F frames the whole map
 {let rmb=false;const held={};glc.addEventListener('pointerdown',e=>{if(e.button===2)rmb=true});addEventListener('pointerup',e=>{if(e.button===2){rmb=false;for(const k in held)delete held[k]}});
  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target.tagName||''))||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
   if(k==='f'&&$('v3').style.display!=='none'&&glc.clientWidth&&!e.repeat){v3.x=.5;v3.z=.5;v3.zoom=v3.ortho?1.6:1;v3.oy=v3.ortho?surfaceY(getH((N-1)/2,(N-1)/2)):0;schedule();return}
   if(rmb&&'wasdqe'.includes(k)&&k.length===1){held[k]=true;e.preventDefault()}});
  addEventListener('keyup',e=>{delete held[e.key.toLowerCase()]});
- let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
+ let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(rmb&&Object.keys(held).length&&!(typeof FLY!=='undefined'&&FLY.on())){const sp=dt*.55/v3.zoom*(held.shift?2:1),c=Math.cos(v3.yaw),s=Math.sin(v3.yaw),fw=(held.w?1:0)-(held.s?1:0),sd=(held.d?1:0)-(held.a?1:0);
    v3.x=clamp(v3.x+(-s*fw+c*sd)*sp);v3.z=clamp(v3.z+(-c*fw-s*sd)*sp);if(held.q)v3.zoom=clamp(v3.zoom/(1+dt*1.5),.4,40);if(held.e)v3.zoom=clamp(v3.zoom*(1+dt*1.5),.4,40);schedule()}requestAnimationFrame(tick)})(0)}
 
 /* --- the transform gizmo, as in Unreal: W move, E rotate, R scale, Space to cycle, Q to hide --- */
@@ -1080,7 +1082,7 @@ const GZ=(()=>{
   function P3(u,v,metres){   // a point at a height in metres above the ground level z (0..1 of maxH) under the object
     const o=target(),m=mapM(),W=glc.width,Ht=glc.height,aspect=W/Ht;
     const y=(baseZ(o)-.2)*vscale()+metres/m-v3.oy,x=u-v3.x,z=v-v3.z,cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
-    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<.05)return null;
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<(typeof FLY!=='undefined'&&FLY.on()?.00015:.05))return null;
     return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]}
   // handle positions in device pixels for one view: centre, axis ends, the size of the gizmo in metres
   function frame(view){
@@ -1089,7 +1091,7 @@ const GZ=(()=>{
       const end=a=>[O[0]+a[0]*L*s,O[1]+a[1]*L*s];return{view,O,L,s,X:end(A.x),Y:end(A.y),Z:null,A}}
     if(!glc.clientWidth||$('v3').style.display==='none')return null;
     const h0=lift+top,O=P3(o.u,o.v,h0);if(!O)return null;
-    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(hyp(one[0]-O[0],one[1]-O[1])+hyp(two[0]-O[0],two[1]-O[1]))/2);
+    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);if(!one||!two)return null;const px=Math.max(1e-3,(hyp(one[0]-O[0],one[1]-O[1])+hyp(two[0]-O[0],two[1]-O[1]))/2);
     const L=95*devicePixelRatio/px,A=axesOf(o),end=a=>P3(o.u+a[0]*L/m,o.v+a[1]*L/m,h0);
     return{view,O,L,s:px,X:end(A.x),Y:end(A.y),Z:P3(o.u,o.v,h0+L),A,h0}}
 
@@ -1341,6 +1343,58 @@ const MS=(()=>{
   function buildingTools(rows,el,button){rows.push(el('div',{className:'row'},button('Move to the road edge',toRoad)),snapTick(el))}
   return{active,set,current,grab,apply,done,down,move,up,key,paint,paintBox,fields,buildingTools,snapB,turn,remove,duplicate,state:st,
     get items(){return list()},whole};
+})();
+
+/* --- fly camera for the 3D view: a free first-person camera, as in Unreal's editor viewport ---
+   The 3D renderer is an orbit camera: it looks at a target from 2 map units away, and every shader, the picking code and the gizmo
+   read the same few numbers (v3.x, v3.z, v3.oy = the target, v3.yaw, v3.pitch, v3.zoom = the lens). A fly camera is the same camera
+   seen the other way round, so it is stored as an eye position and looking direction and written into those numbers each frame.
+   Everything that already works in the 3D view (tools, picking, the gizmo, view modes) therefore works while flying.
+   Heights are in the shaders' own units ((height - .2) * vertical scale), so a metre is 1 / mapM(). */
+const FLY=(()=>{
+  const F={on:false,x:.5,z:.5,y:0,yaw:0,pitch:.3,speed:30,fov:70,saved:null,keys:{},rmb:false,dirty:false,hud:null,btn:null};
+  const dir=()=>{const cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),cy=Math.cos(F.yaw),sy=Math.sin(F.yaw);return{f:[-cp*sy,-sp,-cp*cy],r:[cy,0,-sy],u:[Math.sin(F.pitch)*sy,Math.cos(F.pitch),Math.sin(F.pitch)*cy]}};
+  const ground=()=>surfaceY(getH(F.x*(N-1),F.z*(N-1)));
+  const lens=()=>1/(2.6*Math.tan(F.fov*Math.PI/360));
+  function apply(){const d=dir(),g=ground()+.5/mapM();if(F.y<g)F.y=g;F.x=Math.min(1.5,Math.max(-.5,F.x));F.z=Math.min(1.5,Math.max(-.5,F.z));
+    v3.ortho=0;v3.yaw=F.yaw;v3.pitch=F.pitch;v3.zoom=lens();v3.x=F.x+2*d.f[0];v3.z=F.z+2*d.f[2];v3.oy=F.y+2*d.f[1];F.dirty=false;schedule();hud()}
+  function hud(){if(!F.hud)return;const m=mapM(),h=Math.max(0,(F.y-ground())*m);F.hud.textContent=`Fly camera · speed ${F.speed.toFixed(F.speed<10?1:0)} m/s · ${h<10?h.toFixed(1):Math.round(h)} m above the ground`}
+  function enter(){if(F.on)return;
+    if(VP.state.layout==='top'||VP.state.layout==='front')VP.layout('3d');
+    F.saved={x:v3.x,z:v3.z,oy:v3.oy,yaw:v3.yaw,pitch:v3.pitch,zoom:v3.zoom,ortho:v3.ortho};
+    // start looking at the same spot as the orbit camera, from a third of a map away along the same line of sight
+    F.yaw=v3.yaw;F.pitch=Math.max(.2,Math.min(1.2,v3.pitch));const d=dir(),gy=surfaceY(getH(v3.x*(N-1),v3.z*(N-1))),L=.3;F.x=v3.x-L*d.f[0];F.z=v3.z-L*d.f[2];F.y=gy-L*d.f[1];
+    F.fov=70;F.on=true;
+    if(!F.hud){F.hud=document.createElement('div');F.hud.id='flyHud';$('v3').append(F.hud)}F.hud.style.display='';
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Fly camera';if(F.btn)F.btn.classList.add('on');apply()}
+  function leave(restore=true){if(!F.on)return;F.on=false;F.keys={};if(F.hud)F.hud.style.display='none';if(F.btn)F.btn.classList.remove('on');
+    if(restore&&F.saved&&!v3.ortho)Object.assign(v3,F.saved);const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()}
+  function look(dx,dy,pan){if(pan){const d=dir(),k=mapM(),s=F.speed*.0035/k*(1+0*dx);F.x+=(-d.r[0]*dx+d.u[0]*dy)*s;F.z+=(-d.r[2]*dx+d.u[2]*dy)*s;F.y+=d.u[1]*dy*s}
+    else{F.yaw-=dx*.004;F.pitch=Math.max(-1.5,Math.min(1.5,F.pitch+dy*.004))}apply()}
+  function wheel(f){if(F.rmb){F.speed=Math.max(.5,Math.min(2000,F.speed*(f>1?1.25:.8)));hud();return}
+    const d=dir(),s=(f>1?1:-1)*F.speed*.4/mapM();F.x+=d.f[0]*s;F.y+=d.f[1]*s;F.z+=d.f[2]*s;apply()}
+  function home(){F.x=.5;F.z=.5+.35;F.yaw=0;F.pitch=.6;F.y=ground()+Math.max(60,mapM()*.08)/mapM();apply()}
+  function setFov(v){F.fov=Math.max(30,Math.min(110,v));apply()}
+  function toggle(){F.on?leave():enter()}
+  let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
+    if(F.on){if(v3.ortho){leave(false)}else{const k=F.keys;if(F.rmb&&(k.w||k.s||k.a||k.d||k.q||k.e)){const d=dir(),sp=F.speed*dt*(k.shift?3:1)/mapM(),fw=(k.w?1:0)-(k.s?1:0),sd=(k.d?1:0)-(k.a?1:0),up=(k.e?1:0)-(k.q?1:0);
+      F.x+=(d.f[0]*fw+d.r[0]*sd)*sp;F.y+=(d.f[1]*fw+up)*sp;F.z+=(d.f[2]*fw+d.r[2]*sd)*sp;apply()}}}
+    requestAnimationFrame(tick)})(0);
+  const dropKeys=()=>{F.keys={}};
+  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on)F.rmb=true},true);
+  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys()}});addEventListener('blur',()=>{F.rmb=false;dropKeys()});
+  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
+    if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(k==='escape'&&!(typeof draft!=='undefined'&&draft)&&!VP.state.max){leave();return}
+    if(k==='f'&&!e.repeat&&!e.altKey&&$('v3').style.display!=='none'){e.stopImmediatePropagation();home();return}
+    if(F.rmb&&('wasdqe'.includes(k)&&k.length===1||k==='shift')){F.keys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
+  addEventListener('keyup',e=>{delete F.keys[e.key.toLowerCase()]});
+  // the button in the viewport bar
+  if(VP.bar){const b=document.createElement('button');b.type='button';b.id='flyBtn';b.title='Fly camera (Alt+F): hold the right mouse button and use W A S D, Q / E for down and up, the wheel for speed. The left button still works with every tool and the gizmo.';
+    b.innerHTML='<svg viewBox="0 0 16 16"><path d="M1.5 8.5l13-6-4.6 12-2.2-4.8z M7.7 9.7l3-3"/></svg><span>Fly</span>';b.onclick=toggle;VP.bar.insertBefore(b,VP.bar.firstChild);F.btn=b;
+    const css=document.createElement('style');css.textContent='#flyHud{position:absolute;left:10px;bottom:10px;z-index:5;background:#101214cc;color:#dde;border:1px solid #3a3d42;border-radius:5px;padding:4px 9px;font:12px system-ui,sans-serif;pointer-events:none}';document.head.append(css)}
+  return{state:F,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
 })();
 
 function labels(){
@@ -8061,7 +8115,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));

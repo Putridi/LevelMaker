@@ -517,6 +517,52 @@ const suites = {
     ok('gizmo, drag and turn mark buildings as moved by hand', giz);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
   },
+  // the 3D view's fly camera: a first-person camera written into the orbit camera's numbers, so tools, picking and the gizmo still work
+  async 'terrain fly camera'(b) {
+    for (const file of ['er2.html', 'ohd.html']) {
+      const p = await page(b, file, { wait: 2000 });
+      await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; setTool('fsel'); showFields(); VP.layout('3d'); schedule(); });
+      await p.waitForTimeout(600);
+      ok(`${file}: the Fly button is in the viewport bar`, await p.evaluate(() => !!document.getElementById('flyBtn') && typeof FLY === 'object'));
+      const orbit = await p.evaluate(() => ({ x: v3.x, z: v3.z, oy: v3.oy, yaw: v3.yaw, pitch: v3.pitch, zoom: v3.zoom }));
+      await p.click('#flyBtn'); await p.waitForTimeout(300);
+      ok(`${file}: Fly turns it on with a perspective lens`, await p.evaluate(() => FLY.on() && !v3.ortho && v3.zoom > .3 && v3.zoom < 1.2));
+      // the eye 30 m from the house and 4 m up, looking at it
+      await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
+      await p.waitForTimeout(500);
+      const eye = await p.evaluate(() => { const F = FLY.state, d = [-Math.cos(F.pitch) * Math.sin(F.yaw), -Math.sin(F.pitch), -Math.cos(F.pitch) * Math.cos(F.yaw)]; return { ok: Math.abs(v3.x - (F.x + 2 * d[0])) < 1e-9 && Math.abs(v3.oy - (F.y + 2 * d[1])) < 1e-9 }; });
+      ok(`${file}: the orbit camera's numbers are the eye's, seen from 2 units behind`, eye.ok, eye);
+      const hit = await p.evaluate(() => { const r = glc.getBoundingClientRect(), g = pick({ clientX: r.left + r.width / 2, clientY: r.top + r.height * .7 }); const F = FLY.state; return g && Math.hypot(g[0] / (N - 1) - F.x, g[1] / (N - 1) - F.z) * mapM(); });
+      ok(`${file}: picking works close to the eye (ground a few metres ahead)`, hit !== null && hit > 2 && hit < 200, hit);
+      // looking and moving with the right button and W
+      const box = await p.evaluate(() => { const r = glc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
+      await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
+      ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
+      await p.keyboard.down('w'); await p.waitForTimeout(600); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
+      const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
+      ok(`${file}: right button + W flies forward`, Math.hypot(y1.x - y0.x, y1.z - y0.z) * await p.evaluate(() => mapM()) > 5, [y0, y1]);
+      // back in front of the house: click it, then drag the red arrow
+      await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); }); await p.waitForTimeout(500);
+      const at = await p.evaluate(() => { const b = features.buildings[0], r = glc.getBoundingClientRect(), W = r.width, Ht = r.height, aspect = W / Ht, m = mapM(); const y = surfaceY(getH(b.u * (N - 1), b.v * (N - 1))) - v3.oy, x = b.u - v3.x, z = b.v - v3.z, cy = Math.cos(v3.yaw), sy = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
+        const x1 = cy * x - sy * z, z1 = sy * x + cy * z, y2 = cp * y - sp * z1, d = 2 - (sp * y + cp * z1); return [(x1 * 2.6 * v3.zoom / Math.max(aspect, 1) / d + 1) * W / 2 + r.left, (1 - y2 * 2.6 * v3.zoom * Math.min(aspect, 1) / d) * Ht / 2 + r.top]; });
+      await p.mouse.click(at[0], at[1]); await p.waitForTimeout(400);
+      ok(`${file}: clicking a building from the fly camera selects it`, await p.evaluate(() => !!sel && sel.type === 'buildings'));
+      const red = await p.evaluate(() => { const c = document.getElementById('gizmo3d'), g = c.getContext('2d'), W = c.width, Hh = c.height, d = g.getImageData(0, 0, W, Hh).data, pts = []; for (let y = 0; y < Hh; y += 2) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4; if (d[i] > 200 && d[i + 1] < 110 && d[i + 2] < 110 && d[i + 3] > 200) pts.push([x, y]); } const r = c.getBoundingClientRect(); if (!pts.length) return null; pts.sort((a, b) => a[0] - b[0]); const a = pts[0], z = pts[pts.length - 1]; return { a: [r.left + a[0] * r.width / W, r.top + a[1] * r.height / Hh], z: [r.left + z[0] * r.width / W, r.top + z[1] * r.height / Hh] }; });
+      ok(`${file}: the gizmo shows beside the building`, !!red, red);
+      if (red) {
+        const u0 = await p.evaluate(() => [features.buildings[0].u, features.buildings[0].v, mapM()]), mid = [(red.a[0] + red.z[0]) / 2, (red.a[1] + red.z[1]) / 2];
+        await p.mouse.move(mid[0], mid[1]); await p.mouse.down(); await p.mouse.move(mid[0] + 60, mid[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(400);
+        const u1 = await p.evaluate(() => [features.buildings[0].u, features.buildings[0].v]), dx = (u1[0] - u0[0]) * u0[2], dz = (u1[1] - u0[1]) * u0[2];
+        ok(`${file}: dragging the red arrow moves the building along X only`, Math.abs(dx) > 2 && Math.abs(dz) < .05, { dx, dz });
+      }
+      await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+      const back = await p.evaluate(() => ({ on: FLY.on(), x: v3.x, z: v3.z, oy: v3.oy, yaw: v3.yaw, pitch: v3.pitch, zoom: v3.zoom }));
+      ok(`${file}: Escape leaves the fly camera and puts the orbit camera back`, !back.on && ['x', 'z', 'oy', 'yaw', 'pitch', 'zoom'].every(k => Math.abs(back[k] - orbit[k]) < 1e-9), { back, orbit });
+      ok(`${file}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
   async 'terrain multi-pick, snapping and lining up'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const setup = (list) => p.evaluate((list) => { H.fill(.2); $('water').value = 0; features = emptyFeatures();

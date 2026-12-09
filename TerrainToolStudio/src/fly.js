@@ -1,0 +1,51 @@
+/* --- fly camera for the 3D view: a free first-person camera, as in Unreal's editor viewport ---
+   The 3D renderer is an orbit camera: it looks at a target from 2 map units away, and every shader, the picking code and the gizmo
+   read the same few numbers (v3.x, v3.z, v3.oy = the target, v3.yaw, v3.pitch, v3.zoom = the lens). A fly camera is the same camera
+   seen the other way round, so it is stored as an eye position and looking direction and written into those numbers each frame.
+   Everything that already works in the 3D view (tools, picking, the gizmo, view modes) therefore works while flying.
+   Heights are in the shaders' own units ((height - .2) * vertical scale), so a metre is 1 / mapM(). */
+const FLY=(()=>{
+  const F={on:false,x:.5,z:.5,y:0,yaw:0,pitch:.3,speed:30,fov:70,saved:null,keys:{},rmb:false,dirty:false,hud:null,btn:null};
+  const dir=()=>{const cp=Math.cos(F.pitch),sp=Math.sin(F.pitch),cy=Math.cos(F.yaw),sy=Math.sin(F.yaw);return{f:[-cp*sy,-sp,-cp*cy],r:[cy,0,-sy],u:[Math.sin(F.pitch)*sy,Math.cos(F.pitch),Math.sin(F.pitch)*cy]}};
+  const ground=()=>surfaceY(getH(F.x*(N-1),F.z*(N-1)));
+  const lens=()=>1/(2.6*Math.tan(F.fov*Math.PI/360));
+  function apply(){const d=dir(),g=ground()+.5/mapM();if(F.y<g)F.y=g;F.x=Math.min(1.5,Math.max(-.5,F.x));F.z=Math.min(1.5,Math.max(-.5,F.z));
+    v3.ortho=0;v3.yaw=F.yaw;v3.pitch=F.pitch;v3.zoom=lens();v3.x=F.x+2*d.f[0];v3.z=F.z+2*d.f[2];v3.oy=F.y+2*d.f[1];F.dirty=false;schedule();hud()}
+  function hud(){if(!F.hud)return;const m=mapM(),h=Math.max(0,(F.y-ground())*m);F.hud.textContent=`Fly camera · speed ${F.speed.toFixed(F.speed<10?1:0)} m/s · ${h<10?h.toFixed(1):Math.round(h)} m above the ground`}
+  function enter(){if(F.on)return;
+    if(VP.state.layout==='top'||VP.state.layout==='front')VP.layout('3d');
+    F.saved={x:v3.x,z:v3.z,oy:v3.oy,yaw:v3.yaw,pitch:v3.pitch,zoom:v3.zoom,ortho:v3.ortho};
+    // start looking at the same spot as the orbit camera, from a third of a map away along the same line of sight
+    F.yaw=v3.yaw;F.pitch=Math.max(.2,Math.min(1.2,v3.pitch));const d=dir(),gy=surfaceY(getH(v3.x*(N-1),v3.z*(N-1))),L=.3;F.x=v3.x-L*d.f[0];F.z=v3.z-L*d.f[2];F.y=gy-L*d.f[1];
+    F.fov=70;F.on=true;
+    if(!F.hud){F.hud=document.createElement('div');F.hud.id='flyHud';$('v3').append(F.hud)}F.hud.style.display='';
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Fly camera';if(F.btn)F.btn.classList.add('on');apply()}
+  function leave(restore=true){if(!F.on)return;F.on=false;F.keys={};if(F.hud)F.hud.style.display='none';if(F.btn)F.btn.classList.remove('on');
+    if(restore&&F.saved&&!v3.ortho)Object.assign(v3,F.saved);const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()}
+  function look(dx,dy,pan){if(pan){const d=dir(),k=mapM(),s=F.speed*.0035/k*(1+0*dx);F.x+=(-d.r[0]*dx+d.u[0]*dy)*s;F.z+=(-d.r[2]*dx+d.u[2]*dy)*s;F.y+=d.u[1]*dy*s}
+    else{F.yaw-=dx*.004;F.pitch=Math.max(-1.5,Math.min(1.5,F.pitch+dy*.004))}apply()}
+  function wheel(f){if(F.rmb){F.speed=Math.max(.5,Math.min(2000,F.speed*(f>1?1.25:.8)));hud();return}
+    const d=dir(),s=(f>1?1:-1)*F.speed*.4/mapM();F.x+=d.f[0]*s;F.y+=d.f[1]*s;F.z+=d.f[2]*s;apply()}
+  function home(){F.x=.5;F.z=.5+.35;F.yaw=0;F.pitch=.6;F.y=ground()+Math.max(60,mapM()*.08)/mapM();apply()}
+  function setFov(v){F.fov=Math.max(30,Math.min(110,v));apply()}
+  function toggle(){F.on?leave():enter()}
+  let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
+    if(F.on){if(v3.ortho){leave(false)}else{const k=F.keys;if(F.rmb&&(k.w||k.s||k.a||k.d||k.q||k.e)){const d=dir(),sp=F.speed*dt*(k.shift?3:1)/mapM(),fw=(k.w?1:0)-(k.s?1:0),sd=(k.d?1:0)-(k.a?1:0),up=(k.e?1:0)-(k.q?1:0);
+      F.x+=(d.f[0]*fw+d.r[0]*sd)*sp;F.y+=(d.f[1]*fw+up)*sp;F.z+=(d.f[2]*fw+d.r[2]*sd)*sp;apply()}}}
+    requestAnimationFrame(tick)})(0);
+  const dropKeys=()=>{F.keys={}};
+  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on)F.rmb=true},true);
+  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys()}});addEventListener('blur',()=>{F.rmb=false;dropKeys()});
+  addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
+    if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(k==='escape'&&!(typeof draft!=='undefined'&&draft)&&!VP.state.max){leave();return}
+    if(k==='f'&&!e.repeat&&!e.altKey&&$('v3').style.display!=='none'){e.stopImmediatePropagation();home();return}
+    if(F.rmb&&('wasdqe'.includes(k)&&k.length===1||k==='shift')){F.keys[k]=true;e.preventDefault();e.stopImmediatePropagation()}},true);
+  addEventListener('keyup',e=>{delete F.keys[e.key.toLowerCase()]});
+  // the button in the viewport bar
+  if(VP.bar){const b=document.createElement('button');b.type='button';b.id='flyBtn';b.title='Fly camera (Alt+F): hold the right mouse button and use W A S D, Q / E for down and up, the wheel for speed. The left button still works with every tool and the gizmo.';
+    b.innerHTML='<svg viewBox="0 0 16 16"><path d="M1.5 8.5l13-6-4.6 12-2.2-4.8z M7.7 9.7l3-3"/></svg><span>Fly</span>';b.onclick=toggle;VP.bar.insertBefore(b,VP.bar.firstChild);F.btn=b;
+    const css=document.createElement('style');css.textContent='#flyHud{position:absolute;left:10px;bottom:10px;z-index:5;background:#101214cc;color:#dde;border:1px solid #3a3d42;border-radius:5px;padding:4px 9px;font:12px system-ui,sans-serif;pointer-events:none}';document.head.append(css)}
+  return{state:F,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+})();
