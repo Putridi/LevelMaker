@@ -1,38 +1,83 @@
-# LevelMaker — Easy Red 2 terrain tools
+# Terrain Tool Studio
 
-Helpers for building Easy Red 2 maps faster: sculpt terrain, auto-paint ground textures, scatter foliage.
+One desktop program for making maps and buildings for **Easy Red 2**, **Operation: Harsh Doorstop** and **Squad / Unreal Engine**.
+It started as an Easy Red 2 terrain tool and has grown into a full map and building kit.
 
-## Terrain tool (browser)
+Unofficial tools, not affiliated with any game or engine maker. **Exports have not yet been tested inside the games or engines themselves**
+(the tools are tested in a headless browser; Unreal, Unity and Visual Studio steps are checked by hand on a PC).
 
-Open **`er2-terrain-tool.html`** in Chrome, Edge or Firefox (double-click it; no install, no internet needed — three.js is bundled in `vendor/`).
-`index.html` just redirects to it, so it also works from GitHub Pages.
+## Install
 
-- **Map**: size 500–6000 m, 257/513/1025 resolution, auto-landscape presets (farmland, hills, mountains, valleys, islands, desert), save/open `.er2terrain` projects (also autosaved in the browser).
-- **Sculpt**: raise, lower, smooth, flatten, set height, roughen, terrace, erode.
-- **Lines**: click points, apply river, road bed, trench, ramp, ridge or embankment.
-- **Texture**: manual painting plus auto rules by height and slope (coverage, patch size, ragged edges).
-- **Foliage**: paint, erase, single, hedgerow, fill map. Per-plant filters (ground texture, height, slope, above water, density, spacing). 150,000 plant limit; Fill map scales density down automatically.
-- **Village**: generate hamlets, villages, towns and cities in three styles — 1940s Normandy (stone farmhouses with barns, church, mairie, café), English (terraced rows, pub, church, manor, high street), Chernarus-style (plaster/brick houses, apartment blocks, school, factory). Click the terrain to build one; it lays out streets, flattens and paints roads, places buildings facing the street, adds street trees/hedgerows, and clears foliage inside. Also single-building and erase tools. Buildings preview as coloured boxes with roofs.
-- **Export**: heightmap (16-bit PNG, 8-bit PNG, RAW16), paint index/splat/colour PNGs, foliage and buildings as CSV + Lua.
+Download the installer for your system from the [Releases page](../../releases) (the `studio-latest` pre-release follows the newest work):
 
-Controls: right-drag orbit, middle/Shift+right-drag pan, wheel zoom, left-drag use tool, Ctrl+Z/Y undo/redo, `[` `]` brush size.
+- **Windows:** the setup `.exe`. It updates itself.
+- **Mac:** the `.dmg`; drag to Applications. Not signed, so the first time right-click it and choose Open.
+- **Linux:** the `.AppImage` (make it executable) or the `.deb`.
 
-## Unity SDK importers
+It runs in its own window and needs no browser or internet.
 
-Copy `unity/Editor/*.cs` into `Assets/Editor/` of your Easy Red 2 SDK project (Unity 2022.3). Menu **ER2** appears:
+## What is in it
 
-| Menu | What it does |
-|---|---|
-| ER2 → Auto Height Landscape | Import the RAW16 heightmap (set the same size/max height as the tool) and/or paint layers from an `AutoLandscapeProfile` asset (Create → ER2) |
-| ER2 → Import Painted Textures | Apply `paint_index_*.png` to terrain layers (order: Grass, Dirt, Forest floor, Gravel, Sand, Rock, Snow, Mud) |
-| ER2 → Import Foliage | Place `foliage.csv` as terrain trees or prefab instances |
-| ER2 → Import Buildings | Place `buildings.csv`; assign a prefab per building name (e.g. `normandy_farmhouse`), or use placeholder cubes sized to each footprint |
+The start screen lets you pick an edition, the Building Maker, or the setup page.
 
-## Known limits (be aware)
+### Terrain editions: Easy Red 2, Operation: Harsh Doorstop, Squad SDK, Unreal
 
-- **Untested against real Easy Red 2 / Unity.** The tool was tested in a headless browser; the Unity scripts have not been compiled or run.
-- The in-game editor's accepted heightmap format and size are not confirmed (community-documented import by file path). The 6000 px case is untested.
-- The in-game editor cannot import painted textures or foliage directly; the SDK importers are the workaround.
-- Easy Red 2 prop IDs and spawn API are unknown: the exported Lua uses `REPLACE_ME_*` IDs and a stub `SpawnProp()`.
-- Building models are placeholders: the exported names (like `english_pub`) must be mapped to real SDK prefabs. Yaw assumes the prefab's door faces +Z and its pivot is at the footprint centre; use the importer's yaw offset if not. The Lua uses placeholder IDs and a stub `SpawnBuilding()`.
-- Large foliage counts may hurt in-game performance (untested).
+- **Map:** sizes up to 6000 m, preset landscapes (farmland, hills, mountains, valleys, islands, desert), save/open projects, autosave.
+- **Sculpt, lines, texture, foliage:** raise/lower/smooth/flatten/terrace/erode brushes; rivers, roads, trenches, ramps and embankments; manual and automatic ground painting; foliage painting with per-plant filters.
+- **Villages and cities:** hamlets to cities in many regional styles (Normandy, English, Chernarus and Russian villages, Soviet blocks, European and American towns, and more), with streets, street furniture, gardens, fields and woods.
+- **Sites:** docks, quarries, timber yards, power plants, airports, farms, hospitals, school campuses, market squares, fuel stations, military bases, garage blocks, car parks, railways, power lines, harbours and piers, dams.
+- **Planning:** markers, gameplay layer and a layout-to-terrain tool; damage brush for ruins.
+- **Your own buildings:** buildings made in the Building Maker can be sent to the terrain library and placed singly or used by village styles.
+- **Views:** orbit, top, front and a **fly camera** (hold right mouse, W A S D, as in Unreal) with a move/rotate/scale gizmo to place assets.
+- **Export:** heightmaps (16-bit PNG, 8-bit PNG, RAW16), paint/splat/colour maps, foliage and buildings as CSV and scripts, plus edition-specific exports for the Unreal and Unity importers.
+
+### Building Maker
+
+- **Procedural buildings** in 15 styles, a **plan editor** for custom buildings (walls, rooms, doors, windows, roof and facade editor) with 16 interior themes and furnishing.
+- **Modular kit builder:** drag modular pieces from a content browser into the viewport, move them with the gizmo on a snap grid, group them, save your own prefabs into folders, and export single pieces or whole assemblies.
+- **Props and streets** (traffic, lamps, benches and more).
+- **Walk and fly modes** to check scale and interiors.
+- **Destruction physics:** blast buildings, with chunks, rubble, collapse and settling, to test how they break.
+- **Export as FBX** with one material and a colour atlas, collision shapes that follow the real form, and ZIP bundles.
+
+## Unreal and Unity helpers
+
+- `TerrainToolStudio/desktop/plugin/` — Python Unreal plugin; `TerrainToolStudio/desktop/plugin_native/` — native C++ plugin (written, not yet fully built and tested; see `TerrainToolStudio/docs/UNREAL_PLUGIN.md`).
+- `unity/Editor/` and `TerrainToolStudio/unity/` — Unity editor scripts for importing exported heightmaps, paint, foliage and buildings (menu **ER2** in an Easy Red 2 SDK project, Unity 2022.3). These have not been compiled against a real SDK project.
+
+## Build it yourself
+
+```
+cd TerrainToolStudio
+python build.py                 # generates the editor pages into desktop/app (needs Python 3)
+cd desktop
+npm install
+npm start                       # run it
+npm run dist                    # make an installer for your system
+node ../tests/run_tests.js      # test suite (needs Playwright with Chromium)
+```
+
+The GitHub workflow `.github/workflows/release-studio.yml` builds the Windows, Mac and Linux installers on every push to the working branch.
+
+## Documentation
+
+All in `TerrainToolStudio/`:
+
+- `README.md`: install and layout
+- `docs/HANDOFF.md`: current state, history and open issues
+- `docs/ARCHITECTURE.md`: how the code is organised
+- `docs/UNREAL_PLUGIN.md`: the Unreal plugins
+- `docs/RELEASES.md`: releases, updates and signing
+- `TESTING_TODO.md`: things still to check by hand
+
+## Known limits
+
+- Nothing has been tested inside Easy Red 2, Operation: Harsh Doorstop, Squad or a real Unreal/Unity project yet.
+- Easy Red 2 prop IDs and spawn API are unknown: exported Lua uses `REPLACE_ME_*` IDs and stub spawn functions.
+- Buildings are block-out models; map exported names to real prefabs in your game or SDK.
+- Large foliage counts and very detailed library buildings may hurt in-game performance (untested).
+- The destruction physics is an approximation; occasional chunks can still jam or hang in piles.
+
+## Old single-file page
+
+`er2-terrain-tool.html` is the original browser-only Easy Red 2 terrain tool (`index.html` redirects to it for GitHub Pages). It is kept as it was; the desktop program above is the maintained version.
