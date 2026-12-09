@@ -469,9 +469,18 @@ function removeLot(a){features.details=features.details.filter(d=>d!==a);feature
 /* ---- the Unreal level: one shared mesh for each detail ---- */
 function meshParts(k){return k.parts.map(p=>{const t=solid(p.shape),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
   return{faces:t.f,colour:p.colour,collide:true,points:t.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth;return[(p.x+lx*c-ly*s)*100,(p.y+lx*s+ly*c)*100,(p.z+y*p.height)*100]})}})}
-function unreal(add){
-  pieces();const m=mapM(),deg=57.29578;
-  for(const it of items){const k=it.mesh;add('SM_TT_Det_'+k.label,()=>({kind:'block',group:'Details',size:[k.box.len*100,k.box.depth*100,k.height*100],parts:meshParts(k)}),[(it.x-m/2)*100,(it.y-m/2)*100,it.z*100,it.pitch,it.yaw*deg,0,1,1,1])}
+// With addAll, copies that differ only in colour (a car's paint, an awning's stripes) share one mesh: the parts whose
+// colour changes become material slots that each copy sets for itself. Such a mesh is named after its lowest variant,
+// without the number for variant 0, so a name always stands for the same shape.
+function unreal(add,addAll){
+  pieces();const m=mapM(),deg=57.29578,row=it=>[(it.x-m/2)*100,(it.y-m/2)*100,it.z*100,it.pitch,it.yaw*deg,0,1,1,1];
+  const make=k=>()=>({kind:'block',group:'Details',size:[k.box.len*100,k.box.depth*100,k.height*100],parts:meshParts(k)}),one=it=>add('SM_TT_Det_'+it.mesh.label,make(it.mesh),row(it));
+  if(!addAll){items.forEach(one);return}
+  const groups=new Map(),shape=k=>k.parts.map(p=>[p.shape,p.x,p.y,p.z,p.len,p.depth,p.height,p.yaw].map(v=>typeof v==='number'?+v.toFixed(3):v).join()).join(';');
+  for(const it of items){const[th,asset,,lv,w]=it.mesh.key.split('|'),g=[th,asset,lv,w,shape(it.mesh)].join('|');let G=groups.get(g);if(!G)groups.set(g,G=[]);G.push(it)}
+  for(const list of groups.values()){
+    const k=list.map(it=>it.mesh).reduce((a,b)=>+b.key.split('|')[2]<+a.key.split('|')[2]?b:a),[th,asset,v,lv,w]=k.key.split('|');
+    if(!addAll(`SM_TT_Det_${cap(th)}_${cap(asset)}${+v?v:''}_L${lv}W${w}`,make(k),list.map(it=>[row(it),it.mesh.parts.map(p=>p.colour)])))list.forEach(one)}
 }
 
 /* ---- areas ---- */

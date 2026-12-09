@@ -1498,7 +1498,7 @@ function atlasCanvas(){const S=ATLAS_G*ATLAS_PX,c=document.createElement('canvas
   for(let i=0;i<4096;i++){g.fillStyle='rgb('+(i%16)*17+','+((i>>4)%16)*17+','+(i>>8)*17+')';g.fillRect((i%ATLAS_G)*ATLAS_PX,Math.floor(i/ATLAS_G)*ATLAS_PX,ATLAS_PX,ATLAS_PX)}return c}
 function atlasPNGBytes(){const d=atlasCanvas().toDataURL('image/png'),b=atob(d.slice(d.indexOf(',')+1)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function fbx(name,parts,extras,opts){
-  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS;
+  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS,KEY=p=>p.slot||(AT?'atlas':p.colour);   // the material of a part: its colour slot, else the atlas or its flat colour
   // small files: a corner shared by several faces is written once, and normals and UVs are tables with an index per corner
   // (collision meshes, UCX_, carry no UVs: the engine only reads their points)
   const mesh=(label,list,colours)=>{
@@ -1509,7 +1509,7 @@ function fbx(name,parts,extras,opts){
         const ids=[],src=[];for(const k of face){const i=ids0[k];if(ids.length&&ids[ids.length-1]===i)continue;ids.push(i);src.push(P[k])}if(ids.length>2&&ids[0]===ids[ids.length-1]){ids.pop();src.pop()}if(ids.length<3)continue;
         const n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1,flat=Math.abs(n[2])/l>.5,side=Math.abs(n[0])>Math.abs(n[1]),ni=tab(normals,nix,n.map(v=>+(v/l).toFixed(4)));
         ids.forEach((k,j)=>{index.push(j===ids.length-1?-k-1:k);nidx.push(ni);if(!hull){const q=src[j],wuv=[+((flat||!side?q[0]:q[1])/100).toFixed(3),+((flat?q[1]:q[2])/100).toFixed(3)];if(AT){uidx.push(tab(uvs,uix,AT.cell(p.colour)));uidx2.push(tab(uvs2,uix2,wuv))}else uidx.push(tab(uvs,uix,wuv))}});
-        if(colours)mats.push(AT?0:colours.indexOf(p.colour))}}
+        if(colours)mats.push(colours.indexOf(KEY(p)))}}
     const list_=(key,v)=>`${key}: *${v.length} {\n a: ${v.join(',')}\n }`,g=id++,m=id++;
     const layer=(type,key,body)=>`  LayerElement${type}: 0 {\n   Version: 101\n   Name: ""\n   MappingInformationType: "${key}"\n   ${body}\n  }`;
     objects.push(` Geometry: ${g}, "Geometry::${label}", "Mesh" {
@@ -1538,19 +1538,19 @@ ${AT&&!hull?'  Layer: 1 {\n   Version: 100\n   LayerElement:  {\n    Type: "Laye
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const matIds=new Map(),addMat=(cs,model)=>{if(AT)cs=cs.length?['atlas']:[];for(const c of cs){let m=matIds.get(c);if(m===undefined&&c==='atlas'){m=id++;matIds.set(c,m);const t=id++,v=id++,f=AT.file;
+  const matIds=new Map(),addMat=(cs,model)=>{for(const c of cs){let m=matIds.get(c);if(m===undefined&&c==='atlas'){m=id++;matIds.set(c,m);const t=id++,v=id++,f=AT.file;
     objects.push(` Material: ${m}, "Material::M_TT_Atlas", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",1,1,1\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`,
       ` Texture: ${t}, "Texture::T_TT_Atlas", "" {\n  Type: "TextureVideoClip"\n  Version: 202\n  TextureName: "Texture::T_TT_Atlas"\n  Media: "Video::T_TT_Atlas"\n  FileName: "${f}"\n  RelativeFilename: "${f}"\n  ModelUVTranslation: 0,0\n  ModelUVScaling: 1,1\n  Texture_Alpha_Source: "None"\n  Cropping: 0,0,0,0\n }`,
       ` Video: ${v}, "Video::T_TT_Atlas", "Clip" {\n  Type: "Clip"\n  Properties70:  {\n   P: "Path", "KString", "XRefUrl", "", "${f}"\n  }\n  UseMipMap: 0\n  Filename: "${f}"\n  RelativeFilename: "${f}"\n }`);
     links.push(` C: "OP",${t},${m}, "DiffuseColor"`,` C: "OO",${v},${t}`)}
-    if(m===undefined){const q=rgb(c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
-    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`)}links.push(` C: "OO",${m},${model}`)}};
+    if(m===undefined){const slot=c.startsWith('M_TT_'),q=rgb(slot?'#'+c.slice(5,11):c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
+    objects.push(` Material: ${m}, "Material::${slot?c:'M_TT_'+c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`)}links.push(` C: "OO",${m},${model}`)}};
   if(opts&&opts.groups){// compiled: a few meshes by kind, each with its own collision hulls
-    for(const g of opts.groups){const cs=[...new Set(g.parts.map(p=>p.colour))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
+    for(const g of opts.groups){const cs=[...new Set(g.parts.map(KEY))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
     (opts.hulls||[]).forEach((h,k)=>mesh(`UCX_${name}_${h.group}_${String(k).padStart(3,'0')}`,[h]))}
   else if(opts&&opts.raw){// raw: every piece is its own mesh, with its own collision hull
-    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([p.colour],mesh(nm,[p],[p.colour]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
-  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);addMat(colours,model);
+    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([KEY(p)],mesh(nm,[p],[KEY(p)]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
+  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(KEY))],model=mesh(name,shown,colours);addMat(colours,model);
     parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;

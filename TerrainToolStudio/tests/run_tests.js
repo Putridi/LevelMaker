@@ -957,7 +957,7 @@ const suites = {
     for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
     const png = files['L/Meshes/T_TT_Atlas.png'], own = lvl.library.filter(i => !i.ref && !i.collision);
     ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
-    ok('the level\'s own meshes all use the one atlas material', own.length > 0 && own.every(i => /"Material::M_TT_Atlas"/.test(files[`L/Meshes/${i.name}.fbx`]) && (files[`L/Meshes/${i.name}.fbx`].match(/^ Material: /gm) || []).length === 1), own.map(i => i.name));
+    ok('the level\'s own meshes all use the one atlas material, plus only their colour slots', own.length > 0 && own.every(i => { const t = files[`L/Meshes/${i.name}.fbx`], sw = i.swap || [], n = (t.match(/^ Material: /gm) || []).length, at = /"Material::M_TT_Atlas"/.test(t); return (at || sw.length) && sw.every(q => t.includes(`"Material::${q}"`)) && n === sw.length + (at ? 1 : 0); }), own.map(i => i.name));
     let r;
     try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
@@ -968,6 +968,56 @@ const suites = {
     const own2 = own.map(i => M(i.name)).filter(Boolean);
     ok('build_level.py puts M_TT_AtlasMaster in every atlas slot', own2.length === own.length && own2.every(m => m.materials.length === 1 && m.materials[0] === 'M_TT_AtlasMaster') && r.log.some(l => /share the one atlas material/.test(l)), { meshes: own2.slice(0, 3), log: r.log.filter(l => /atlas|colour/i.test(l)) });
     ok('collision_report.csv lists every mesh and none needs a look', !/,NO\s*$/m.test(rep) && rep.trim().split('\n').length >= 4 && r.log.some(l => /collision: \d+ meshes checked, 0 need a look/.test(l)), rep);
+  },
+
+  // things that differ only in colour share one mesh in the Unreal level; each copy sets its colour slots
+  async 'unreal level: one mesh per shape, each copy its own colours'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.site, { kind: 'dock', size: 1, seed: 3, angle: 25, lib: '', density: 1, jitter: .3, damage: 0, roads: true, fences: true, place: 'click', depth: 0 });
+      change(() => placeSite(.3, .3)); await new Promise(res => setTimeout(res, 200));
+      const c = addCity([[.55, .55], [.75, .55], [.75, .75], [.55, .75]], { ...defaultCity(), ...cityType('european') }); DET.add(c.pts, { ...DET.defaults(), parked: .8, traffic: .5 }, { theme: 'auto', owner: c.id }); featVersion++;
+      const levels = features.buildings.filter(q => q.type === 'container').reduce((a, q) => a + Math.max(1, Math.round(q.h / 2.6)), 0), tall = features.buildings.filter(q => q.type === 'container' && q.h > 3).length;
+      const L = unrealLevel(unrealMeshes()), geo = i => i.parts.map(q => q.points.flat().map(v => Math.round(v)).join()).join(';'), seen = new Map(), dup = [];
+      for (const i of L.library) if (i.parts) { const k = geo(i); if (seen.has(k)) dup.push([seen.get(k), i.name]); else seen.set(k, i.name) }
+      const C = L.library.find(i => i.name === 'SM_TT_Container'), rows = L.place.SM_TT_Container || [];
+      const zs = new Map(); for (const row of rows) { const k = row[0].toFixed(1) + ',' + row[1].toFixed(1); zs.set(k, (zs.get(k) || []).concat(row[2])) }
+      const stacked = [...zs.values()].filter(z => z.length > 1), steps = stacked.every(z => z.sort((a, b2) => a - b2).every((v, k) => !k || Math.abs(v - z[k - 1] - 260) < 1));
+      const cars = L.library.filter(i => /^SM_TT_Det_.*(Saloon|Hatch|Van|Estate|Suv)/.test(i.name)), labels = new Set(DET.items().map(i => i.mesh.label)).size, det = L.library.filter(i => /^SM_TT_Det_/.test(i.name)).length;
+      const files = Object.fromEntries(unrealScriptFiles(unrealMeshes(), '/Game/TT', 'L').map(f => [f[0], f[1] instanceof Uint8Array ? { b64: btoa(Array.from(f[1], c => String.fromCharCode(c)).join("")) } : f[1]]));
+      return { levels, tall, dup, C, rows, stacked: stacked.length, steps, oldStacks: L.library.filter(i => /^SM_TT_B\d+_container$/.test(i.name)).length, cols: [...new Set(rows.map(q => q[9] && q[9][0]))],
+        cars: cars.map(i => [i.name, i.swap && i.swap.length, L.place[i.name].every(q => q.length === 10)]), labels, det, files };
+    });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    ok('every container stack is one container mesh placed once per level (no SM_TT_B####_container meshes)', r.C && r.oldStacks === 0 && r.rows.length === r.levels && r.tall > 0, { rows: r.rows.length, levels: r.levels, old: r.oldStacks });
+    ok('the container mesh has one colour slot and every level of a stack sits 2.6 m above the one below', r.C.swap && r.C.swap.length === 1 && /^M_TT_[0-9a-f]{6}_S0$/.test(r.C.swap[0]) && r.stacked > 0 && r.steps, { swap: r.C.swap, stacked: r.stacked });
+    ok('each container carries its own colour (rrggbb) as the 10th value of its row', r.rows.every(q => q.length === 10 && q[9].length === 1 && /^[0-9a-f]{6}$/.test(q[9][0])) && r.cols.length >= 5, r.cols);
+    ok('no two meshes in the level have the same shape', r.dup.length === 0, r.dup.slice(0, 5));
+    ok('cars of one shape are one mesh with paint slots, not a mesh per colour', r.cars.length >= 2 && r.cars.every(c => c[1] >= 1 && c[2]) && r.det < r.labels, { cars: r.cars, det: r.det, labels: r.labels });
+    const F = r.files, fb = F['L/Meshes/SM_TT_Container.fbx'] || '';
+    ok('SM_TT_Container.fbx: the colour slot is a material of its own beside the atlas', fb.includes(`"Material::${r.C.swap[0]}"`) && fb.includes('"Material::M_TT_Atlas"') && (fb.match(/^ Material: /gm) || []).length === 2, (fb.match(/"Material::[^"]+"/g) || []));
+    const pb = F['L/paste_Buildings.t3d.txt'] || '', pal = F['L/Colours/SM_TT_Colours.fbx'] || '';
+    ok('paste files set each copy\'s colour, from the materials in Colours/SM_TT_Colours.fbx', /OverrideMaterials\(0\)=Material'"\/Game\/TT\/M_TT_[0-9a-f]{6}\.M_TT_[0-9a-f]{6}"'/.test(pb) && r.cols.filter(h => h !== r.C.swap[0].slice(5, 11)).every(h => pal.includes(`"Material::M_TT_${h}"`)) && /Colours\/SM_TT_Colours\.fbx/.test(F['L/READ ME.txt']), pb.match(/OverrideMaterials[^\n]*/));
+    // build_level.py, run with the stand-in for Unreal: as actors, then with the blocks as foliage
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttsw-')), lvl = JSON.parse(F['L/level.json']);
+    for (const [n2, t] of Object.entries(F)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
+    const run = mode => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, mode + '.json');
+      if (mode === 'foliage') fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('BLOCKS_AS_FOLIAGE_ABOVE = 8000', 'BLOCKS_AS_FOLIAGE_ABOVE = 0'));
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(src)}, init_globals={'TT_QUIET': True}, run_name='__main__')\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    let A, B;
+    try { A = run('actors'); B = run('foliage'); } catch (e) { ok('build_level.py runs with colour slots', false, String(e.stderr || e).slice(-800)); return; }
+    const own = r.C.swap[0].slice(5, 11), placed = A.placed.filter(a => a.label === 'SM_TT_Container'), rows = lvl.place.SM_TT_Container;
+    ok('build_level.py: every container is placed from the one mesh, with MI_TT_<its colour> on the slot', placed.length === rows.length && placed.every((a, k) => (a.materials['0'] || 'MI_TT_' + own) === 'MI_TT_' + rows[k][9][0]) && placed.some(a => a.materials['0']),
+      placed.slice(0, 3).map(a => a.materials));
+    const cm = A.meshes.find(m => m.path.endsWith('/SM_TT_Container'));
+    ok('build_level.py: the mesh keeps its own colour instance in the slot and the atlas for the rest', cm && cm.materials[0] === 'MI_TT_' + own && cm.materials[1] === 'M_TT_AtlasMaster', cm && cm.materials);
+    ok('build_level.py: says how many copies got their own colours', A.log.some(l => /Copies given their own colours[^:]*: \d+/.test(l)), A.log.filter(l => /finished/.test(l)));
+    const ft = Object.entries(B.foliage).filter(([k]) => /FT_SM_TT_Det_/.test(k)), tinted = ft.filter(([, v]) => v.override.some(m => /^MI_TT_/.test(m || '')));
+    ok('build_level.py as foliage: a foliage type per colouring, with the colours as override materials', tinted.length > 0 && tinted.every(([k, v]) => /_[0-9a-f]{6}$/.test(k) && v.count > 0) && ft.some(([k, v]) => !/_[0-9a-f]{6}$/.test(k) && !v.override.length), ft.slice(0, 4));
   },
 
   async 'unreal gameplay script reads gameplay.json'(b) {
