@@ -300,6 +300,28 @@ const suites = {
       await p.close();
     }
   },
+  // a block blasted in the middle, left to settle and then blasted low down on one side: big chunks must not hang in the air
+  async 'maker physics: no chunk hovers after a second blast'(b) {
+    for (const seedN of [3, 4]) {
+      const p = await page(b, 'maker.html', { gl: false });
+      await p.evaluate(sd => { let q = sd; Math.random = () => (q = q * 16807 % 2147483647) / 2147483647; }, seedN);
+      await build(p, 'soviet', [9, 9]); await p.click('#phBtn'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const s = PHY.sim; let fk = 0; performance.now = () => (fk += .0005);
+        const st = s.bodies.filter(b => b.static), bb = st.reduce((a, b) => [Math.min(a[0], b.pos[0]), Math.min(a[1], b.pos[1]), Math.max(a[2], b.pos[0]), Math.max(a[3], b.pos[1])], [1e9, 1e9, -1e9, -1e9]);
+        const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+        s.explode([cx, cy, 6], 100, 12); for (let k = 0; k < 70 * 25; k++) s.step(1 / 70);
+        s.explode([cx, bb[1], 3], 120, 14); for (let k = 0; k < 70 * 40; k++) s.step(1 / 70);
+        // a sleeping chunk with nothing at all under any part of its underside, or a still one whose weight is out beyond what holds it
+        const live = s.bodies.filter(x => !x.gone && !x.tool && x.bb), bad = [];
+        for (const c of live) { if (!c.sub || !c.mem || c.static || c.m < 3000 || c.bb[2] < .6) continue;
+          let sup = false; for (const o of live) { if (o === c) continue; const q = o.bb; if (q[2] > c.bb[2] + .1 || q[5] < c.bb[2] - .3 || q[0] > c.bb[3] || q[3] < c.bb[0] || q[1] > c.bb[4] || q[4] < c.bb[1]) continue; sup = true; break }
+          if (!sup && c.asleep) bad.push({ m: Math.round(c.m), z: +c.bb[2].toFixed(1) }) }
+        return { bad, chunks: live.filter(x => x.sub && x.mem && !x.static).length, tips: live.reduce((a, x) => a + (x.tipN || 0), 0) } });
+      ok(`blast, settle, blast low on one side (seed ${seedN}): no heavy chunk is asleep in mid-air`, r.bad.length === 0, r);
+      ok(`blast twice (seed ${seedN}): no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
   // modular kit builder: drag parts from the content browser into the viewport, group, save prefabs, export pieces
   async 'maker modular kit builder'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);

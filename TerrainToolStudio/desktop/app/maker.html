@@ -3621,9 +3621,26 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
       for(const b of bodies){if(b.gone||b.tool||b.sub&&false||b.kind==='rebar'||!b.bb||b.bb[2]<.45)continue;if(b.static||!b.asleep)continue;cand.push(b)}
-      for(const b of cand){const x0=b.bb[0]+.02,y0=b.bb[1]+.02,x1=b.bb[3]-.02,y1=b.bb[4]-.02,lo=b.bb[2]-.3;let sup=false;
-        for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
-        if(!sup){b.asleep=false;b.sleep=0}}}
+      // a chunk's bounding box is loose (a whole upper block spans the hole under it), so chunks are judged by their member boxes
+      const mboxes=c=>{if(c.mbT===sim.swT)return c.mb;const L=[],R=c.R;for(const e of c.mem){const M=mm(R,e.R),o=add(c.pos,mv(R,e.cr)),h=e.b.h,ex=Math.abs(M[0])*h[0]+Math.abs(M[1])*h[1]+Math.abs(M[2])*h[2],ey=Math.abs(M[3])*h[0]+Math.abs(M[4])*h[1]+Math.abs(M[5])*h[2],ez=Math.abs(M[6])*h[0]+Math.abs(M[7])*h[1]+Math.abs(M[8])*h[2];L.push([o[0]-ex,o[1]-ey,o[2]-ez,o[0]+ex,o[1]+ey,o[2]+ez])}c.mb=L;c.mbT=sim.swT;return L};
+      const held=(q0,self)=>{const x0=q0[0]+.02,y0=q0[1]+.02,x1=q0[3]-.02,y1=q0[4]-.02,lo=q0[2]-.3;
+        for(const c of bodies){if(c===self||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>q0[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;
+          if(!(c.sub&&c.mem&&c.mem.length&&!c.static))return true;
+          for(const m of mboxes(c)){if(m[2]>q0[2]+.1||m[5]<lo||m[0]>x1||m[3]<x0||m[1]>y1||m[4]<y0)continue;return true}}
+        return false};
+      for(const b of cand){let sup;
+        if(b.sub&&b.mem&&b.mem.length){const mb=mboxes(b);let low=1e9;for(const m of mb)if(m[2]<low)low=m[2];sup=low<.45;if(!sup)for(const m of mb){if(m[2]>low+.6)continue;if(held(m,b)){sup=true;break}}}
+        else sup=held(b.bb,b);
+        if(!sup){b.asleep=false;b.sleep=0}}
+      // a big chunk that stands on only a small part of its underside, with its weight out beyond it (what held the other end has gone),
+      // would tip and slide off. Chunks that sit still, awake or asleep, are checked: the centre of mass must be over what holds them up
+      for(const C of bodies){if(C.gone||C.tool||C.static||!C.sub||!C.mem||C.mem.length<2||C.hinged||(C.tipN||0)>=5||sim.t-(C.tipT||-9)<1.2)continue;
+        if(len(C.v)+len(C.w)>.5)continue;const mb=mboxes(C);let low=1e9;for(const m of mb)if(m[2]<low)low=m[2];if(low<.45)continue;
+        let a0=1e9,b0=1e9,a1=-1e9,b1=-1e9,n=0;
+        for(const m of mb){if(m[2]>low+1.2)continue;if(held(m,C)){n++;a0=Math.min(a0,m[0]);b0=Math.min(b0,m[1]);a1=Math.max(a1,m[3]);b1=Math.max(b1,m[4])}}
+        if(!n)continue;const g=.35;
+        if(C.pos[0]<a0-g||C.pos[0]>a1+g||C.pos[1]<b0-g||C.pos[1]>b1+g){C.tipN=(C.tipN||0)+1;C.tipT=sim.t;C.asleep=false;C.sleep=0;
+          const dx=C.pos[0]-(a0+a1)/2,dy=C.pos[1]-(b0+b1)/2,l=Math.hypot(dx,dy)||1;C.v=[C.v[0]+dx/l*.9,C.v[1]+dy/l*.9,C.v[2]];wakeNear(C)}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
       if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small&&sim.t-(b.tc??-9)<.15);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
