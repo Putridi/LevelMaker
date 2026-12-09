@@ -773,11 +773,28 @@ public:
 		];
 	}
 
+	// Used by the Import assets tab: the same import, material sharing and colour instances as this tab, into folders it chooses.
+	FString ImportLevel(const FString& InDest, const FString& InMatDir, const TArray<FString>& Files, const TArray<FString>& Folders)
+	{
+		Dest = InDest;
+		MatDirOverride = InMatDir;
+		bShareMaterials = true;
+		bMasterMaterial = true;
+		Import(Files, Folders);
+		MatDirOverride.Empty();
+		return Status;
+	}
+
 private:
-	FString Dest, Status;
+	FString Dest, Status, MatDirOverride;
 	bool bShareMaterials = true;
 	bool bMasterMaterial = true;
 	TSharedPtr<SEditableTextBox> DestBox;
+
+	FString MaterialDir() const
+	{
+		return MatDirOverride.IsEmpty() ? Dest + TEXT("/Materials") : MatDirOverride;
+	}
 
 	void OnPath(const FString& Path)
 	{
@@ -821,7 +838,7 @@ private:
 	// Gathers the materials of the imported meshes into Dest/Materials, one asset per name, and points every mesh at that copy.
 	int32 ShareMaterials(const TArray<UObject*>& Imported, int32& Merged, TMap<FString, UMaterialInterface*>& Canon, TArray<UStaticMesh*>& Meshes)
 	{
-		const FString MatDir = Dest + TEXT("/Materials");
+		const FString MatDir = MaterialDir();
 		TArray<UMaterialInterface*> Mats;
 		for (UObject* O : Imported)
 		{
@@ -885,7 +902,7 @@ private:
 	// The flat colours become instances of one master material: M_TT_Master has a Colour parameter, MI_TT_rrggbb sets it.
 	int32 MakeInstances(const TMap<FString, UMaterialInterface*>& Canon, const TArray<UStaticMesh*>& Meshes)
 	{
-		const FString MatDir = Dest + TEXT("/Materials");
+		const FString MatDir = MaterialDir();
 		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
 		UMaterial* Master = nullptr;
 		const FString MasterPath = MatDir + TEXT("/M_TT_Master");
@@ -1055,7 +1072,7 @@ private:
 			TArray<UStaticMesh*> MeshList;
 			const int32 Unique = ShareMaterials(Imported, Merged, Canon, MeshList);
 			FinishBuilds();
-			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged)."), Unique, *Dest, Merged);
+			Status += FString::Printf(TEXT(" %d shared materials in %s (%d duplicates merged)."), Unique, *MaterialDir(), Merged);
 			if (bMasterMaterial)
 			{
 				const int32 Inst = MakeInstances(Canon, MeshList);
@@ -1339,8 +1356,37 @@ private:
 			Status = TEXT("Pick a mesh folder and a material folder under Content (paths that start with /Game).");
 			return FReply::Handled();
 		}
+		// 1. import the meshes with the same code as the Meshes tab (its materials come out right), 2. let Python place everything
+		TArray<FString> Found;
+		IFileManager::Get().FindFilesRecursive(Found, *LevelDir, TEXT("level.json"), true, false);
+		if (Found.Num() == 0)
+		{
+			Status = TEXT("level.json was not found in that folder. Choose the 'Swappable level' folder from the Unreal kit.");
+			return FReply::Handled();
+		}
+		const FString KitDir = FPaths::GetPath(Found[0]);
+		TArray<FString> Fbx, Files, Folders;
+		IFileManager::Get().FindFilesRecursive(Fbx, *(KitDir / TEXT("Meshes")), TEXT("*.fbx"), true, false);
+		for (const FString& F : Fbx)
+		{
+			FString Norm = F;
+			FPaths::NormalizeFilename(Norm);
+			if (Norm.Contains(TEXT("/LODs/")))
+			{
+				continue;
+			}
+			Files.Add(Norm);
+			Folders.Add(Norm.Contains(TEXT("/Collision/")) ? MeshDest + TEXT("/Collision") : MeshDest);
+		}
+		FString ImportStatus = TEXT("No meshes were found to import.");
+		if (Files.Num() > 0)
+		{
+			TSharedRef<STerrainMeshPanel> Importer = SNew(STerrainMeshPanel);
+			ImportStatus = Importer->ImportLevel(MeshDest, MatDest, Files, Folders);
+		}
 		TSharedRef<FJsonObject> Root = MakeShareable(new FJsonObject());
-		Root->SetStringField(TEXT("dir"), LevelDir);
+		Root->SetStringField(TEXT("dir"), KitDir);
+		Root->SetBoolField(TEXT("skip_colours"), Files.Num() > 0);
 		Root->SetStringField(TEXT("meshes"), MeshDest);
 		Root->SetStringField(TEXT("materials"), MatDest);
 		FString Json;
@@ -1353,7 +1399,7 @@ private:
 			Status = TEXT("Import failed: ") + Err;
 			return FReply::Handled();
 		}
-		Status = FString::Printf(TEXT("Done. Meshes are in %s, materials in %s, and everything is placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), *MeshDest, *MatDest);
+		Status = FString::Printf(TEXT("Done. %s Everything is placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), *ImportStatus);
 		return FReply::Handled();
 	}
 };
