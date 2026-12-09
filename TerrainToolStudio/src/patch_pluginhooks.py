@@ -74,20 +74,37 @@ def check_landscape():
     scale = land.get_actor_scale3d()
     loc = land.get_actor_location()
     want_loc = (-info['size'] / 2.0, -info['size'] / 2.0, info['maxH'] / 2.0)
-    unreal.log('Terrain tool scale check: landscape Scale Z %.4f (the export expects %.4f), Location %.0f, %.0f, %.0f (expects %.0f, %.0f, %.0f)' % (scale.z, want_z, loc.x, loc.y, loc.z, want_loc[0], want_loc[1], want_loc[2]))
+    origin, ext = land.get_actor_bounds(False)
+    low, high = origin.z - ext.z, origin.z + ext.z
+    want_low, want_high = info.get('hmin'), info.get('hmax')
+    unreal.log('Terrain tool scale check: landscape Scale Z %.4f (a true-height import uses %.4f), Location %.0f, %.0f, %.0f (expects %.0f, %.0f, %.0f)' % (scale.z, want_z, loc.x, loc.y, loc.z, want_loc[0], want_loc[1], want_loc[2]))
     notes = ''
-    if abs(scale.z / want_z - 1) > 0.03:
+    fix_z = None
+    if want_low is not None and want_high - want_low > 100 and high - low > 1:
+        # measured: how tall the terrain really is in the editor against how tall it is in Terrain Studio
+        unreal.log('Terrain tool scale check: terrain height in the editor %.0f to %.0f cm, in Terrain Studio %.0f to %.0f cm' % (low, high, want_low, want_high))
+        ratio = (want_high - want_low) / (high - low)
+        if abs(ratio - 1) > 0.03:
+            notes += 'The terrain is %.0f%% as tall as in Terrain Studio (%.0f m of height here, %.0f m there), so everything placed at its Studio height floats or sinks.\\n' % (100 / ratio, (high - low) / 100.0, (want_high - want_low) / 100.0)
+            fix_z = ratio
+    elif abs(scale.z / want_z - 1) > 0.03:
         notes += 'Landscape Scale Z is %.2f but the buildings and plants are placed for %.2f (true heights, %.0f m tall).\\n' % (scale.z, want_z, info['maxH'] / 100.0)
-    if abs(loc.x - want_loc[0]) > 100 or abs(loc.y - want_loc[1]) > 100 or abs(loc.z - want_loc[2]) > 100:
-        notes += 'Landscape Location is %.0f, %.0f, %.0f but should be %.0f, %.0f, %.0f.\\n' % (loc.x, loc.y, loc.z, want_loc[0], want_loc[1], want_loc[2])
+        fix_z = want_z / scale.z
+    if abs(loc.x - want_loc[0]) > 100 or abs(loc.y - want_loc[1]) > 100:
+        notes += 'Landscape Location is %.0f, %.0f but should be %.0f, %.0f (X and Y).\\n' % (loc.x, loc.y, want_loc[0], want_loc[1])
     if notes:
         yes = getattr(getattr(unreal, 'AppReturnType', None), 'YES', None)
         kind = getattr(getattr(unreal, 'AppMsgType', None), 'YES_NO', None)
         if yes is not None and kind is not None:
             ask = unreal.EditorDialog.show_message('Terrain tool: landscape does not match', notes + '\\nSet the landscape Location and Scale Z to the right values now?', kind)
             if ask == yes:
-                land.set_actor_scale3d(unreal.Vector(scale.x, scale.y, want_z))
-                land.set_actor_location(unreal.Vector(want_loc[0], want_loc[1], want_loc[2]), False, False)
+                new_z = scale.z * (fix_z or 1.0)
+                new_loc_z = want_loc[2] if fix_z else loc.z
+                if fix_z and want_low is not None:
+                    # scale about the actor's origin, then lift or lower it so the lowest point matches Terrain Studio
+                    new_loc_z = loc.z + (want_low - (loc.z + (low - loc.z) * fix_z))
+                land.set_actor_scale3d(unreal.Vector(scale.x, scale.y, new_z))
+                land.set_actor_location(unreal.Vector(want_loc[0], want_loc[1], new_loc_z), False, False)
                 unreal.log('Terrain tool: landscape Location and Scale Z set.')
                 return 'The landscape Location and Scale Z were corrected.\\n'
         unreal.log_warning('Terrain tool: ' + notes)
@@ -105,7 +122,7 @@ prep("skipped, collision_problems)", "skipped, collision_problems, scale_notes)"
 prep("    unreal.EditorDialog.show_message(", "    if not globals().get('TT_QUIET'):\n        unreal.EditorDialog.show_message(")
 old_js = "JSON.stringify({content:folder,library:"
 assert s.count(old_js) == 1
-s = s.replace(old_js, "JSON.stringify({content:folder,map:{size:+(mapM()*100).toFixed(1),maxH:+(maxH()*100).toFixed(1)},library:")
+s = s.replace(old_js, "JSON.stringify({content:folder,map:{size:+(mapM()*100).toFixed(1),maxH:+(maxH()*100).toFixed(1),...(()=>{let a=1,b=0;for(const v of H){if(v<a)a=v;if(v>b)b=v}return{hmin:+(a*maxH()*100).toFixed(1),hmax:+(b*maxH()*100).toFixed(1)}})()},library:")
 m = re.search(r'const UNREAL_SCRIPT=("(?:[^"\\]|\\.)*");', s)
 s = s[:m.start(1)] + json.dumps(py) + s[m.end(1):]
 if crlf:
