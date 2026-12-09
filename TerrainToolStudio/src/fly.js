@@ -19,8 +19,8 @@ const FLY=(()=>{
     F.yaw=v3.yaw;F.pitch=Math.max(.2,Math.min(1.2,v3.pitch));const d=dir(),gy=surfaceY(getH(v3.x*(N-1),v3.z*(N-1))),L=.3;F.x=v3.x-L*d.f[0];F.z=v3.z-L*d.f[2];F.y=gy-L*d.f[1];
     F.fov=70;F.on=true;
     if(!F.hud){F.hud=document.createElement('div');F.hud.id='flyHud';$('v3').append(F.hud)}F.hud.style.display='';
-    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Fly camera';if(F.btn)F.btn.classList.add('on');apply()}
-  function leave(restore=true){if(!F.on)return;F.on=false;F.keys={};if(F.hud)F.hud.style.display='none';if(F.btn)F.btn.classList.remove('on');
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Fly camera';if(F.btn)F.btn.classList.add('on');if(F.sbtn)F.sbtn.style.display='';apply()}
+  function leave(restore=true){if(!F.on)return;F.on=false;F.keys={};if(F.hud)F.hud.style.display='none';if(F.btn)F.btn.classList.remove('on');if(F.sbtn)F.sbtn.style.display='none';
     if(restore&&F.saved&&!v3.ortho)Object.assign(v3,F.saved);const tag=$('v3').querySelector('.tag');if(tag)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()}
   function look(dx,dy,pan){if(pan){const d=dir(),k=mapM(),s=F.speed*.0035/k*(1+0*dx);F.x+=(-d.r[0]*dx+d.u[0]*dy)*s;F.z+=(-d.r[2]*dx+d.u[2]*dy)*s;F.y+=d.u[1]*dy*s}
     else{F.yaw-=dx*.004;F.pitch=Math.max(-1.5,Math.min(1.5,F.pitch+dy*.004))}apply()}
@@ -47,29 +47,62 @@ const FLY=(()=>{
   if(VP.bar){const b=document.createElement('button');b.type='button';b.id='flyBtn';b.title='Fly camera (Alt+F): hold the right mouse button and use W A S D, Q / E for down and up, the wheel for speed. The left button still works with every tool and the gizmo.';
     b.innerHTML='<svg viewBox="0 0 16 16"><path d="M1.5 8.5l13-6-4.6 12-2.2-4.8z M7.7 9.7l3-3"/></svg><span>Fly</span>';b.onclick=toggle;VP.bar.insertBefore(b,VP.bar.firstChild);F.btn=b;
     const css=document.createElement('style');css.textContent='#flyHud{position:absolute;left:10px;bottom:10px;z-index:5;background:#101214cc;color:#dde;border:1px solid #3a3d42;border-radius:5px;padding:4px 9px;font:12px system-ui,sans-serif;pointer-events:none}';document.head.append(css)}
+  /* Time of day, sky colours, light colour and distance fog while flying. Everything is adjustable from the Sky panel and kept in this browser.
+     The ground colour texture already has its sun and shade baked in, so time of day changes the sky, the light's colour and strength and the haze, but
+     the baked shadows do not move. */
+  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true};
+  try{Object.assign(E,JSON.parse(localStorage.getItem('studioFlyEnv')||'{}'))}catch(e){}
+  const saveEnv=()=>{try{localStorage.setItem('studioFlyEnv',JSON.stringify(E))}catch(e){}};
+  const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const PAL={hz:[[.07,.09,.16],[.80,.86,.92],[1,.62,.34]],mid:[[.03,.05,.11],[.46,.64,.86],[.78,.52,.55]],top:[[.01,.02,.06],[.16,.34,.70],[.24,.30,.56]],tone:[[.28,.34,.52],[1,1,1],[1.25,.82,.55]]};
+  let envKey='',envVal=null;
+  function env(){
+    if(!F.on)return null;
+    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,mapM()].join();if(key===envKey)return envVal;envKey=key;
+    const a=(E.tod-6)/12*Math.PI,el=Math.sin(a)*.906,ce=Math.sqrt(1-el*el),sun=[Math.cos(a)*ce,el,.4*ce],sl=Math.hypot(...sun);
+    const dk=ss(-.02,.3,el),sk=Math.exp(-Math.pow((el-.02)/.17,2)),mix=n=>lerp(lerp(PAL[n][0],PAL[n][1],dk),PAL[n][2],sk*.85);
+    const hz=mix('hz'),tone=mix('tone').map(v=>v*E.sun),vis=150*Math.pow(60,1-E.fog);
+    envVal={sun:sun.map(v=>v/sl),sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
+      k:E.fogOn&&E.fog>0?3/vis*mapM():0};
+    return envVal}
+  const fmtT=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+  // the Sky panel: time of day, light, fog
+  if(VP.bar){const wrap=document.createElement('span');wrap.className='vp-wrap';wrap.style.display='none';const btn=document.createElement('button');btn.type='button';btn.id='flySkyBtn';btn.textContent='Sky ▾';btn.title='Time of day, sky and distance fog for the fly camera';
+    const pan=document.createElement('div');pan.className='vp-show';pan.id='flySky';pan.style.minWidth='250px';
+    const row=(label,min,max,step,get,set,fmt)=>{const l=document.createElement('label');l.style.cssText='display:grid;grid-template-columns:92px 1fr 48px;gap:6px;align-items:center';const t=document.createElement('span');t.textContent=label;const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=step;const v=document.createElement('span');v.style.textAlign='right';
+      i.oninput=()=>{set(+i.value);saveEnv();schedule();v.textContent=fmt(+i.value)};l.append(t,i,v);pan.append(l);return()=>{i.value=get();v.textContent=fmt(get())}};
+    const tick=(label,get,set)=>{const l=document.createElement('label');const i=document.createElement('input');i.type='checkbox';i.onchange=()=>{set(i.checked);saveEnv();schedule()};l.append(i,' '+label);pan.append(l);return()=>i.checked=get()};
+    const pre=document.createElement('div');pre.style.cssText='display:flex;gap:4px;margin-bottom:4px';
+    for(const[n,h]of[['Dawn',6.3],['Noon',12.5],['Dusk',18.3],['Night',23.5]]){const b=document.createElement('button');b.type='button';b.textContent=n;b.style.flex='1';b.onclick=()=>{E.tod=h;saveEnv();schedule();F.panel.sync()};pre.append(b)}pan.append(pre);
+    const syncs=[row('Time of day',0,24,.25,()=>E.tod,v=>E.tod=v,fmtT),row('Light strength',.3,1.6,.05,()=>E.sun,v=>E.sun=v,v=>Math.round(v*100)+'%'),
+      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v)];
+    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The ground\'s baked shadows do not move with the time.';pan.append(note);
+    F.panel={sync:()=>syncs.forEach(s=>s())};F.panel.sync();
+    btn.onclick=e=>{e.stopPropagation();F.panel.sync();pan.classList.toggle('open')};addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))pan.classList.remove('open')});
+    wrap.append(btn,pan);const fb=VP.bar.querySelector('#flyBtn');VP.bar.insertBefore(wrap,fb?fb.nextSibling:VP.bar.firstChild);F.sbtn=wrap}
   /* The sky: a full-screen gradient drawn right after the clear, before the ground, while flying. Each pixel's ray comes from the same
      lens the shaders use (x = ndc.x * max(aspect,1) / (2.6 zoom), y = ndc.y / (2.6 zoom * min(aspect,1))), so the horizon sits where the ground's far edge is. */
   let skyPr=null;
   function sky(){
-    if(!F.on||VP.state.mode==='wire')return;
+    const ev=env();if(!ev||!E.sky||VP.state.mode==='wire')return;
     if(!skyPr){const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);return sh};
       const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,'#version 300 es\nout vec2 n;void main(){vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));n=v*2.-1.;gl_Position=vec4(n,1.,1.);}'));
       gl.attachShader(p,mk(gl.FRAGMENT_SHADER,`#version 300 es
-precision highp float;in vec2 n;out vec4 o;uniform vec3 f,r,u;uniform vec2 k;uniform vec3 sun;
+precision highp float;in vec2 n;out vec4 o;uniform vec3 f,r,u;uniform vec2 k;uniform vec3 sun,hz,mid,top;uniform float glow,night;
 void main(){vec3 d=normalize(f+r*(n.x/k.x)+u*(n.y/k.y));float e=d.y;
-vec3 hz=vec3(.80,.86,.92),mid=vec3(.46,.64,.86),top=vec3(.16,.34,.70);
 vec3 c=mix(hz,mid,smoothstep(0.,.22,e));c=mix(c,top,smoothstep(.15,.85,e));
-c=mix(c,vec3(.70,.74,.76),smoothstep(0.,-.25,e));
-float s=max(dot(d,sun),0.);c+=vec3(1.,.92,.75)*(pow(s,600.)*1.6+pow(s,12.)*.18);
+c=mix(c,hz*.85,smoothstep(0.,-.25,e));
+float s=max(dot(d,sun),0.);c+=mix(vec3(1.,.92,.75),vec3(1.,.6,.3),smoothstep(.3,0.,sun.y))*(pow(s,600.)*1.6+pow(s,12.)*.18+pow(s,3.)*.05*step(0.,sun.y))*glow;
+vec3 g=floor(d*260.);c+=vec3(step(.9993,fract(sin(dot(g,vec3(12.9898,78.233,37.719)))*43758.5453)))*night*smoothstep(0.,.1,e);
 o=vec4(c,1.);}`));
       gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){skyPr=-1;return}
-      skyPr={p,f:gl.getUniformLocation(p,'f'),r:gl.getUniformLocation(p,'r'),u:gl.getUniformLocation(p,'u'),k:gl.getUniformLocation(p,'k'),sun:gl.getUniformLocation(p,'sun')}}
+      skyPr={p,f:gl.getUniformLocation(p,'f'),r:gl.getUniformLocation(p,'r'),u:gl.getUniformLocation(p,'u'),k:gl.getUniformLocation(p,'k'),sun:gl.getUniformLocation(p,'sun'),hz:gl.getUniformLocation(p,'hz'),mid:gl.getUniformLocation(p,'mid'),top:gl.getUniformLocation(p,'top'),glow:gl.getUniformLocation(p,'glow'),night:gl.getUniformLocation(p,'night')}}
     if(skyPr===-1)return;
     const d=dir(),a=Math.max(.01,glc.width/Math.max(1,glc.height)),z=2.6*v3.zoom,vao=gl.getParameter(gl.VERTEX_ARRAY_BINDING),dt=gl.isEnabled(gl.DEPTH_TEST),bl=gl.isEnabled(gl.BLEND),cf=gl.isEnabled(gl.CULL_FACE);
     gl.bindVertexArray(null);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(skyPr.p);
     gl.uniform3fv(skyPr.f,d.f);gl.uniform3fv(skyPr.r,d.r);gl.uniform3fv(skyPr.u,d.u);gl.uniform2f(skyPr.k,z/Math.max(a,1),z*Math.min(a,1));
-    gl.uniform3f(skyPr.sun,.45,.62,.64);   // a fixed sun, high in the south-east
+    gl.uniform3fv(skyPr.sun,ev.sun);gl.uniform3fv(skyPr.hz,ev.hz);gl.uniform3fv(skyPr.mid,ev.mid);gl.uniform3fv(skyPr.top,ev.top);gl.uniform1f(skyPr.glow,ev.sunGlow);gl.uniform1f(skyPr.night,ev.night);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
-  return{state:F,sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+  return{state:F,env,E,setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
 })();

@@ -532,6 +532,17 @@ const suites = {
       await p.evaluate(() => { const F = FLY.state; F.pitch = -.05; F.y += .02; FLY.apply(); }); await p.waitForTimeout(500);
       const skyPx = await pxAt(.1);
       ok(`${file}: flying shows a blue sky above the horizon`, skyPx[2] > skyPx[0] + 40 && skyPx[2] > 120, skyPx);
+      // time of day and fog: night is dark, a thick fog turns the far ground the colour of the haze, the panel is there while flying
+      ok(`${file}: the Sky panel button shows while flying`, await p.evaluate(() => document.getElementById('flySkyBtn').offsetParent !== null));
+      await p.evaluate(() => FLY.setEnv({ tod: 23.5, fog: .2 })); await p.waitForTimeout(400);
+      const night = await pxAt(.1);
+      ok(`${file}: at 23:30 the sky is dark`, night[0] + night[1] + night[2] < 150 && night[2] < skyPx[2] - 60, { night, skyPx });
+      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: 0 })); await p.waitForTimeout(400);
+      const clear = await pxAt(.9);
+      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: 1 })); await p.waitForTimeout(400);
+      const thick = await pxAt(.9);
+      ok(`${file}: thick fog turns the ground towards the haze`, Math.abs(thick[0] - 205) + Math.abs(thick[1] - 219) < Math.abs(clear[0] - 205) + Math.abs(clear[1] - 219), { clear, thick });
+      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: .35 })); await p.waitForTimeout(300);
       // the eye 30 m from the house and 4 m up, looking at it
       await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
       await p.waitForTimeout(500);

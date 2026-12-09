@@ -18,6 +18,15 @@ def rep(old, new, count=1):
 rep('\nfunction labels(){', '\n' + open('src/fly.js', encoding='utf-8').read().replace('\r\n', '\n') + '\nfunction labels(){')
 # the sky, drawn after the clear and before the ground while flying
 rep("gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);", "gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(typeof FLY!=='undefined'&&FLY.on())FLY.sky();gl.useProgram(pr);")
+# distance fog and the light's colour: every 3D shader gets the view depth and grades its colour (only in the Lit mode, only while flying)
+rep("float d=mix(2.-q.z,2.,vp.x);", "float d=mix(2.-q.z,2.,vp.x);fd=d;", 4)
+rep("uniform vec4 vp;out vec2 uv;", "uniform vec4 vp;out vec2 uv;out float fd;")
+rep("uniform sampler2D heat;out vec3 c;out vec3 bc;", "uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;", 3)
+GRADE = "in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}"
+rep("uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\nvoid main(){", "uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\n" + GRADE + "\nvoid main(){")
+rep("c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(c,1);}", "c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(grade(c),1);}")
+rep("precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}",
+    "precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;" + GRADE + "void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}", 3)
 # picking close to the eye: start nearer and take bigger steps the further the ray goes
 rep("  for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;",
     "  const fl=typeof FLY!=='undefined'&&FLY.on();\n  for(let d=fl?.0003:.05,inc=step;d<4;d+=inc){inc=fl?Math.max(.0002,d*.012):step;if(under(at(d))){let a=Math.max(fl?.0003:.05,d-inc),b=d;")
