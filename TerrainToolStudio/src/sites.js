@@ -101,11 +101,12 @@ function ruinKit(b,t,colour,put){
 // damages a share of the buildings added since index n0
 function ruinFrom(n0,amount,seed){
   if(!(amount>0))return;const r=rng(seed*53+9);
-  for(let i=n0;i<features.buildings.length;i++){const b=features.buildings[i],t=BUILD[b.type];if(!t||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;if(r()<amount)b.ruin=+clamp(.35+r()*.65).toFixed(2)}
+  for(let i=n0;i<features.buildings.length;i++){const b=features.buildings[i],t=BUILD[b.type];if(!t||t.flat||t.soft||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;if(r()<amount)b.ruin=+clamp(.35+r()*.65).toFixed(2)}
 }
 /* --- site parts: each one is a block-out kit like the buildings above --- */
 const CONTAINER_COLOURS=['#b5452f','#2f5fa0','#d4a62c','#3d7a4a','#8a8c90','#c26a2c','#4b3f6a','#a8322d'];
 function siteKit(b,t,colour,put){
+  if(siteArt(b,t,colour,put))return;
   const w=b.w,d=b.d,h=b.h,tone=b.tone||0,k=t.site,S=(o)=>({shape:'cyl',...o});
   if(k==='container'){const n=Math.max(1,Math.round(h/2.6));
     for(let i=0;i<n;i++){put(0,0,{len:w,depth:d,height:2.55,lift:i*2.6,colour:CONTAINER_COLOURS[(tone+i*3)%CONTAINER_COLOURS.length]});put(w/2,0,{len:.06,depth:d*.92,height:2.2,lift:i*2.6+.17,colour:'#262626'})}return}

@@ -51,6 +51,13 @@ rep('gl.clearColor(.08,.09,.11,1);', "gl.clearColor(...(VP.state.mode==='wire'?[
 rep("const stamp=[featVersion,m,N,maxH(),tool,", "const stamp=[VP.key(),featVersion,m,N,maxH(),tool,")
 rep("for(const p of all){const out=by.get(p.shape);if(!out)continue;let q=tints.get(p.colour);if(!q)tints.set(p.colour,q=rgb(p.colour));",
     "for(const p of all){const out=by.get(p.shape);if(!out||VP.hide(p))continue;const col=VP.colourOf(p);let q=tints.get(col);if(!q)tints.set(col,q=rgb(col));")
+# long flat slabs (runways, aprons, car parks) are drawn as a grid of tiles: one huge triangle gets its depth
+# wrong in this projection and sinks under the ground; the exports keep the single piece
+rep("if(!q)tints.set(col,q=rgb(col));out.push(p.x,p.y,p.z0,p.z1,p.len,p.height,p.depth,p.yaw,q[0]/255,q[1]/255,q[2]/255,p.lift||0)}",
+    "if(!q)tints.set(col,q=rgb(col));if(p.shape==='box'&&(p.len>48||p.depth>48)){const nx=Math.ceil(p.len/40),ny=Math.ceil(p.depth/40),L=p.len/nx,D=p.depth/ny,c=Math.cos(p.yaw),s=Math.sin(p.yaw),dz=p.z1-p.z0;"
+    "for(let i=0;i<nx;i++){const u=((i+.5)/nx-.5)*p.len,z0=p.z0+dz*i/nx,z1=p.z0+dz*(i+1)/nx;for(let j=0;j<ny;j++){const v=((j+.5)/ny-.5)*p.depth;"
+    "out.push(p.x+u*c-v*s,p.y+u*s+v*c,z0,z1,L+.02,p.height,D+.02,p.yaw,q[0]/255,q[1]/255,q[2]/255,p.lift||0)}}}"
+    "else out.push(p.x,p.y,p.z0,p.z1,p.len,p.height,p.depth,p.yaw,q[0]/255,q[1]/255,q[2]/255,p.lift||0)}")
 rep("for(const p of all){if(p.shape!=='mesh')continue;const q=rgb(p.colour);", "for(const p of all){if(p.shape!=='mesh'||VP.hide(p))continue;const q=rgb(VP.colourOf(p));")
 # the ground colour by mode (top view and 3D alike)
 rep('    d[i*4]=r;d[i*4+1]=g;d[i*4+2]=b;d[i*4+3]=255;\n  }\n  bctx.putImageData(img,0,0,x0,y0,x1-x0+1,y1-y0+1);',

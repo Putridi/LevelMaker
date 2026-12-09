@@ -25,7 +25,7 @@ rep("function featureDown(p,e){", """const damageOpt=()=>opt.damage??={strength:
 // damages (or repairs) the buildings within the brush at u, v; returns how many changed
 function damageAt(u,v,repair){
   const o=damageOpt(),m=mapM(),R=radiusM();let n=0;
-  for(const b of features.buildings){const t=BUILD[b.type];if(!t||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;
+  for(const b of features.buildings){const t=BUILD[b.type];if(!t||t.flat||t.soft||t.site==='slab'||t.site==='runway'||t.military==='pad')continue;
     const d=Math.hypot(b.u-u,b.v-v)*m;if(d>R+Math.min(b.w,b.d)/2)continue;
     const fall=1-Math.min(1,d/Math.max(1,R))**2,seed=Math.abs(Math.sin(b.u*12.9898+b.v*78.233)*43758.5453)%1,hit=clamp(o.strength*fall*(1+(seed*2-1)*o.variety*.6));
     const now=b.ruin||0;

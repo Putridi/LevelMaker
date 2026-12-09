@@ -15,6 +15,7 @@ def rep(old, new, count=1):
 
 
 js = open('src/sites.js', encoding='utf-8').read().replace('\r\n', '\n')
+js += '\n' + open('src/sites_art.js', encoding='utf-8').read().replace('\r\n', '\n')   # the site art pass: realistic parts and layouts
 rep('/* --- military bases --- */', js + '\n/* --- military bases --- */')
 
 # the project carries a copy of the library buildings it uses
