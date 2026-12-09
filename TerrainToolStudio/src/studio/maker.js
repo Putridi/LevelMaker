@@ -58,12 +58,20 @@ STYLES.russian={label:'Russian village house',walls:['#7c5b3f','#6d5640','#8a6a4
 STYLES.vietnamese={label:'Vietnamese',walls:['#e6d9b8','#c8d6a8','#d9a8a0','#a9c6d1','#e0b858'],roofs:['#a4532f','#7a8a8d'],trim:'#f1efe8',glass:'#2b343c',storey:3.2,floors:[3,5],width:[4,6],depth:[12,18],
   win:{w:1.2,h:1.7,sill:.9,gap:2.6,look:'tall'},roof:'hip',overhang:.35,balcony:'iron',stairs:'none',door:[2.2,2.6],shapes:{rect:1}};
 const SHAPES=['any','rect','L','U','T','court','stepped','cross','H','tower','Z'];
-const resolve=(style,P)=>{const S=STYLES[style];if(style==='american'&&P.downtown)return{...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return S};
+const resolve=(style,P)=>{let S=STYLES[style];if(style==='american'&&P&&P.downtown)S={...S,...S.tower,trim:S.trim,glass:S.glass,door:[1.8,2.6]};return P&&P.look?withLook(S,P.look):S};
+// the roof and facade editor's changes on top of a style; anything left out keeps the style's own
+function withLook(S,L){S={...S,win:{...S.win}};
+  if(L.roof)S.roof=L.roof;if(L.pitch!=null)S.pitch=L.pitch;if(L.overhang!=null)S.overhang=L.overhang;if(L.parapet!=null)S.parapet=L.parapet;
+  if(L.roofColour)S.roofs=[L.roofColour];if(L.wallColour)S.walls=[L.wallColour];if(L.trim)S.trim=L.trim;
+  for(const k of['w','h','sill','gap','look'])if(L['win_'+k]!=null)S.win[k]=L['win_'+k];
+  if(L.shutters!=null)S.shutters=L.shutters||undefined;if(L.balcony)S.balcony=L.balcony;if(L.chimney!=null)S.chimney=L.chimney;
+  if(L.doorW!=null||L.doorH!=null)S.door=[L.doorW??S.door[0],L.doorH??S.door[1]];
+  return S}
 
 /* ----- one building ----- */
 function makeBuilding(P,seed){
   const r=rngm(seed),S=resolve(P.style,P),pieces=[];
-  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
+  const put=(shape,x,y,z,len,depth,height,colour,o={})=>{pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,...(o.ecol?{ecol:true}:{}),kind:o.kind||(shape==='gable'||shape==='hip'||shape==='pyr'||shape==='mono'?'roof':'')});};
   const shell=!!P.interior||P.condition==='damaged'||P.condition==='ruin'||!!(P.blasts&&P.blasts.length),ops=[];
   const lo=Math.min(P.floors[0],P.floors[1]),hi=Math.max(P.floors[0],P.floors[1]);
   const floors=lo+Math.floor(r()*(hi-lo+1)),storey=S.storey*between(r,.96,1.04);
@@ -127,7 +135,7 @@ function makeBuilding(P,seed){
   const secDoors=[];if(P.style==='soviet')for(let i=1;i<sovN;i++){const x=front.x+((i+.5)/sovN-.5)*front.w;secDoors.push(x);ops.push({v:front,side:0,u:x-front.x,w:1.6,z0:0,z1:2.3})}
   if(P.detail>=2)put('box',doorX,fy,thr+dh,dw+.5,.3,.18,S.trim);
   if(porch==='porch'){const pw=dw+2.8,pd=1.9;put('box',doorX,fy+pd/2-.15,0,pw,pd+.3,.3,'#9c9a93',{collide:true});put('box',doorX,fy+pd/2,2.6,pw+.4,pd+.2,.18,S.trim);
-    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour);
+    for(const s of[-1,1])put('box',doorX+s*(pw/2-.2),fy+pd-.2,.3,.22,.22,2.3,S.trim);put('gable',doorX,fy+pd/2,2.78,pw+.5,pd+.5,.9,roofColour,{ecol:true});
     for(let k=0;k<2;k++)put('box',doorX,fy+pd+.15+k*.3,0,dw+.6,.3,.2-k*.1,'#a8a69f',{collide:true})}
   else if(porch==='veranda'){put('box',front.x,fy+.55,0,front.w+.4,1.7,.55,'#8b6b4a',{collide:true});for(let k=-2;k<=2;k++)put('box',front.x+k*(front.w/4.4),fy+1.3,.55,.18,.18,front.top-.55,S.trim);
     for(let k=0;k<2;k++)put('box',doorX,fy+1.55+k*.28,0,dw+1,.28,.3-k*.12,'#a8a69f',{collide:true})}
@@ -180,7 +188,10 @@ function makeBuilding(P,seed){
   function window_(x,y,z,yaw,nx,ny,f){
     const ww=win.w,wh=win.h,look=win.look,gl=S.glass,fr=S.trim;
     if(P.detail<2){put('box',x,y,z,ww,.14,wh,gl,{yaw,kind:'glass'});return}
-    put('box',x,y,z-.06,ww+.2,.12,wh+.12,fr,{yaw});put('box',x+nx*.03,y+ny*.03,z,ww,.14,wh,gl,{yaw,kind:'glass'});
+    // with the glass removed the frame is a ring round the opening, so the window is a real hole (with glass, one plate behind it is lighter)
+    if(!P.noGlass)put('box',x,y,z-.06,ww+.2,.12,wh+.12,fr,{yaw});else{const tx=ny,ty=-nx,o=ww/2+.05;put('box',x,y,z-.06,ww+.2,.12,.08,fr,{yaw});put('box',x,y,z+wh-.02,ww+.2,.12,.08,fr,{yaw});
+     put('box',x+tx*o,y+ty*o,z-.06,.1,.12,wh+.12,fr,{yaw});put('box',x-tx*o,y-ty*o,z-.06,.1,.12,wh+.12,fr,{yaw})}
+    put('box',x+nx*.03,y+ny*.03,z,ww,.14,wh,gl,{yaw,kind:'glass'});
     put('box',x+nx*.12,y+ny*.12,z-.12,ww+.4,.3,.1,fr,{yaw});
     if(look==='carved'){put('box',x+nx*.1,y+ny*.1,z+wh+.02,ww+.5,.24,.16,fr,{yaw});put('gable',x+nx*.1,y+ny*.1,z+wh+.18,ww+.5,.24,.3,fr,{yaw});put('box',x+nx*.1,y+ny*.1,z-.4,ww+.34,.24,.26,fr,{yaw});
       for(const s of[-1,1]){const o=s*(ww/2+.1);put('box',x+(yaw?0:o)+nx*.08,y+(yaw?o:0)+ny*.08,z-.05,yaw?.12:.16,yaw?.16:.12,wh+.1,fr,{yaw:0})}}
@@ -215,7 +226,7 @@ function makeBuilding(P,seed){
   }
   // hollow shell: real walls with openings cut for every window and door, floors with a stairwell, rooms and doorways
   if(shell){
-    const t=.3,wallcol=wall;
+    const t=.3,wallcol=wall,dways=[];makeBuilding.doorways=dways;
     // doorways between wings that touch
     for(const v of vols)for(let side=0;side<4;side++){const horiz=side<2,sg=side%2===0?1:-1;
       for(const o of vols){if(o===v)continue;
@@ -246,7 +257,7 @@ function makeBuilding(P,seed){
           hall={v,ax:O.ax,e,outer,bd,s0:landOuter?outer:bd,dirS:landOuter?-e:e,Lh,run,tread,riser,sn,strips:[sa,two?sb:sa],ulo,uhi,alo,ahi,X0,X1,Y0,Y1,rest:O.L-Lh>.01,dpos:side<0?uhi-.7:ulo+.7};break}}}
     const hallXY=(s,u)=>hall.ax==='y'?[u,hall.s0+hall.dirS*s]:[hall.s0+hall.dirS*s,u];
     // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
-    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
+    const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;for(const d of doors)dways.push({x:alongY?pos:d.c,y:alongY?d.c:pos,z:zb,alongY,w:d.w});const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
       let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
     // rooms: a house plan, not a row of rooms opening into each other. A space deep enough gets a corridor along its long axis
     // with rooms on both sides (one side when shallower); rooms differ in size (one big living room, a small bathroom) and each
@@ -309,9 +320,12 @@ function makeBuilding(P,seed){
         else if(hv){const st=hall.strips[(f-1)%2],p1=hallXY(.8,st[0]),p2=hallXY(.8+hall.run,st[1]);slabHoles(X0,X1,Y0,Y1,zb-.2,.2,[{x0:Math.min(p1[0],p2[0]),x1:Math.max(p1[0],p2[0]),y0:Math.min(p1[1],p2[1]),y1:Math.max(p1[1],p2[1])}])}
         else slab(X0,X1,Y0,Y1,f===v.floors?v.top-.2:zb-.2,.2);
         if(f>=1&&f<v.floors)for(const c of vc){const lower=v.z0+(f-1)*storey,S2='#8f8a7d';
-          for(let k=0;k<sn1;k++)put('box',c.cx-.7,c.yL-(k+.5)*tread,lower,1.2,tread,(k+1)*riser,S2,{kind:'stair',collide:true});
-          put('box',c.cx,c.yB+.55,lower,2.6,1.1,sn1*riser,S2,{kind:'stair',collide:true});
-          for(let k=0;k<sn2;k++)put('box',c.cx+.7,c.yB+1.1+(k+.5)*tread,lower,1.2,tread,(sn1+k+1)*riser,S2,{kind:'stair',collide:true})}
+          // steps and landings are slabs, not solid blocks down to the floor: the flight of the floor above sits right over this one,
+          // and a solid one left only about half a storey of headroom at the top of each flight
+          const step=(x,y,lx,ly,top,th)=>put('box',x,y,lower+Math.max(0,top-th),lx,ly,Math.min(top,th),S2,{kind:'stair',collide:true});
+          for(let k=0;k<sn1;k++)step(c.cx-.7,c.yL-(k+.5)*tread,1.2,tread,(k+1)*riser,.45);
+          step(c.cx,c.yB+.55,2.6,1.1,sn1*riser,.3);
+          for(let k=0;k<sn2;k++)step(c.cx+.7,c.yB+1.1+(k+.5)*tread,1.2,tread,(sn1+k+1)*riser,.45)}
         if(hv){const k=f-1,st=hall.strips[k%2],odd=k%2===1,lower=v.z0+k*storey,uc=(st[0]+st[1])/2;
           for(let i=0;i<hall.sn;i++){const sc=.8+(odd?hall.run-(i+.5)*hall.tread:(i+.5)*hall.tread),p=hallXY(sc,uc);put('box',p[0],p[1],lower,hall.ax==='y'?st[1]-st[0]:hall.tread,hall.ax==='y'?hall.tread:st[1]-st[0],(i+1)*hall.riser,'#8f8a7d',{kind:'stair',collide:true})}}
         if(f===v.floors)break;
@@ -339,6 +353,13 @@ function makeBuilding(P,seed){
         else{const j=ops.find(o=>o.v===v&&!o.isWin&&o.w===1.3),ax=j?(j.side<2?'y':'x'):null;rooms(zb,X0,X1,Y0,Y1,ax,j?1:0)}
       }}
 
+    // no doorway opens onto a wall: where a partition (or a stair-core wall) stands right in front of a doorway, a doorway-wide gap is cut in it
+    {const inBox=(q,x,y,z)=>{const c=Math.cos(q.yaw||0),s=Math.sin(q.yaw||0),dx=x-q.x,dy=y-q.y,lx=dx*c+dy*s,ly=-dx*s+dy*c;return Math.abs(lx)<q.len/2+.02&&Math.abs(ly)<q.depth/2+.02&&z>q.z&&z<q.z+q.height};
+     for(const d of dways)for(const sd of[-1,1])for(const off of[.3,.6,.9]){const x=d.x+(d.alongY?sd*off:0),y=d.y+(d.alongY?0:sd*off),z=d.z+1.2;
+       const i=pieces.findIndex(q=>q.kind==='wall'&&q.collide&&!q.yaw&&Math.min(q.len,q.depth)<=.22&&inBox(q,x,y,z));if(i<0)continue;
+       const q=pieces[i],alongX=q.len>=q.depth,L=alongX?q.len:q.depth,c0=alongX?q.x:q.y,lo=c0-L/2,hi=c0+L/2,mid=alongX?x:y,g0=Math.max(lo,mid-.55),g1=Math.min(hi,mid+.55);
+       pieces.splice(i,1);for(const [a,b] of[[lo,g0],[g1,hi]])if(b-a>.04)pieces.push({...q,[alongX?'x':'y']:(a+b)/2,[alongX?'len':'depth']:b-a});
+       if(q.z+q.height>d.z+2.15)pieces.push({...q,[alongX?'x':'y']:(g0+g1)/2,[alongX?'len':'depth']:g1-g0,z:d.z+2.1,height:q.z+q.height-(d.z+2.1)});break}}
     // a concrete frame: columns at the corners and between window bays, running the full height
     for(const v of vols){const seen=new Set();
       const addCol=(x,y)=>{const k=x.toFixed(2)+','+y.toFixed(2);if(seen.has(k))return;seen.add(k);put('box',x,y,v.z0,.4,.4,v.top-v.z0,mixHex(wall,.86),{kind:'col',collide:true})};
@@ -362,7 +383,7 @@ function makeBuilding(P,seed){
       if((K==='european'||K==='british')&&style==='gable')for(const v of vols){if(v.w<v.d||v.top<storey*2)continue;const Sd=v.d,rise=Math.min(5.5,Sd*.5);if(rise<2.5)continue;
         const t=Sd*.2,zz=v.top+rise*(1-t/(Sd/2+oh))-.3;
         for(let k=0;k<(v.w>14?3:2);k++){const dx=((k+.5)/(v.w>14?3:2)-.5)*v.w*.7;
-          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall);put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
+          put('box',v.x+dx,v.y+t,zz,1.5,1.1,1.5,wall,{ecol:true});put('gable',v.x+dx,v.y+t+.3,zz+1.5,1.9,2.1,.8,roofColour,{yaw:Math.PI/2,ecol:true});put('box',v.x+dx,v.y+t+.56,zz+.35,.9,.1,.9,S.glass,{kind:'glass'})}}}
     if(K==='soviet'){
       // sections: one entrance with a canopy and a tall stair-window strip per staircase, and a band between floors
       const v=front,n=sovN;
@@ -387,7 +408,7 @@ function makeBuilding(P,seed){
       // dark timber base, posts holding up the deep eaves, and a small gabled genkan porch over the door
       for(const v of vols){if(v.z0)continue;put('box',v.x,v.y,0,v.w+.05,v.d+.05,.9,'#4a3a2a');
         for(const sx of[-1,1])for(const sy of[-1,1])put('box',v.x+sx*(v.w/2+.55),v.y+sy*(v.d/2+.55),0,.2,.2,v.top,S.trim)}
-      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
+      put('gable',doorX,fy+.9,dh+.3,dw+1.6,1.8,.9,roofColour,{yaw:Math.PI/2*0,ecol:true});put('box',doorX,fy+.5,.0,dw+.9,.9,.12,'#8b6b4a')}
     if(K==='african'||K==='mexican'){
       // lime-washed base, a shaded front veranda and painted shutters
       for(const v of vols)put('box',v.x,v.y,0,v.w+.06,v.d+.06,.7,'#e7dfcc');
@@ -466,7 +487,7 @@ function makeBuilding(P,seed){
       if(p.z>=maxTop-.3&&p.z>2.5){const[ex,ey]=ext(p);if(!roofKept.some(t=>{const[tx,ty]=ext(t);return Math.abs(t.x-p.x)<tx+ex&&Math.abs(t.y-p.y)<ty+ey}))continue}
       else if(p.z>.3&&!carried(p))continue;
       out.push(p)}
-    pieces.length=0;pieces.push(...out);
+    pieces.length=0;for(const q of out)pieces.push(q);
     // anything left holding on to nothing falls: walls over a broken wall, slabs and roofs with no support, and the details fixed to them
     {const STR=new Set(['wall','col','slab','roof']),S=out.filter(p=>STR.has(p.kind)&&p.shape),info=new Map();
       for(const p of S){const[ex,ey]=ext(p);info.set(p,{ex,ey,z0:p.z,z1:p.z+p.height,d:p.z<.12?0:99})}
@@ -484,7 +505,7 @@ function makeBuilding(P,seed){
         const keep=out.filter(p=>!gone.has(p)),ok=keep.filter(p=>STR.has(p.kind)&&p.shape);
         const held=p=>{const[ex,ey]=ext(p);return ok.some(s=>{const q=info.get(s);return q&&Math.max(0,Math.abs(s.x-p.x)-q.ex-ex)<.3&&Math.max(0,Math.abs(s.y-p.y)-q.ey-ey)<.3&&Math.min(q.z1,p.z+p.height)-Math.max(q.z0,p.z)>-.3})};
         out.length=0;for(const p of keep){if(!STR.has(p.kind)&&p.z>.4&&p.kind!=='rubble'&&p.kind!=='rebar'&&p.kind!=='stair'&&!held(p))continue;out.push(p)}}}
-    pieces.length=0;pieces.push(...out);
+    pieces.length=0;for(const q of out)pieces.push(q);
     // piles under every hole, a slab leaned against the wall, and a scatter of small debris all round
     const mnx=minX-cx,mxx=maxX-cx,mny=minY-cy,mxy=maxY-cy;
     for(const b of blasts){const dx=b.x,dy=b.y,l=Math.hypot(dx,dy)||1,ox=dx/l,oy=dy/l;
@@ -541,7 +562,7 @@ function dropUnsupported(pieces){
   const solid=idx.filter(i=>!dead.has(i)&&pieces[i].kind!=='glass');
   for(const i of gl){const b=bx(pieces[i]);if(!solid.some(j=>{const o=B.get(j);return b.x0<=o.x1+.12&&o.x0<=b.x1+.12&&b.y0<=o.y1+.12&&o.y0<=b.y1+.12&&b.z0<=o.z1+.12&&o.z0<=b.z1+.12}))dead.add(i)}
   const add=[];for(const i of dead){const p=pieces[i];if(p.kind==='glass'){p.gone=true;continue}if(B.get(i)&&B.get(i).z0>1.8){p.gone=true;if(Math.random()<.4){const sz=Math.max(.25,Math.min(1.1,Math.min(p.len,p.depth,p.height)*.9));add.push({shape:'box',x:p.x+(Math.random()-.5)*3,y:p.y+(Math.random()-.5)*3,z:0,len:sz*(.8+Math.random()*.8),depth:sz*(.7+Math.random()*.6),height:sz*(.4+Math.random()*.5),yaw:Math.random()*3.14,pitch:(Math.random()-.5)*.5,roll:(Math.random()-.5)*.5,colour:p.colour,kind:'rubble',collide:false})}continue}p.kind='rubble';p.collide=false;p.pitch=(p.pitch||0)+(Math.random()-.5)*.5;p.roll=(p.roll||0)+(Math.random()-.5)*.5;p.mat=undefined;n++}
-  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone)pieces.splice(i,1);pieces.push(...add);total=dead.size;
+  for(let i=pieces.length-1;i>=0;i--)if(pieces[i].gone)pieces.splice(i,1);for(const q of add)pieces.push(q);total=dead.size;
   // details (frames, trim, glass, rebar) only stay where some structure still holds them
   {const SU=new Set(['wall','col','slab','roof','stair']),str=[],det=[];
     pieces.forEach((p,i)=>{if(!p.shape||p.kind==='rubble')return;(SU.has(p.kind)?str:det).push(i)});
@@ -550,7 +571,7 @@ function dropUnsupported(pieces){
     for(const i of det){const b=bx(pieces[i]);if(b.z0<.4)continue;let ok=false;const l=g3.get(kx((b.x0+b.x1)/2)+','+kx((b.y0+b.y1)/2));
       for(const [k,lst] of [[0,l]])if(lst)for(const j of lst){const o=b3.get(j);if(b.x0<=o.x1+T&&o.x0<=b.x1+T&&b.y0<=o.y1+T&&o.y0<=b.y1+T&&b.z0<=o.z1+T&&o.z0<=b.z1+T){ok=true;break}}
       if(!ok)drop.add(i)}
-    total+=drop.size;if(drop.size){const keep=pieces.filter((p,i)=>!drop.has(i));pieces.length=0;pieces.push(...keep)}}
+    total+=drop.size;if(drop.size){const keep=pieces.filter((p,i)=>!drop.has(i));pieces.length=0;for(const q of keep)pieces.push(q)}}
   return total}
 // loose rubble lands: drop each piece straight down until it rests on the ground or on something below it, so nothing hangs in the air
 function settleLoose(pieces){
@@ -789,9 +810,11 @@ function makeCustom(plan){if(plan.layout)plan=resolveLayout(plan,typeof PIECE_GE
     for(const s of fl.stairs){const g=stairGeom(s.kind,storey),T=stairXf(s),sb=(a,b,len,dep,z,h)=>{const p=T(a,b),sw=((s.dir||0)%2)===1,thin=f>0&&s.kind!=='L'&&s.kind!=='H'&&h>.25;   // flights above the ground floor are thin treads, so the flight below can arrive under them
       put('box',p[0]-cx,p[1]-cy,zb+(thin?z+h-.22:z),sw?dep:len,sw?len:dep,thin?.22:h,'#8f8a7d',{kind:'stair',collide:true})};
       if(g.kind==='L'||g.kind==='H'){const T2=T(0,.2),nr=Math.floor(storey/.3);for(const sx of[-.25,.25]){const p=T(sx,.2);put('box',p[0]-cx,p[1]-cy,zb,.05,.05,storey,'#5d6168',{kind:'ladder'})}for(let k=1;k<=nr;k++)sb(0,.2,.5,.04,k*.3-.04,.04);for(const q of pieces.slice(-nr))q.colour='#8c9096';if(g.kind==='H'){const hz=zb+storey,fr=(x,y,w,d)=>{const p=T(x,y);const sw=((s.dir||0)%2)===1;put('box',p[0]-cx,p[1]-cy,hz,sw?d:w,sw?w:d,.08,'#3a3d42',{kind:'hatch'})};fr(0,-.05,1.2,.1);fr(0,.95,1.2,.1);fr(-.55,.45,.1,1);fr(.55,.45,.1,1);const lp=T(0,.95),k4=((s.dir||0)%4+4)%4;pieces.push({shape:'box',x:lp[0]-cx,y:lp[1]-cy,z:hz+.05,len:1.1,depth:.06,height:.95,yaw:k4*Math.PI/2,pitch:0,roll:-1.25,colour:'#6a6d70',collide:false,kind:'hatch',mat:IN?'solid':undefined})}}
-      else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser)}
+      // every flight arrives on a landing at the top, level with the floor above, so it never ends at a bare floor edge
+      else if(g.kind==='S'){for(let k=0;k<g.sn;k++)sb(0,(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,g.sn*g.tread+.5,1.3,1,storey-.2,.2)}
       else{for(let k=0;k<g.n1;k++)sb(-.7,1.3+(k+.5)*g.tread,1.2,g.tread,0,(k+1)*g.riser);sb(0,1.3+g.n1*g.tread+.55,2.6,1.1,0,g.n1*g.riser);
-        for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser)}}
+        for(let k=0;k<g.n2;k++)sb(.7,1.3+g.n1*g.tread+1.1-(k+.5)*g.tread,1.2,g.tread,0,(g.n1+k+1)*g.riser);
+        {const e=1.3+g.n1*g.tread+1.1-g.n2*g.tread;sb(0,e-.5,2.6,1,storey-.2,.2)}}}
     // furniture placed by hand in the plan editor (wall details hang at their own height)
     for(const it of fl.items||[]){const F=FUR[it.k];if(!F)continue;const sw=((it.dir||0)%2)===1,h=F.d[2]||storey-.4;put(F.cyl?'cyl':'box',it.x*CG-cx,it.y*CG-cy,zb+(f===0?.15:0)+(F.z||0),sw?F.d[1]:F.d[0],sw?F.d[0]:F.d[1],h,F.c,{kind:it.k==='pillar'?'col':F.light?'light':F.dec?'decal':'furniture',collide:it.k==='pillar'})}
     customDetails(fl,f,zb,storey,cx,cy,put,IN,t0,t1);
@@ -964,7 +987,7 @@ function makePiles(pieces,amt,join){amt=amt||1;const deb=[],keep=[];pieces.forEa
     n++}
   return out}
 function toParts(pieces){
-  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:p.collide&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
+  return pieces.map(p=>({kind:p.kind,faces:pieceSolid(p).f,colour:p.colour,collide:!!(p.collide||p.ecol)&&!smallDebris(p),points:pieceVerts(p).map(q=>[q[0]*100,q[1]*100,q[2]*100]),...(p.deb?{grp:'Debris'}:{})}));
 }
 
 /* ----- optimise for export: take out every face that is hidden inside another solid piece -----
@@ -1054,7 +1077,7 @@ function makeKit(P,seed){
   const item=(name,fn,info={})=>{const pieces=[],put=(shape,x,y,z,len,depth,height,colour,o={})=>pieces.push({shape,x,y,z,len,depth,height,yaw:o.yaw||0,colour,collide:o.collide===true,kind:o.kind||''});fn(put);
     out.push({name:`KIT_${L}_${name}`,pieces,info:{style:P.style,shape:'kit',floors:1,width:info.w||bay,depth:info.d||t,height:info.h||H,volumes:1,pieces:pieces.length,colour:S.walls[0]}})};
   const wall=S.walls[0],roof=S.roofs[0],gl=S.glass,fr=S.trim;
-  const frame=(put,x,z)=>{put('box',x,.13,z-.06,w.w+.2,.12,w.h+.12,fr);put('box',x,.1,z,w.w,.14,w.h,gl,{kind:'glass'});put('box',x,.2,z-.12,w.w+.4,.3,.1,fr)};
+  const frame=(put,x,z)=>{const o=w.w/2+.05;if(!P.noGlass)put('box',x,.13,z-.06,w.w+.2,.12,w.h+.12,fr);else{put('box',x,.13,z-.06,w.w+.2,.12,.08,fr);put('box',x,.13,z+w.h-.02,w.w+.2,.12,.08,fr);put('box',x-o,.13,z-.06,.1,.12,w.h+.12,fr);put('box',x+o,.13,z-.06,.1,.12,w.h+.12,fr);}put('box',x,.1,z,w.w,.14,w.h,gl,{kind:'glass'});put('box',x,.2,z-.12,w.w+.4,.3,.1,fr)};
   // a wall panel, front face on +y, with an optional opening
   const panel=(put,op)=>{const x0=-bay/2,x1=bay/2;
     if(!op){put('box',0,0,0,bay,t,H,wall,{collide:true});return}
@@ -1116,6 +1139,19 @@ function mergeBoxes(parts){
     if(ok){for(const q of P)for(let i=0;i<3;i++){if(q[i]<lo[i])lo[i]=q[i];if(q[i]>hi[i])hi[i]=q[i]}
       for(const q of P)for(let i=0;i<3;i++)if(Math.abs(q[i]-lo[i])>.6&&Math.abs(q[i]-hi[i])>.6)ok=false}
     if(ok)box.push({p,lo,hi,g:groupPart(p)});else other.push(p)}
+  // each straight stair flight becomes one sloped slab: smooth to walk up in the engine and one hull instead of a dozen
+  const ramps=[];{const st=box.filter(x=>x.p.kind==='stair'),used=new Set();
+    for(const a of[0,1]){const o=1-a,M=new Map();for(const x of st){if(used.has(x))continue;const k=Math.round(x.lo[o]/2)+'|'+Math.round(x.hi[o]/2);let l=M.get(k);if(!l)M.set(k,l=[]);l.push(x)}
+      for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let ch=[];
+        const flush=()=>{if(ch.length>=3){const n=ch.length,t0=ch[0].hi[2],t1=ch[n-1].hi[2],r=(t1-t0)/(n-1),A0=ch[0].lo[a],A1=ch[n-1].hi[a];
+            const top0=r>0?t0-r:t0,top1=r>0?t1:t1+r,lo=[0,0,0],hi=[0,0,0];lo[o]=Math.min(...ch.map(c=>c.lo[o]));hi[o]=Math.max(...ch.map(c=>c.hi[o]));lo[a]=A0;hi[a]=A1;
+            const P=ch[0].p.points,pl=[0,1,2].map(i=>Math.min(...P.map(q=>q[i]))),q=P.map(pt=>{const out=[0,0,0],sA=Math.abs(pt[a]-pl[a])<.6?0:1,sO=Math.abs(pt[o]-pl[o])<.6?0:1,up=Math.abs(pt[2]-pl[2])>=.6,tz=sA?top1:top0;
+              out[a]=sA?A1:A0;out[o]=sO?hi[o]:lo[o];out[2]=up?tz:tz-45;return out});
+            ramps.push({kind:'stair',faces:ch[0].p.faces,colour:ch[0].p.colour,collide:true,points:q,group:ch[0].g,hullOnly:true});for(const c of ch)used.add(c)}ch=[]};
+        // link each step to the one right after it along the run (steps of other floors stack at the same place, so match by height too)
+        const nxt=new Map(),hasPrev=new Set();for(const x of l)for(const y of l){if(y===x||hasPrev.has(y)||nxt.has(x))continue;const dz=y.hi[2]-x.hi[2];if(Math.abs(y.lo[a]-x.hi[a])<=2&&Math.abs(dz)>=8&&Math.abs(dz)<=30){nxt.set(x,y);hasPrev.add(y)}}
+        for(const x of l){if(hasPrev.has(x))continue;ch=[x];let c=x;while(nxt.has(c)){const y=nxt.get(c),dz=y.hi[2]-c.hi[2],d0=ch.length>1?ch[1].hi[2]-ch[0].hi[2]:dz;if(Math.abs(dz-d0)>3){flush();ch=[y]}else ch.push(y);c=y}flush()}}}
+    for(let i=box.length-1;i>=0;i--)if(used.has(box[i]))box.splice(i,1)}
   const R=v=>Math.round(v/1.5);
   for(let pass=0;pass<3;pass++){let changed=false;
     for(let a=0;a<3;a++){const b=(a+1)%3,c=(a+2)%3,M=new Map();
@@ -1123,17 +1159,18 @@ function mergeBoxes(parts){
       const out=[];
       for(const l of M.values()){l.sort((m,n)=>m.lo[a]-n.lo[a]);let cur=null;
         for(const x of l){if(cur&&x.lo[a]<=cur.hi[a]+1){if(x.hi[a]>cur.hi[a])cur.hi[a]=x.hi[a];cur.n=(cur.n||1)+1;changed=true}else{cur=x;out.push(x)}}}
-      box.length=0;box.push(...out)}
+      box.length=0;for(const q of out)box.push(q)}
     if(!changed)break}
   const res=box.map(x=>{const q=x.p.points.map(pt=>pt.map((v,i)=>Math.abs(v-x.p.points.reduce((m,t)=>Math.min(m,t[i]),1e9))<.6?x.lo[i]:x.hi[i]));return{kind:x.p.kind,faces:x.p.faces,colour:x.p.colour,collide:true,points:q,group:x.g,hullOnly:true}});
   for(const p of other)res.push({...p,group:groupPart(p),hullOnly:true});
+  for(const r of ramps)res.push(r);
   return res}
 /* ----- fewer materials: colours close to each other become one, the most-used colour of the group wins -----
    Every colour is a material in the engine and every material on a mesh is a draw call. Damage shading, brick courses and
    weathering make dozens of near-identical colours; merging them leaves a handful, and one map for the whole pack means every
    building in it reuses the same materials. Glass keeps its own colours. tol: largest colour distance merged (0-255 scale);
    cap: at most this many colours (0 = no limit), merging the least used into their nearest. */
-const MATMODES={all:[0,0],close:[12,0],few:[22,16],fewest:[34,8]};
+const MATMODES={three:[40,3],all:[0,0],close:[12,0],few:[22,16],fewest:[34,8]};
 function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],cap=M[1],map=new Map();if(!tol&&!cap)return null;
   const hex=c=>typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c),v3=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),dist=(a,b)=>{const r=(a[0]+b[0])/2,dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt((2+r/256)*dr*dr+4*dg*dg+(2+(255-r)/256)*db*db)/3};
   for(const glass of[false,true]){const use=new Map();
@@ -1142,7 +1179,7 @@ function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],
     for(const [c,a] of [...use.entries()].sort((x,y)=>y[1]-x[1])){const v=v3(c);let best=null,bd=1e9;for(const r of reps){const d=dist(v,r.v);if(d<bd){bd=d;best=r}}
       if(best&&bd<=tol){own.set(c,best);best.a+=a}else{const r={c,v,a};reps.push(r);own.set(c,r)}}
     // over the cap: the least-used colour joins its nearest neighbour, again and again
-    const lim=glass?Math.max(2,Math.round(cap/4)):cap;
+    const lim=cap===3?(glass?1:2):glass?Math.max(2,Math.round(cap/4)):cap;   // 3 in all: two for the building, one for glass
     while(lim&&reps.length>lim){reps.sort((x,y)=>x.a-y.a);const r=reps.shift();let best=reps[0],bd=1e9;for(const o of reps){const d=dist(r.v,o.v);if(d<bd){bd=d;best=o}}best.a+=r.a;r.to=best}
     for(const [c,r] of own){let x=r;while(x.to)x=x.to;map.set((glass?'g':'')+c,x.c)}}
   return map}
@@ -1150,13 +1187,41 @@ function paletteMap(lists,mode){const M=MATMODES[mode]||MATMODES.close,tol=M[0],
 function palApply(pieces,map){if(!map)return pieces;return pieces.map(q=>{const c=map.get((q.kind==='glass'?'g':'')+q.colour);return c&&c!==q.colour?{...q,colour:c}:q})}
 // loose debris: bricks, shards and bars need no collision of their own in the engine. DEBCOL is the smallest loose piece (m³)
 // that keeps one: by default only big lumps you could stand on or hide behind
-const DEBCOLS={big:.5,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
+const DEBCOLS={big:.12,all:.04,none:1e9};let DEBCOL=DEBCOLS.big;
 const smallDebris=p=>{if(p.kind==='rubble'&&!p.mesh||p.kind==='rebar'||p.kind==='stud')return true;if(!(p.deb||p.mesh))return false;return p.len*p.depth*p.height<(p.deb?DEBCOL:.04)};
+// what gets collision in the engine: no markers or lights, and furniture only when it is big enough to stand on or hide behind
+const colBig=p=>{if(p.kind!=='furniture'&&p.kind!=='prop')return true;const P=p.points;let v=1;for(let i=0;i<3;i++){let a=1e9,b=-1e9;for(const q of P){if(q[i]<a)a=q[i];if(q[i]>b)b=q[i]}v*=(b-a)/100}return v>=.25};
+const colKeep=p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'&&colBig(p);
+/* ----- game export: one mesh to look at and one light mesh for collision -----
+   The collision mesh is made of the same solids the building is made of (walls with their real door and window gaps, floors,
+   roofs, a ramp per stair flight, big rubble and furniture), boxes that line up merged into bigger ones. Unreal uses it as the
+   building's Complex Collision Mesh with "Use Complex Collision As Simple", so movement and traces follow the true shape
+   (no convex hulls that fill in gaps) without ever touching the detailed render triangles. */
+function collisionParts(pieces){return mergeBoxes(toParts(pieces).filter(colKeep)).map(h=>({points:h.points,faces:h.faces,colour:'#ff00ff',collide:false,kind:h.kind}))}
+/* ----- collision check: rays across the building, compared on the visible pieces and on the collision mesh -----
+   ghost: the collision is hit more than 10 cm before anything visible (you would be caught on nothing);
+   hole: a wall, floor, roof or column is hit but the collision is not (you would walk or shoot through it).
+   Stairs are left out of the ghost count: their collision is a smooth ramp over the step edges on purpose. */
+function collisionCheck(pieces){
+  const vis=toParts(pieces.filter(p=>!p.hide&&!p.swap)).filter(p=>p.kind!=='marker'&&p.kind!=='light');
+  const col=collisionParts(pieces.filter(p=>!p.hide&&!p.swap));
+  const tris=list=>{const T=[];for(const p of list)for(const f of p.faces)for(let k=1;k+1<f.length;k++)T.push([p.points[f[0]],p.points[f[k]],p.points[f[k+1]],p.kind||'']);return T};
+  const TV=tris(vis),TC=tris(col);
+  let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const t of TV)for(let i=0;i<3;i++)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],t[i][k]);hi[k]=Math.max(hi[k],t[i][k])}
+  const hit=(T,o,d)=>{let best=1e9,kind='';for(const t of T){const[a,b,c]=t,e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],p=[d[1]*e2[2]-d[2]*e2[1],d[2]*e2[0]-d[0]*e2[2],d[0]*e2[1]-d[1]*e2[0]],det=e1[0]*p[0]+e1[1]*p[1]+e1[2]*p[2];if(Math.abs(det)<1e-9)continue;const inv=1/det,s=[o[0]-a[0],o[1]-a[1],o[2]-a[2]],u=(s[0]*p[0]+s[1]*p[1]+s[2]*p[2])*inv;if(u<-1e-6||u>1+1e-6)continue;const q=[s[1]*e1[2]-s[2]*e1[1],s[2]*e1[0]-s[0]*e1[2],s[0]*e1[1]-s[1]*e1[0]],v=(d[0]*q[0]+d[1]*q[1]+d[2]*q[2])*inv;if(v<-1e-6||u+v>1+1e-6)continue;const t2=(e2[0]*q[0]+e2[1]*q[1]+e2[2]*q[2])*inv;if(t2>0&&t2<best){best=t2;kind=t[3]}}return[best,kind]};
+  let rays=0,ghost=0,hole=0;const gEx=[],hEx=[];const step=50;   // cm between rays
+  const STRUCT=['wall','slab','roof','col'];
+  for(const ax of[0,1])for(const dir of[1,-1])for(let z=lo[2]+30;z<hi[2];z+=step)for(let w=lo[1-ax]+10;w<hi[1-ax];w+=step){
+    const o=[0,0,z];o[ax]=dir>0?lo[ax]-100:hi[ax]+100;o[1-ax]=w;const d=[0,0,0];d[ax]=dir;
+    const[tv,kv]=hit(TV,o,d),[tc,kc]=hit(TC,o,d);rays++;
+    if(tc<1e9&&tc<tv-10&&kc!=='stair'){ghost++;if(gEx.length<6)gEx.push({o:o.map(Math.round),tc:Math.round(tc),tv:tv<1e9?Math.round(tv):null,kc,kv})}
+    if(tv<1e9&&STRUCT.includes(kv)&&!(tc<=tv+15)){hole++;if(hEx.length<6)hEx.push({o:o.map(Math.round),tv:Math.round(tv),tc:tc<1e9?Math.round(tc):null,kv})}}
+  return{rays,ghost,hole,visTris:TV.length,colTris:TC.length,gEx,hEx}}
 function compileExport(pieces,on){
   const base=toParts(pieces),render=(on&&base.length>1?cullHidden(base):base).filter(p=>!p.hullOnly&&p.kind!=='marker'&&p.kind!=='light');
   const by={};for(const p of render)(by[groupPart(p)]||(by[groupPart(p)]=[])).push(p);
   const order=[...MESH_GROUPS.map(g=>g[0]),'Props','Debris'],groups=order.filter(n=>by[n]&&by[n].length).map(n=>({label:n,parts:by[n]}));
-  const hulls=mergeBoxes(base.filter(p=>p.collide!==false&&p.kind!=='marker'&&p.kind!=='light'));
+  const hulls=mergeBoxes(base.filter(colKeep));
   const names=new Set(groups.map(g=>g.label));for(const h of hulls)if(!names.has(h.group))h.group=groups[0]?groups[0].label:'Shell';
   compileExport.stat={meshes:groups.length,hullsBefore:base.filter(p=>p.collide!==false).length,hullsAfter:hulls.length};
   return{parts:render,opts:{groups,hulls}}}

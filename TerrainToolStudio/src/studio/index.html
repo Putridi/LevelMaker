@@ -165,9 +165,10 @@ addEventListener('message',async e=>{
     case'open':openTab(m.url);break;
     case'home':show(null);break;
     case'key':key(m.key);break;
+    case'grab':t.grab=!!m.on;break;
     case'recent':if(!active)drawRecent();break;
     case'closed':if(t.onClosed)t.onClosed();break}});
-function key(k){if(k==='Ctrl+Tab')cycle(1);else if(k==='Ctrl+Shift+Tab')cycle(-1);else if(k==='Ctrl+W'){if(active)closeTab(active)}else if(k==='Ctrl+Shift+H')show(null)}
+function key(k){if(k==='Ctrl+Tab')cycle(1);else if(k==='Ctrl+Shift+Tab')cycle(-1);else if(k==='Ctrl+W'){if(active&&!active.grab)closeTab(active)}else if(k==='Ctrl+Shift+H')show(null)}
 addEventListener('keydown',e=>{const k=Studio.combo(e);if(['Ctrl+Tab','Ctrl+Shift+Tab','Ctrl+W','Ctrl+Shift+H'].includes(k)){e.preventDefault();key(k)}});
 
 /* ----- a crash or power cut leaves the session marked as running: offer the unsaved work back ----- */
@@ -232,7 +233,7 @@ Studio.init({page:'home',ownPrefs:true,title:()=>'Start',
   palette,go:url=>openTab(url),home:()=>show(null),
   save:fwd('save'),saveAs:fwd('saveAs'),open:()=>active?fwd('open')():openFileDialog(),wizard:fwd('wizard'),undo:fwd('undo'),redo:fwd('redo'),
   help:()=>[],
-  command:(id,arg)=>{if(id==='home'){show(null);return true}if(id==='prefs'){prefs();return true}if(id==='go'&&arg){openTab(String(arg));return true}if(id==='closeTab'){if(active)closeTab(active);return true}if(id==='nextTab'){cycle(1);return true}if(id==='prevTab'){cycle(-1);return true}
+  command:(id,arg)=>{if(id==='home'){show(null);return true}if(id==='prefs'){prefs();return true}if(id==='go'&&arg){openTab(String(arg));return true}if(id==='closeTab'){if(active&&!active.grab)closeTab(active);return true}if(id==='nextTab'){cycle(1);return true}if(id==='prevTab'){cycle(-1);return true}
     if(id==='openFile'&&arg){openFile(arg);return true}if(id==='help'){if(active)fwd('help')();else openTab('setup.html');return true}return false}});
 
 /* ----- files opened from the system (double-click, Open with, File > Open on the start screen) ----- */

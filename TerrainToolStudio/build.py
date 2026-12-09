@@ -17,6 +17,21 @@ run('src/patch_compare.py')   # remember the terrain and show where it changed
 run('src/patch_biomes.py')    # biome presets that recolour the whole map
 run('src/patch_sites.py')     # library buildings, sites, shops and dam walls
 run('src/patch_details.py')   # street details: traffic, lamps, benches, bins and more along the roads
+run('src/patch_bridges.py')   # each bridge is one mesh that follows its curve
+run('src/patch_viewport.py')  # Unreal-style viewport: Top / Front / 3D / Split, full screen, view modes
+run('src/patch_gizmo.py')     # move / rotate / scale gizmo with Unreal's keys
+run('src/patch_options.py')   # garden range, outbuildings, buildings moved by hand stay put
+run('src/patch_select.py')    # pick several things, move them together, snap and line up
+run('src/patch_history.py')   # History list beside Undo / Redo
+run('src/patch_damage.py')    # Damage brush for buildings
+run('src/patch_presets.py')   # saveable presets for villages, sites, buildings and towns
+run('src/patch_infra.py')     # railways, power lines, harbour walls, breakwaters and piers
+run('src/patch_gameplay.py')  # capture zone shapes, capture order, main bases, gameplay checks and gameplay.json
+run('src/patch_dams.py')     # Dam tool: styles per theme, height set by dragging
+run('src/patch_atlas.py')     # one material with a colour atlas texture for an export (Building Maker option)
+run('src/patch_collision.py') # bridges and dams collide with their own shape; library buildings bring their collision mesh
+run('src/patch_perf.py')      # speed-ups for big maps (same results)
+run('src/patch_materials.py') # terrain level meshes share the one colour atlas material
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition
 run('src/build_ue.py')        # Unreal edition

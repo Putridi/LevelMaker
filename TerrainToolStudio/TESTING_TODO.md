@@ -8,6 +8,57 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Studio > Install Unreal plugin... and pick `F:\OHDcoreModKit\HDEngine`. Restart Unreal.
 - [ ] Open Studio > Unreal / SDK setup guide and check it matches what you see (note anything wrong).
 
+## 0. Engine-wide install (UE 5.8)
+- [ ] Delete any `Plugins\TerrainToolStudio*` folders in the test project. Run `BUILD_NATIVE.bat`, choose E. If the engine is in Program Files, Windows asks for administrator rights and a second window carries on.
+- [ ] It ends with INSTALLED into `<engine>\Engine\Plugins\Marketplace\TerrainToolStudioNative`.
+- [ ] Open the test project AND a brand-new project: both show the Terrain Tool toolbar button and Tools > Terrain Tool Studio entries, with no ticking in Edit > Plugins.
+- [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
+- [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
+
+## 0a. Collision (new, UE 5.8)
+- [ ] Building Maker: destroy a building, keep it, Export FBX pack with Mesh layout "One mesh + collision mesh". Run unreal_import.py. Output Log shows "Collision check" lines and "0 need a look"; collision_report.csv is in the pack folder.
+- [ ] Open the building's Static Mesh: Collision Complexity = Use Complex Collision As Simple, Complex Collision Mesh = <Name>_Col. Show > Complex Collision matches the building (door and window gaps open).
+- [ ] Walk round and through the ruin with a character: no getting caught on nothing; small loose bits may be walk-through (Debris collision setting).
+- [ ] Shoot / line trace through a window and a doorway: they pass; walls and floors block.
+- [ ] Same with a Nanite-enabled import: collision still follows the _Col mesh.
+- [ ] Terrain tool: a dam and a bridge in the swappable level (build_level.py): walk under a bridge arch and between buttresses; the end dialog shows "Meshes whose collision needs a look: 0".
+- [ ] A Building Maker building sent to the terrain library again (so it carries its collision mesh), placed and built with build_level.py: its collision follows the building.
+
+## 0b. Terrain multi-pick (no Unreal needed)
+- [ ] Select tool: drag a box over a village; drag one house and all move; W/E gizmo moves and turns the group.
+- [ ] Shift-click adds and removes; Delete removes all; Ctrl+D copies; right-click a picked house shows the group menu.
+- [ ] Drag a single house near a road: it lines up with the road edge; near another house it slides against it. Alt stops the snapping.
+
+## 0c. History lists
+- [ ] Terrain: place a few things, Edit > History… (or Ctrl+H) names each step; click an old one, then a ↷ one.
+- [ ] Building Maker: History button beside Undo / Redo; plan editor: Redo and History buttons, Ctrl+Y.
+
+## 0d. Layout to terrain, damage brush
+- [ ] Plan editor Layout tab: Send to terrain…, name it, then place it in the terrain tool from the library.
+- [ ] Terrain Build tools > Damage brush: brush across a village, Shift-brush to repair, export and check ruins in Unreal.
+
+## 0e. Furnish every room (Building Maker)
+- [ ] Set Inside to Hollow, right-click > Furnish every room…, look through each floor in walk mode: nothing blocks doors or stairs, nothing tall stands in front of windows.
+- [ ] Move and delete some furnished pieces; press Furnish again and check only furnished pieces are replaced.
+- [ ] Add your own piece with a real mesh path (e.g. /Game/Props/SM_Crate), export, run the Unreal import script and check the meshes appear where the grey boxes were.
+- [ ] Check the exported FBX has only three furniture materials.
+
+## 0f. Shortcuts sheet, tour, presets
+- [ ] Press ? in the terrain tool and the Building Maker; try Print.
+- [ ] Clear the app data (or a fresh install) and check the terrain tour appears once and points at the right parts.
+- [ ] Save a village preset, close the program, open it again and use the preset on a new map. Export presets to a file and import them on another PC.
+
+## 0g. Car parks, railways, power lines, harbours, piers, gameplay, roof and facade
+- [ ] Street details > A car park with marked bays: draw one next to a road, check it in 3D and in Unreal (slab, lines, cars, lamps).
+- [ ] Road / track > Railway across hills: the grade should stay gentle; add a bridge where it crosses a river.
+- [ ] Wall / fence > Power line, then Run power to every village and site on a preset map; check poles never stand in a road.
+- [ ] Harbour wall and Breakwater along a coast; a Pier from the shore out into the water.
+- [ ] Planning: give objectives a capture order and box zones, add main bases, read Gameplay checks; export and open gameplay.json.
+- [ ] Building Maker > Roof and facade…: change roof, colours and windows; save a building style preset and use it after a restart.
+- [ ] Building Maker export with Materials = One material with a colour atlas: run unreal_import.py and check every building uses M_TT_AtlasMaster and the colours look right (no bleeding between squares).
+- [ ] Terrain tool level export: run build_level.py and check walls, rocks, bridges, details and library buildings all use M_TT_AtlasMaster (one material, one texture T_TT_Atlas) and look the same colours as in the Studio.
+- [ ] Import two packs exported on different days into one project: both should share the same T_TT_Atlas and M_TT_AtlasMaster.
+
 ## 1. Studio app (no Unreal needed)
 - [ ] Walk mode in the Building Maker is smooth on a preset (was ~2 fps; fix is a pixel budget).
 - [ ] Lit preview and fly mode still feel fine (lit-preview lag was never benchmarked).
@@ -44,6 +95,12 @@ For any failure copy the red lines from the build window or the Output Log (filt
 ## 2c. Destruction
 - [ ] In the Building Maker, collapse a house with balconies, parapets and roof ledges: they now break into short lengths (about 2 m) instead of staying one long bar.
 - [ ] Check the cut pieces have no visible seams before the collapse, and that the sim still runs at a good frame rate.
+
+## 2d. Destruction effects and speed (new, no Unreal needed)
+- [ ] Building Maker > Destroy with > Artillery shell, click a wall: a white flash, a fireball that boils up and turns to dark smoke, sparks, and chips in the wall's colour that bounce and settle. Try it with Simulation > Smoke and fire on (smoke lasts longer) and off.
+- [ ] Collapse a 5-storey block: floors coming down blow dust out sideways; light bits under a falling floor get crushed or squeezed out; a floor left sitting on one wall swings down about it before it falls.
+- [ ] Frame rate during a big collapse on your PC (the effects only show in the software view; the GPU view switches off while physics runs). Note the fps at the worst moment.
+- [ ] Particles hide behind walls (they are depth tested) and show against the sky.
 
 ## 3. Python plugin only (no compiling)
 - [ ] A Terrain Tool menu appears beside Help (4.25). Entries: place foliage, paint albedo, paint layers, import FBX, open window.
@@ -143,3 +200,21 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Unreal: export the level and run the level script. Check that `SM_TT_Det_` meshes appear once each in the content folder, the copies sit on the ground facing along the roads, and the colours are right.
 - [ ] OHD/Squad: the block-out paste includes the details as blocks. Check that the number of actors is still workable.
 - [ ] ER2/Unity: the details come in, but wheels and cabs are cubes there for now. Say if that is a problem.
+
+## 10. Building Maker fixes from 2026-12-08 (check on the PC)
+- [ ] Export a destroyed Soviet block to Unreal: the Static Mesh editor should show Collision Complexity "Use Simple Collision As Complex"; walk up the stairs in first and third person (stairs are sloped hulls now).
+- [ ] Export several variants with "3 materials shared by every building": Unreal should get only 3 materials.
+- [ ] Desktop app: in walk mode, Ctrl+W should crouch and walk, not close the tab.
+- [ ] Walk mode: click Walk, the cursor shows a little person, click a spot to start there.
+- [ ] Remove doors and glass: window holes should be open (only a frame ring left).
+- [ ] Physics: shell and collapse a big block, look for parts hanging in the air.
+- [ ] Variants panel: right-click a thumbnail, try rename, duplicate, copy/paste, delete, export this one.
+- [ ] Custom house editor: stairs end on a landing at the floor above.
+- [ ] Building Maker viewport widget: Top / Front / Side views, Lit / Unlit / Wireframe / Clay / Collision, full screen (F11).
+- [ ] Plan editor: the Draw row with drop-downs; pick up a stair with Select / move, drag it, use the arrows, R to turn it.
+- [ ] Right-click a wall or a room in the plan editor and delete it; right-click a building, road or wall on the terrain map (2D and 3D) and delete it.
+- [ ] Village / road plots: Back garden smallest / largest and Most outbuildings per plot; detached village yard range and sheds.
+- [ ] Move a building next to a road with the gizmo, then move the road: the building should stay.
+- [ ] Site tool > How to place it > Draw its area: draw round some ground; quarry depth slider.
+- [ ] Unreal: export a map with spawns, objectives (one box zone), a main base and a play area; run gameplay_setup.py from the export folder. Check the Player Starts, trigger volumes (size and turn), tags and the summary window. Run it twice: nothing should be doubled.
+- [ ] Terrain tool > Build > Dam: draw across a valley, right-click, move the mouse down, click. Try each style and "Turn round", check the dam in the 3D view and after the Unreal kit import, and put Unreal water at the spillway level shown in the panel. Check the UCX collision on `SM_TT_Dam<n>` (walk along the crest, shoot the face) and that the meshes have no holes or flipped faces.

@@ -1,0 +1,141 @@
+/* --- the transform gizmo, as in Unreal: W move, E rotate, R scale, Space to cycle, Q to hide --- */
+// Works on the selected building, base or marker, in the top view and in the 3D views. X is red and runs
+// east, Y is green and runs south (Unreal's +Y once exported), Z is blue and runs up. Buildings stand
+// upright on the ground, so they turn about Z only. Scale changes a building's width (X), depth (Y)
+// and height (Z); the middle cube scales all three. Snapping: 5 degrees and 0.5 m (hold Shift for none).
+// Alt-drag a handle copies the building first; Ctrl+D copies it; End puts it back on the ground;
+// Ctrl+` switches the move arrows between world and local axes.
+const GZ=(()=>{
+  const st={mode:'move',local:false};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
+  const save=()=>{try{localStorage.setItem('studioGizmo',JSON.stringify(st))}catch(e){}};
+  const COL={x:'#ff4b4b',y:'#5ad25a',z:'#4b8bff',xy:'#ffd54b',all:'#f0f0f0',hot:'#ffee55'};
+  let hot=null,drag=null,tip='',rmb=false;
+  // what the gizmo can work on
+  const target=()=>{if(tool!=='fsel'||!sel||sel.point!==undefined||!sel.o||sel.o.pts||sel.o.u===undefined)return null;
+    if(!['buildings','bases','markers','group'].includes(sel.type))return null;return sel.o};
+  const angleKey=o=>'rot' in o?'rot':'yaw' in o?'yaw':null;
+  const canScale=o=>sel.type==='buildings'&&o.w!==undefined;
+  const canLift=()=>sel.type==='buildings';
+  const axesOf=o=>{const r=(st.local||st.mode==='scale')&&angleKey(o)?o[angleKey(o)]:0;return{x:[Math.cos(r),Math.sin(r)],y:[-Math.sin(r),Math.cos(r)]}};
+  const baseZ=o=>(o.z??heightAtM(o.u*mapM(),o.v*mapM()));   // 0..1, the ground under it
+
+  /* ---- 3D projection, the same as the shaders ---- */
+  const c3=document.createElement('canvas');c3.id='gizmo3d';Object.assign(c3.style,{position:'absolute',pointerEvents:'none',zIndex:3});
+  const host3=$('v3');host3.append(c3);
+  function P3(u,v,metres){   // a point at a height in metres above the ground level z (0..1 of maxH) under the object
+    const o=target(),m=mapM(),W=glc.width,Ht=glc.height,aspect=W/Ht;
+    const y=(baseZ(o)-.2)*vscale()+metres/m-v3.oy,x=u-v3.x,z=v-v3.z,cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);if(d<.05)return null;
+    return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]}
+  // handle positions in device pixels for one view: centre, axis ends, the size of the gizmo in metres
+  function frame(view){
+    const o=target();if(!o)return null;const m=mapM(),lift=o.lift||0,top=canLift()?(o.h||0)*.5:0;
+    if(view==='2d'){const O=toScreen([o.u*(N-1),o.v*(N-1)]),s=scale2()/m,L=95*devicePixelRatio/s,A=axesOf(o);
+      const end=a=>[O[0]+a[0]*L*s,O[1]+a[1]*L*s];return{view,O,L,s,X:end(A.x),Y:end(A.y),Z:null,A}}
+    if(!glc.clientWidth||$('v3').style.display==='none')return null;
+    const h0=lift+top,O=P3(o.u,o.v,h0);if(!O)return null;
+    const one=P3(o.u+1/m,o.v,h0),two=P3(o.u,o.v+1/m,h0);const px=Math.max(1e-3,(Math.hypot(one[0]-O[0],one[1]-O[1])+Math.hypot(two[0]-O[0],two[1]-O[1]))/2);
+    const L=95*devicePixelRatio/px,A=axesOf(o),end=a=>P3(o.u+a[0]*L/m,o.v+a[1]*L/m,h0);
+    return{view,O,L,s:px,X:end(A.x),Y:end(A.y),Z:P3(o.u,o.v,h0+L),A,h0}}
+
+  /* ---- drawing ---- */
+  function draw(c,f){
+    if(!f||st.mode==='select')return;const o=target(),px=devicePixelRatio,line=(a,b,col,w=2.5)=>{if(!a||!b)return;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle='#000b';c.lineWidth=(w+2)*px;c.stroke();c.strokeStyle=col;c.lineWidth=w*px;c.stroke()};
+    const colour=k=>hot===k||drag&&drag.k===k?COL.hot:COL[k];
+    const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
+      if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
+      c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
+    c.lineCap='round';
+    if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
+      if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}
+    else{const shape=st.mode==='scale'?'box':'cone';
+      for(const k of['x','y','z']){const e=f[k.toUpperCase()];if(!e||k==='z'&&!canLift()||st.mode==='scale'&&!canScale(o))continue;line(f.O,e,colour(k));head(f.O,e,colour(k),shape)}
+      if(st.mode==='move'){const q=planeQuad(f);if(q){c.beginPath();q.forEach((p,i)=>c[i?'lineTo':'moveTo'](...p));c.closePath();c.fillStyle=(hot==='xy'||drag&&drag.k==='xy')?'#ffee5599':'#ffd54b55';c.fill();c.strokeStyle=colour('xy');c.lineWidth=1.5*px;c.stroke()}}
+      if(st.mode==='scale'&&canScale(o)){const s=7*px;c.fillStyle=colour('all');c.fillRect(f.O[0]-s,f.O[1]-s,s*2,s*2);c.strokeStyle='#000b';c.lineWidth=px;c.strokeRect(f.O[0]-s,f.O[1]-s,s*2,s*2)}}
+    if(tip){c.font=`600 ${12*px}px system-ui,sans-serif`;const w=c.measureText(tip).width+12*px,x=f.O[0]+18*px,y=f.O[1]-30*px;c.fillStyle='#111e';c.fillRect(x,y-14*px,w,20*px);c.fillStyle='#fff';c.fillText(tip,x+6*px,y+1*px)}
+    else{c.font=`${11*px}px system-ui,sans-serif`;const t={move:'Move (W)',rotate:'Rotate (E)',scale:'Scale (R)'}[st.mode]+(st.mode==='move'&&st.local?' · local':'');c.fillStyle='#000a';c.fillText(t,f.O[0]+12*px+1,f.O[1]+22*px+1);c.fillStyle='#fff';c.fillText(t,f.O[0]+12*px,f.O[1]+22*px)}
+  }
+  const ringAt=(f,a)=>f.view==='2d'?[f.O[0]+Math.cos(a)*f.L*.8*f.s,f.O[1]+Math.sin(a)*f.L*.8*f.s]:P3(target().u+Math.cos(a)*f.L*.8/mapM(),target().v+Math.sin(a)*f.L*.8/mapM(),f.h0);
+  const ring=f=>{const out=[];for(let k=0;k<48;k++){const q=ringAt(f,k/48*Math.PI*2);if(q)out.push(q)}return out};
+  const planeQuad=f=>{const o=target(),k=.32,A=f.A,at=(a,b)=>f.view==='2d'?[f.O[0]+(A.x[0]*a+A.y[0]*b)*f.L*f.s,f.O[1]+(A.x[1]*a+A.y[1]*b)*f.L*f.s]:P3(o.u+(A.x[0]*a+A.y[0]*b)*f.L/mapM(),o.v+(A.x[1]*a+A.y[1]*b)*f.L/mapM(),f.h0);
+    const q=[at(0,0),at(k,0),at(k,k),at(0,k)];return q.every(Boolean)?q:null};
+  function draw3d(){const W=glc.width,Ht=glc.height;if(c3.width!==W||c3.height!==Ht){c3.width=W;c3.height=Ht}
+    Object.assign(c3.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
+    const c=c3.getContext('2d');c.clearRect(0,0,W,Ht);draw(c,frame('3d'))}
+  const draw2d=c=>draw(c,frame('2d'));
+
+  /* ---- picking a handle ---- */
+  const segD=(p,a,b)=>{if(!a||!b)return 1e9;const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t)};
+  function handleAt(f,p){
+    if(!f||st.mode==='select')return null;const o=target(),r=9*devicePixelRatio;
+    if(st.mode==='rotate'){if(!angleKey(o))return null;const R=ring(f);for(let i=0;i<R.length;i++)if(segD(p,R[i],R[(i+1)%R.length])<r)return'z';return null}
+    if(st.mode==='scale'&&canScale(o)&&Math.abs(p[0]-f.O[0])<r&&Math.abs(p[1]-f.O[1])<r)return'all';
+    if(st.mode==='move'){const q=planeQuad(f);if(q&&inside(p,q))return'xy'}
+    let best=null,bd=r;for(const k of['x','y','z']){const e=f[k.toUpperCase()];if(!e||k==='z'&&!canLift()||st.mode==='scale'&&!canScale(o))continue;const d=segD(p,f.O,e);if(d<bd){bd=d;best=k}}
+    return best}
+  const inside=(p,q)=>{let n=false;for(let i=0,j=q.length-1;i<q.length;j=i++)if((q[i][1]>p[1])!==(q[j][1]>p[1])&&p[0]<(q[j][0]-q[i][0])*(p[1]-q[i][1])/(q[j][1]-q[i][1])+q[i][0])n=!n;return n};
+  const devPt=(e,cv)=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height]};
+
+  /* ---- dragging ---- */
+  function begin(e,view){
+    const o=target();if(!o||e.button!==0)return false;const cv=view==='2d'?map:glc,f=frame(view),p=devPt(e,cv),k=handleAt(f,p);if(!k)return false;
+    e.preventDefault();e.stopPropagation();
+    pushUndo();if(sel.type==='group')MS.grab();
+    let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
+    drag={k,view,cv,f,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
+    if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
+    cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
+    addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);return true}
+  // the angle of the pointer round the object, measured on the ground
+  function angleOf(e,view){const o=target();if(view==='2d'){const g=toGrid(e);return g?Math.atan2(g[1]/(N-1)-o.v,g[0]/(N-1)-o.u):null}
+    if(v3.ortho)return null;const g=pick(e);return g?Math.atan2(g[1]/(N-1)-o.v,g[0]/(N-1)-o.u):null}
+  // metres along a screen-projected axis for a pointer movement
+  function along(f,axisEnd,d){const ax=axisEnd[0]-f.O[0],ay=axisEnd[1]-f.O[1],l2=ax*ax+ay*ay||1;return(d[0]*ax+d[1]*ay)/l2*f.L}
+  const snap=(v,step,e)=>e.shiftKey?v:Math.round(v/step)*step;
+  function move(e){
+    if(!drag)return;e.preventDefault();e.stopPropagation();const o=sel.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
+    if(st.mode==='move'){
+      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
+      else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
+      else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}
+      // a building dragged freely snaps to roads and buildings near it (Alt: no snapping)
+      if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
+    else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
+      if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
+      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°`}
+    else if(st.mode==='scale'){
+      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
+      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+    if(sel.type==='group'&&typeof MS!=='undefined')MS.apply();
+    featVersion++;schedule()}
+  function end(e){
+    removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
+    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
+    // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
+    if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
+    if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
+    const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
+
+  // handles take the pointer before the tools do
+  for(const[view,cv]of[['2d',map],['3d',glc]]){
+    cv.parentNode.addEventListener('pointerdown',e=>{if(e.button===2){rmb=true;return}if(e.target===cv&&begin(e,view))return},true);
+    cv.parentNode.addEventListener('pointermove',e=>{if(drag||e.buttons)return;const f=frame(view),k=f?handleAt(f,devPt(e,cv)):null;if(k!==hot){hot=k;cv.style.cursor=k?'pointer':'';schedule()}},true)}
+  addEventListener('pointerup',e=>{if(e.button===2)rmb=false});
+
+  /* ---- keys ---- */
+  function setMode(m){st.mode=m;save();schedule()}
+  addEventListener('keydown',e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+    if(rmb||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(e.ctrlKey){if(e.code==='Backquote'){e.preventDefault();st.local=!st.local;save();schedule()}
+      else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
+      return}
+    if(!FEATURE_TOOLS.includes(tool))return;
+    const go={w:()=>setMode('move'),e:()=>setMode('rotate'),r:()=>setMode('scale'),q:()=>setMode('select'),
+      ' ':()=>setMode({move:'rotate',rotate:'scale',scale:'move',select:'move'}[st.mode]),
+      end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
+    if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
+  },true);
+  return{draw2d,draw3d,state:st,setMode,target};
+})();

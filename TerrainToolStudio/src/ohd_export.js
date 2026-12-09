@@ -157,7 +157,8 @@ function blockT3D(){
          ActorLabel="${label}"
          FolderPath="${folder}"
       End Actor`)};
-  for(const p of pieces()){
+  // a bridge mesh goes in as its box version
+  for(const p of MESHP.boxes(pieces())){
     if(p.shape==='bank')continue;   // rock sections come with the building kit
     const folder='TerrainToolBlockout/'+p.name.split('_')[0].replace(/\d+$/,''),ground=(p.z0+p.z1)/2*mh,yaw=p.yaw*deg,rise=(p.z1-p.z0)*mh;
     // street details are small: every part of them goes in as a block

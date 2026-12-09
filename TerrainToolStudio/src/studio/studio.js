@@ -110,6 +110,8 @@ addEventListener('keydown',e=>{
   const k=combo(e);if(!k)return;
   if(k==='Ctrl+K'||k==='Ctrl+Shift+P'){e.preventDefault();e.stopImmediatePropagation();palOpen?closePalette():hooks.palette?hooks.palette():openPalette();return}
   if(k==='Ctrl+,'){e.preventDefault();e.stopImmediatePropagation();openPrefs();return}
+  // while the page holds the keyboard (walk mode: Ctrl crouches, W walks) Ctrl+W is a game key, not close tab
+  if(keyGrab&&k==='Ctrl+W'){e.preventDefault();return}
   if(hosted&&(k==='Ctrl+Tab'||k==='Ctrl+Shift+Tab'||k==='Ctrl+W'||k==='Ctrl+Shift+H')){e.preventDefault();e.stopImmediatePropagation();host.post({t:'key',key:k});return}
   if(palOpen||document.querySelector('.st-modal'))return;
   // your own shortcuts from Preferences come before the page's built-in ones
@@ -285,6 +287,7 @@ function thumb(canvas,w=240,h=150){try{if(!canvas||!canvas.width)return'';const 
 
 /* ---------------- the tab host and the desktop program ---------------- */
 const host={hosted,post(m){if(hosted)try{parent.postMessage({studio:1,...m},'*')}catch(e){}}};
+let keyGrab=false;const grabKeys=on=>{keyGrab=!!on;host.post({t:'grab',on:keyGrab})};
 function go(url){if(hosted)return host.post({t:'open',url});if(hooks.go)return hooks.go(url);location.href=url}
 function home(){if(hosted)return host.post({t:'home'});if(hooks.home)return hooks.home();location.href='index.html'}
 // links and window.open to the program's own pages open as tabs in the host
@@ -495,10 +498,61 @@ button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-wz-steplist .t{flex:1}.st-wz-steplist code{background:#111;border:1px solid #333;border-radius:3px;padding:0 5px;color:#9fd2ff;font:12px ui-monospace,Consolas,monospace}
 .st-wz-steplist label{display:flex;gap:5px;align-items:center;color:#9a9a9a;font-size:12px;cursor:pointer;white-space:nowrap}
 .st-wz-files{background:#161616;border:1px solid #2e2e2e;border-radius:4px;padding:8px 12px;margin:8px 0;font:12px ui-monospace,Consolas,monospace;color:#9fd2ff;white-space:pre-wrap}
+.st-ks{columns:3 260px;column-gap:22px}.st-ks section{break-inside:avoid;margin:0 0 12px}.st-ks h4{margin:0 0 4px;font-size:12px;color:#9cf}.st-ks td{padding:2px 8px 2px 0;vertical-align:top;font-size:12px}.st-ks td:first-child{width:46%}.st-ks kbd{white-space:nowrap}.st-ks-m{color:#cfd6dd;font-style:italic}
+.st-ks kbd,.st-tour kbd{display:inline-block;border:1px solid #555;border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#2a2a2a;font:11px Consolas,monospace;color:#eee}
+.st-tour{position:fixed;z-index:400;width:330px;background:#1d242b;border:1px solid #2a6df4;border-radius:8px;padding:12px 14px;color:#dde;font:13px "Segoe UI",system-ui,sans-serif;box-shadow:0 8px 28px #000a}.st-tour>div{margin:6px 0 10px;line-height:1.4}.st-tour-n{opacity:.6;font-size:12px}
+.st-tour-row button{background:none;color:#9ab;border:0;cursor:pointer;padding:4px 8px}.st-tour-row button.main{background:#2a6df4;color:#fff;border-radius:4px;padding:4px 14px;margin-right:6px}
+.st-tour-hi{outline:3px solid #ffb04a!important;outline-offset:2px}
+.st-presets{display:flex;gap:4px;align-items:center}.st-presets select{flex:1;min-width:0}
 `;
 const style=document.createElement('style');style.textContent=css;document.head.append(style);
 
 /* ---------------- start ---------------- */
+/* ---------------- shortcuts sheet (? or F1) ---------------- */
+// every command that has a key, grouped by menu, plus the page's mouse and tool keys; printable
+function keySheet(){
+  const groups=new Map();for(const c of allCommands()){const k=keysOf(c);if(!k)continue;const g=c.group||'Other';if(!groups.has(g))groups.set(g,[]);if(!groups.get(g).some(x=>x[1]===c.label))groups.get(g).push([k,c.label])}
+  let extra=[];try{extra=hooks.sheet?hooks.sheet()||[]:[]}catch(e){}
+  for(const[g,rows]of extra){if(!groups.has(g))groups.set(g,[]);for(const r of rows)if(!groups.get(g).some(x=>x[1]===r[1]))groups.get(g).push(r)}
+  const body=el('div','st-ks');for(const[g,rows]of groups){if(!rows.length)continue;const t=el('table');for(const[k,l]of rows){const kk=el('td');for(const part of String(k).split(/ or /)){if(kk.childNodes.length)kk.append(' or ');kk.append(part.length>14&&/ [a-z]/.test(part)?el('span','st-ks-m',part):el('kbd','',part))}t.append(el('tr','',kk,el('td','',l)))}body.append(el('section','',el('h4','',g),t))}
+  const w=modal('Shortcuts',body,[['Print',()=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(f);const d=f.contentDocument;
+      d.open();d.write('<!doctype html><title>Shortcuts</title><style>body{font:11px sans-serif;columns:3;margin:12mm}section{break-inside:avoid;margin-bottom:8px}h4{margin:0 0 3px;font-size:12px}td{padding:1px 6px 1px 0;vertical-align:top}kbd{border:1px solid #999;border-radius:3px;padding:0 3px;font:10px monospace}</style>'+body.innerHTML);d.close();
+      setTimeout(()=>{try{f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),1000)},50);return false}],['Change shortcuts…',()=>{setTimeout(()=>openPrefs('keys'),0)}],['Close',null,true]],{wide:true});
+  return w}
+addEventListener('keydown',e=>{if(e.defaultPrevented||palOpen||document.querySelector('.st-modal')||typing(e.target))return;if(e.key==='F1'||e.key==='?'){e.preventDefault();e.stopImmediatePropagation();keySheet()}},true);
+
+/* ---------------- first-run tour ---------------- */
+// steps: [css selector, title, text]; shown once per name unless asked for again
+function tour(steps,name,force){const key='studioTour'+(name?':'+name:'');if(!force&&store.get(key,null)!=null)return;
+  const clear=()=>{const o=document.getElementById('st-tour');if(o)o.remove();document.querySelectorAll('.st-tour-hi').forEach(e=>e.classList.remove('st-tour-hi'))};
+  const go=i=>{clear();if(i>=steps.length){store.set(key,1);return}const[q,t,text]=steps[i];const e=typeof q==='function'?q():document.querySelector(q);if(!e||!e.offsetParent)return go(i+1);
+    e.classList.add('st-tour-hi');try{e.scrollIntoView({block:'nearest'})}catch(x){}const r=e.getBoundingClientRect(),o=el('div','st-tour');o.id='st-tour';
+    o.style.left=Math.max(12,Math.min(innerWidth-352,r.left))+'px';o.style.top=(r.bottom+180>innerHeight?Math.max(12,r.top-170):r.bottom+12)+'px';
+    const nx=el('button','main',i===steps.length-1?'Finish':'Next'),sk=el('button','','Skip tour');nx.type=sk.type='button';nx.onclick=()=>go(i+1);sk.onclick=()=>go(1e9);
+    o.append(el('b','',t),el('span','st-tour-n',` ${i+1} of ${steps.length}`),el('div','',text),el('div','st-tour-row',nx,sk));document.body.append(o);try{nx.focus({preventScroll:true})}catch(x){}};
+  go(0)}
+
+/* ---------------- saveable presets ---------------- */
+// a small row: pick a saved preset, save the current settings under a name, delete one. kind keeps villages, sites and so on apart
+const PRESETS='studioPresets',SKIP=new Set(['id','pts','u','v','sel']);
+function presetData(o){const d={};for(const[k,v]of Object.entries(o||{}))if(!SKIP.has(k)&&typeof v!=='function')d[k]=v;return JSON.parse(JSON.stringify(d))}
+function presetList(kind){return store.get(PRESETS,{})[kind]||{}}
+function presetSave(kind,name,data){const all=store.get(PRESETS,{});(all[kind]||(all[kind]={}))[name]=data;store.set(PRESETS,all)}
+function presetDelete(kind,name){const all=store.get(PRESETS,{});if(all[kind])delete all[kind][name];store.set(PRESETS,all)}
+function presets(kind,o){
+  const row=el('div','row st-presets'),s=el('select'),save=el('button','','Save…'),del=el('button','','Delete');save.type=del.type='button';s.title='Settings you saved before. Pick one to use it.';
+  save.title='Keep the settings above under a name, to use again on this or another map';del.title='Forget the chosen preset';
+  const fill=()=>{s.textContent='';s.add(new Option(o.label?'Presets: '+o.label:'Presets',''));for(const n of Object.keys(o.builtIn||{}))s.add(new Option(n+' (built in)','b:'+n));for(const n of Object.keys(presetList(kind)))s.add(new Option(n,'u:'+n));del.disabled=true};fill();
+  s.onchange=()=>{const v=s.value;del.disabled=!v.startsWith('u:');if(!v)return;const d=v.startsWith('b:')?o.builtIn[v.slice(2)]:presetList(kind)[v.slice(2)];if(d){o.set(JSON.parse(JSON.stringify(d)));say('Used the preset '+v.slice(2))}};
+  save.onclick=()=>{const cur=s.value.startsWith('u:')?s.value.slice(2):'',n=(prompt('Name for these settings',cur||'My '+(o.label||kind).toLowerCase())||'').trim();if(!n)return;presetSave(kind,n,presetData(o.get()));fill();s.value='u:'+n;del.disabled=false;say('Saved the preset '+n)};
+  del.onclick=()=>{const v=s.value;if(!v.startsWith('u:'))return;if(!confirm('Delete the preset '+v.slice(2)+'?'))return;presetDelete(kind,v.slice(2));fill()};
+  row.append(s,save,del);return row}
+function exportPresets(){const b=new Blob([JSON.stringify({studioPresets:store.get(PRESETS,{})},null,1)],{type:'application/json'}),a=el('a');a.href=URL.createObjectURL(b);a.download='studio_presets.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function importPresets(){const i=el('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{const d=JSON.parse(await f.text()).studioPresets;if(!d||typeof d!=='object')throw 0;const all=store.get(PRESETS,{});let n=0;for(const[k,L]of Object.entries(d)){all[k]=all[k]||{};for(const[name,v]of Object.entries(L)){all[k][name]=v;n++}}store.set(PRESETS,all);say(`Added ${n} preset${n===1?'':'s'}. Open the panel again to see them.`)}catch(e){alert('That file has no presets in it.')}};i.click()}
+command({id:'g:presetsOut',label:'Export presets to a file',group:'Program',icon:'save',run:exportPresets});
+command({id:'g:presetsIn',label:'Import presets from a file',group:'Program',icon:'open',run:importPresets});
+command({id:'g:sheet',label:'Shortcuts sheet',group:'Help',icon:'keyboard',keys:'?',run:keySheet});
+
 function init(o){
   hooks=o||{};
   if(hooks.menus)for(const[t,items]of hooks.menus)menuSource(t,items);
@@ -509,4 +563,4 @@ function init(o){
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
 return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
-  openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
+  keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();

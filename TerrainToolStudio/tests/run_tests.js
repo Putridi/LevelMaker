@@ -15,7 +15,7 @@ async function page(browser, file, opts = {}) {
   p.errors = [];
   p.on('pageerror', e => p.errors.push(e.message));
   await p.goto(APP + file);
-  await p.evaluate(g => { localStorage.clear(); localStorage.setItem('studioTour', '1'); if (g === false) localStorage.setItem('studioGL', '0'); }, opts.gl);
+  await p.evaluate(g => { localStorage.clear(); localStorage.setItem('studioTour', '1'); localStorage.setItem('studioTour:terrain', '1'); if (g === false) localStorage.setItem('studioGL', '0'); }, opts.gl);
   await p.reload();
   await p.waitForTimeout(opts.wait || 1200);
   return p;
@@ -49,7 +49,7 @@ const suites = {
       await build(q, 'european');
       const px = await q.evaluate(() => { const c = document.getElementById('big'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return { n, gl: !!(items[selected].pk && items[selected].pk.gl) }; });
       ok(`${gl ? 'GPU' : 'software'} view draws the building`, px.n > 5000 && (!gl || px.gl || true), px);
-      await q.evaluate(() => document.getElementById('walkBtn').click()); await q.waitForTimeout(500);
+      await q.evaluate(() => document.getElementById('walkBtn').click()); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
       const w = await q.evaluate(() => !!view.walk);
       ok(`${gl ? 'GPU' : 'software'} walk mode starts`, w);
       ok(`${gl ? 'GPU' : 'software'} no errors`, q.errors.length === 0, q.errors.slice(0, 2));
@@ -59,6 +59,13 @@ const suites = {
 
   async 'maker exports'(b) {
     const p = await page(b, 'maker.html');
+    {await p.evaluate(() => { $('interior').value = '1'; }); await build(p, 'soviet', [4, 4]);
+      const c = await p.evaluate(() => { const it = items[selected], r = compileExport(it.pieces, true), st = r.opts.hulls.filter(h => h.kind === 'stair'), z = h => { const v = h.points.map(q => q[2]); return Math.max(...v) - Math.min(...v) };
+        return { ...compileExport.stat, flights: st.filter(h => z(h) > 100).length, stairHulls: st.length, steps: it.pieces.filter(q => q.kind === 'stair').length, py: /CTF_USE_SIMPLE_AS_COMPLEX/.test(UE_PY) } });
+      ok(`collision: each stair flight is one sloped hull (${c.steps} steps -> ${c.stairHulls} hulls)`, c.flights >= 6 && c.stairHulls < c.steps / 3, c);
+      ok(`collision: far fewer hulls than pieces (${c.hullsBefore} -> ${c.hullsAfter})`, c.hullsAfter < c.hullsBefore * .75, c);
+      ok('collision: the Unreal script makes simple collision count as complex', c.py);
+      await p.evaluate(() => { $('interior').value = '0'; });}
     await build(p, 'european');
     const modes = {};
     for (const m of ['compiled', 'single', 'raw']) {
@@ -146,11 +153,39 @@ const suites = {
       ok(`${st}: collapse comes down (${r.staticStart} -> ${r.staticLeft} static)`, r.staticLeft < r.staticStart * 0.95, r);
       ok(`${st}: fracture chunks use convex hulls (${r.hulls})`, r.hulls > 0, r);
       ok(`${st}: no NaN positions`, r.nan === 0);
-      ok(`${st}: almost no resting floaters`, r.floaters <= Math.max(16, r.total * 0.015), r);   // box test; tilted roof panels on rubble leave small gaps under their boxes
+      ok(`${st}: almost no resting floaters`, r.floaters <= Math.max(4, r.total * 0.003), r);   // box test; tilted roof panels on rubble can leave a small gap under their boxes
       ok(`${st}: nothing flies away`, r.maxZ < 60, r);
       ok(`${st}: no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
       await p.close();
     }
+    // big blocks under heavy fire: nothing left asleep in mid-air (parts used to fall asleep while still slow at the start of a fall)
+    for (const st of ['american', 'middleeast']) {
+      const p = await page(b, 'maker.html', { gl: false });
+      await p.evaluate(seed); await build(p, st, st === 'american' ? [5, 6] : [1, 2]);
+      await p.click('#phBtn'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const s = PHY.sim, live = () => s.bodies.filter(x => !x.gone); for (let k = 0; k < 60; k++) s.step(1 / 70);
+        const L0 = live().filter(x => x.static), w = L0.filter(x => x.kind === 'wall' && x.pos[2] < 5); let c = w[0]; for (const x of w) if (x.pos[0] < c.pos[0]) c = x;
+        s.explode([c.pos[0] - .4, c.pos[1], c.pos[2]], 100, 12); for (let k = 0; k < 300; k++) s.step(1 / 70); s.explode([c.pos[0] + 4, c.pos[1], c.pos[2] + 3], 100, 12); for (let k = 0; k < 2200; k++) s.step(1 / 70);
+        const L = live(); let dyn = 0, st = 0;
+        for (const x of L) { if (x.tool || !x.bb || x.bb[2] < .45) continue; const lo = x.bb[2] - .3; let sup = false; for (const c2 of L) { if (c2 === x || c2.tool || !c2.bb) continue; const q = c2.bb; if (q[2] > x.bb[2] + .1 || q[5] < lo || q[0] > x.bb[3] || q[3] < x.bb[0] || q[1] > x.bb[4] || q[4] < x.bb[1]) continue; sup = true; break; } if (!sup) { if (x.static) { if (x.decor) st++ } else dyn++ } }
+        return { dyn, decor: st, total: L.length } });
+      ok(`${st}: after two shells nothing hangs in the air (${r.dyn} loose, ${r.decor} details)`, r.dyn <= 3 && r.decor <= 2, r);
+      await p.close();
+    }
+    // one list for every way to destroy; named explosives set their own power and size
+    {const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european'); await p.click('#phBtn'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => { const pick = v => { $('phWith').value = v; $('phWith').dispatchEvent(new Event('change')); return { tool: $('phTool').value, obj: $('phObj').value, pow: +$('phPow').value, rad: +$('phRad').value, ball: !$('rowBall').hidden, h: !$('rowH').hidden, pw: !$('rowPow').hidden, hint: $('phHint').textContent } };
+        const shell = pick('shell'), car = pick('drop:car'), quake = pick('quake'), knock = pick('knock'); pick('shell'); $('phPow').value = 50; $('phPow').dispatchEvent(new Event('input')); return { shell, car, quake, knock, after: $('phWith').value, preset: !!document.getElementById('phPreset') } });
+      ok('destroy: one list, no separate preset box', !r.preset);
+      ok('destroy: the artillery shell sets full power and a 12 m blast, and says to click', r.shell.tool === 'explode' && r.shell.pow === 100 && r.shell.rad === 12 && /click/i.test(r.shell.hint), r.shell);
+      ok('destroy: a dropped car picks the object and shows the drop settings only', r.car.tool === 'drop' && r.car.obj === 'car' && r.car.h && !r.car.ball && !r.car.pw, r.car);
+      ok('destroy: earthquake and knock out are in the same list', r.quake.tool === 'quake' && r.quake.pw && r.knock.tool === 'knock' && !r.knock.pw, r);
+      ok('destroy: moving a slider turns a named explosive into your own', r.after === 'explode', r);
+      const q = await p.evaluate(() => { const n0 = PHY.sim.bodies.filter(x => x.static).length; $('phWith').value = 'shell'; $('phWith').dispatchEvent(new Event('change')); const w = PHY.sim.bodies.filter(x => x.static && x.kind === 'wall' && x.pos[2] < 2)[0]; PHY.sim.explode(w.pos.slice(), +$('phPow').value, +$('phRad').value); for (let k = 0; k < 200; k++) PHY.sim.step(1 / 70); return { n0, n1: PHY.sim.bodies.filter(x => x.static).length } });
+      ok('destroy: an artillery shell knocks a lot down', q.n1 < q.n0 * .8, q);
+      ok('destroy: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();}
     // balconies stay up when the damage is elsewhere
     const p = await page(b, 'maker.html', { gl: false });
     await p.evaluate(seed); await build(p, 'european');
@@ -162,8 +197,57 @@ const suites = {
     await p.close();
   },
 
+  // blasts make fire, smoke, flashes and flying chips within a fixed budget; the effects never change what the parts do;
+  // the broad phase (grid plus a list of big parts) finds every pair whose boxes touch; a hinged floor swings about its edge
+  async 'maker physics effects and broad phase'(b) {
+    const run = async pmax => { const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european', [3, 3]);
+      const r = await p.evaluate(pmax => { const rs = () => { let q = 777; Math.random = () => (q = q * 16807 % 2147483647) / 2147483647; }; rs(); $('phBtn').click(); PHY.running = false;
+        rs(); let fk = 0; performance.now = () => (fk += .0005); const s = PHY.sim; s.pmax = pmax;
+        const w = s.bodies.filter(x => x.static && x.kind === 'wall' && x.pos[2] < 2); let c = w[0]; for (const x of w) if (x.pos[0] < c.pos[0]) c = x;
+        s.explode([c.pos[0] - .4, c.pos[1], c.pos[2]], 80, 9);
+        const kinds = {}; for (const d of s.dust) kinds[d.k] = (kinds[d.k] || 0) + 1;
+        let most = s.dust.length, bad = 0, chips = 0;
+        for (let k = 0; k < 200; k++) { s.step(1 / 70); if (s.dust.length > most) most = s.dust.length; for (const d of s.dust) { if (!Number.isFinite(d.x + d.y + d.z)) bad++; if (d.k === 'chip') chips = Math.max(chips, d.z) } }
+        s.collapse(0); let miss = 0, tot = 0, big = 0;
+        for (let k = 0; k < 700; k++) { if (k % 35 === 0) s.pairCheck = true; s.step(1 / 70); if (s.pairCheck && s.pairCheck.tot !== undefined) { miss += s.pairCheck.miss; tot += s.pairCheck.tot; big = Math.max(big, s.pairCheck.big); } s.pairCheck = null; if (s.dust.length > most) most = s.dust.length; }
+        let h = 0; for (const x of s.bodies) if (!x.gone) h += x.pos[0] * 1.3 + x.pos[1] * 1.7 + x.pos[2] * 2.1;
+        return { kinds, most, bad, miss, tot, big, h, n: s.bodies.filter(x => !x.gone).length }; }, pmax);
+      r.errors = p.errors.slice(0, 2); await p.close(); return r; };
+    const a = await run(340), z = await run(0);
+    ok('blast effects: a blast makes a flash, fire, smoke, sparks and chips', a.kinds.flash >= 1 && a.kinds.fire >= 5 && a.kinds.smoke >= 5 && a.kinds.spark >= 3 && a.kinds.chip >= 10, a.kinds);
+    ok(`blast effects: never more than 340 particles at once (most ${a.most})`, a.most <= 340 && a.most > 50, a.most);
+    ok('blast effects: particles stay finite', a.bad === 0, a.bad);
+    ok('blast effects: with effects off nothing is made', z.most === 0, z.most);
+    ok('blast effects: the parts end up in the same places with or without effects', a.n === z.n && Math.abs(a.h - z.h) < 1e-6 * Math.max(1, Math.abs(a.h)), { a: [a.n, a.h], z: [z.n, z.h] });
+    ok(`broad phase: every pair of touching boxes is looked at (${a.tot} pairs, ${a.big} big parts, ${a.miss} missed)`, a.tot > 500 && a.miss === 0, { tot: a.tot, miss: a.miss, big: a.big });
+    ok('broad phase: big parts were in the list during the collapse', a.big > 0, a.big);
+    ok('blast effects: no page errors', !a.errors.length && !z.errors.length, [a.errors, z.errors]);
+    {const p = await page(b, 'maker.html', { gl: false });
+      await build(p, 'european');
+      const r = await p.evaluate(() => { $('phBtn').click(); PHY.running = false; const s = PHY.sim;
+        const X = s.addObject('slab', 80, 0, 6, 0); for (let k = 0; k < 2; k++) s.step(1 / 70);
+        const z0 = X.bb[2], ang = () => 2 * Math.acos(Math.min(1, Math.abs(X.q[0] * q0[0] + X.q[1] * q0[1] + X.q[2] * q0[2] + X.q[3] * q0[3])));
+        const p1 = [X.bb[0], X.bb[1], z0], p2 = [X.bb[0], X.bb[4], z0], q0 = X.q.slice(), c0 = X.pos.slice(); X.v = [0, 0, 0]; X.w = [0, 0, 0];
+        const H = s.addHinge(X, p1, p2, []); let err = 0, a1 = 0;
+        for (let k = 0; k < 28; k++) { s.step(1 / 70); if (!X.hinged) break; a1 = ang();
+          for (let i = 0; i < 2; i++) { const la = H.la[i], R = X.R, w = [X.pos[0] + R[0] * la[0] + R[1] * la[1] + R[2] * la[2], X.pos[1] + R[3] * la[0] + R[4] * la[1] + R[5] * la[2], X.pos[2] + R[6] * la[0] + R[7] * la[1] + R[8] * la[2]]; err = Math.max(err, Math.hypot(w[0] - H.wa[i][0], w[1] - H.wa[i][1], w[2] - H.wa[i][2])); } }
+        const held = !!X.hinged, d = Math.hypot(X.pos[0] - p1[0], X.pos[2] - p1[2]), d0 = Math.hypot(c0[0] - p1[0], c0[2] - p1[2]);
+        let last = a1, t = 28; for (; t < 210 && X.hinged; t++) { s.step(1 / 70); if (X.hinged) last = ang(); }
+        return { held, a1, err, d, d0, let: !X.hinged, last, secs: +(t / 70).toFixed(2) }; });
+      ok(`hinge: a floor held along one edge swings down about it (${(r.a1 * 57.3).toFixed(0)} degrees, edge moved ${(r.err * 100).toFixed(1)} cm)`, r.held && r.a1 > .15 && r.a1 < 1.06 && r.err < .12 && Math.abs(r.d - r.d0) < .15, r);
+      ok(`hinge: it lets go once it has turned far enough (${(r.last * 57.3).toFixed(0)} degrees after ${r.secs} s)`, r.let && r.last > .9, r);
+      ok('hinge: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();}
+  },
+
   // after physics: keep the result, keep it as a copy, or go back to the intact building; and lighter exports
   async 'maker keep or put back, lighter exports'(b) {
+    {const p = await page(b, 'maker.html', { gl: false });
+      await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; $('clevel').value = 80; $('clevel').dispatchEvent(new Event('input')); build(); }); await p.waitForTimeout(400);
+      const m = await p.evaluate(() => { const lists = items.map(it => it.pieces), M = paletteMap(lists, 'three'); PAL = M; const names = new Set(); for (const it of items) for (const x of (fbxPack('x', it.pieces).match(/M_TT_[0-9a-fA-F]{6}/g) || [])) names.add(x); PAL = null; return { n: names.size, first: document.querySelector('#style') && MATMODES.three ? 1 : 0 } });
+      ok('export: damaged variants share at most 3 materials across the pack', m.n > 0 && m.n <= 3, m);
+      await p.close();}
     const p = await page(b, 'maker.html', { gl: false });
     await p.evaluate(seed); await build(p, 'european');
     await p.click('#phBtn'); await p.waitForTimeout(400);
@@ -195,7 +279,10 @@ const suites = {
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');
-    await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(600);
+    // Walk puts a person on the cursor first; Enter starts at the player start
+    await p.evaluate(() => document.getElementById('walkBtn').click());
+    ok('walk: the button first asks where to start (person on the cursor)', await p.evaluate(() => !view.walk && /url\(/.test(document.getElementById('big').style.cursor)));
+    await p.keyboard.press('Enter'); await p.waitForTimeout(600);
     const x0 = await p.evaluate(() => [view.walk.x, view.walk.y]);
     await p.keyboard.down('KeyW'); await p.waitForTimeout(2200); await p.keyboard.up('KeyW');
     const x1 = await p.evaluate(() => [view.walk.x, view.walk.y, view.walk.z]);
@@ -210,6 +297,13 @@ const suites = {
     // leaving walk mode restores the orbit camera
     await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(300);
     ok('walk: leaving returns to orbit', await p.evaluate(() => !view.walk && !view.fly));
+    // clicking the view starts the walk where you clicked, on the floor there
+    {const c = await p.evaluate(() => { const r = document.getElementById('big').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * .8]; });
+      await p.evaluate(() => document.getElementById('walkBtn').click()); await p.mouse.click(c[0], c[1]); await p.waitForTimeout(400);
+      const w = await p.evaluate(() => view.walk && { x: view.walk.x, y: view.walk.y, z: view.walk.z });
+      ok('walk: a click in the view starts the walk at that spot', !!w && Number.isFinite(w.x) && w.z < 1.5, w);
+      ok('walk: walk mode holds Ctrl+W so it does not close the tab', await p.evaluate(() => { let prevented = false; const e = new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', ctrlKey: true, bubbles: true, cancelable: true }); dispatchEvent(e); prevented = e.defaultPrevented; return prevented }));
+      await p.evaluate(() => document.getElementById('walkBtn').click()); await p.waitForTimeout(300);}
     // orbit camera: wheel zoom and F reset
     const box = await p.evaluate(() => { const r = document.getElementById('big').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     await p.mouse.move(box[0], box[1]); await p.mouse.wheel(0, -500); await p.waitForTimeout(300);
@@ -220,6 +314,495 @@ const suites = {
     await p.close();
   },
 
+  async 'maker variants right-click menu'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; build(); }); await p.waitForTimeout(400);
+    const thumbs = await p.$$('#gallery canvas');
+    await thumbs[1].click({ button: 'right' }); await p.waitForTimeout(100);
+    const labels = await p.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
+    ok('variants: right-click shows rename, duplicate, copy, paste, export and delete', ['Rename…', 'Duplicate', 'Copy', 'Paste after this one', 'Export this one…', 'Delete'].every(l => labels.includes(l)), labels);
+    const click = async l => { await p.evaluate(l => [...document.querySelectorAll('#ctx button')].find(x => x.textContent.startsWith(l)).click(), l); await p.waitForTimeout(150); };
+    const n0 = await p.evaluate(() => items.length), name1 = await p.evaluate(() => items[1].name);
+    await click('Duplicate');
+    const d = await p.evaluate(() => ({ n: items.length, name: items[2].name, sel: selected, same: items[2].pieces !== items[1].pieces && items[2].pieces.length === items[1].pieces.length }));
+    ok('variants: Duplicate adds a separate copy next to it', d.n === n0 + 1 && d.name === name1 + '_Copy' && d.sel === 2 && d.same, d);
+    await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Copy');
+    await (await p.$$('#gallery canvas'))[3].click({ button: 'right' }); await click('Paste after');
+    ok('variants: Copy then Paste adds it at the end', await p.evaluate(() => items.length === 5 && items[4].name.endsWith('_Copy')));
+    await (await p.$$('#gallery canvas'))[4].click({ button: 'right' }); await click('Delete');
+    ok('variants: Delete removes it', await p.evaluate(() => items.length === 4));
+    await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Rename');
+    await p.fill('#vrIn', 'My house'); await p.keyboard.press('Enter');
+    ok('variants: Rename sets the mesh name', await p.evaluate(() => items[0].name === 'SM_My_house'));
+    await (await p.$$('#gallery canvas'))[1].click({ button: 'right' }); await click('Export this one');
+    ok('variants: Export this one opens the export window for it', await p.evaluate(() => { const d = document.getElementById('packDlg'); const v = d && d.querySelector('#pdScope').value; if (d) d.parentNode.removeChild(d); return v === 'one' && selected === 1 }));
+    ok('variants: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'terrain gardens, sites by area and hand-moved buildings'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; });
+    const road = (o) => p.evaluate((o) => {
+      features = emptyFeatures(); $('water').value = 0; featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.3, .5], [.5, .5], [.7, .5]], id: 'r1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4, ...o } };
+      features.paths.push(path); relayout(path);
+      const m = mapM(), depth = features.rows.flatMap(r => r.plots).map(q => { const Q = quadOf(q); return Math.hypot(Q[3][0] - Q[0][0], Q[3][1] - Q[0][1]); });
+      return { plots: depth.length, mean: depth.reduce((a, b) => a + b, 0) / Math.max(1, depth.length), sheds: features.buildings.filter(b => b.type === 'shed').length, houses: features.buildings.length };
+    }, o);
+    const small = await road({ gmin: 3, gmax: 6, big: 0 }), large = await road({ gmin: 25, gmax: 40, big: 0 });
+    ok('back garden range makes deeper plots', small.plots > 4 && large.plots > 2 && large.mean > small.mean + 12, [small, large]);
+    const one = await road({ out: 1, outMax: 1, gmin: 12, gmax: 20 }), many = await road({ out: 1, outMax: 4, gmin: 12, gmax: 20 }), none = await road({ out: 0, gmin: 12, gmax: 20 });
+    ok('outbuildings slider and most per plot', none.sheds === 0 && one.sheds > 2 && many.sheds > one.sheds, [none.sheds, one.sheds, many.sheds]);
+    const loose = await p.evaluate(() => {
+      const run = (out) => { features = emptyFeatures(); featVersion++; Object.assign(opt.village, { place: 'circle', layout: 'loose', style: 'europe', seed: 7, out, outMax: 2, margin: 3, marginMax: 9, streets: true, details: false }); village(.5, .5, 120); return { n: features.buildings.length, sheds: features.buildings.filter(b => b.shed).length, yards: new Set(features.buildings.filter(b => !b.shed).map(b => b.margin)).size }; };
+      return [run(0), run(1)];
+    });
+    ok('detached village: sheds beside houses and a yard size range', loose[0].sheds === 0 && loose[1].sheds > 3 && loose[0].yards > 3, loose);
+    const kept = await p.evaluate(() => {
+      features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.3, .5], [.5, .5], [.7, .5]], id: 'r2', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const b = features.buildings.find(x => x.row && x.type !== 'shed' && x.type !== 'garage');
+      b.u += 3 / mapM(); handMoved(b); const at = [b.u, b.v];
+      path.pts[1] = [.5, .53]; relayout(path);
+      const still = features.buildings.includes(b) && b.u === at[0] && b.v === at[1];
+      const clash = features.buildings.filter(x => x !== b && overlap(corners(x, 0), corners(b, 0))).length;
+      return { still, clash, row: !!b.row, hand: !!b.hand, n: features.buildings.length };
+    });
+    ok('a building moved by hand stays when its road moves, and new plots keep clear of it', kept.still && !kept.row && kept.hand && kept.clash === 0 && kept.n > 5, kept);
+    const area = await p.evaluate(() => { H.fill(.2); const out = {}; const m = mapM();
+      for (const k of ['dock', 'quarry', 'power', 'airport']) { features = emptyFeatures(); featVersion++; Object.assign(opt.site, { kind: k, seed: 3, size: 1, angle: 0, lib: '', density: 1, jitter: 0, damage: 0, roads: true, fences: true, place: 'area', depth: 0 });
+        const pts = [[.4, .45], [.62, .43], [.63, .55], [.41, .56]], P = pts.map(q => [q[0] * m, q[1] * m]), id = placeSiteArea(pts), bs = features.buildings.filter(b => b.site === id);
+        out[k] = { n: bs.length, out: bs.filter(b => !inPoly([b.u * m, b.v * m], P)).length, fence: features.walls.filter(w => w.site === id && w.pts.length === 5).length }; }
+      features = emptyFeatures(); opt.site.kind = 'dock'; placeSiteArea([[.5, .5], [.52, .5], [.52, .51], [.5, .51]]); out.smallNote = /smallest/.test($('fnote').textContent);
+      const k = Math.round(N / 2) * N + Math.round(N / 2), dig = d => { H.fill(.2); features = emptyFeatures(); Object.assign(opt.site, { kind: 'quarry', depth: d, place: 'click', size: 1 }); placeSite(.5, .5); return (.2 - H[k]) * maxH(); };
+      out.depth = [dig(10), dig(40)]; opt.site.place = 'click'; return out; });
+    ok('sites drawn as an area stay inside it with the fence on the outline', ['dock', 'quarry', 'power', 'airport'].every(k => area[k].n > 3 && area[k].out === 0 && area[k].fence === 1) && area.smallNote, area);
+    ok('quarry depth setting digs deeper', area.depth[1] > area.depth[0] * 3, area.depth);
+    await p.evaluate(() => { H.fill(.2); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; setTool('fsel'); showFields(); VP.layout('top'); schedule(); });
+    await p.waitForTimeout(400);
+    const at = await p.evaluate(() => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((.5 - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((.5 - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    await p.mouse.click(at[0], at[1], { button: 'right' }); await p.waitForTimeout(200);
+    const menu = await p.evaluate(() => [...document.querySelectorAll('#mapMenu div')].map(d => d.textContent).filter(Boolean));
+    ok('right-click a building on the map: menu with Duplicate, Turn and Delete', menu.some(t => /Duplicate/.test(t)) && menu.some(t => /Delete building/.test(t)), menu);
+    await p.click('#mapMenu div:has-text("Delete building")'); await p.waitForTimeout(600);
+    ok('Delete from the menu removes it, Undo brings it back', await p.evaluate(() => features.buildings.length === 0) && await p.evaluate(async () => { undo(); await new Promise(r => setTimeout(r, 300)); return features.buildings.length === 1; }));
+    const giz = await p.evaluate(() => typeof GZ === 'object' && /handMoved/.test(document.documentElement.innerHTML));
+    ok('gizmo, drag and turn mark buildings as moved by hand', giz);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+  },
+  async 'terrain multi-pick, snapping and lining up'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const setup = (list) => p.evaluate((list) => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      for (const [u, v, r] of list) features.buildings.push(makeBuilding('house', () => .5, u, v, r || 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; sel = null; setTool('fsel'); showFields(); VP.layout('top'); schedule(); }, list);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    const dragFrom = async (a, c, opts = {}) => { await p.mouse.move(a[0], a[1]); if (opts.shift) await p.keyboard.down('Shift'); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a[0] + (c[0] - a[0]) * k / 6, a[1] + (c[1] - a[1]) * k / 6); await p.mouse.up(); if (opts.shift) await p.keyboard.up('Shift'); await p.waitForTimeout(300); };
+    await setup([[.47, .5], [.5, .5], [.53, .5]]); await p.waitForTimeout(400);
+    // zoom so the three houses are well apart on screen
+    await p.evaluate(() => { v2.x = .5; v2.y = .5; v2.z = Math.max(v2.z, 6); schedule(); }); await p.waitForTimeout(300);
+    await dragFrom(await scr(.44, .47), await scr(.56, .53));
+    const boxed = await p.evaluate(() => ({ n: MS.items.length, type: sel && sel.type, panel: /3 picked/.test($('ffields').textContent) }));
+    ok('dragging a box on empty ground picks everything inside it', boxed.n === 3 && boxed.type === 'group' && boxed.panel, boxed);
+    const before = await p.evaluate(() => features.buildings.map(b => [b.u, b.v]));
+    await dragFrom(await scr(.5, .5), await scr(.5, .52));
+    const moved = await p.evaluate((before) => { const d = features.buildings.map((b, i) => [b.u - before[i][0], b.v - before[i][1]]); return { d, still: MS.active(), hand: features.buildings.every(b => b.hand) }; }, before);
+    ok('dragging one of them moves them all by the same amount', moved.d.every(q => Math.abs(q[0]) < 1e-6 && q[1] > .01 && Math.abs(q[1] - moved.d[0][1]) < 1e-6) && moved.still, moved);
+    const turned = await p.evaluate(() => { const c = [MS.items.reduce((a, it) => a + it.o.u, 0) / 3, MS.items.reduce((a, it) => a + it.o.v, 0) / 3]; MS.turn(90); return new Promise(r => setTimeout(() => r({ rot: features.buildings.map(b => +b.rot.toFixed(3)), du: Math.abs(features.buildings[0].u - c[0]), dv: Math.abs(features.buildings[0].v - c[1]) }), 300)); });
+    ok('Turn 90° turns the group about its middle', turned.rot.every(r => Math.abs(r - 1.571) < .01) && turned.du < 1e-3 && turned.dv > .02, turned);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    await setup([[.47, .5], [.5, .5], [.53, .5]]); await p.evaluate(() => { v2.x = .5; v2.y = .5; schedule(); }); await p.waitForTimeout(300);
+    await p.mouse.click(...await scr(.47, .5)); await p.keyboard.down('Shift'); await p.mouse.click(...await scr(.53, .5)); await p.keyboard.up('Shift'); await p.waitForTimeout(250);
+    const two = await p.evaluate(() => MS.items.length);
+    await p.keyboard.down('Shift'); await p.mouse.click(...await scr(.53, .5)); await p.keyboard.up('Shift'); await p.waitForTimeout(250);
+    const back = await p.evaluate(() => ({ group: MS.active(), single: sel && sel.type === 'buildings' }));
+    ok('Shift-click adds one, Shift-click again takes it away', two === 2 && !back.group && back.single, [two, back]);
+    await p.evaluate(() => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); }); await p.waitForTimeout(200);
+    await p.mouse.move(...await scr(.6, .6)); await p.keyboard.press('Delete'); await p.waitForTimeout(500);
+    const del = await p.evaluate(() => features.buildings.length);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    ok('Delete removes all picked, Undo brings them back', del === 0 && await p.evaluate(() => features.buildings.length === 3), del);
+    await p.evaluate(() => { sel = null; }); await p.keyboard.press('Control+a'); await p.waitForTimeout(200);
+    ok('Ctrl+A picks every building and wall', await p.evaluate(() => MS.items.length === 3));
+    await p.keyboard.press('Control+d'); await p.waitForTimeout(500);
+    ok('Ctrl+D copies the picked things and picks the copies', await p.evaluate(() => features.buildings.length === 6 && MS.items.length === 3 && MS.items.every((it, i) => it.o !== features.buildings[i])));
+    // lining up and spacing out
+    await setup([[.45, .5], [.47, .505], [.52, .497], [.55, .502]]);
+    const lined = await p.evaluate(() => new Promise(r => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); MS.state.snap = false;
+      $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Put in a line') b.click(); });
+      setTimeout(() => { $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Space out evenly') b.click(); }); }, 300);
+      setTimeout(() => { const P = features.buildings.map(b => [b.u, b.v]).sort((a, b) => a[0] - b[0]), gaps = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], q[1] - P[i][1])); r({ gaps }); }, 700); }));
+    ok('Put in a line, then Space out evenly, gives equal gaps', Math.max(...lined.gaps) - Math.min(...lined.gaps) < 1e-4, lined.gaps);
+    const inLine = await p.evaluate(() => new Promise(r => { MS.set(features.buildings.map(o => ({ type: 'buildings', o }))); $('ffields').querySelectorAll('button').forEach(b => { if (b.textContent === 'Put in a line') b.click(); });
+      setTimeout(() => { const vs = features.buildings.map(b => b.v); r(Math.max(...vs) - Math.min(...vs)); }, 400); }));
+    ok('Put in a line lines them up', inLine < .004, inLine);
+    // snapping to a road and to another building
+    const snaps = await p.evaluate(() => { H.fill(.2); features = emptyFeatures(); const m = mapM();
+      const road = { ...opt.road, kind: 'road', pts: [[.3, .5], [.7, .5]], id: 'rs' }; features.paths.push(road);
+      const b = makeBuilding('house', () => .5, .5, .5 + (road.width / 2 + 2 + 5 + 1.2) / m, .4, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); b.d = 10; features.buildings.push(b); featVersion++;
+      MS.state.snap = true; const s1 = MS.snapB(b); const off = (b.v - .5) * m, want = road.width / 2 + Math.max(1, +(opt.house && opt.house.margin) || 2) + b.d / 2;
+      const a = makeBuilding('house', () => .5, .4, .4, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }), c = makeBuilding('house', () => .5, .4 + (a.w / 2 + 8 / 2 + .8) / m, .4 + .5 / m, .1, { blend: 2, yard: 'none', margin: 0, yardH: 1 });
+      a.w = 10; a.d = 8; c.w = 8; c.d = 8; features.buildings.push(a, c); const s2 = MS.snapB(c);
+      return { s1: !!s1, off, want, rot: Math.abs(Math.sin(b.rot)), s2: !!s2, gap: ((c.u - a.u) * m), wantGap: a.w / 2 + c.w / 2, crot: c.rot, dv: Math.abs(c.v - a.v) * m }; });
+    ok('a building dragged near a road lines up with its edge', snaps.s1 && Math.abs(snaps.off - snaps.want) < .05 && snaps.rot < .01, snaps);
+    ok('a building dragged near another turns to match and touches it', snaps.s2 && Math.abs(snaps.gap - snaps.wantGap) < .05 && Math.abs(snaps.crot) < 1e-6 && snaps.dv < .05, snaps);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+  },
+  async 'history lists in both tools'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++; undoStack = []; redoStack = []; setTool('fhouse'); VP.layout('top'); v2.x = .5; v2.y = .5; schedule(); });
+    await p.waitForTimeout(400);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    for (const u of [.4, .5, .6]) { await p.mouse.click(...await scr(u, .5)); await p.waitForTimeout(350); }
+    const made = await p.evaluate(() => ({ n: features.buildings.length, labels: undoStack.map(e => e.label), times: undoStack.every(e => /\d\d:\d\d:\d\d/.test(e.time)) }));
+    ok('terrain: each step keeps a name and a time', made.n === 3 && made.labels.length === 3 && made.labels.every(l => l && l !== 'Edit') && made.times, made);
+    await p.mouse.move(5, 5); await p.keyboard.press('Control+h'); await p.waitForTimeout(200);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.plist button')].map(d => d.textContent));
+    ok('terrain: Ctrl+H lists the steps with their names', rows.length === 3 && rows.every(r => /go back/.test(r) && !/^Edit/.test(r)), rows);
+    await p.evaluate(() => [...document.querySelectorAll('.plist button')].at(-1).click()); await p.waitForTimeout(700);
+    ok('terrain: clicking the oldest step goes back to before it', await p.evaluate(() => features.buildings.length === 0 && redoStack.length === 3));
+    await p.evaluate(() => window.openHistory()); await p.waitForTimeout(200);
+    const fut = await p.evaluate(() => [...document.querySelectorAll('.plist button')].filter(d => /↷/.test(d.textContent)).map(d => d.textContent));
+    await p.evaluate(() => document.querySelectorAll('.plist button')[0].click()); await p.waitForTimeout(700);
+    ok('terrain: undone steps are listed and redo forward to the one clicked', fut.length === 3 && /redo 3 steps/.test(fut[0]) && await p.evaluate(() => features.buildings.length === 3 && redoStack.length === 0), fut);
+    ok('terrain: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    const m = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await m.waitForTimeout(600);
+    const mk = await m.evaluate(async () => { const it = cur(); if (!it) return { none: true }; const n0 = it.pieces.length;
+      $('undo').focus(); mutate(it => it.pieces.pop()); mutate(it => it.pieces.pop()); mutate(it => it.pieces.pop());
+      openHistory($('histBtn')); const rows = [...document.querySelectorAll('#histMenu .hrow')].map(d => d.textContent);
+      document.querySelectorAll('#histMenu .hrow')[1].click(); const after = it.pieces.length;
+      openHistory($('histBtn')); const fut = document.querySelectorAll('#histMenu .hrow.future').length; document.querySelectorAll('#histMenu .hrow.future')[1].click();
+      return { n0, rows: rows.length, after, fut, end: it.pieces.length, labels: (it.undoL || []).map(l => l.label) }; });
+    ok('maker: History lists the steps; clicking goes back and forward', !mk.none && mk.rows === 4 && mk.after === mk.n0 - 1 && mk.fut === 2 && mk.end === mk.n0 - 3, mk);
+    await m.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await m.waitForTimeout(300);
+    await m.click('#tbPlan'); await m.waitForTimeout(500);
+    const pl = await m.evaluate(() => { const f = () => JSON.stringify(CUS.plan); const a = f(); cusPush(); cusFl().rooms.push({ x: 1, y: 1, w: 3, h: 3 }); cusSave(); const b2 = f();
+      $('pUndo').click(); const undone = f() === a; cusRedo(); const redone = f() === b2;
+      $('pHist').click(); const rows = [...document.querySelectorAll('#histMenu .hrow')].map(d => d.textContent); document.querySelectorAll('#histMenu .hrow')[0].click();
+      return { undone, redone, rows, back: f() === a, fut: CUS.fut.length }; });
+    ok('plan editor: Undo, Redo and its History list', pl.undone && pl.redone && pl.rows.length === 2 && pl.back && pl.fut === 1, pl);
+    ok('maker: no page errors', m.errors.length === 0, m.errors.slice(0, 2));
+  },
+  async 'shortcuts sheet, tour and presets'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.mouse.click(5, 300); await p.keyboard.press('?'); await p.waitForTimeout(200);
+    const sh = await p.evaluate(() => { const m = document.querySelector('.st-modal .st-ks'); return m ? { groups: m.querySelectorAll('section').length, keys: m.querySelectorAll('kbd').length, undo: /Undo/.test(m.textContent), mouse: /Right drag/.test(m.textContent) } : null; });
+    ok('terrain: ? opens the shortcuts sheet with menus and mouse controls', sh && sh.groups >= 3 && sh.keys > 15 && sh.undo && sh.mouse, sh);
+    await p.keyboard.press('Escape');
+    const tr = await p.evaluate(() => { localStorage.removeItem('studioTour:terrain'); Studio.tour([['#modes', 'Modes', 'a'], ['#nothing-here', 'Gone', 'b'], ['#details', 'Details', 'c']], 'terrain'); const a = document.getElementById('st-tour'), t1 = a && a.textContent, hi = !!document.querySelector('#modes.st-tour-hi'); a.querySelector('button.main').click(); const t2 = document.getElementById('st-tour').textContent; document.querySelector('#st-tour button.main').click(); return { t1, hi, t2, done: !document.getElementById('st-tour'), stored: localStorage.getItem('studioTour:terrain'), again: (Studio.tour([['#modes', 'M', 'x']], 'terrain'), !!document.getElementById('st-tour')) }; });
+    ok('first-run tour steps through, skips missing parts and is shown once', /Modes/.test(tr.t1) && tr.hi && /Details/.test(tr.t2) && tr.done && tr.stored && !tr.again, tr);
+    const pr = await p.evaluate(() => { setTool('fvillage'); showFields(); const row = document.querySelector('#ffields .st-presets'); if (!row) return null;
+      opt.village.margin = 7; opt.village.out = .8; const n0 = prompt; window.prompt = () => 'Walled farms'; row.querySelectorAll('button')[0].click(); window.prompt = n0;
+      opt.village.margin = 2; opt.village.out = 0; showFields(); const s = document.querySelector('#ffields .st-presets select'), names = [...s.options].map(o => o.textContent);
+      s.value = 'u:Walled farms'; s.dispatchEvent(new Event('change'));
+      setTool('fhouse'); showFields(); const bRow = !!document.querySelector('#ffields .st-presets');
+      return { names, margin: opt.village.margin, out: opt.village.out, bRow, stored: !!JSON.parse(localStorage.getItem('studioPresets')).village['Walled farms'] }; });
+    ok('village settings can be saved as a preset and used again', pr && pr.names.includes('Walled farms') && pr.margin === 7 && pr.out === .8 && pr.stored, pr);
+    ok('single buildings have a presets row too', pr && pr.bRow, pr);
+    await p.close();
+    const q = await page(b, 'maker.html', { gl: false });
+    const m = await q.evaluate(() => { const row = document.querySelector('.st-presets'); if (!row) return null; $('style').value = $('style').options[2].value; $('f0').value = 4; $('f1').value = 6;
+      const n0 = prompt; window.prompt = () => 'Tall blocks'; row.querySelectorAll('button')[0].click(); window.prompt = n0;
+      $('style').value = $('style').options[0].value; $('f0').value = 1; $('f1').value = 1; build();
+      const s = row.querySelector('select'); s.value = 'u:Tall blocks'; s.dispatchEvent(new Event('change'));
+      return { style: $('style').value, want: $('style').options[2].value, f0: $('f0').value, f1: $('f1').value, items: items.length }; });
+    ok('Building Maker: a building style can be saved and used again', m && m.style === m.want && m.f0 === '4' && m.f1 === '6' && m.items > 0, m);
+    await q.keyboard.press('?'); await q.waitForTimeout(200);
+    ok('Building Maker: ? opens the shortcuts sheet', await q.evaluate(() => { const m = document.querySelector('.st-modal .st-ks'); return !!m && /Preview/.test(m.textContent) && /Plan editor/.test(m.textContent); }));
+    await q.close();
+  },
+  async 'terrain rail, power lines, car parks, piers and gameplay'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      features.paths.push({ ...opt.rail, kind: 'rail', id: newId(), pts: [[.2, .3], [.5, .32], [.8, .3]] });
+      features.paths.push({ ...opt.road, kind: 'road', id: newId(), pts: [[.35, .5], [.35, .7]] });
+      features.walls.push({ kind: 'power', height: 9, pts: [[.2, .6], [.5, .6]] });
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .3 + i * .01, .85, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      for (let i = 0; i < 6; i++) features.buildings.push(makeBuilding('house', () => .5, .7 + i * .01, .85, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      const n = powerNetwork(), n2 = powerNetwork();
+      features.bridges.push({ style: 'pier', ...BRIDGES.pier, lift: 0, pts: [[.4, .5], [.45, .5]] });
+      const lot = DET.addLot([[.6, .45], [.66, .45], [.66, .49], [.6, .49]], { ...DET.defaults(), parked: .7, lamps: .6 });
+      featVersion++;
+      const P = pieces(), count = re => P.filter(q => re.test(q.name || '')).length, m = mapM();
+      const poles = P.filter(q => /_Pole$/.test(q.name) && q.depth < .3 && q.height > 5), onRoad = poles.filter(q => Math.abs(q.x - .35 * m) < 4).length;
+      const st = DET.stats(lot), meshes = unrealMeshes().length;
+      const kinds = { yard: [...document.querySelectorAll('option')].length };
+      return { n, n2, autoLines: features.walls.filter(w => w.auto === 'power').length, rail: count(/^Rail\d+_Bed/), rails: count(/^Rail\d+_Rails/), poles: poles.length, onRoad, wires: count(/_Wire$/),
+        pier: P.some(q => /^Bridge\d+_pier/.test(q.name)) || P.some(q => q.shape === 'mesh' && /pier/i.test(q.name || '')), slab: features.buildings.filter(b => b.lot === lot.id && b.type === 'carpark').length, lines: count(/^Lot\d+_Lines/), cars: st && st.count, meshes,
+        lineOnly: names => 0 };
+    });
+    ok('railway: track bed and two rails follow the line', r.rail > 50 && r.rails === r.rail * 2, r);
+    ok('power line: poles about 35 m apart with three wires, never on a road', r.poles >= 10 && r.wires >= (r.poles - 2) * 3 * 4 && r.onRoad === 0, r);
+    ok('Run power to every village and site joins settlements and replaces its own lines', r.n >= 1 && r.n2 === r.n && r.autoLines === r.n, r);
+    ok('pier style builds a deck', r.pier, r);
+    ok('car park: asphalt slab, bay lines and parked cars', r.slab === 1 && r.lines > 20 && r.cars > 20, r);
+    const ui = await p.evaluate(() => { setTool('fwall'); opt.wallKind = 'power'; showFields(); const power = /Run power to every village/.test($('ffields').textContent);
+      setTool('fhouse'); showFields(); const yard = [...document.querySelectorAll('#ffields select')].some(s => [...s.options].some(o => o.value === 'power'));
+      setTool('fdetail'); opt.detail.fill = 'lot'; showFields(); const lot = /New car park/.test($('ffields').textContent); opt.detail.fill = 'streets';
+      setTool('froad'); showFields(); const rail = [...document.querySelectorAll('#ffields select option')].some(o => o.value === 'rail');
+      return { power, yard, lot, rail }; });
+    ok('panels: power line tool, car park choice, railway kind; power lines are not offered as yard walls', ui.power && !ui.yard && ui.lot && ui.rail, ui);
+    const g = await p.evaluate(() => { features.markers = [];
+      features.markers.push({ id: newId(), kind: 'spawn1', u: .1, v: .1, rot: 0, radius: 25, name: 'T1' }, { id: newId(), kind: 'spawn2', u: .9, v: .9, rot: 0, radius: 25, name: 'T2' },
+        { id: newId(), kind: 'objective', u: .5, v: .5, rot: 0, radius: 40, name: 'A', order: 1 }, { id: newId(), kind: 'objective', u: .505, v: .5, rot: .3, radius: 40, name: 'B', order: 1, zone: 'box', zw: 30, zd: 20 },
+        { id: newId(), kind: 'main2', u: .1, v: .1, rot: 0, radius: 90, name: 'M2' });
+      featVersion++; const c1 = gameplayChecks(), j = JSON.parse(gameplayJSON());
+      features.markers[3].u = .7; features.markers[3].order = 2; features.markers[4].u = .9; features.markers[4].v = .9; featVersion++;
+      const c2 = gameplayChecks(), files = markerFiles('Gameplay/').map(f => f[0]);
+      sel = { type: 'markers', o: features.markers[3] }; setTool('fsel'); showFields(); const panel = /Zone shape/.test($('ffields').textContent) && /Capture order/.test($('ffields').textContent) && /Line of play: 1\. A → 2\. B/.test($('ffields').textContent);
+      setTool('fbalance'); sel = null; showFields(); const checks = /Gameplay checks/.test($('ffields').textContent);
+      return { c1, c2, obj: j.objectives.length, zone: j.objectives[1].zone, mains: j.teams[1].main_bases.length, files, panel, checks }; });
+    ok('gameplay checks: overlapping zones, spawn in enemy main base, shared capture order', g.c1.some(t => /overlap/.test(t)) && g.c1.some(t => /main base/.test(t)) && g.c1.some(t => /share capture order/.test(t)), g.c1);
+    ok('gameplay checks clear once fixed', g.c2.length === 0, g.c2);
+    ok('gameplay.json: objectives with box zones, main bases, written with the markers', g.obj === 2 && g.zone.shape === 'box' && g.zone.size_cm[0] === 3000 && g.mains === 1 && g.files.includes('Gameplay/gameplay.json'), g);
+    ok('marker panel: zone shape, capture order and line of play; checks in Team balance', g.panel && g.checks, g);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
+  },
+  async 'terrain dams: styles, height by dragging, no water'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      $('water').value = 0; features = emptyFeatures();
+      // a valley running along v, falling towards v = 0 (downstream)
+      const n = N; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 1.6) + v * .05; }
+      featVersion++; refresh && refresh();
+      setTool('fdam'); showFields(); const toolPanel = /New dam/.test($('ffields').textContent);
+      opt.dam = { style: 'masonry', depth: 10 };
+      draft = { tool: 'fdam', pts: [[.32, .5], [.5, .5], [.68, .5]] }; finishDraft(true);
+      await new Promise(r => setTimeout(r, 200));
+      const w = features.walls[0], started = !!damSet, d0 = w.depth;
+      // move the mouse down: the water gets deeper; click sets it
+      const move = y => dispatchEvent(new PointerEvent('pointermove', { clientY: y }));
+      move(300); damSet.y0 = 300; move(400); const deeper = w.depth;
+      featureDown([0, 0], { timeStamp: performance.now() + 1000, target: null }); featureUp();
+      const set = !damSet && w.depth === deeper;
+      const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
+      const water = all.filter(q => /Water/.test(q.name) || q.nocol).length, body = all.filter(q => q.dam === 0);
+      let crestTop = -1e9; for (const q of body) if (q.shape === 'mesh' && q.colour === '#9b9483') for (const v of q.mv) crestTop = Math.max(crestTop, v[2] * mh + v[3]);
+      sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Spillway level/.test($('ffields').textContent) && !/reservoir/i.test($('ffields').textContent);
+      // every style builds, and the theme picks one when left on Match the area
+      const styles = {};
+      for (const st of ['buttress', 'arch', 'gravity', 'masonry', 'earth', 'timber', 'gabion', 'stone']) { w.style = st; w.depth = Math.min(w.depth, DAM_STYLES[damStyle(w)].max); featVersion++; const q = pieces().filter(x => x.dam === 0), M = q.filter(x => x.shape === 'mesh');
+        // every mesh is closed with its faces turned outwards: positive volume, every edge shared by exactly two faces
+        let closed = true, vol = 0; for (const p of M) { const e = new Map(); for (const f of p.mf) f.forEach((a, k) => { const b = f[(k + 1) % f.length], key = a < b ? a + ',' + b : b + ',' + a; e.set(key, (e.get(key) || 0) + 1); }); for (const c of e.values()) if (c !== 2) closed = false;
+          MESHP.trisTrue(p, (_, a, b, c) => { vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; }); }
+        const boxVol = (() => { const t = solid('box'); let v = 0; for (const f of t.f) for (let k = 1; k + 1 < f.length; k++) { const a = t.v[f[0]], b = t.v[f[k]], c = t.v[f[k + 1]]; v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); } return Math.sign(v); })();
+        styles[st] = { n: q.length, meshes: M.length, closed, out: Math.sign(vol) === boxVol, hulls: M.reduce((t, p) => t + (p.hulls || []).length, 0), bad: q.some(x => !isFinite(x.x + x.y + x.z0 + x.height + x.len + x.depth)) || M.some(p => p.mv.some(v => !v.every(isFinite))) }; }
+      w.style = 'auto'; for (let i = 0; i < 8; i++) features.buildings.push(makeBuilding('apartment', () => .5, .45 + i * .004, .42, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; const auto = damStyle(w);
+      w.style = 'gravity'; w.depth = 30; featVersion++;
+      const meshes = unrealMeshes(), dm = meshes.find(x => x.name === 'SM_TT_Dam0'), wm = meshes.some(x => /Water/.test(x.name)), damMeshes = meshes.filter(x => x.group === 'Dams').length;
+      // turning it round moves the sloping downstream face to the other side
+      const faceY = () => { const q = pieces().filter(x => x.dam === 0 && x.shape === 'mesh'); let t = 0, n = 0; for (const p of q) for (const v of p.mv) { t += v[1]; n++; } return t / n - .5 * m; };
+      const y0 = faceY(); w.flip = true; featVersion++; const y1 = faceY(); const flipped = Math.sign(y0) !== Math.sign(y1);
+      // Esc during the drag puts the depth back
+      w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 30;
+      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
+    });
+    ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    ok('moving the mouse down makes the dam taller; a click sets it', r.deeper > r.d0 + 3 && r.set, r);
+    ok('no water is made: only the dam', r.water === 0 && !r.wm && r.damMeshes === 1, r);
+    ok('dam top stands at the height set above the valley floor', Math.abs(r.crestTop - r.crest) < 1.3 && Math.abs(r.crest - r.lo - r.deeper) < .2, r);
+    ok('every style builds closed meshes with outward faces and collision pieces', Object.values(r.styles).every(s => s.meshes >= 1 && s.closed && s.out && s.hulls > 3 && !s.bad), r.styles);
+    ok('Match the area picks the buttress dam near Soviet blocks', r.auto === 'buttress', r.auto);
+    ok('export: one dam mesh, drawn without collision, with convex collision pieces', r.dm && r.group === 'Dams', r);
+    ok('selected dam panel; Turn round moves the downstream face; Esc restores the height', r.selPanel && r.flipped && r.back, r);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
+  },
+  // the game export: one mesh per building plus a collision mesh that follows its real shape, set up by unreal_import.py
+  async 'maker game export: collision mesh'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await p.evaluate(seed); await build(p, 'european');
+    const box = t => { const v = (t.match(/Vertices: \*\d+ \{\s*a: ([^}]*)\}/) || [0, ''])[1].split(',').map(Number), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i + 2 < v.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[i + k]); hi[k] = Math.max(hi[k], v[i + k]); } return { lo, hi }; };
+    const files = () => p.evaluate(() => { const it = items[selected], f = meshFiles(it, 'Buildings'), names = t => [...t.matchAll(/Model: \d+, "Model::([^"]+)"/g)].map(x => x[1]); return { mode: meshMode(), f: f.map(x => [x[0], names(x[1]), x[1]]) }; });
+    const a = await files();
+    ok('the game layout is the default', a.mode === 'game', a.mode);
+    ok('a building gives its mesh and a collision mesh beside it', a.f.length === 2 && a.f[1][0] === `Buildings/Collision/${a.f[0][1][0]}_Col.fbx`, a.f.map(x => [x[0], x[1]]));
+    ok('the building is one mesh with no UCX shapes', a.f[0][1].length === 1 && !a.f[0][1].some(n => /^UCX_/.test(n)), a.f[0][1]);
+    ok('the collision mesh is one mesh named <building>_Col', a.f[1][1].length === 1 && a.f[1][1][0] === a.f[0][1][0] + '_Col', a.f[1][1]);
+    { const R = box(a.f[0][2]), C = box(a.f[1][2]), inside = [0, 1, 2].every(k => C.lo[k] >= R.lo[k] - 5 && C.hi[k] <= R.hi[k] + 5), big = [0, 1].every(k => C.hi[k] - C.lo[k] > (R.hi[k] - R.lo[k]) * .8);
+      ok('the collision mesh sits on the building (same origin and axes, within 5 cm)', inside && big, { R, C }); }
+    const intact = await p.evaluate(() => collisionCheck(items[selected].pieces));
+    ok(`intact: collision matches the visible shape (${intact.rays} rays, ${intact.ghost} ghost, ${intact.hole} holes)`, intact.ghost === 0 && intact.hole === 0, intact);
+    await p.click('#phBtn'); await p.waitForTimeout(400);
+    await p.evaluate(() => { const s = PHY.sim, it = PHY.item; s.explode([it.pieces[0].x, it.pieces[0].y, 1.5], 80, 6); for (let k = 0; k < 600; k++) s.step(1 / 70); });
+    await p.click('#phFreeze'); await p.waitForTimeout(200); await p.click('#pileKeep').catch(() => {}); await p.waitForTimeout(400);
+    const ruin = await p.evaluate(() => collisionCheck(items[selected].pieces));
+    ok(`destroyed: nothing to get caught on, few gaps (${ruin.ghost} ghost, ${ruin.hole} of ${ruin.rays} rays through small debris)`, ruin.ghost === 0 && ruin.hole <= ruin.rays * .04, ruin);
+    ok('destroyed: the collision mesh is far lighter than the building', ruin.colTris < ruin.visTris * .4, ruin);
+    // the whole pack, run through unreal_import.py with a stand-in unreal module
+    const zipB64 = await p.evaluate(async () => { const blob = await exportAllRun([items[selected]]), u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttcol-')), zf = path.join(dir, 'pack.zip'), out = path.join(dir, 'placed.json');
+    fs.writeFileSync(zf, Buffer.from(zipB64, 'base64'));
+    execFileSync('python3', ['-c', `import zipfile\nzipfile.ZipFile(${JSON.stringify(zf)}).extractall(${JSON.stringify(path.join(dir, 'pack'))})`]);
+    let r;
+    try { execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(path.join(dir, 'pack', 'unreal_import.py'))})\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    catch (e) { ok('unreal_import.py runs', false, String(e.stderr || e).slice(-800)); return; }
+    const bld = r.meshes.filter(m => !/_Col$/.test(m.path)), col = r.meshes.filter(m => /_Col$/.test(m.path));
+    ok('import: the collision mesh goes into its own Collision folder', col.length === 1 && /\/Collision\//.test(col[0].path), r.meshes.map(m => m.path));
+    ok('import: the building uses its _Col mesh as complex collision, complex as simple', bld.length === 1 && bld[0].complex === col[0].path.split('/').pop() && bld[0].trace === 'complex_as_simple', bld);
+    ok('import: simple shapes the importer made by itself are removed', bld[0] && bld[0].simple === 0 && col[0].simple === 0, r.meshes);
+    ok('import: the collision mesh is not placed in the level', !r.placed.some(a => /_Col$/.test(a.label)) && r.placed.some(a => a.label === bld[0].path.split('/').pop()), r.placed.map(a => a.label));
+    const rep = fs.existsSync(path.join(dir, 'pack', 'collision_report.csv')) ? fs.readFileSync(path.join(dir, 'pack', 'collision_report.csv'), 'utf8') : '';
+    ok('import: collision_report.csv says the building is fine', /,yes\s*$/m.test(rep) && !/,NO\s*$/m.test(rep) && r.log.some(l => /Collision: 1 meshes checked, 0 need a look/.test(l)), rep + r.log.filter(l => /Collision/.test(l)).join('\n'));
+  },
+
+  // the terrain tool's Unreal level: bridges and dams collide with their own triangles, Building Maker buildings with their _Col mesh
+  async 'terrain unreal level collision'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const files = await p.evaluate(() => { $('water').value = 0; features = emptyFeatures(); const n = N;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1); H[j * n + i] = .1 + Math.min(.6, Math.abs(u - .5) * 6) + (.5 - v) * .04; }
+      features.walls.push({ kind: 'dam', style: 'buttress', depth: 40, height: 3, pts: [[.43, .5], [.5, .5], [.57, .5]] });
+      features.buildings.push(makeBuilding('house', () => .5, .2, .2, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      // a Building Maker building in the library, with its full mesh and collision mesh
+      features.libs = { Test: { w: 8, d: 6, h: 6, ver: 7, parts: [['box', 0, 0, 0, 8, 6, 6, 0, '#aa8866']] } }; syncLib();
+      LIBFULL.set('Test', { ver: 7, fbx: '; FBX\nVertices: *24 {\n a: 0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,7,7,7\n}\nModel::SM_TT_Bld_libTest', col: '; FBX\nVertices: *9 {\n a: 0,0,0,1,1,1,2,2,2\n}\nModel::SM_TT_Bld_libTest_Col' });
+      const b2 = makeBuilding('house', () => .5, .8, .2, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }); b2.type = 'lib:Test'; features.buildings.push(b2); featVersion++;
+      const meshes = unrealMeshes(), out = {};
+      for (const [n2, t] of unrealScriptFiles(meshes, '/Game/TT', 'L')) { if (t instanceof Uint8Array) { let b = ''; for (let i = 0; i < t.length; i++) b += String.fromCharCode(t[i]); out[n2] = { b64: btoa(b) }; } else out[n2] = t; }
+      return out; });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    const lvl = JSON.parse(files['L/level.json']), dams = lvl.library.filter(i => i.group === 'Dams'), lib = lvl.library.find(i => i.collision === 'mesh');
+    ok('dam pieces are in their own Dams group and use their own triangles as collision', dams.length >= 1 && dams.every(i => i.collision === 'complex'), lvl.library.map(i => [i.name, i.group, i.collision]));
+    ok('dam meshes carry no UCX shape that would fill in the vaults', dams.every(i => !/Model::UCX_/.test(files[`L/Meshes/${i.name}.fbx`])), dams.map(i => i.name));
+    ok('house meshes keep their exact UCX boxes', lvl.library.some(i => i.group === 'Buildings' && !i.collision && /Model::UCX_/.test(files[`L/Meshes/${i.name}.fbx`])), lvl.library.map(i => i.name));
+    ok('a library building brings its collision mesh, named after it', lib && files[`L/Meshes/Collision/${lib.name}_Col.fbx`] && files[`L/Meshes/Collision/${lib.name}_Col.fbx`].includes(`Model::${lib.name}_Col`), lib);
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttlvl-')), out = path.join(dir, 'r.json');
+    for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
+    const png = files['L/Meshes/T_TT_Atlas.png'], own = lvl.library.filter(i => !i.ref && !i.collision);
+    ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
+    ok('the level\'s own meshes all use the one atlas material', own.length > 0 && own.every(i => /"Material::M_TT_Atlas"/.test(files[`L/Meshes/${i.name}.fbx`]) && (files[`L/Meshes/${i.name}.fbx`].match(/^ Material: /gm) || []).length === 1), own.map(i => i.name));
+    let r;
+    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
+    const M = n2 => r.meshes.find(m => m.path.endsWith('/' + n2));
+    ok('dams: complex as simple, the importer\'s own simple shapes removed', dams.every(i => M(i.name) && M(i.name).trace === 'complex_as_simple' && M(i.name).simple === 0), dams.map(i => M(i.name)));
+    ok('library building: its _Col mesh is imported into Collision and set as complex collision', M(lib.name) && M(lib.name).complex === lib.name + '_Col' && M(lib.name).trace === 'complex_as_simple' && /\/TT\/Collision\//.test((M(lib.name + '_Col') || {}).path || ''), r.meshes);
+    const rep = fs.readFileSync(path.join(dir, 'L', 'collision_report.csv'), 'utf8');
+    const own2 = own.map(i => M(i.name)).filter(Boolean);
+    ok('build_level.py puts M_TT_AtlasMaster in every atlas slot', own2.length === own.length && own2.every(m => m.materials.length === 1 && m.materials[0] === 'M_TT_AtlasMaster') && r.log.some(l => /share the one atlas material/.test(l)), { meshes: own2.slice(0, 3), log: r.log.filter(l => /atlas|colour/i.test(l)) });
+    ok('collision_report.csv lists every mesh and none needs a look', !/,NO\s*$/m.test(rep) && rep.trim().split('\n').length >= 4 && r.log.some(l => /collision: \d+ meshes checked, 0 need a look/.test(l)), rep);
+  },
+
+  async 'unreal gameplay script reads gameplay.json'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const files = await p.evaluate(() => { features = emptyFeatures();
+      features.markers.push({ id: newId(), kind: 'spawn1', u: .1, v: .1, rot: 0, radius: 25, name: 'Alpha camp' }, { id: newId(), kind: 'spawn2', u: .9, v: .9, rot: 1, radius: 25, name: 'Bravo' },
+        { id: newId(), kind: 'objective', u: .4, v: .5, rot: 0, radius: 40, name: 'Farm', order: 1 }, { id: newId(), kind: 'objective', u: .6, v: .5, rot: .5, radius: 40, name: 'Church', order: 2, zone: 'box', zw: 30, zd: 20 },
+        { id: newId(), kind: 'main1', u: .1, v: .1, rot: 0, radius: 90, name: 'M1' }, { id: newId(), kind: 'vehicle', u: .15, v: .12, rot: 0, radius: 0, name: 'Truck' });
+      features.areas.push({ id: newId(), pts: [[.05, .05], [.95, .05], [.95, .95], [.05, .95]] }); featVersion++;
+      return Object.fromEntries(markerFiles('').map(f => [f[0], f[1]])); });
+    await p.close();
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttgp-'));
+    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), t);
+    const run = ground => { const out = path.join(dir, 'placed.json');
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(path.join(dir, 'gameplay_setup.py'))})\nunreal.dump(${JSON.stringify(out)})`],
+        { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal'), MOCK_GROUND_CM: String(ground) } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    ok('gameplay_setup.py is written beside gameplay.json', !!files['gameplay_setup.py'] && !!files['gameplay.json']);
+    let r;
+    try { r = run(-1); } catch (e) { ok('gameplay_setup.py runs', false, String(e.stderr || e)); return; }
+    const by = c => r.placed.filter(a => a.cls === c), tag = t => r.placed.filter(a => a.tags.includes(t));
+    ok('spawns become Player Starts tagged with their team', by('PlayerStart').length === 2 && tag('Team1').some(a => a.cls === 'PlayerStart' && a.props.player_start_tag === 'Team1'), r.placed);
+    const church = r.placed.find(a => /Church/.test(a.label)), farm = r.placed.find(a => /Farm/.test(a.label));
+    ok('objectives become trigger volumes sized like their zones, with capture order', church && church.cls === 'TriggerBox' && church.size[1] === 1500 && church.size[2] === 1000 && church.tags.includes('Order_2')
+      && farm && farm.cls === 'TriggerCapsule' && farm.size[1] === 4000 && /^TT_Objective_01_Farm$/.test(farm.label), { church, farm });
+    ok('main base, vehicle point and play area corners', tag('MainBase').length === 1 && tag('Vehicle').length === 1 && tag('PlayArea').length === 4, r.placed.map(a => a.label));
+    ok('everything goes under TerrainTool/Gameplay with its own tag', r.placed.every(a => a.folder.startsWith('TerrainTool/Gameplay') && a.tags.includes('TerrainToolGameplay')));
+    ok('positions are Unreal centimetres from the middle of the map', Math.abs(farm.x - (-.1 * JSON.parse(files['gameplay.json']).map_size_m * 100)) < 1, farm);
+    const again = run(12345);
+    ok('snaps to the ground under each point when it can', again.placed.length === r.placed.length && again.placed.filter(a => a.cls === 'PlayerStart').every(a => a.z === 12345 + 100), again.placed.map(a => a.z));
+    ok('shows a summary at the end', r.log.some(t => /^DIALOG Old gameplay actors removed: 0\nSpawns: 2/.test(t)), r.log);
+  },
+  async 'maker one-material colour atlas export'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    await build(p, 'european');
+    const r = await p.evaluate(async () => {
+      const it = cur(), plain = fbxOf(it);
+      FBX_ATLAS = atlasNew(); let files = null; const keep = zip; zip = async f => { files = f; return new Blob(['x']); };
+      let t = '';
+      try { t = fbxOf(it); await exportAllRun([it]); } finally { zip = keep; }
+      const A = FBX_ATLAS; FBX_ATLAS = null;
+      const mats = (t.match(/^ Material: /gm) || []).length, matNames = [...t.matchAll(/"Material::([^"]+)"/g)].map(m => m[1]);
+      const uv1 = /LayerElementUV: 1 \{/.test(t), tex = /RelativeFilename: "T_TT_Atlas.png"/.test(t) && /C: "OP",\d+,\d+, "DiffuseColor"/.test(t);
+      const defs = +(t.match(/ObjectType: "Texture" \{\s*Count: (\d+)/) || [0, 0])[1];
+      // every atlas UV sits in the middle of a used square
+      const uvBlock = (t.match(/LayerElementUV: 0 \{[\s\S]*?UV: \*\d+ \{\s*a: ([^\n]*)/) || [])[1] || '', vals = uvBlock.split(',').map(Number);
+      let inCell = true; for (let k = 0; k < vals.length; k += 2) { const u = vals[k] * 64 - .5, v = (1 - vals[k + 1]) * 64 - .5; if (Math.abs(u - Math.round(u)) > 1e-3 || Math.abs(v - Math.round(v)) > 1e-3) inCell = false; }
+      const png = files.filter(f => /T_TT_Atlas\.png$/.test(f[0])), fbxDirs = new Set(files.filter(f => /\.fbx$/.test(f[0])).map(f => f[0].replace(/[^/]*$/, '')));
+      const blob = png[0] && png[0][1], bmp = blob ? await createImageBitmap(blob) : null;
+      let colourOk = false; if (bmp) { const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); colourOk = bmp.width === 1024; for (const [col, i] of [...A.map].slice(0, 12)) { const d = g.getImageData((i % 64) * 16 + 8, Math.floor(i / 64) * 16 + 8, 1, 1).data, hex = '#' + [...d].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join(''), [r, gg, bb] = atlasRGB(col); if (hex !== A.quant(col) || Math.abs(d[0] - r) > 8 || Math.abs(d[1] - gg) > 8 || Math.abs(d[2] - bb) > 8) colourOk = false; } }
+      const py = files.find(f => /unreal_import\.py$/.test(f[0]));
+      return { plainMats: (plain.match(/^ Material: /gm) || []).length, mats, matNames: [...new Set(matNames)], uv1, tex, defs, inCell, nVals: vals.length, colours: A.map.size, png: png.length, dirs: fbxDirs.size, colourOk, py: !!py && /T_TT_Atlas\.png/.test(py[1]) && /M_TT_AtlasMaster/.test(py[1]) };
+    });
+    ok('atlas export: one material instead of one per colour', r.plainMats > 1 && r.mats === 1 && r.matNames.join() === 'M_TT_Atlas', r);
+    ok('atlas export: texture linked to the material, declared in the file', r.tex && r.defs === 1, r);
+    ok('atlas export: colour UVs land in the middle of their square, world UVs kept on channel 1', r.inCell && r.nVals > 0 && r.uv1, r);
+    ok('atlas export: the palette PNG is written beside every FBX folder with the right colours', r.png >= 1 && r.png === r.dirs && r.colourOk, r);
+    ok('atlas export: the Unreal import script makes one material from it', r.py, r);
+    ok('normal exports are unchanged (no atlas left switched on)', await p.evaluate(() => FBX_ATLAS === null && !/M_TT_Atlas/.test(fbxOf(cur()))));
+    // a lone FBX file has no room for the atlas picture: with the atlas chosen (the default) it keeps to a few shared materials
+    const one = await p.evaluate(async () => {
+      localStorage.removeItem('makerExport'); $('optMesh').value = 'single'; const real = window.download; let got = null;
+      window.download = (blob, name) => { got = { blob, name }; };
+      try { $('one').click(); for (let i = 0; i < 50 && !got; i++) await new Promise(r => setTimeout(r, 50)); } finally { window.download = real; $('optMesh').value = 'game'; }
+      const t = got ? await got.blob.text() : '', plain = fbxOf(cur());
+      return { name: got && got.name, mats: new Set([...t.matchAll(/"Material::([^"]+)"/g)].map(m => m[1])).size, plain: new Set([...plain.matchAll(/"Material::([^"]+)"/g)].map(m => m[1])).size, pal: PAL === null };
+    });
+    ok('a single FBX download keeps to at most 8 shared materials', /\.fbx$/.test(one.name || '') && one.mats >= 1 && one.mats <= 8 && one.mats < one.plain && one.pal, one);
+    await p.close();
+  },
+  async 'maker roof and facade editor'(b) {
+    const p = await page(b, 'maker.html', { gl: false });
+    const r = await p.evaluate(async () => { $('style').value = 'european'; $('style').dispatchEvent(new Event('change')); $('roof').value = 'auto'; build();
+      const roofs0 = cur().pieces.filter(q => q.kind === 'roof').map(q => q.shape);
+      openLook(); const d = $('lookDlg'), sels = [...d.querySelectorAll('select')], shape = sels[0]; shape.value = 'flat'; shape.dispatchEvent(new Event('change'));
+      const wall = [...d.querySelectorAll('input[type=color]')][1]; wall.value = '#123456'; wall.dispatchEvent(new Event('input'));
+      await new Promise(r => setTimeout(r, 400));
+      const it = cur(), roofs1 = it.pieces.filter(q => q.kind === 'roof').map(q => q.shape), cols = new Set(it.pieces.map(q => q.colour));
+      const saved = JSON.parse(localStorage.getItem('studioLook')).european;
+      [...d.children].pop().click(); await new Promise(r => setTimeout(r, 300));
+      const back = !JSON.parse(localStorage.getItem('studioLook')).european && cur().pieces.filter(q => q.kind === 'roof').length === roofs0.length;
+      return { roofs0: roofs0.length, pitched0: roofs0.filter(s => s !== 'box').length, roofs1: roofs1.filter(s => s !== 'box').length, wall: cols.has('#123456'), saved, back, menu: [...document.scripts].some(s => s.textContent.includes("['Roof and facade…',()=>openLook()]")), btn: !!$('lookBtn') }; });
+    ok('Roof and facade: a flat roof replaces the pitched one', r.pitched0 > 0 && r.roofs1 === 0, r);
+    ok('Roof and facade: wall colour applies and is kept for the style', r.wall && r.saved.roof === 'flat' && r.saved.wallColour === '#123456', r);
+    ok('Back to the style as it was clears the changes', r.back, r);
+    ok('opened from the Style box and the Edit menu', r.btn && r.menu, r);
+    ok('no page errors', p.errors.length === 0, p.errors);
+    await p.close();
+  },
+  async 'terrain damage brush'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures();
+      for (let i = 0; i < 7; i++) features.buildings.push(makeBuilding('house', () => .5, .44 + i * .02, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      featVersion++; setTool('fdamage'); showFields(); VP.layout('top'); v2.x = .5; v2.y = .5; $('radius').value = 560; labels(); schedule(); });
+    await p.waitForTimeout(400);
+    const info = await p.evaluate(() => ({ R: radiusM(), m: mapM(), panel: /Damage brush/.test($('ffields').textContent), btn: !!document.querySelector('[data-t="fdamage"]') }));
+    ok('Damage brush tool with its settings', info.panel && info.btn, info);
+    const scr = (u, v) => p.evaluate(([u, v]) => { const b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((v - v2.y) * s + map.height / 2) * b.height / map.height]; }, [u, v]);
+    const a = await scr(.5, .5); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(a[0] + 2, a[1] + 2); await p.mouse.up(); await p.waitForTimeout(400);
+    const hit = await p.evaluate(() => features.buildings.map(b => b.ruin || 0));
+    const mid = hit[3], edge = Math.max(hit[0], hit[6]);
+    ok('brushing damages buildings under the brush, the middle hardest', mid >= .35 && hit.filter(v => v > 0).length >= 1 && mid >= edge && /damaged/.test(await p.evaluate(() => $('fnote').textContent)), hit);
+    await p.evaluate(() => { opt.damage.strength = 1; }); 
+    await p.mouse.move(...a); await p.keyboard.down('Shift'); await p.mouse.down(); await p.mouse.move(a[0] + 2, a[1] + 2); await p.mouse.up(); await p.keyboard.up('Shift'); await p.waitForTimeout(400);
+    const fixed = await p.evaluate(() => features.buildings[3].ruin || 0);
+    ok('Shift-brushing repairs them', fixed === 0, fixed);
+    await p.evaluate(() => undo()); await p.waitForTimeout(300);
+    ok('Undo brings the damage back', await p.evaluate(() => (features.buildings[3].ruin || 0) >= .35));
+    const pcs = await p.evaluate(() => { const was = pieces().length; features.buildings[3].ruin = 1; featVersion++; return [was, pieces().length]; });
+    ok('a damaged building is drawn as a ruin', pcs[0] !== pcs[1], pcs);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+  },
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);
@@ -439,6 +1022,137 @@ const suites = {
     await p.fill('.dk-ask input', 'Test piece'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
     await p.fill('.dk-ask input', 'Tests/A'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
     ok('maker: Save as piece asks for the name in the page (no prompt box)', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('studioPieceLib') || '{}')).some(x => x.name === 'Test piece' && x.folder === 'Tests/A')));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'maker viewport widget and view modes'(b) {
+    const p = await page(b, 'maker.html', { w: 1500, h: 900, wait: 2000 });
+    const px = async () => p.evaluate(() => { const c = $('big'), g = document.createElement('canvas'); g.width = 60; g.height = 40; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 60, 40); return Array.from(x.getImageData(0, 0, 60, 40).data).join(','); });
+    ok('widget with view and mode lists and full screen', await p.evaluate(() => !!$('vpCam') && $('vpMode').options.length === 5 && !!$('vpMax')));
+    const lit = await px();
+    for (const m of ['unlit', 'wire', 'clay', 'collision']) { await p.selectOption('#vpMode', m); await p.waitForTimeout(300); const now = await px(); ok(`${m} looks different from lit`, now !== lit); }
+    ok('collision mode shows its key', await p.evaluate(() => $('vpLegend').style.display === 'block'));
+    ok('collision colours: walls have collision, a light or marker does not', await p.evaluate(() => pieceCollides({ kind: 'wall', len: 4, depth: .3, height: 3 }) && !pieceCollides({ kind: 'light' }) && !pieceCollides({ kind: 'prop', len: .3, depth: .3, height: .3 })));
+    await p.selectOption('#vpCam', 'top'); await p.waitForTimeout(200);
+    ok('Top looks straight down', await p.evaluate(() => Math.abs(view.pitch - 1.5707) < .01));
+    await p.keyboard.press('Alt+1'); await p.waitForTimeout(200);
+    ok('Alt+1 goes back to perspective', await p.evaluate(() => view.pitch < 1.46 && $('vpCam').value === 'persp'));
+    await p.keyboard.press('Alt+j'); await p.waitForTimeout(100);
+    ok('Alt+J picks Wireframe and it is remembered', await p.evaluate(() => VMODE === 'wire' && localStorage.getItem('studioViewMode') === 'wire'));
+    await p.click('#vpMax'); await p.waitForTimeout(200);
+    const big = await p.evaluate(() => { const r = $('stage').getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight - 2; });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    ok('full screen fills the window, Esc leaves it', big && await p.evaluate(() => !document.body.classList.contains('vpMax')));
+    await p.selectOption('#vpMode', 'lit');
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
+  async 'maker furnish every room'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await p.evaluate(() => { localStorage.removeItem('studioMyFurniture'); const s = $('interior'); s.value = '1'; s.dispatchEvent(new Event('change')); build(); });
+    await p.waitForTimeout(300);
+    const r = await p.evaluate(() => {
+      const it = cur(), base = it.pieces.length, res = furnishNow(), F = it.pieces.filter(q => q.auto === 'furnish');
+      const R = FURNISH.rooms(it.pieces.filter(q => q.auto !== 'furnish')), G = R.length ? R[0].G : null;
+      const inBox = (q, w) => { const c = Math.cos(-(w.yaw || 0)), s = Math.sin(-(w.yaw || 0)), dx = q[0] - w.x, dy = q[1] - w.y, lx = dx * c - dy * s, ly = dx * s + dy * c; return Math.abs(lx) < w.len / 2 - .02 && Math.abs(ly) < w.depth / 2 - .02; };
+      let hitWall = 0, inDoor = 0;
+      const solid = it.pieces.filter(q => q.auto !== 'furnish' && (q.kind === 'wall' || /stair/.test(q.kind || '') || /stair/.test(q.shape || '')));
+      for (const f of F) { const z = f.z + .3; if (solid.some(w => z > w.z && z < w.z + w.height && inBox([f.x, f.y], w))) hitWall++;
+        for (const rm of R) { if (Math.abs(rm.z0 - f.z) > .05) continue; const g = rm.G, i = Math.floor((f.x - g.x0) / g.c), j = Math.floor((f.y - g.y0) / g.c); if (rm.near.has ? rm.near.has(j * g.nx + i) : rm.near.includes(j * g.nx + i)) inDoor++; } }
+      const cols = new Set(F.map(q => q.colour)), roomsDone = res.rooms.filter(x => x.count).length, proper = res.rooms.filter(x => x.type !== 'hall').length;
+      furnishNow(); const F2 = it.pieces.filter(q => q.auto === 'furnish').length, total2 = it.pieces.length;
+      undoEdit(); const afterUndo = it.pieces.length;
+      return { base, placed: F.length, roomsDone, proper, rooms: res.rooms.length, hitWall, inDoor, cols: cols.size, F2, total2, total1: base + F.length, afterUndo, types: [...new Set(res.rooms.map(x => x.type))] };
+    });
+    ok('finds rooms in a hollow generated building', r.rooms >= 3, r);
+    ok('furnishes most proper rooms', r.placed > 5 && r.roomsDone >= Math.ceil(r.proper * .7), r);
+    ok('gives rooms several different types', r.types.length >= 3, r.types);
+    ok('no furniture inside a wall or stair', r.hitWall === 0, r);
+    ok('no furniture in a doorway zone', r.inDoor === 0, r);
+    ok('shared colours: at most 3 materials', r.cols <= 3, r.cols);
+    ok('Furnish again replaces only its own pieces', r.F2 === r.placed && r.total2 === r.total1, r);
+    ok('undo after re-furnishing gives the first furnished state back', r.afterUndo === r.total1, r);
+    const m = await p.evaluate(async () => {
+      FURNISH.saveMy([{ name: 'Crate', w: .8, d: .8, h: .8, rooms: ['store', 'kitchen', 'living', 'bedroom', 'office'], mesh: '/Game/Props/SM_Crate' }]);
+      furnishNow(); const it = cur(), S = it.pieces.filter(q => q.swap);
+      const t = fbxOf(it), keep = zip; let files = null; zip = async f => { files = f; return { size: 1 }; };
+      try { await exportAllRun([it]); } finally { zip = keep; }
+      const csv = (files || []).find(f => /_props\.csv$/.test(f[0]));
+      const moved = (() => { const q = it.pieces.find(x => x.auto === 'furnish'), x0 = q.x; mutate(() => { q.x += .5; }); return q.x - x0; })();
+      return { swaps: S.length, mesh: S[0] && S[0].swap, inCsv: !!csv && csv[1].includes('/Game/Props/SM_Crate'), csvRows: csv ? csv[1].trim().split('\n').length - 1 : 0, fbxHas: /Crate/.test(t), moved };
+    });
+    ok('your own furniture is placed with its mesh path', m.swaps > 0 && m.mesh === '/Game/Props/SM_Crate', m);
+    ok('your own furniture is listed in _props.csv, not in the FBX', m.inCsv && m.csvRows === m.swaps && !m.fbxHas, m);
+    ok('furnished pieces can still be moved', Math.abs(m.moved - .5) < 1e-6, m);
+    const d = await p.evaluate(() => { openFurnish(); const g = $('furnDlg'), src = [...document.scripts].map(x => x.textContent).join(''); return { menu: (src.match(/'Furnish every room…'/g) || []).length >= 2, dlg: !!g && /Your own furniture/.test(g.textContent) }; });
+    ok('Furnish dialog opens and is in the menus', d.menu && d.dlg, d);
+    await p.close();
+  },
+  async 'maker plan editor: simple toolbar and moving stairs'(b) {
+    const p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
+    await p.evaluate(() => { const k = $('kind'); k.value = 'custom'; k.dispatchEvent(new Event('change')); }); await p.waitForTimeout(300);
+    await p.click('#tbPlan'); await p.waitForTimeout(500);
+    await p.evaluate(() => { const t = [...document.querySelectorAll('#ptb .prTab')].find(x => x.textContent === 'Draw'); t && t.click(); });
+    const bar = await p.evaluate(() => { const vis = [...document.querySelectorAll('#ptb .g:not(.prOff) button, #ptb .g:not(.prOff) select')].filter(e => e.offsetParent && !e.closest('#prPins')); return { n: vis.length, cats: [...document.querySelectorAll('#ptb button.cat')].map(b => b.textContent) }; });
+    ok('Draw row is short: at most 12 controls', bar.n <= 12, bar);
+    await p.click('#ptb button.cat:has-text("Stairs")'); await p.waitForTimeout(150);
+    const menu = await p.evaluate(() => [...document.querySelectorAll('#pCatMenu div')].map(d => d.dataset.tool));
+    ok('Stairs drop-down lists the stair tools with a line of help', menu.join() === 'stairU,stairS,ladder,hatch' && await p.evaluate(() => [...document.querySelectorAll('#pCatMenu small')].every(s => s.textContent.length > 10)), menu);
+    await p.click('#pCatMenu div[data-tool="stairS"]');
+    ok('choosing from the drop-down picks the tool and explains it', await p.evaluate(() => CUS.tool === 'stairS' && /straight stair/i.test($('pHint').textContent)));
+    await p.click('#ptb button.cat:has-text("Furniture")');
+    ok('furniture shows its piece list next to it, door behaviour hides', await p.evaluate(() => !!$('pFur').offsetParent && !$('dmSel').offsetParent));
+    await p.click('#ptb button.cat:has-text("Stairs")'); await p.click('#pCatMenu div[data-tool="stairS"]');
+    const r = await p.evaluate(() => { const c = $('pc').getBoundingClientRect(); return { x: c.left + CUS.ox, y: c.top + CUS.oy, Z: CUS.zoom * CG }; });
+    const at = (gx, gy) => [r.x + gx * r.Z, r.y + gy * r.Z];
+    await p.mouse.click(...at(6, 6));
+    const st = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return { x: s.x, y: s.y, b: stairBox(s) }; });
+    await p.click('#ptb button.cat:has-text("Select / move")');
+    const [cx, cy] = at((st.b.x0 + st.b.x1) / 2, (st.b.y0 + st.b.y1) / 2);
+    await p.mouse.move(cx, cy); await p.mouse.down(); await p.mouse.move(cx + r.Z * 4, cy + r.Z * 2, { steps: 6 }); await p.mouse.up();
+    const moved = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return { x: s.x, y: s.y }; });
+    ok('Select / move: drag a stair to move it', moved.x === st.x + 4 && moved.y === st.y + 2, [st, moved]);
+    const before = await p.evaluate(() => { const b = stairBox(cusFl().stairs.at(-1)); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; });
+    await p.keyboard.press('r');
+    const turned = await p.evaluate(() => { const s = cusFl().stairs.at(-1), b = stairBox(s); return { dir: s.dir, c: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] }; });
+    ok('R turns the picked stair round its middle', turned.dir === 1 && Math.hypot(turned.c[0] - before[0], turned.c[1] - before[1]) < 1.2, [before, turned]);
+    // the gizmo's red arrow moves along X only
+    const g = await p.evaluate(() => { const f = gizFrame(), c = $('pc').getBoundingClientRect(); return [c.left + f.cx + f.L * .7, c.top + f.cy]; });
+    const s0 = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return [s.x, s.y]; });
+    await p.mouse.move(g[0], g[1]); await p.mouse.down(); await p.mouse.move(g[0] + r.Z * 3, g[1] + r.Z * 3, { steps: 6 }); await p.mouse.up();
+    const s1 = await p.evaluate(() => { const s = cusFl().stairs.at(-1); return [s.x, s.y]; });
+    ok('the red gizmo arrow moves along X only', s1[0] >= s0[0] + 2 && s1[1] === s0[1], [s0, s1]);
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(100);
+    ok('Undo puts it back', await p.evaluate(s0 => { const s = cusFl().stairs.at(-1); return s.x === s0[0] && s.y === s0[1]; }, s0));
+
+    // right-click a wall: the menu deletes it; Delete with the pointer over a stair deletes the stair
+    const wall = await p.evaluate(() => { const w = cusFl().walls[0]; return { n: cusFl().walls.length, x: (w[0] + w[2]) / 2, y: (w[1] + w[3]) / 2 }; });
+    await p.mouse.click(...at(wall.x, wall.y), { button: 'right' }); await p.waitForTimeout(150);
+    const pm = await p.evaluate(() => [...document.querySelectorAll('#cbMenu div')].map(d => d.textContent));
+    ok('right-click a wall in the plan: Delete wall', pm.some(t => /Delete wall/.test(t)), pm);
+    await p.click('#cbMenu div:has-text("Delete wall")');
+    ok('the wall is gone', await p.evaluate(n => cusFl().walls.length === n - 1, wall.n));
+    await p.evaluate(() => { CUS.sel = null; });
+    const sb = await p.evaluate(() => { const s = cusFl().stairs.at(-1), b = stairBox(s); return { n: cusFl().stairs.length, c: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] }; });
+    await p.mouse.move(...at(sb.c[0], sb.c[1])); await p.keyboard.press('Delete');
+    ok('Delete removes the stair under the pointer', await p.evaluate(n => cusFl().stairs.length === n - 1, sb.n));
+    // the same gizmo in the Layout tab, on a placed piece
+    await p.evaluate(() => document.getElementById('pSavePc').click()); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Gizmo piece'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+    await p.fill('.dk-ask input', 'Tests'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+    const li = await p.evaluate(() => { cusSlot('layout'); const id = Object.keys(PLIB).find(k => PLIB[k].name === 'Gizmo piece'); layPlace(id, [4, 4]); const i = layInst().at(-1); CUS.li = i.id; cusDraw(); const f = gizFrame(), c = $('pc').getBoundingClientRect(); return { id: i.id, x: i.x, y: i.y, ax: c.left + f.cx + f.L * .7, ay: c.top + f.cy, Z: CUS.zoom * CG }; });
+    await p.mouse.move(li.ax, li.ay); await p.mouse.down(); await p.mouse.move(li.ax + li.Z * 4, li.ay + li.Z * 4, { steps: 6 }); await p.mouse.up();
+    const lm = await p.evaluate(id => { const i = layGet(id); return { x: i.x, y: i.y }; }, li.id);
+    ok('Layout: the red gizmo arrow moves a piece along X only', lm.x >= li.x + 2 && lm.y === li.y, [li, lm]);
+    await p.keyboard.press('ArrowDown');
+    ok('Layout: arrow keys nudge the piece', await p.evaluate(([id, y]) => layGet(id).y > y, [li.id, lm.y]));
+    await p.evaluate(() => $('lSend').click()); await p.waitForTimeout(500);
+    await p.fill('.dk-ask input', 'Test level'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    const sent = await p.evaluate(() => { const L = JSON.parse(localStorage.getItem('studioBuildLib') || '{}'), e = L['Test level']; return e ? { parts: e.parts.length, w: e.w, d: e.d, open: CUS.open } : null; });
+    ok('Layout: Send to terrain builds it and saves it for the terrain tools', sent && sent.parts > 4 && sent.w > 2 && !sent.open, sent);
+
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

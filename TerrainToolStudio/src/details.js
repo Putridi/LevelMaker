@@ -322,7 +322,7 @@ function lay(out){
   const at=(x,y)=>{const i=Math.floor((x-bx0)/cell),j=Math.floor((y-by0)/cell);return i<0||j<0||i>=GW||j>=GH?255:grid[j*GW+i]};
   // obstacles grow by half a cell so thin walls are never missed; roads a little; details not at all
   const mark=(x,y,len,dep,yaw,bit,t=0)=>{cells(x,y,len,dep,yaw,i=>{grid[i]|=bit;return false},t);const i=Math.floor((x-bx0)/cell),j=Math.floor((y-by0)/cell);if(i>=0&&j>=0&&i<GW&&j<GH)grid[j*GW+i]|=bit};
-  for(const p of out){if(p.det||(p.lift||0)>3||p.height+(p.lift||0)<.45)continue;const e=(p.len+p.depth)/2;if(p.x+e<bx0||p.x-e>bx1||p.y+e<by0||p.y-e>by1)continue;mark(p.x,p.y,p.len,p.depth,p.yaw,1,cell*.5)}
+  for(const p of(typeof MESHP!=="undefined"?MESHP.boxes(out):out)){if(p.det||(p.lift||0)>3||p.height+(p.lift||0)<.45)continue;const e=(p.len+p.depth)/2;if(p.x+e<bx0||p.x-e>bx1||p.y+e<by0||p.y-e>by1)continue;mark(p.x,p.y,p.len,p.depth,p.yaw,1,cell*.5)}
   const roads=[];
   for(const p of features.paths){
     if(!p.pts||p.pts.length<2)continue;const dug=isDug(p),half=(p.width||3)/2,S=spline(p.pts,2);
@@ -360,6 +360,7 @@ function lay(out){
     const pickW=(r,w)=>{let t=0;for(const k in w)t+=w[k];let u=r()*t;for(const k in w){u-=w[k];if(u<=0)return k}return Object.keys(w)[0]};
     const small=T.bins.find(b=>b==='postbin'||b==='urn'||b==='drum'),homeBin=T.bins.find(b=>b==='wheelie'),bigBin=T.bins.find(b=>b==='skip'||b==='dumpster');
     const lerp2=(a2,b2,t)=>a2+(b2-a2)*t;
+    if(a.lot){parkLot(a,P,put,out,name,T,pickW,zi);stats.set(a,{theme:th,count,parts,full:count>=most,why});return}
     for(const R of roads){
       const N=R.S.length,inside=new Uint8Array(N);let any=false;for(let k=0;k<N;k++)if(inPoly(R.S[k],P)){inside[k]=1;any=true}if(!any)continue;
       const kind=R.p.kind,road=kind==='road',track=kind==='track',foot=kind==='path';if(foot&&!a.paths)continue;
@@ -433,6 +434,38 @@ function lay(out){
   });
 }
 
+/* ---- car parks: marked bays in rows with aisles, parked cars and lamps ---- */
+// the area is a rectangle turned by a.yaw; rows of 2.5 x 5 m bays face aisles 6.5 m wide, with a drive lane at one end
+function parkLot(a,P,put,out,name,T,pickW,zi){
+  const r=rng((a.seed||1)*7919+zi*104729+17),c=Math.cos(a.yaw||0),s=Math.sin(a.yaw||0),cx=P.reduce((n,q)=>n+q[0],0)/P.length,cy=P.reduce((n,q)=>n+q[1],0)/P.length;
+  const loc=q=>[(q[0]-cx)*c+(q[1]-cy)*s,-(q[0]-cx)*s+(q[1]-cy)*c],W=(u,v)=>[cx+u*c-v*s,cy+u*s+v*c],L=P.map(loc);
+  const u0=Math.min(...L.map(q=>q[0]))+1,u1=Math.max(...L.map(q=>q[0]))-1,v0=Math.min(...L.map(q=>q[1]))+1,v1=Math.max(...L.map(q=>q[1]))-1;
+  const lift=.13,line=(u,v,len,dep)=>{const[x,y]=W(u,v),z=heightAtM(clamp(x,0,mapM()),clamp(y,0,mapM())),turn=dep>len;out.push({shape:'box',name:'Lot'+zi+'_Lines',x,y,z0:z,z1:z,len:turn?dep:len,depth:turn?len:dep,height:.02,lift,yaw:(a.yaw||0)+(turn?Math.PI/2:0),colour:'#e6e4da'})};
+  const rows=[];let v=v0;const BAY=5,AISLE=6.5;
+  while(v+BAY*2+AISLE<=v1+.01){rows.push([v,1],[v+BAY+AISLE,-1]);v+=BAY*2+AISLE+1}
+  if(v+BAY+AISLE<=v1+.01)rows.push([v,1]);
+  const lane=u1-u0>30?6.5:0,ub=u0+lane,nb=Math.floor((u1-ub)/2.5);if(nb<1||!rows.length)return;
+  const fill=a.parked??.6,cars=T.cars||{hatch:1},lamp=T.park||T.lamp;
+  for(const[rv,face]of rows){const vm=rv+BAY/2;
+    for(let i=0;i<=nb;i++)line(ub+i*2.5,vm,.1,BAY-.2);line(ub+nb*1.25,face>0?rv+BAY:rv,nb*2.5,.1);
+    for(let i=0;i<nb;i++){if(r()>fill)continue;const u=ub+(i+.5)*2.5,[x,y]=W(u,vm+(r()-.5)*.25),yaw=(a.yaw||0)+(face>0?-Math.PI/2:Math.PI/2)+(r()<.5?Math.PI:0)+(r()-.5)*.05;
+      put(pickW(r,cars),(r()*4)|0,x,y,yaw,0)}}
+  // lamps along the long edges and between back-to-back rows
+  if(lamp&&(a.lamps??.6)>0){const gap=lerp(60,18,a.lamps??.6);for(const lv of[v0-.4,...rows.filter(q=>q[1]<0).map(q=>q[0]+BAY+.5),v1+.4])for(let u=ub+gap/2;u<u1;u+=gap){const[x,y]=W(u,lv);put(lamp,0,x,y,(a.yaw||0)+Math.PI/2,0)}}
+}
+// a car park from a drawn outline: the smallest turned rectangle round it, a flat asphalt slab and the bays
+function addLot(pts,settings){
+  const m=mapM(),H=hull(pts.map(q=>[q[0]*m,q[1]*m]));if(H.length<3)return null;let best=null;
+  for(let k=0;k<H.length;k++){const A=H[k],B=H[(k+1)%H.length],yaw=Math.atan2(B[1]-A[1],B[0]-A[0]),c=Math.cos(yaw),s=Math.sin(yaw);
+    const U=H.map(q=>q[0]*c+q[1]*s),V=H.map(q=>-q[0]*s+q[1]*c),u0=Math.min(...U),u1=Math.max(...U),v0=Math.min(...V),v1=Math.max(...V),area=(u1-u0)*(v1-v0);
+    if(!best||area<best.area)best={area,yaw:(u1-u0)>=(v1-v0)?yaw:yaw+Math.PI/2,u0,u1,v0,v1,c,s}}
+  const{u0,u1,v0,v1,c,s}=best,mu=(u0+u1)/2,mv=(v0+v1)/2,cx=mu*c-mv*s,cy=mu*s+mv*c,long=(u1-u0)>=(v1-v0),len=long?u1-u0:v1-v0,dep=long?v1-v0:u1-u0;
+  const cos=Math.cos(best.yaw),sin=Math.sin(best.yaw),corner=(a2,b2)=>[(cx+a2*len/2*cos-b2*dep/2*sin)/m,(cy+a2*len/2*sin+b2*dep/2*cos)/m];
+  const area=add([corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)],settings,{lot:true,yaw:+best.yaw.toFixed(4)});
+  const b=makeBuilding('carpark',()=>.5,cx/m,cy/m,best.yaw,{blend:3,yard:'none',margin:0,yardH:1});Object.assign(b,{w:+len.toFixed(1),d:+dep.toFixed(1),h:.12,lot:area.id});features.buildings.push(b);
+  return area}
+function removeLot(a){features.details=features.details.filter(d=>d!==a);features.buildings=features.buildings.filter(b=>b.lot!==a.id)}
+
 /* ---- the Unreal level: one shared mesh for each detail ---- */
 function meshParts(k){return k.parts.map(p=>{const t=solid(p.shape),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
   return{faces:t.f,colour:p.colour,collide:true,points:t.v.map(([x,y,z])=>{const lx=x*p.len,ly=z*p.depth;return[(p.x+lx*c-ly*s)*100,(p.y+lx*s+ly*c)*100,(p.z+y*p.height)*100]})}})}
@@ -462,6 +495,9 @@ function controls(o,apply){
   const choose=(text,list,value,set)=>{const s=el2('select');for(const[v,n]of list)s.add(new Option(n,v));s.value=value;s.onchange=()=>apply(()=>set(s.value));return el2('label',{},el2('span',{textContent:text}),s)};
   const tick=(text,k)=>{const i=el2('input',{type:'checkbox',checked:!!o[k]});i.onchange=()=>apply(()=>o[k]=i.checked);return el2('label',{},el2('span',{textContent:text}),i)};
   const head=t=>el2('h3',{textContent:t}),clutter=(T.clutter||[]).map(c=>NAMES[c]||c);
+  if(o.lot)return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
+    choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),range('Wear and dirt',0,1,.05,'wear'),
+    range('Bays with a car in',0,1,.05,'parked'),range('Lamps',0,1,.05,'lamps'),range('Layout seed',1,99,1,'seed')];
   return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
     choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),
     range('Wear and dirt',0,1,.05,'wear'),
@@ -471,21 +507,25 @@ function controls(o,apply){
     head('Life and clutter'),...(T.pole?[range('Utility poles and wires',0,1,.05,'poles')]:[]),...(clutter.length?[range('Clutter: '+clutter.join(', '),0,1,.05,'clutter')]:[]),...(T.stall?[range('Market stalls',0,1,.05,'stalls')]:[]),
     tick('Along footpaths too','paths'),range('Layout seed',1,99,1,'seed')];
 }
-function note(a){pieces();const s=stats.get(a);if(!s)return'Nothing placed yet: draw the area over some roads or tracks.';
+function note(a){pieces();const s=stats.get(a);if(a.lot)return s?`Car park: ${s.count} cars and lamps placed, styled as: ${THEMES[s.theme].label}.`:'Car park.';if(!s)return'Nothing placed yet: draw the area over some roads or tracks.';
   return`${s.count} details (${s.parts} parts) along the roads, styled as: ${THEMES[s.theme].label}.`+(s.full?' This area is full: use a smaller area or lower sliders.':'')+(s.count?'':' Nothing fits yet: the details follow the roads and tracks inside the area.')}
 function panel(kit,live,rows){
   const{button,head,apply}=kit,para=t=>el('p',{textContent:t});
   if(live){if(sel.type!=='details')return false;const o=sel.o;
+    if(o.lot){rows.push(head('Selected car park'),para(note(o)),...controls(o,apply),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed%99)+1)),button('Remove the car park',()=>change(()=>{removeLot(o);sel=null}))),
+      para('To change its outline, remove it and draw it again.'));return true}
     rows.push(head(o.owner?'Street details of the city':'Selected street details'),para(note(o)),...controls(o,apply),
       el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed%99)+1))),
       para(o.owner?'These follow the city: reshape the city and they move with it. Delete them here.':'Drag the corners to reshape the area. Everything is laid again when a slider changes.'));return true}
   if(tool!=='fdetail')return false;
   const list=features.details||[];
-  rows.push(head('New street details'),para('Cars, lamps, benches, bins, signs, poles, clutter and stalls along the roads, tracks and footpaths inside an area. Draw round the area and right-click, or cover the whole map.'),
+  const lot=opt.detail.fill==='lot',pick=el('label',{},el('span',{textContent:'Fill the area with'}),(()=>{const s2=el('select');s2.add(new Option('Street details along the roads','streets'));s2.add(new Option('A car park with marked bays','lot'));s2.value=lot?'lot':'streets';s2.onchange=()=>{opt.detail.fill=s2.value;showFields()};return s2})());
+  if(lot){const L=opt.lot||(opt.lot={...defaults(),lot:true,parked:.6});rows.push(head('New car park'),pick,para('Draw round the area and right-click. It becomes a flat asphalt rectangle with rows of marked bays, aisles, a drive lane, parked cars and lamps.'),...controls(L,apply),el('div',{className:'row'},button('Make the car park',finishDraft)))}
+  else rows.push(head('New street details'),pick,para('Cars, lamps, benches, bins, signs, poles, clutter and stalls along the roads, tracks and footpaths inside an area. Draw round the area and right-click, or cover the whole map.'),
     ...controls(opt.detail,apply),el('div',{className:'row'},button('Fill the drawn area',finishDraft),button('Cover the whole map',wholeMap)));
   if(list.length){rows.push(head('Areas on this map'));list.forEach((d,i)=>rows.push(el('div',{className:'row'},button(`${d.owner?'City details':'Area'} ${i+1}: ${THEMES[themeOf(d)].label}`,()=>{sel={type:'details',o:d};showFields();schedule()}))))}
   return true;
 }
 
-return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
+return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
 })();

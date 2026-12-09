@@ -1,8 +1,10 @@
 @echo off
-rem Builds the Terrain Tool Studio native plugin and installs it into your Unreal project.
-rem Double-click it (or use Studio > Install into Unreal in the desktop app). The first time it asks for the engine
-rem folder and your project; after that it remembers both and you just press Enter.
-rem Or run:  BUILD_NATIVE.bat "F:\UE_5.8" "H:\Projects\test"
+rem Builds the Terrain Tool Studio native plugin and installs it, either into the engine (every project on that
+rem engine gets it) or into one Unreal project. The plugin it installs holds the Python commands too (Tools menu).
+rem Double-click it (or use Unreal > Install native Unreal plugin in the desktop app). The first time it asks for the
+rem engine folder and where to install; after that it remembers and you just press Enter.
+rem Or run:  BUILD_NATIVE.bat "F:\UE_5.8" "" engine          (all projects on that engine)
+rem      or  BUILD_NATIVE.bat "F:\UE_5.8" "H:\Projects\test"   (one project)
 rem The engine folder contains Engine\Build\BatchFiles\RunUAT.bat. The project is its folder or its .uproject file.
 setlocal EnableExtensions EnableDelayedExpansion
 
@@ -13,15 +15,19 @@ set "LOG=%STORE%\build_log.txt"
 set "WAIT=pause"
 if "%TTSN_NOPAUSE%"=="1" set "WAIT=rem"
 
-set "ENGINE=" & set "PROJECT="
+set "ENGINE=" & set "PROJECT=" & set "MODE="
 if exist "%SET%" (
   for /f "usebackq tokens=1,* delims==" %%a in ("%SET%") do (
     if /I "%%a"=="ENGINE" set "ENGINE=%%b"
     if /I "%%a"=="PROJECT" set "PROJECT=%%b"
+    if /I "%%a"=="MODE" set "MODE=%%b"
   )
 )
 if not "%~1"=="" set "ENGINE=%~1"
+if not "%~1"=="" set "MODE=project"
 if not "%~2"=="" set "PROJECT=%~2"
+if /I "%~3"=="engine" set "MODE=engine"
+if "%MODE%"=="" set "MODE=engine"
 
 rem guess the engine in the usual launcher places
 if "%ENGINE%"=="" for /d %%d in ("%ProgramFiles%\Epic Games\UE_5*") do set "ENGINE=%%d"
@@ -43,14 +49,24 @@ if not exist "%UAT%" (
   exit /b 1
 )
 
-if "%~2"=="" (
+if "%~1"=="" (
+  echo.
+  echo Where should the plugin go?
+  echo   E = into the engine: every project on this engine gets it ^(recommended^)
+  echo   P = into one project only
+  set "ANS="
+  set /p "ANS=E or P [!MODE!]: "
+  if /I "!ANS!"=="E" set "MODE=engine"
+  if /I "!ANS!"=="P" set "MODE=project"
+)
+if /I "%MODE%"=="project" if "%~2"=="" (
   set "ANS="
   set /p "ANS=Unreal project folder or .uproject (blank = do not install) [!PROJECT!]: "
   if not "!ANS!"=="" set "PROJECT=!ANS!"
 )
 set "PROJECT=%PROJECT:"=%"
 set "PROJDIR="
-if not "%PROJECT%"=="" (
+if /I "%MODE%"=="project" if not "%PROJECT%"=="" (
   if exist "%PROJECT%\" (set "PROJDIR=%PROJECT%") else if exist "%PROJECT%" (for %%p in ("%PROJECT%") do set "PROJDIR=%%~dpp")
   if "!PROJDIR!"=="" (
     echo Could not find that project: %PROJECT%
@@ -62,15 +78,40 @@ if not "%PROJECT%"=="" (
 (
   echo ENGINE=%ENGINE%
   echo PROJECT=%PROJECT%
+  echo MODE=%MODE%
 ) > "%SET%"
+
+rem an engine install writes under the engine folder, which for a launcher install is in Program Files:
+rem check now (before the long build) and ask Windows for administrator rights if needed
+set "ENGDEST=%ENGINE%\Engine\Plugins\Marketplace\TerrainToolStudioNative"
+if /I "%MODE%"=="engine" (
+  mkdir "%ENGINE%\Engine\Plugins\Marketplace" >nul 2>&1
+  set "PROBE=%ENGINE%\Engine\Plugins\Marketplace\tts_write_test.txt"
+  (echo test) 2>nul > "!PROBE!"
+  if exist "!PROBE!" (
+    del "!PROBE!" >nul 2>&1
+  ) else (
+    if /I "%~4"=="elevated" (
+      echo Cannot write to %ENGINE%\Engine\Plugins even as administrator.
+      %WAIT%
+      exit /b 1
+    )
+    echo The engine folder needs administrator rights. Windows will ask you to allow it...
+    set "TTSN_BAT=%~f0"
+    set "TTSN_ENG=%ENGINE%"
+    powershell -NoProfile -Command "$q=[char]34; Start-Process cmd.exe -Verb RunAs -ArgumentList ('/k ' + $q + $q + $env:TTSN_BAT + $q + ' ' + $q + $env:TTSN_ENG + $q + ' ' + $q + $q + ' engine elevated' + $q)"
+    exit /b 0
+  )
+)
 
 set "SRC=%~dp0"
 set "WORK=%SystemDrive%\TTSN_build"
 rem the Python half lives next to this folder in the repository and in the installed program
 set "PYSRC=%~dp0..\..\plugin\TerrainToolStudio\Content\Python\terraintool.py"
+set "PYINIT=%~dp0..\..\plugin\TerrainToolStudio\Content\Python\init_unreal.py"
 echo.
 echo Engine  : %ENGINE%
-echo Project : %PROJDIR%
+if /I "%MODE%"=="engine" (echo Install : %ENGDEST%  ^(all projects^)) else (echo Project : %PROJDIR%)
 echo Log     : %LOG%
 echo.
 
@@ -78,9 +119,10 @@ rem fresh short-path copy, without any earlier build output
 if exist "%WORK%" rmdir /S /Q "%WORK%"
 mkdir "%WORK%\Plugin" >nul 2>&1
 robocopy "%SRC%." "%WORK%\Plugin" /E /XD Built Intermediate Binaries Saved /XF build_log.txt ttsn_settings.txt /NFL /NDL /NJH /NJS /NP >nul
-rem bundle the Python half (terraintool.py) so this one plugin is all a project needs
+rem bundle the Python half (terraintool.py, and init_unreal.py for the Tools menu) so this one plugin is all you need
 mkdir "%WORK%\Plugin\Content\Python" >nul 2>&1
 copy /Y "%PYSRC%" "%WORK%\Plugin\Content\Python\" >nul
+if exist "%PYINIT%" copy /Y "%PYINIT%" "%WORK%\Plugin\Content\Python\" >nul
 if not exist "%WORK%\Plugin\Content\Python\terraintool.py" (
   echo Could not find terraintool.py at %PYSRC%
   echo Keep the whole desktop folder together ^(plugin and plugin_native side by side^).
@@ -100,6 +142,15 @@ if not errorlevel 1 (
   %WAIT%
 )
 
+rem an earlier engine copy is moved out of the engine while building (two plugins with one name can clash),
+rem and put back if the build fails
+set "MOVED="
+if /I "%MODE%"=="engine" if exist "%ENGDEST%\TerrainToolStudioNative.uplugin" (
+  robocopy "%ENGDEST%" "%WORK%\Previous" /E /MOVE /NFL /NDL /NJH /NJS /NP >nul
+  if exist "%ENGDEST%" rmdir /S /Q "%ENGDEST%"
+  set "MOVED=1"
+)
+
 echo Building. This takes a few minutes and prints a lot. Please wait...
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& '%UAT%' BuildPlugin -Plugin='%WORK%\Plugin\TerrainToolStudioNative.uplugin' -Package='%WORK%\Built' -TargetPlatforms=Win64 2>&1 | Tee-Object -FilePath '%LOG%'; exit $LASTEXITCODE"
@@ -111,6 +162,7 @@ if not "%RESULT%"=="0" goto :failed
 if not exist "%WORK%\Built\Binaries" goto :failed
 
 echo BUILD SUCCEEDED.
+if /I "%MODE%"=="engine" goto :engine
 if "%PROJDIR%"=="" (
   echo The finished plugin is in:  %WORK%\Built
   echo Run this again with a project to install it, or copy the CONTENTS of that folder into
@@ -132,8 +184,45 @@ echo Open your project in Unreal. The Terrain Tool button is in the toolbar.
 %WAIT%
 exit /b 0
 
+:engine
+rem engine plugins are switched on in every project only when the .uplugin says so
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$f='%WORK%\Built\TerrainToolStudioNative.uplugin'; $j=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; $j | Add-Member -Force NoteProperty EnabledByDefault $true; $j | Add-Member -Force NoteProperty Installed $true; $j | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $f -Encoding UTF8"
+if exist "%ENGDEST%" rmdir /S /Q "%ENGDEST%"
+mkdir "%ENGDEST%" >nul 2>&1
+robocopy "%WORK%\Built" "%ENGDEST%" /E /XD Intermediate /NFL /NDL /NJH /NJS /NP >nul
+if not exist "%ENGDEST%\TerrainToolStudioNative.uplugin" (
+  echo Built, but copying into %ENGDEST% failed. Run this again as administrator,
+  echo or copy the CONTENTS of %WORK%\Built there yourself.
+  %WAIT%
+  exit /b 1
+)
+rem the Python-only plugin would add the same menu twice: this plugin already holds it
+for %%d in ("%ENGINE%\Engine\Plugins\Marketplace\TerrainToolStudio" "%ENGINE%\Engine\Plugins\TerrainToolStudio") do if exist "%%~d\TerrainToolStudio.uplugin" (
+  rmdir /S /Q "%%~d"
+  echo Removed the older Python-only plugin from %%~d ^(this one includes it^).
+)
+echo INSTALLED into %ENGDEST%
+echo Every project on this engine now has it. Open any project: the Terrain Tool button is in the
+echo main toolbar and the commands are under Tools ^> Terrain Tool Studio.
+echo.
+echo If a project has its own copy in YourProject\Plugins\TerrainToolStudioNative (or TerrainToolStudio),
+echo delete that copy: a project copy is used instead of the engine one.
+if not "%PROJECT%"=="" (
+  set "OLDP=%PROJECT%"
+  if not exist "!OLDP!\" for %%p in ("!OLDP!") do set "OLDP=%%~dpp"
+  if "!OLDP:~-1!"=="\" set "OLDP=!OLDP:~0,-1!"
+  if exist "!OLDP!\Plugins\TerrainToolStudioNative" echo   Found one in: !OLDP!\Plugins\TerrainToolStudioNative
+  if exist "!OLDP!\Plugins\TerrainToolStudio" echo   Found one in: !OLDP!\Plugins\TerrainToolStudio
+)
+%WAIT%
+exit /b 0
+
 :failed
 echo BUILD FAILED  (code %RESULT%).
+if "%MOVED%"=="1" (
+  robocopy "%WORK%\Previous" "%ENGDEST%" /E /NFL /NDL /NJH /NJS /NP >nul
+  echo The plugin that was installed before has been put back.
+)
 echo.
 echo The error lines were:
 powershell -NoProfile -Command "Get-Content -LiteralPath '%LOG%' | Select-String -Pattern 'error C','error LNK','error :','Error:','fatal error' | ForEach-Object { $_.Line }"

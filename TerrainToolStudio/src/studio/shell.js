@@ -22,7 +22,7 @@ const ICON={
   fhouse:'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',fvillage:'M2 12l5-4 5 4M3 11v8h8v-8M12 9l5-5 5 5M13 8v11h8V8',
   fbridge:'M2 9h20M4 9v11M20 9v11M4 17c3-9 13-9 16 0',ftrench:'M2 8h5v5h5V8h5v5h5M2 17h20',ffield:'M3 4h18v16H3zM3 11h10M13 4v16M13 14h8',
   fcity:'M3 21V9h6v12M9 21V3h7v18M16 21v-9h5v9M2 21h20M12 7h1M12 11h1M12 15h1',fforest:'M8 3l-5 8h3l-4 6h12l-4-6h3zM8 17v4M17 6l-3 5h2l-3 5h9l-3-5h2zM17 16v5',
-  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
+  fbase:'M3 20V8l9-4 9 4v12zM8 20v-7h8v7M3 8h18',fdetail:'M5 21V4h5M10 4v3M8 7h4M13 21v-3h8v3M13 18v-2h8v2M15 13h4l1 3h-6z',fsite:'M3 21h18M5 21V11l5-3v13M10 21V6l9 4v11M13 13h3M13 16h3',fgarage:'M3 20V9l9-5 9 5v11M6 20v-8h12v8M6 15h12',fdam:'M2 20h20M5 20l3-14h8l3 14M8 6h8M3 11c2 1 3-1 5 0M3 15c2 1 3-1 5 0',fdamage:'M4 20V9l5-4 4 3M13 8l3-2 4 3v11M9 20v-5h3M15 12l-2 3 3 1-1 4M4 20h16',fmark:'M6 21V3M6 4h12l-3 4 3 4H6',fbound:'M4 7l8-4 9 6-4 11H6z',
   fbalance:'M12 4v17M7 21h10M4 7h16M4 7l-2 7h6zM20 7l-2 7h6z',flos:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9a3 3 0 100 6 3 3 0 000-6',
   plant:'M12 21v-9M12 12c-6 1-8-3-8-7 6 0 8 2 8 7zM12 14c5 1 8-2 8-6-6 0-8 2-8 6',unplant:'M5 19l9-14 6 5-6 9zM3 21h18M10 11l7 6',
   single:'M12 3l-6 9h4l-5 6h14l-5-6h4zM12 18v4',hedge:'M2 18c0-6 6-6 6-2 0-6 8-6 8 0 0-4 6-4 6 2z',
@@ -251,15 +251,18 @@ const sheet=make('div',{id:'sheet'});document.body.append(sheet);
 const popup=(title,rows)=>{const t=make('table',{},...rows.map(([a,b])=>make('tr',{},make('td',{textContent:a}),make('td',{textContent:b}))));
   sheet.textContent='';sheet.append(make('div',{},make('div',{className:'ptitle'},make('i'),make('span',{textContent:title})),t,make('div',{className:'row'},btn('Close',()=>sheet.classList.remove('on'),{className:'main'}))));sheet.classList.add('on')};
 sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('on')};
-const controls=()=>popup('Controls',[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo']]);
+const CONTROLS=[['Left click or drag','Use the tool in hand'],['Right click','Finish a line or area, or put the tool away'],['Alt+drag a border or line','Add a new point there and drag it'],['Right drag','Top view: pan. Perspective: rotate'],['Middle or Shift+right drag','Pan the perspective view'],['Mouse wheel','Zoom'],['Esc','Cancel, deselect or put the tool away'],['F','Look at the selected thing'],['Delete','Remove the selected thing'],['Q / E','Turn a building'],['[ and ] or Ctrl+wheel','Smaller or larger brush'],['Shift (held)','Reverse Raise, Lower and stamps'],['Shift+1 to Shift+7','Switch mode'],['Ctrl+S / Ctrl+Shift+S','Save / Save as'],['Ctrl+Z / Ctrl+Y','Undo / Redo'],['W / E / R','Gizmo: move, turn, scale the selected thing'],['Shift+click','Add to or take from the selection'],['Drag a box (select tool, top view)','Pick everything inside'],['Ctrl+A / Ctrl+D','Pick all of a kind / copy the selection'],['Alt (held)','No snapping while moving'],['Ctrl+H','History list'],['? or F1','This shortcuts sheet']];
+const controls=()=>popup('Controls',CONTROLS);
+const TOUR=[['#modes','Modes','The editor works in modes, like Unreal: World, Landscape, Textures, Build, Foliage, Planning and Export. Shift+1 to Shift+7 switch between them.'],['#modePanel','Tools','Each mode has its tools here. Pick one, then click or drag in the viewport.'],['#viewport','Viewport','Right-drag to look round, the wheel zooms. Top, Front, 3D and Split views are at the top; F11 makes it full screen.'],['#details','Details','Settings for the tool in hand, or for what you picked. The blue box at the top says what the tool does. Save settings you like as presets.'],['#outliner','Outliner','Everything on the map, by kind. Click a line to pick it.'],['#menubar','Menus and search','Ctrl+K searches every command and setting. ? shows all the shortcuts. Help has this tour again.']];
+
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
-  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
-  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys'),'',null,'','keyboard'],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+  menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 // the search box and preferences, at the right of the menu bar as in an engine editor
 const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
@@ -319,7 +322,7 @@ const GROUPS=[
   ['cities','Cities',o=>CITIES[o.preset].label],
   ['bases','Military bases',o=>(BASES[o.kind]||BASES[o.preset]||{label:'Base'}).label],
   ['paths','Roads, tracks and rivers',o=>isDug(o)?'Trench':PATHS[o.kind].label,o=>!o.city&&!o.base&&!o.forest],
-  ['walls','Walls and fences',o=>WALLS[o.kind].label,o=>!o.base],
+  ['walls','Walls and fences',o=>o.kind==='dam'&&o.style!==undefined&&typeof DAM_STYLES!=='undefined'?'Dam: '+DAM_STYLES[damStyle(o)].label.split(' (')[0]:WALLS[o.kind].label,o=>!o.base],
   ['bridges','Bridges',()=>'Bridge'],
   ['buildings','Buildings',o=>BUILD[o.type].label,o=>!o.city&&!o.base],
   ['fields','Farmland',o=>(FIELD_PRESETS[o.preset]||{label:'Farmland'}).label],
@@ -570,8 +573,8 @@ function draw3dLines(){
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
   const at=(q,lift=.8)=>{
-    const u=clamp(q[0]/m),v=clamp(q[1]/m),x=u-v3.x,y=surfaceY(getH(u*(N-1),v*(N-1)))+lift/mh*vs,z=v-v3.z;
-    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=2-(sp*y+cp*z1);
+    const u=clamp(q[0]/m),v=clamp(q[1]/m),x=u-v3.x,y=surfaceY(getH(u*(N-1),v*(N-1)))+lift/mh*vs-(v3.oy||0),z=v-v3.z;
+    const x1=cy*x-sy*z,z1=sy*x+cy*z,y2=cp*y-sp*z1,d=v3.ortho?2:2-(sp*y+cp*z1);
     if(d<.05)return null;
     return[(x1*2.6*v3.zoom/Math.max(aspect,1)/d+1)*W/2,(1-y2*2.6*v3.zoom*Math.min(aspect,1)/d)*Ht/2]};
   // long straight pieces are cut up so that a line lies over the hills and not through them
@@ -770,10 +773,14 @@ const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+
 const tagUndo=pushUndo;
 pushUndo=function(){tagUndo();const e=undoStack[undoStack.length-1],on=document.querySelector('[data-t].on');if(e&&!e.when){e.when=Date.now();e.what=on?on.textContent.trim():'Edit'}};
 function openHistory(){
-  const n=undoStack.length,items=undoStack.map((e,i)=>{const back=n-i;return[`${e.plants?'Foliage':(e.what||'Edit')}${e.when?'  ·  '+ago(e.when):''}  (go back ${back} step${back>1?'s':''})`,()=>busy(()=>{for(let k=0;k<back;k++)undo()})]}).reverse();
-  if(redoStack.length)items.unshift([`Redo all ${redoStack.length} undone step${redoStack.length>1?'s':''}`,()=>busy(()=>{while(redoStack.length)redo()})]);
-  listPopup('History: click a step to go back to before it',items,'No steps yet. Edit something and it appears here.');
+  // names come from src/history.js (the button or key used) when there, else the tool in hand
+  const name=e=>e.plants?'Foliage':(e.label||e.what||'Edit'),when=e=>e.when?'  ·  '+ago(e.when):e.time?'  ·  '+e.time:'';
+  const n=undoStack.length,items=undoStack.map((e,i)=>{const back=n-i;return[`${name(e)}${when(e)}  (go back ${back} step${back>1?'s':''})`,()=>busy(()=>{for(let k=0;k<back;k++)undo()})]}).reverse();
+  // undone steps sit above, the furthest at the top; clicking one redoes forward to it
+  redoStack.slice().reverse().forEach((e,i)=>items.unshift([`↷ ${name(e)}  (redo ${i+1} step${i?'s':''})`,()=>busy(()=>{for(let k=0;k<=i;k++)redo()})]));
+  listPopup('History: click a step to go back to before it, or ↷ to redo forward to it',items,'No steps yet. Edit something and it appears here.');
 }
+window.openHistory=openHistory;
 // a copy of the map is kept every few minutes, so a bad change or crash can be wound back further than the last autosave
 const plainAutosave=autosave;let lastKeep=0;
 const keeps=()=>{try{return JSON.parse(localStorage.getItem('studioKeeps-'+S.key)||'[]')}catch(e){return[]}};
@@ -1000,7 +1007,7 @@ const where=t=>{const pg=t.closest('.page');const cat=t.closest('details.cat');c
   if(pg){const k=ORDER.find(k=>pages[k]===pg);return MODES[k][0]+(c?' › '+c:'')}
   if(t.closest('#details'))return'Details'+(c?' › '+c:'');return''};
 Studio.decorate({'#newProj':'plus','#loadBtn':'open','#saveAs':'save','#rand':'dice','#scenGo':'wand','#yardAdd':'check','#fclearAll':'trash','#fue':'export','#fcsv':'list','#biomeGo':'paint','#biomeUndo':'undo','#biomeSave':'save','#biomeUpdate':'refresh','#biomeDelete':'trash','#biomeExport':'export','#biomeImport':'import','#addRule':'plus','#resetRules':'refresh','#brushReset':'refresh','#addType':'plus','#resetTypes':'refresh','#grow':'eye','#tidy':'hammer','#clearPlants':'trash','#layerDefaults':'wand','#layerNone':'clear','#t3d':'export','#csv':'list','#cmpSet':'keep','#cmpShow':'eye','#cmpForget':'trash','#ueHeight':'heightmap','#colorMap':'paint','#ueCopy':'file','#ovSave':'map','#exportGame':'heightmap','#png16':'heightmap','#export':'heightmap','#layerMap':'layers','#funity':'export','#fobj':'export','#fkit':'export','#uePack':'export','#raw':'heightmap'},modePanel);
-Studio.init({page:S.key,busy:$('busy'),
+Studio.init({page:S.key,busy:$('busy'),sheet:()=>[['Mouse and keys',CONTROLS]],
   title:()=>($('pname').value||'Untitled')+' · '+GAME,dirty:()=>unsaved,
   controls:()=>[modePanel,details],where,opens:p=>p===brushBox||p===plantBox,
   reveal:t=>{const pg=t.closest('.page');
@@ -1016,4 +1023,5 @@ Studio.init({page:S.key,busy:$('busy'),
     ...[...frame.querySelectorAll('button[data-t]')].filter((b,i,a)=>a.findIndex(x=>x.dataset.t===b.dataset.t)===i).map(b=>({id:'tool:'+b.dataset.t,label:TITLE[b.dataset.t]||b.textContent.trim(),group:'Tools · '+(MODES[toolMode(b.dataset.t)]||['Build'])[0],svg:svg(b.dataset.t),desc:hints[b.dataset.t]||'',run:()=>setTool(b.dataset.t)})),
     {id:'wizard',label:'Get it into '+GAME+' (guided export)',group:'Export',icon:'wand',run:exportWizard},
     {id:'problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}}]});
+setTimeout(()=>Studio.tour(TOUR,'terrain'),1500);
 })();

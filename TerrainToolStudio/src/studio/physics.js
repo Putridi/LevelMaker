@@ -24,7 +24,9 @@ function pieceR(p){if(p.rot){const R=p.rot,c=Math.cos(p.yaw||0),n=Math.sin(p.yaw
 const DENS={wall:1900,slab:2400,roof:520,col:2500,rubble:2200,rebar:7800,glass:2500,tool:2400,def:1500};
 const BREAK={wall:1.6,slab:2.2,col:3.6,roof:1.4,def:.9,rubble:3,tool:1e9};              // impact speed (m/s) a part survives
 const CAPF={col:14,wall:7,slab:3.2,roof:2,def:.8};                                         // strength per kg it can hold up
-const GROUND={id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
+// grip of each material against another (the geometric mean of the two): rubble and broken masonry bind, steel and glass slide
+const MU={wall:.74,slab:.7,col:.7,roof:.52,rubble:.85,rebar:.38,glass:.4,tool:.55,def:.6},muOf=b=>b.mu||(b.mu=b.brick?.8:MU[b.kind]||.65);
+const GROUND={mu:.8,id:-1,static:true,im:0,iw:[0,0,0,0,0,0,0,0,0],pos:[0,0,0],v:[0,0,0],w:[0,0,0],shape:'ground',asleep:false};
 
 // geometry helpers shared by the roof builder and the fracture code
 const clipPoly=(faces,n,d)=>{const out=[],cut=[],E=1e-7;
@@ -130,11 +132,11 @@ function create(pieces,opts){
   pcs.forEach((p,i)=>{if(roles[i]==='struct'||roles[i]==='loose')mk(i)});
   const mains=bodies.filter(b=>!b.tool);
   // 3. everything else (frames, trim, glass, stairs, balconies) rides on the nearest structural part
-  const CS=3,key=(x,y,z)=>(x+512)*1048576+(y+512)*1024+(z+512);
+  const CS=3,BIGC=24,key=(x,y,z)=>(x+512)*1048576+(y+512)*1024+(z+512);
   const grid=new Map(),cells=(a,f)=>{for(let x=Math.floor(a[0]/CS);x<=Math.floor(a[3]/CS);x++)for(let y=Math.floor(a[1]/CS);y<=Math.floor(a[4]/CS);y++)for(let z=Math.floor(a[2]/CS);z<=Math.floor(a[5]/CS);z++)f(key(x,y,z))};
   for(const b of mains){b.bb=aabb(b);if(b.kind==='rubble'||b.kind==='rebar')continue;cells(b.bb,k=>{let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(b)})}
   const gap=(bb,p)=>Math.hypot(Math.max(bb[0]-p[0],0,p[0]-bb[3]),Math.max(bb[1]-p[1],0,p[1]-bb[4]),Math.max(bb[2]-p[2],0,p[2]-bb[5]));
-  pcs.forEach((p,i)=>{if(roles[i]!=='detail')return;const c=[p.x,p.y,p.z+p.height/2];let best=null,bd=1.0;
+  pcs.forEach((p,i)=>{if(roles[i]!=='detail')return;const c=[p.x,p.y,p.z+p.height/2];let best=null,bd=p.z>.3?3:1.0;   // raised details (parapet caps, roof ornaments) ride on the nearest part even if it is a step away, so they never hang in the air
     const k0=[Math.floor(c[0]/CS),Math.floor(c[1]/CS),Math.floor(c[2]/CS)];
     for(let x=k0[0]-1;x<=k0[0]+1;x++)for(let y=k0[1]-1;y<=k0[1]+1;y++)for(let z=k0[2]-1;z<=k0[2]+1;z++){const l=grid.get(key(x,y,z));if(!l)continue;for(const b of l){const d=gap(b.bb,c);if(d<bd||(d===bd&&best&&b.m>best.m)){bd=d;best=b}}}
     if(best){const Rp=pieceR(p),Rr=mm([best.R[0],best.R[3],best.R[6],best.R[1],best.R[4],best.R[7],best.R[2],best.R[5],best.R[8]],Rp),cr=mtv(best.R,sub([p.x,p.y,p.z],best.pos));best.kids.push({pi:i,Rr,cr});byPiece[i]=best}
@@ -182,8 +184,11 @@ function create(pieces,opts){
   updateCarry();
   {// anything that is already unsupported when the physics starts (a building you cut in half, say) stays up until it is damaged
     const rt=struct.filter(b=>b.bb[2]<.2),seen0=new Set(rt),q0=[...rt];while(q0.length){const x=q0.pop();for(const n of x.nb)if(!seen0.has(n)){seen0.add(n);q0.push(n)}}
-    for(const b of struct)if(!seen0.has(b))b.gf=true;
-    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false&&!b.held)b.gf=true;updateCarry()}
+    for(const b of struct)if(!seen0.has(b)){b.gf=true;b.gfr=true}
+    const r=updateCarry();for(const b of r.hor)if(!r.sup.has(b))b.gf=true;for(const b of struct)if(b.static&&b.carry===false&&!b.held)b.gf=true;updateCarry()
+    // what an unwelded part leaned on at the start: once that is gone it falls too (a parapet cap, a roof detail)
+    for(const b of struct)b.nb0=b.nb.length;
+    for(const b of struct)if(!b.nb.length)b.touch0=struct.some(a=>a!==b&&Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25)}
   // a part of the building that sticks out too far past anything holding it up breaks off where the reach is longest
   const REACH=2.6;
   const overhangs=()=>{const st=struct.filter(b=>b.static&&!b.tool&&!b.gf&&!b.oh&&!b.decor&&!b.rf&&b.bb[2]>=.5),base=struct.filter(b=>b.static&&!b.decor),F=new Set();
@@ -277,32 +282,34 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   const wakeNear=b=>{for(const c of bodies)if(c!==b&&c.asleep&&!c.static&&c.bb&&Math.abs(c.pos[0]-b.pos[0])<3&&Math.abs(c.pos[1]-b.pos[1])<3&&Math.abs(c.pos[2]-b.pos[2])<3){c.asleep=false;c.sleep=0}
     for(const c of bodies)if(c.sub&&c.asleep&&len(sub(c.pos,b.pos))<c.rad+3){c.asleep=false;c.sleep=0}};
   const settleStress=()=>{sim.dirty=false;
+    // a part that hung on its neighbours from the start (an eave, a cut-off floor) stops being special once one of them has gone
+    for(const b of struct)if(b.gf&&!b.gfr&&b.static&&b.nb.length<b.nb0)b.gf=false;
     // cut off from the ground?
-    const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gf));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
+    const roots=struct.filter(b=>b.static&&(b.bb[2]<.2||b.gfr));for(const b of struct)b.seen=false;const q=[];for(const b of roots){b.seen=true;q.push(b)}
     while(q.length){const x=q.pop();for(const n of x.nb)if(n.static&&!n.seen){n.seen=true;q.push(n)}}
     const fall=struct.filter(b=>b.static&&!b.seen&&!b.pend);const why=sim.why;if(why)for(const b of fall)why.set(b,'cut off');
     // storeys that can no longer carry what is above
     const {hor,sup}=updateCarry();const list=comps(),fail=[],crush=[];
     for(const mem of list){const ts=stressOf(mem);for(const t of ts){if(t.load>0&&t.ratio<1){for(const b of mem)if(b.static&&!b.pend){if(b.tier===t.tier)crush.push(b);else if(b.tier>t.tier)fail.push(b);if(why)why.set(b,'storey '+t.tier+' overloaded')}break}}}
     // floors and roofs need something under them: a wall or column below, or a neighbouring plate that does (cantilever of two parts)
-    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);if(hang.length)fail.push(...hang);if(why)for(const b of hang)why.set(b,'floor unsupported');
+    const hang=hor.filter(b=>!sup.has(b)&&!b.pend);for(const b of hang)fail.push(b);if(why)for(const b of hang)why.set(b,'floor unsupported');
     for(const b of overhangs())if(!b.pend){fail.push(b);if(why)why.set(b,'overhang')}
     // a wall or column whose support is gone and that nothing beside it holds up comes down
     for(const b of struct)if(b.static&&!b.pend&&!b.gone&&!b.tool&&!b.decor&&!b.gf&&b.carry===false&&!b.held&&(b.kind==='wall'||b.kind==='col')){fail.push(b);if(why)why.set(b,'wall without support')}
     // loose parts that were never welded to anything (chimneys, roof sections, balcony details) hang on whatever touches them
     for(const b of struct){if(!b.static||b.pend||b.nb.length||b.tool||b.gone)continue;
       // on the ground, or hanging there since the start and never hit: it stays (a blast elsewhere must not drop it)
-      if(b.bb[2]<.3||(b.gf&&!(b.dmg>0)))continue;let ok=false;
-      for(const a of struct){if(a===b||!a.static||a.pend||a.gone)continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
+      if(b.bb[2]<.3||(b.gf&&!b.touch0&&!(b.dmg>0)))continue;let ok=false;
+      for(const a of struct){if(a===b||!a.static||a.pend||a.gone||(!a.nb.length&&a.bb[2]>=.3))continue;if(Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25){ok=true;break}}
       if(!ok){fail.push(b);if(why)why.set(b,'loose')}}
     const solid=[...new Set([...fall,...fail])],cr=[...new Set(crush)].filter(b=>!solid.includes(b));if(!solid.length&&!cr.length){if(sim.tint)sim.stress();return}
     const t0=sim.t+(fail.length||cr.length?.35+Math.random()*.25:.05);for(const b of solid)b.pend=true;for(const b of cr)b.pend=true;
     if(solid.length<=8)sim.pend.push({t:t0,solid});
     else{// a collapse spreads: it starts where the damage is, runs outwards across each floor, and the floors above follow a moment after the ones below
-      const hp=sim.hitPt||solid.reduce((s,b)=>add(s,mul(b.pos,1/solid.length)),[0,0,0]),ds=solid.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1])),dm=Math.max(...ds,1),t1=Math.min(...solid.map(b=>b.tier||0)),bins=new Map();
+      const hp=sim.hitPt||solid.reduce((s,b)=>add(s,mul(b.pos,1/solid.length)),[0,0,0]),ds=solid.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1])),dm=ds.reduce((m,v)=>v>m?v:m,1),t1=solid.reduce((m,b)=>Math.min(m,b.tier||0),Infinity),bins=new Map();
       solid.forEach((b,i)=>{const dl=((b.tier||0)-t1)*.2+ds[i]/dm*(o.spread==null?.9:o.spread)+Math.random()*.08,k=Math.min(8,Math.round(dl/.2));let l=bins.get(k);if(!l)bins.set(k,l=[]);l.push(b)});
       for(const [k,l] of bins)sim.pend.push({t:t0+k*.2,solid:l})}
-    if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=Math.max(...ds,1);
+    if(cr.length){const hp=sim.hitPt||cr.reduce((s,b)=>add(s,mul(b.pos,1/cr.length)),[0,0,0]);let dm=1;const ds=cr.map(b=>Math.hypot(b.pos[0]-hp[0],b.pos[1]-hp[1]));dm=ds.reduce((m,v)=>v>m?v:m,1);
       cr.forEach((b,i)=>sim.pend.push({t:t0+.1+ds[i]/dm*1.5+Math.random()*.25,bodies:[b]}))}
     sim.log.push(cr.length||fail.length?'A storey or floor is failing':'Parts cut off from the ground are falling')};
   sim.free=free;sim.supportInfo=()=>{const r=updateCarry();return{hor:r.hor.length,unsup:r.hor.filter(b=>!r.sup.has(b)),sup:r.sup}};
@@ -327,6 +334,23 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       for(const k of m.kids){const wp=add(m.pos,mv(m.R,k.cr));C.kids.push({pi:k.pi,Rr:mm(m.R,k.Rr),cr:sub(wp,C.pos),own:e});byPiece[k.pi]=C}}
     let j=0;for(let i=0;i<bodies.length;i++)if(!S.has(bodies[i]))bodies[j++]=bodies[i];bodies.length=j;
     buildComp(C);bodies.push(C);sync(C);sim.dirty=true;sim.chunks=(sim.chunks||0)+1;return C};
+  // 6c. a floor that loses its support on one side swings down from the side that still holds, hinged along the top of the wall
+  //     there, as floors do in a real partial collapse. The hinge lets go once the floor hangs steeply, after a few seconds, when
+  //     that wall goes, or when the weight on it is more than the reinforcement could hold (it tears off)
+  sim.hinges=[];
+  const hingeUp=X=>{if(!X||X.gone||X.static||sim.hinges.length>24)return null;
+    const slabs=X.mem?X.mem.map(e=>e.b).filter(b=>b.kind==='slab'||b.kind==='roof'):X.kind==='slab'||X.kind==='roof'?[X]:[];if(!slabs.length)return null;
+    const pts=[],sup=new Set();
+    for(const a of X.weld?[...X.weld]:struct){if(!a.static||a.gone||a.pend||a.tool||a.decor||(a.kind!=='wall'&&a.kind!=='col'))continue;const ab=a.bb;
+      for(const sl of slabs){const sb=sl.bb;if(Math.abs(ab[5]-sb[2])>.45)continue;const x0=Math.max(ab[0],sb[0]),x1=Math.min(ab[3],sb[3]),y0=Math.max(ab[1],sb[1]),y1=Math.min(ab[4],sb[4]);if(x1<x0-.15||y1<y0-.15)continue;
+        const z=ab[5];if(x1-x0>=y1-y0){const y=(y0+y1)/2;pts.push([x0,y,z],[x1,y,z])}else{const x=(x0+x1)/2;pts.push([x,y0,z],[x,y1,z])}sup.add(a)}}
+    if(pts.length<2)return null;let p1=pts[0],p2=pts[1],dm=-1;for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const d=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]);if(d>dm){dm=d;p1=pts[i];p2=pts[j]}}
+    if(dm<1)return null;const ux=(p2[0]-p1[0])/dm,uy=(p2[1]-p1[1])/dm,off=p=>Math.abs((p[0]-p1[0])*uy-(p[1]-p1[1])*ux);
+    // held along one line only (one wall, or walls in a row): the floor swings about it. Held on two sides: it drops level instead
+    if(pts.some(p=>off(p)>.8)||off(X.pos)<.6)return null;
+    return addHinge(X,p1,p2,[...sup])};
+  const addHinge=(X,p1,p2,sup)=>{const H={X,wa:[p1.slice(),p2.slice()],la:[p1,p2].map(p=>mtv(X.R,sub(p,X.pos))),q0:X.q.slice(),sup:sup||[],t0:sim.t};sim.hinges.push(H);sim.nHinge=(sim.nHinge||0)+1;X.hinged=H;return H};
+  sim.addHinge=addHinge;
   // members of a chunk come loose (hard impact, blast, or the user removing one)
   function shed(C,es,crush){const set=new Set(es),out=[];if(!es.length)return out;
     for(const e of es){const m=e.b;m.R=mm(C.R,e.R);m.q=R2q(m.R);m.pos=add(C.pos,mv(C.R,e.cr));m.inC=null;m.pend=false;const r=sub(m.pos,C.pos),v=add(C.v,cross(C.w,r));
@@ -376,18 +400,62 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
   const fm=()=>.4+1.2*(1-o.frac);sim.setFrac=v=>{o.frac=v};
   // 8. tools on the building
   sim.smokeOn=false;sim.setSmoke=v=>{sim.smokeOn=!!v};
-  const plume=(x,y,z,k)=>{if(!sim.smokeOn||sim.dust.length>46)return;for(let i=0;i<k;i++){const ox=(Math.random()-.5)*2.4,oy=(Math.random()-.5)*2.4;sim.dust.push({x:x+ox,y:y+oy,z:Math.max(0,z),r:1+Math.random()*.8,t:0,life:7+Math.random()*4,c:[58,56,54],rise:.7+Math.random()*.5,smoke:true,a:.34});if(Math.random()<.45)sim.dust.push({x:x+ox*.6,y:y+oy*.6,z:Math.max(0,z),r:.5+Math.random()*.4,t:0,life:4+Math.random()*3,c:[255,140,40],fire:true,a:.55})}};
-  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();plume(pt[0],pt[1],pt[2],R>2.5?3:1);sim.dust.push({x:pt[0],y:pt[1],z:pt[2],r:R*.9,t:0,life:2.6,c:[70,66,62]});sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+  // effects: flash, fire, smoke, dust and flying chips of material. The page draws them as soft particles (hidden behind walls,
+  // seen against the sky); they never touch the parts, so they cost next to nothing in the physics
+  // the effects draw from their own random numbers, so they never change how the parts themselves break and fall
+  let fseed=9871;const frand=()=>(fseed=fseed*16807%2147483647)/2147483647;
+  const rnd=(a,b)=>a+frand()*(b-a),room=n=>sim.dust.length+n<=sim.pmax;sim.pmax=340;   // most particles alive at once
+  const pfx=q=>{if(sim.dust.length>=sim.pmax)return null;q.t=0;q.vx=q.vx||0;q.vy=q.vy||0;q.vz=q.vz||0;q.sd=frand()*97;sim.dust.push(q);return q};
+  const rgbOf=b=>{const h=b&&rawColour[b.mp];if(typeof h!=='string'||h[0]!=='#'||h.length!==7)return[128,124,118];return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]};
+  // a ring of dust rolling out along the ground (a charge near the ground, a floor landing)
+  const dustRing=(x,y,z,n,sp,r,col)=>{for(let i=0;i<n;i++){const a=i/n*6.283+frand()*.5,v=sp*rnd(.6,1.1);
+    pfx({k:'dust',x:x+Math.cos(a)*r*.4,y:y+Math.sin(a)*r*.4,z:Math.max(.2,z),vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:rnd(.1,.6),drag:1.6,buoy:.12,r:r*.5,r1:r*rnd(1.3,1.9),life:rnd(2.4,4),c:col||[172,163,148],a:.5})}};
+  // small bits of the material flung out: they fly, bounce once or twice and lie still until they fade
+  const chips=(x,y,z,n,sp,cols,up)=>{n=Math.min(n,150-(sim.nChip||0));sim.nChip=(sim.nChip||0)+Math.max(0,n);for(let i=0;i<n;i++){const a=frand()*6.283,e=Math.min(1,rnd(-.15,1)*(up??1)),ce=Math.sqrt(1-e*e),v=sp*rnd(.35,1),c=cols&&cols.length?cols[(frand()*cols.length)|0]:[120,116,110],d=rnd(.55,.9);
+    pfx({k:'chip',x,y,z,vx:Math.cos(a)*ce*v,vy:Math.sin(a)*ce*v,vz:e*v,g:1,drag:.15,r:rnd(.04,.11),life:rnd(2.5,4.5),c:[c[0]*d,c[1]*d,c[2]*d],a:1})}};
+  // smoke and flames that go on rising after a big hit (only with Smoke and fire on)
+  const plume=(x,y,z,k)=>{if(!sim.smokeOn)return;for(let i=0;i<k&&room(2);i++){const ox=rnd(-1.2,1.2),oy=rnd(-1.2,1.2);
+    pfx({k:'smoke',x:x+ox,y:y+oy,z:Math.max(0,z),vz:rnd(.7,1.2),buoy:.1,drag:.4,wind:.5,r:rnd(1,1.8),r1:rnd(3.5,5.5),life:rnd(7,11),c:[58,56,54],c1:[112,108,102],a:.42});
+    if(frand()<.45)pfx({k:'fire',x:x+ox*.6,y:y+oy*.6,z:Math.max(0,z)+.3,vz:.5,buoy:.3,drag:2,r:rnd(.5,.9),r1:rnd(.3,.5),life:rnd(2,4),c:[255,196,96],c1:[226,86,22],a:.75,flick:1})}};
+  // a charge going off: a white flash, a fireball that boils out and up, dark smoke that rises out of it, dust rolling out
+  // along the ground, sparks, and chips of the walls it hit
+  const blastFx=(pt,power,R,cols)=>{const sc=Math.min(1.7,.3+power/75),fr=Math.max(.45,R*.3*sc),x=pt[0],y=pt[1],z=pt[2],long=sim.smokeOn;
+    pfx({k:'flash',x,y,z,r:fr*.7,r1:fr*1.5,life:.14,c:[255,250,228],a:1});
+    for(let i=0,n=Math.round(5+7*sc);i<n;i++){const a=frand()*6.283,e=rnd(-.2,1),ce=Math.sqrt(1-e*e),v=fr*rnd(2,4.5);
+      pfx({k:'fire',x,y,z,vx:Math.cos(a)*ce*v,vy:Math.sin(a)*ce*v,vz:e*v,drag:6,buoy:2.5,r:fr*rnd(.3,.45),r1:fr*rnd(.7,1),life:rnd(.35,.8),c:[255,222,128],c1:[176,52,14],a:.92})}
+    for(let i=0,n=Math.round(5+6*sc);i<n;i++){const a=frand()*6.283,v=fr*rnd(.3,1.2);
+      pfx({k:'smoke',x:x+Math.cos(a)*fr*.3,y:y+Math.sin(a)*fr*.3,z:z+rnd(0,fr*.5),vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:rnd(1,2.6),drag:1.2,buoy:.35,wind:.6,r:fr*rnd(.35,.55),r1:fr*rnd(1.4,2.2)*(long?1.4:1),life:long?rnd(7,11):rnd(3,5),dl:rnd(.12,.35),c:[44,41,39],c1:[104,99,93],a:.7})}
+    if(z<R*.7)dustRing(x,y,0,Math.round(6+6*sc),fr*2.6,fr*.9);
+    chips(x,y,z,Math.round(16+26*sc),8+14*sc,cols,1);
+    for(let i=0,n=Math.round(6+8*sc);i<n;i++){const a=frand()*6.283,e=rnd(0,1),ce=Math.sqrt(1-e*e),v=rnd(6,16)*sc;pfx({k:'spark',x,y,z,vx:Math.cos(a)*ce*v,vy:Math.sin(a)*ce*v,vz:e*v,g:.5,drag:1.4,r:rnd(.05,.09),life:rnd(.25,.6),c:[255,196,90],a:1})}};
+  sim.blastFx=blastFx;
+  const jets=(b,k=1)=>{const bb=b.bb,z=Math.max(.3,bb[2]+.25),n=Math.round(8*k);for(let i=0;i<n;i++){const sd=i%4,t=frand(),x=sd===0?bb[0]:sd===1?bb[3]:bb[0]+(bb[3]-bb[0])*t,y=sd===2?bb[1]:sd===3?bb[4]:bb[1]+(bb[4]-bb[1])*t,nx=sd===0?-1:sd===1?1:0,ny=sd===2?-1:sd===3?1:0,v=rnd(4,8);
+    pfx({k:'dust',x,y,z,vx:nx*v+rnd(-1,1),vy:ny*v+rnd(-1,1),vz:rnd(-.2,.4),drag:1.8,buoy:.15,r:.5*k,r1:rnd(1.8,2.8)*k,life:rnd(2.2,3.4)*Math.sqrt(k),c:[184,178,168],a:.5})}};
+  // does the line from the blast to a part pass through a solid part on the way? Each wall or floor in between takes most of the
+  // push (the blast still wraps round a little), so a room behind a wall survives a charge on the far side of it; a wall the
+  // blast has already broken lets it through
+  // only a crossing through a part's thin side counts (through a wall or a floor, not along it), so a charge still breaks the wall it is on
+  const segBox=(p0,p1,B)=>{if(!B.axs)return false;let t0=0,t1=1,ent=-1;for(let k=0;k<3;k++){const a=B.axs[k],o=(p0[0]-B.pos[0])*a[0]+(p0[1]-B.pos[1])*a[1]+(p0[2]-B.pos[2])*a[2],
+      d=(p1[0]-p0[0])*a[0]+(p1[1]-p0[1])*a[1]+(p1[2]-p0[2])*a[2],h=B.h[k];if(Math.abs(d)<1e-9){if(o<-h||o>h)return false;continue}
+      let u=(-h-o)/d,v=(h-o)/d;if(u>v){const w=u;u=v;v=w}if(u>t0){t0=u;ent=k}if(v<t1)t1=v;if(t0>t1)return false}
+    return t1-t0>1e-3&&ent>=0&&B.h[ent]<=Math.min(B.h[0],B.h[1],B.h[2])+1e-6};
+  const inside=(q,B)=>B.axs&&[0,1,2].every(k=>{const a=B.axs[k];return Math.abs((q[0]-B.pos[0])*a[0]+(q[1]-B.pos[1])*a[1]+(q[2]-B.pos[2])*a[2])<=B.h[k]+.15});
+  const shielding=(pt,R)=>{const near=bodies.filter(B=>B.static&&!B.tool&&!B.decor&&!B.gone&&!B.sub&&B.axs&&(B.kind==='wall'||B.kind==='slab'||B.kind==='col'||B.kind==='roof')&&len(sub(B.pos,pt))<R+B.rad&&!inside(pt,B));
+    return b=>{let f=1;for(const B of near){if(B===b||!B.static||B.gone||!segBox(pt,b.pos,B))continue;f*=B.kind==='roof'?.6:.3;if(f<=.15)return .15}return f}};
+  sim.explode=(pt,power,R)=>{sim.hitPt=pt.slice();plume(pt[0],pt[1],pt[2],R>2.5?3:1);sim.fx.push({x:pt[0],y:pt[1],z:pt[2],r:R,t:0});let n=0;
+    {const cols=[];for(const b of bodies){if(cols.length>=6)break;if(!b.gone&&!b.tool&&b.kids.length&&len(sub(b.pos,pt))<R*.7)cols.push(rgbOf(b))}blastFx(pt,power,R,cols)}
+    const shield=shielding(pt,R);
     const blast=b=>{if(b.tool&&!b.keep)return;
       if(b.sub){const near=b.mem.filter(e=>len(sub(add(b.pos,mv(b.R,e.cr)),pt))<R*.9);if(near.length){n+=near.length;for(const x of shed(b,near,true))blast(x)}return}
-      const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R);
+      const d=len(sub(b.pos,pt))-Math.min(b.h[0],b.h[1],b.h[2])*.5;if(d>=R)return;const f=Math.max(0,1-Math.max(d,0)/R)*shield(b);
       const dir=(()=>{const v=sub(b.pos,pt),l=len(v)||1;return[v[0]/l,v[1]/l,v[2]/l+.25]})();
       // the blast tears a part loose when it is bigger than what the part can take
       const load=power*Math.pow(f,1.2)*220*Math.sqrt(900/Math.min(4000,Math.max(300,b.m)));const tough=b.brk*.9;
       if(b.static){dmgIn(b,load*2.9);shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x);const J=Math.min(5*o.vscale,power*f*f*1800/Math.max(300,x.m))*(parts.length?.5+Math.random()*.7:1);x.v=mul(dir,J);x.w=[(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3,(Math.random()-.5)*J*.3]}if(!parts.length&&b.m>150&&load>tough*2.2*fm())frag(b,Math.min(4,1+Math.floor(load/tough/1.6)),pt);n++}
         else if(b.wall&&o.brick&&!o.studs&&b.dmg>=b.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies){for(const nb of brickify(b))blast(nb)}}
       else{const J=Math.min(7*o.vscale,power*f*f*1800/Math.max(300,b.m));b.v=add(b.v,mul(dir,J));b.asleep=false;b.sleep=0;n++}};
-    for(const b of bodies.slice())blast(b);
+    // nearest first, so a wall the blast has already broken no longer shields what is behind it
+    const order=bodies.slice().sort((x,y)=>len(sub(x.pos,pt))-len(sub(y.pos,pt)));for(const b of order)blast(b);
     sim.dirty=true;return n};
   // one click: the load-bearing walls on one side of the ground floor let go, and the storeys above follow
   sim.collapse=(dir)=>{const g=bodies.filter(b=>b.static&&!b.tool&&!b.decor&&b.bb[2]<.3&&(b.kind==='wall'||b.kind==='col'));if(!g.length)return 0;
@@ -395,7 +463,7 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     sim.hitPt=sorted[0].pos.slice();plume(sorted[0].pos[0],sorted[0].pos[1],0,3);sim.log.push('Ground-floor walls give way');let k=0;for(const b of sorted.slice(0,n)){const w=b;const wb=crumble(w);for(const x of wb.length?wb:[w]){free(x,[d[0]*.3,d[1]*.3,0]);k++}}sim.dirty=true;return k};
   // an earthquake cracks everything and shakes loose the weakest parts
   sim.quake=(power)=>{const s=Math.max(.1,Math.min(1,power/100));let n=0;for(const b of bodies.slice()){if(!b.static||b.tool||b.decor)continue;dmgIn(b,b.hpMax*(.4+Math.random()*1.3)*s*(1+Math.min(1.2,b.pos[2]/9)*.6));shade(b);if(wallBreak(b)){const parts=crumble(b);for(const x of parts.length?parts:[b]){free(x,[(Math.random()-.5)*.8,(Math.random()-.5)*.8,0])}n++}}
-    for(const b of bodies)if(!b.static&&!b.asleep===false&&!b.tool){b.asleep=false;b.sleep=0}sim.dust.push({x:0,y:0,z:0,r:8,t:0,life:3,c:[150,146,138]});sim.dirty=true;return n};
+    for(const b of bodies)if(!b.static&&!b.asleep===false&&!b.tool){b.asleep=false;b.sleep=0}{let cx=0,cy=0,m=0;for(const b of bodies)if(!b.gone&&!b.tool&&b.pos[2]<3){cx+=b.pos[0];cy+=b.pos[1];m++}if(m){cx/=m;cy/=m;dustRing(cx,cy,.3,10,2.2,3.2,[150,146,138])}}sim.dirty=true;return n};
   sim.knock=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(b&&b.static&&!b.tool){free(b);sim.dirty=true;return true}return false};
   sim.remove=pi=>{let b=byPiece[pi];if(b&&b.sub){const e=b.mem.find(e=>e.b.kids.some(k=>k.pi===pi));if(!e)return false;b=shed(b,[e],false)[0]}if(!b||b.tool)return false;if(b.static)free(b);b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;for(const k of b.kids)sim.moved.add(k.pi);sim.dirty=true;return true};
   // fracture: shatter a part into irregular convex chunks (Voronoi cells, clustered round the hit)
@@ -410,7 +478,9 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     // where the hit was, in the solid's own frame (x, up, depth)
     const lp=pt?mtv(b.R,sub(pt,b.pos)):null,hit=lp?[lp[0],lp[2]+Hp/2,lp[1]]:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
     const hc=[0,1,2].map(i=>Math.max(mn[i],Math.min(mx[i],hit[i])));
-    const seeds=[hc.slice()];for(let i=1;i<N;i++){const t=Math.pow(Math.random(),1.5-fr*.5),r=[0,1,2].map(a=>mn[a]+Math.random()*(mx[a]-mn[a]));seeds.push([0,1,2].map(a=>hc[a]+(r[a]-hc[a])*t))}
+    // timber splits along the grain: the seeds are spread across the board and hardly along it, so the cells come out as long splinters
+    const ext=[0,1,2].map(a=>mx[a]-mn[a]),grain=timber(b)?ext.indexOf(Math.max(...ext)):-1;
+    const seeds=[hc.slice()];for(let i=1;i<N;i++){const t=Math.pow(Math.random(),1.5-fr*.5),r=[0,1,2].map(a=>mn[a]+Math.random()*(mx[a]-mn[a]));seeds.push([0,1,2].map(a=>hc[a]+(r[a]-hc[a])*t*(a===grain?.12:1)))}
     const cells=[];
     for(let i=0;i<N;i++){let f=faces0;const si=seeds[i];
       for(let j=0;j<N&&f.length;j++){if(j===i)continue;const sj=seeds[j],nn=sub(sj,si),l=len(nn);if(l<1e-4){f=[];break}f=clipPoly(f,mul(nn,1/l),(dot(sj,sj)-dot(si,si))/2/l)}
@@ -440,11 +510,13 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       best.kids.push({pi:k.pi,Rr:k.Rr,cr:sub(k.cr,best.cl)});byPiece[k.pi]=best}
     // a hit (pt) throws the pieces away from it; a part that breaks on landing just falls apart where it is
     const sp=pt?.5+fr*1.4:.15+fr*.35;
+    // a part that shatters throws out a puff of its own dust (pale for concrete and plaster, brown for timber)
+    if(room(30)&&V0>.3){const tm=grain>=0,rr=Math.min(3.5,.8+Math.cbrt(V0)*.9),z=Math.max(0,oldPos[2]);pfx({k:'dust',x:oldPos[0],y:oldPos[1],z,r:rr*.5,r1:rr*1.2,life:rnd(1.4,2.2),buoy:.2,drag:1,c:tm?[120,98,72]:[178,172,162],a:.45});chips(oldPos[0],oldPos[1],z,Math.min(10,3+Math.round(V0*2)),2+sp*2,[rgbOf(b)],.8)}
     for(const m of made){const out=sub(m.pos,pt||oldPos),l=len(out)||1,up=pt?out[2]/l+.2:0;m.v=add(m.v,mul([out[0]/l,out[1]/l,up],sp*(.3+Math.random()*.7)));m.w=add(m.w,[(Math.random()-.5)*sp,(Math.random()-.5)*sp,(Math.random()-.5)*sp]);m.static=false;m.asleep=false;m.sleep=0;m.rt=sim.t;
       refit(m);m.bb=aabb(m);sync(m)}
     sim.dirty=true;return made}
   // 9. the physics step
-  const OVL=new Map(),hash=new Map(),shash=new Map(),JPOOL=[],AP=[],fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);let contacts=[];
+  const wakes=(F,S)=>{if(!fast(F))return false;const v=F.v,sp=Math.abs(v[0])+Math.abs(v[1])+Math.abs(v[2])+len(F.w)*.5;return F.tool||F.m*sp>S.m*.35},OVL=new Map(),hash=new Map(),shash=new Map(),JPOOL=[],AP=[],fast=x=>!x.static&&!x.asleep&&(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2])>.6||len(x.w)>1);let contacts=[];
   const putS=b=>{b.bb=aabb(b);cells(b.bb,k=>{let l=shash.get(k);if(!l)shash.set(k,l=[]);l.push(b)})};
   for(const b of bodies)if(b.static)putS(b);
   const imv=b=>b.static||b.asleep?0:b.im;
@@ -481,11 +553,11 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     if(d>S.r)return null;let nl,dep,pl;
     if(d>1e-6){nl=mul(df,1/d);dep=S.r-d;pl=c}else{let k=0,m=1e9;for(let i=0;i<3;i++){const g=X.h[i]-Math.abs(l[i]);if(g<m){m=g;k=i}}nl=[0,0,0];nl[k]=l[k]<0?-1:1;dep=S.r+m;pl=l.slice();pl[k]=nl[k]*X.h[k]}
     return[{p:add(X.pos,mv(X.R,pl)),n:mv(X.R,nl),d:dep}]}   // normal from the box to the ball
-  let _st=0;const nearSubs=(C,bb)=>{const r=[],st=++_st;for(let x=Math.floor(bb[0]/2);x<=Math.floor(bb[3]/2);x++)for(let y=Math.floor(bb[1]/2);y<=Math.floor(bb[4]/2);y++)for(let z=Math.floor(bb[2]/2);z<=Math.floor(bb[5]/2);z++){const l=C.sg.get((x+512)*1048576+(y+512)*1024+(z+512));if(l)for(const i of l){const sv=C.sv[i];if(sv.st===st)continue;sv.st=st;const q=sv.bb;if(q[0]<=bb[3]&&q[3]>=bb[0]&&q[1]<=bb[4]&&q[4]>=bb[1]&&q[2]<=bb[5]&&q[5]>=bb[2])r.push(i)}}return r};
+  let _st=0;const _NS=[],nearSubs=(C,bb)=>{const r=_NS,st=++_st;r.length=0;for(let x=Math.floor(bb[0]/2);x<=Math.floor(bb[3]/2);x++)for(let y=Math.floor(bb[1]/2);y<=Math.floor(bb[4]/2);y++)for(let z=Math.floor(bb[2]/2);z<=Math.floor(bb[5]/2);z++){const l=C.sg.get((x+512)*1048576+(y+512)*1024+(z+512));if(l)for(const i of l){const sv=C.sv[i];if(sv.st===st)continue;sv.st=st;const q=sv.bb;if(q[0]<=bb[3]&&q[3]>=bb[0]&&q[1]<=bb[4]&&q[4]>=bb[1]&&q[2]<=bb[5]&&q[5]>=bb[2])r.push(i)}}return r};
   function narrow(A,B){if(A.sv||B.sv){const out=[],tst=(a,i,b,j)=>{const dx=a.pos[0]-b.pos[0],dy=a.pos[1]-b.pos[1],dz=a.pos[2]-b.pos[2],rr=a.rad+b.rad;if(dx*dx+dy*dy+dz*dz>rr*rr)return;const c=narrow1(a,b);if(c)for(const k of c){k.sa=A.sv?i:-1;k.sb=B.sv?j:-1;out.push(k)}};
     if(A.sv&&!B.sv){const bb=B.bb||aabb(B);for(const i of nearSubs(A,bb))tst(A.sv[i],i,B,-1)}
     else if(B.sv&&!A.sv){const bb=A.bb||aabb(A);for(const j of nearSubs(B,bb))tst(A,-1,B.sv[j],j)}
-    else for(let j=0;j<B.sv.length;j++){const b=B.sv[j];for(const i of nearSubs(A,b.bb))tst(A.sv[i],i,b,j)}
+    else{const ab=A.bb||aabb(A);for(let j=0;j<B.sv.length;j++){const b=B.sv[j],q=b.bb;if(q[0]>ab[3]||q[3]<ab[0]||q[1]>ab[4]||q[4]<ab[1]||q[2]>ab[5]||q[5]<ab[2])continue;for(const i of nearSubs(A,q))tst(A.sv[i],i,b,j)}}
     if(!out.length)return null;if(out.length>14){out.sort((x,y)=>y.d-x.d);out.length=14}return out}
     return narrow1(A,B)}
   // convex-hull SAT (face normals of both + box axes); contacts are the deepest vertices of each shape
@@ -522,32 +594,58 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const dyn=bodies.filter(b=>!b.static&&!b.gone);
     let na=0;for(const b of dyn)if(!b.asleep)na++;sim.nAwake=na;
     for(const b of dyn){if(b.asleep)continue;b.v[2]-=GRAV*dt;const dv=1-.08*dt,dw=1-.5*dt;b.v=mul(b.v,dv);b.w=mul(b.w,dw)}
-    for(const l of hash.values()){l.length=0;AP.push(l)}hash.clear();for(const b of dyn){b.bb=aabb(b);cells(b.bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=AP.pop()||[]);l.push(b)})}
+    for(const l of hash.values()){l.length=0;AP.push(l)}hash.clear();const big=[];
+    // a part that spans many cells (a fallen floor, a chunk of storey) stays out of the grid: walking its cells costs more than
+    // checking its box against the list of everything else
+    for(const b of dyn){const bb=b.bb=aabb(b);if((Math.floor(bb[3]/CS)-Math.floor(bb[0]/CS)+1)*(Math.floor(bb[4]/CS)-Math.floor(bb[1]/CS)+1)*(Math.floor(bb[5]/CS)-Math.floor(bb[2]/CS)+1)>BIGC){b.big=true;big.push(b);continue}
+      b.big=false;cells(bb,k=>{let l=hash.get(k);if(!l)hash.set(k,l=AP.pop()||[]);l.push(b)})}
+    // parts that were standing when the grid of standing parts was made and have since come loose are dropped from it now and then
+    {let ns=0;for(const b of bodies)if(b.static&&!b.gone)ns++;if(ns<(sim.nSt||0)*.9&&sim.t-(sim.shT||0)>.5){sim.shT=sim.t;shash.clear();for(const b of bodies)if(b.static&&!b.gone)putS(b);sim.nSt=ns}else if(!sim.nSt)sim.nSt=ns}
     const T1=performance.now();contacts=[];let stamp=sim.stamp||0;
-    for(const A of dyn){if(A.asleep&&!A.touched)continue;stamp++;const bb=A.bb;
-      for(let cx=Math.floor(bb[0]/CS);cx<=Math.floor(bb[3]/CS);cx++)for(let cy=Math.floor(bb[1]/CS);cy<=Math.floor(bb[4]/CS);cy++)for(let cz=Math.floor(bb[2]/CS);cz<=Math.floor(bb[5]/CS);cz++){const k=key(cx,cy,cz);
+    // test hook: list every pair the broad phase looks at, to check it against looking at every pair
+    const PV=sim.pairCheck?new Set():null,W0=PV?dyn.filter(b=>!b.asleep):null,S0=PV?bodies.filter(b=>!b.gone&&b.bb).map(b=>[b,b.static]):null;
+    const pair=(A,B)=>{
+      const bb=A.bb,bb2=B.bb;if(bb[0]>bb2[3]||bb2[0]>bb[3]||bb[1]>bb2[4]||bb2[1]>bb[4]||bb[2]>bb2[5]||bb2[2]>bb[5])return;
+      if(PV)PV.add(A.id<B.id?A.id*4194304+B.id:B.id*4194304+A.id);
+      if(A.asleep&&B.asleep)return;
+      if(A.small&&B.small||sim.lv>=2&&A.m<500&&B.m<500&&!A.sub&&!B.sub&&!A.tool&&!B.tool)return;
+      if(A.grp&&A.grp===B.grp&&sim.t-Math.max(A.t0,B.t0)<1.2)return;
+      if(A.sq===B&&sim.t-A.sqT<2||B.sq===A&&sim.t-B.sqT<2)return;
+      {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))return}
+      const cs=narrow(A,B);if(!cs)return;
+      if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&!wallBreak(B)&&B.wall&&o.brick&&!o.studs&&B.dmg>=B.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies)brickify(B);else if(!B.tool&&wallBreak(B)){const parts=crumble(B);if(parts.length){for(const x of parts){free(x);x.v=add(x.v,mul(A.v,.3+Math.random()*.3))}}else free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
+      if(A.asleep&&wakes(B,A)){A.asleep=false;A.sleep=0}if(B.asleep&&wakes(A,B)){B.asleep=false;B.sleep=0}
+      const wf=(A.weld&&A.weld.has(B))||(B.weld&&B.weld.has(A))||(A.fam&&A.fam===B.fam);
+      // parts that already overlapped when they came loose (a wall through a floor, two roof slopes at the ridge) are not
+      // shot apart: the overlap they start with is allowed and shrinks as they separate. An overlap made by moving into each
+      // other this step (at most the closing speed times the step) is pushed out as usual.
+      let dm=0;for(const c of cs)if(c.d>dm)dm=c.d;const pk=A.id<B.id?A.id*4194304+B.id:B.id*4194304+A.id;let ov=OVL.get(pk);
+      if(!ov||sim.t-ov.t>.12){const n=cs[0].n,vn=Math.abs((B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]);ov={al:dm>.03&&dm>vn*dt*1.6+.02?dm-.01:0,t:sim.t};OVL.set(pk,ov)}
+      else{ov.al=Math.min(ov.al,Math.max(0,dm-.01));ov.t=sim.t}
+      for(const c of cs){if(wf&&c.d>.3)continue;contacts.push({A,B,p:c.p,n:c.n,d:c.d,sa:c.sa,sb:c.sb,al:ov.al,pk})}}
+    // who is awake is fixed for the whole loop: a part woken by an earlier pair is still found by the awake parts that touch it
+    let statics=null;for(const b of dyn)b.aw=!b.asleep;
+    for(const A of dyn){if(!A.aw)continue;stamp++;const bb=A.bb;
+      if(!A.big){for(let cx=Math.floor(bb[0]/CS);cx<=Math.floor(bb[3]/CS);cx++)for(let cy=Math.floor(bb[1]/CS);cy<=Math.floor(bb[4]/CS);cy++)for(let cz=Math.floor(bb[2]/CS);cz<=Math.floor(bb[5]/CS);cz++){const k=key(cx,cy,cz);
         for(let pass=0;pass<2;pass++){const l=pass?shash.get(k):hash.get(k);if(!l)continue;
           for(let q=0;q<l.length;q++){const B=l[q];if(B===A||B.stp===stamp||B.gone)continue;if(pass&&!B.static)continue;B.stp=stamp;
-            if(!B.static&&!B.asleep&&B.id<A.id)continue;
-            const bb2=B.bb;if(bb[0]>bb2[3]||bb2[0]>bb[3]||bb[1]>bb2[4]||bb2[1]>bb[4]||bb[2]>bb2[5]||bb2[2]>bb[5])continue;
-            if(A.asleep&&B.asleep)continue;
-            if(A.small&&B.small||sim.lv>=2&&A.m<500&&B.m<500&&!A.sub&&!B.sub&&!A.tool&&!B.tool)continue;
-            if(A.grp&&A.grp===B.grp&&sim.t-Math.max(A.t0,B.t0)<1.2)continue;
-            {const dx=A.pos[0]-B.pos[0],dy=A.pos[1]-B.pos[1],dz=A.pos[2]-B.pos[2],ra=A.rad,rb=B.rad;if(dx*dx+dy*dy+dz*dz>(ra+rb)*(ra+rb))continue}
-            const cs=narrow(A,B);if(!cs)continue;
-            if(B.static&&!B.tool&&!A.tool||B.static&&A.tool){const cl=dot(A.v,cs[0].n);let est=Math.max(0,cl-1.1)*A.m;if(est>0){const hk=A.id+'>'+B.id;if(sim.t-(sim.hit[hk]||-9)<.5)est=0;else sim.hit[hk]=sim.t}if(!B.tool&&est>0)dmgIn(B,est*.9);if(!B.tool&&est>0)shade(B);if(!B.tool&&!wallBreak(B)&&B.wall&&o.brick&&!o.studs&&B.dmg>=B.hpMax*LAYER.plaster&&bodies.length+40<o.maxBodies)brickify(B);else if(!B.tool&&wallBreak(B)){const parts=crumble(B);if(parts.length){for(const x of parts){free(x);x.v=add(x.v,mul(A.v,.3+Math.random()*.3))}}else free(B);if(B.m>120&&est>B.brk*6*fm()&&bodies.length<o.maxBodies)frag(B,est>B.brk*14?3:2,null)}}
-            if(A.asleep&&fast(B)){A.asleep=false;A.sleep=0}if(B.asleep&&fast(A)){B.asleep=false;B.sleep=0}
-            const wf=(A.weld&&A.weld.has(B))||(B.weld&&B.weld.has(A))||(A.fam&&A.fam===B.fam);
-            // parts that already overlapped when they came loose (a wall through a floor, two roof slopes at the ridge) are not
-            // shot apart: the overlap they start with is allowed and shrinks as they separate. An overlap made by moving into each
-            // other this step (at most the closing speed times the step) is pushed out as usual.
-            let dm=0;for(const c of cs)if(c.d>dm)dm=c.d;const pk=A.id<B.id?A.id*4194304+B.id:B.id*4194304+A.id;let ov=OVL.get(pk);
-            if(!ov||sim.t-ov.t>.12){const n=cs[0].n,vn=Math.abs((B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]);ov={al:dm>.03&&dm>vn*dt*1.6+.02?dm-.01:0,t:sim.t};OVL.set(pk,ov)}
-            else{ov.al=Math.min(ov.al,Math.max(0,dm-.01));ov.t=sim.t}
-            for(const c of cs){if(wf&&c.d>.3)continue;contacts.push({A,B,p:c.p,n:c.n,d:c.d,sa:c.sa,sb:c.sb,al:ov.al,pk})}}}}}
+            if(!B.static&&B.aw&&B.id<A.id)continue;pair(A,B)}}}}
+      else{// a big part checks the standing parts and the resting ones itself; moving small parts find it in the big list
+        if(!statics)statics=bodies.filter(b=>b.static&&!b.gone&&b.bb);
+        for(const B of statics)if(B.static)pair(A,B);
+        for(const B of dyn)if(!B.aw&&!B.big&&!B.gone)pair(A,B)}
+      for(const B of big){if(B===A||B.gone||A.big&&B.aw&&B.id<A.id)continue;pair(A,B)}}
+    if(PV){let miss=0,tot=0;const inSh=new Set();for(const l of shash.values())for(const b of l)inSh.add(b);
+      for(const X of W0){if(X.gone)continue;const a=X.bb;for(const [Y,st] of S0){if(Y===X||Y.gone||st&&!inSh.has(Y)&&!X.big)continue;const c=Y.bb;if(a[0]>c[3]||c[0]>a[3]||a[1]>c[4]||c[1]>a[4]||a[2]>c[5]||c[2]>a[5])continue;tot++;if(!PV.has(X.id<Y.id?X.id*4194304+Y.id:Y.id*4194304+X.id))miss++}}
+      sim.pairCheck={tot,miss,big:big.length}}
     if(sim.t-(sim.ovlT||0)>1){sim.ovlT=sim.t;for(const [k,v] of OVL)if(sim.t-v.t>.5)OVL.delete(k)}
     sim.stamp=stamp;
     for(const A of dyn){if(A.asleep)continue;if(A.bb[2]<.2||A.shape==='ball')for(const c of groundContacts(A))contacts.push({A:GROUND,B:A,p:c.p,n:c.n,d:c.d,sb:c.sa})}
+    if(sim.hinges.length)sim.hinges=sim.hinges.filter(H=>{const X=H.X;if(X.gone||X.static||H.torn||sim.t-H.t0>4||H.sup.some(a=>!a.static||a.gone)){X.hinged=null;return false}
+      const dq=Math.min(1,Math.abs(X.q[0]*H.q0[0]+X.q[1]*H.q0[1]+X.q[2]*H.q0[2]+X.q[3]*H.q0[3]));if(2*Math.acos(dq)>1.05){X.hinged=null;return false}
+      X.asleep=false;X.sleep=0;for(let i=0;i<2;i++){const p=add(X.pos,mv(X.R,H.la[i]));contacts.push({A:GROUND,B:X,p,n:[0,0,1],d:0,jt:sub(p,H.wa[i]),H})}return true});
+    // what is touching something this step (only those may fall asleep: a part in free fall never does)
+    for(const c of contacts){if(c.A!==GROUND)c.A.tc=sim.t;c.B.tc=sim.t}
     // solve
     const T2=performance.now();
     const h=dt,fillDir=(c,k,dx,dy,dz,rax,ray,raz,rbx,rby,rbz)=>{const J=c.J,o=k*17,A=c.A,B=c.B,ia=c.ia,ib=c.ib2;J[o]=dx;J[o+1]=dy;J[o+2]=dz;
@@ -564,26 +662,36 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
       const J=c.J,vn=(B.v[0]-A.v[0])*n[0]+(B.v[1]-A.v[1])*n[1]+(B.v[2]-A.v[2])*n[2]+B.w[0]*J[6]+B.w[1]*J[7]+B.w[2]*J[8]-A.w[0]*J[3]-A.w[1]*J[4]-A.w[2]*J[5];
       // only a small push-out goes into the velocity (more makes parts jump off each other and off the ground); the rest of a
       // deep overlap is taken out by moving the parts apart after the solve, which adds no speed. Masonry barely bounces.
-      c.bias=Math.min(.5,.2*Math.max(0,c.d-(c.al||0)-.008)/h)+(vn<-3?Math.min(.5,-.05*vn):0);c.mu=.65}
+      c.bias=Math.min(.5,.2*Math.max(0,c.d-(c.al||0)-.008)/h)+(vn<-3?Math.min(.5,-.05*vn):0);c.mu=Math.sqrt(muOf(A)*muOf(B));
+      if(c.jt){const e=c.jt;c.bias=0;c.b3=[0,1,2].map(k=>{const o=k*17;return Math.max(-3,Math.min(3,-.3*(e[0]*J[o]+e[1]*J[o+1]+e[2]*J[o+2])/h))})}}
         const NIT=Math.max(2,(contacts.length>900?3:contacts.length>450?4:6)-(sim.lv||0));for(let it=0;it<NIT;it++)for(const c of contacts){const J=c.J,ia=c.ia,ib=c.ib2,av=c.A.v,aw=c.A.w,bv=c.B.v,bw=c.B.w;
       for(let k=0;k<3;k++){const o=k*17,dx=J[o],dy=J[o+1],dz=J[o+2];
         const vr=(bv[0]-av[0])*dx+(bv[1]-av[1])*dy+(bv[2]-av[2])*dz+bw[0]*J[o+6]+bw[1]*J[o+7]+bw[2]*J[o+8]-aw[0]*J[o+3]-aw[1]*J[o+4]-aw[2]*J[o+5];
-        let l;if(k===0){l=(-vr+c.bias)/J[15];const nl=Math.max(0,J[16]+l);l=nl-J[16];J[16]=nl}
+        let l;if(c.jt){l=(-vr+c.b3[k])/J[o+15];J[o+16]+=l}
+        else if(k===0){l=(-vr+c.bias)/J[15];const nl=Math.max(0,J[16]+l);l=nl-J[16];J[16]=nl}
         else{const mx=c.mu*J[16];l=-vr/J[o+15];const nt=Math.max(-mx,Math.min(mx,J[o+16]+l));l=nt-J[o+16];J[o+16]=nt}
         if(!l)continue;
         if(ia){const q=ia*l;av[0]-=q*dx;av[1]-=q*dy;av[2]-=q*dz;aw[0]-=J[o+9]*l;aw[1]-=J[o+10]*l;aw[2]-=J[o+11]*l}
         if(ib){const q=ib*l;bv[0]+=q*dx;bv[1]+=q*dy;bv[2]+=q*dz;bw[0]+=J[o+12]*l;bw[1]+=J[o+13]*l;bw[2]+=J[o+14]*l}}}
-    for(const c of contacts)c.ln=c.J[16];
+    for(const c of contacts){c.ln=c.J[16];if(c.jt){const J=c.J;c.ln=0;if(Math.hypot(J[16],J[33],J[50])>c.B.m*GRAV*h*2.5)c.H.torn=true}}
     const T3=performance.now();
     // impacts break things (static parts tear loose, loose chunks shatter)
     const impact=new Map();for(const c of contacts){for(const b of[c.A,c.B])if(b!==GROUND)impact.set(b,(impact.get(b)||0)+c.ln)}
     const touchedBy=new Map();for(const c of contacts){if(c.A!==GROUND&&c.B!==GROUND){touchedBy.set(c.A,c.B);touchedBy.set(c.B,c.A)}}
     {const sh=new Map();for(const c of contacts){if(c.A.sub&&c.sa>=0)(sh.get(c.A)||sh.set(c.A,new Map()).get(c.A)).set(c.sa,((sh.get(c.A).get(c.sa))||0)+c.ln);if(c.B.sub&&c.sb>=0)(sh.get(c.B)||sh.set(c.B,new Map()).get(c.B)).set(c.sb,((sh.get(c.B).get(c.sb))||0)+c.ln)}
      for(const [C,mp] of sh){if(sim.t-C.t0<.35)continue;let tot=0;for(const v of mp.values())tot+=v;if(C.mem.length>=8&&sim.t-C.t0>.8&&tot>C.m*9&&splitChunk(C,mp,tot>C.m*14&&C.mem.length>=24))continue;const bad=[];for(const [i,v] of mp){const e=C.mem[i];if(e&&v>e.b.m*4.5*CHUNK_TOUGH)bad.push([v/e.b.m,e])}if(bad.length>=3&&C.mem.length>=10&&sim.t-C.t0>.8&&splitChunk(C,mp,false))continue;if(bad.length){bad.sort((x,y)=>y[0]-x[0]);shed(C,bad.slice(0,3).map(x=>x[1]),true)}}}
-    for(const [b,imp] of impact){if(!b.static&&b.m>450&&imp>b.m*2.6&&sim.dust.length<36&&sim.t-(b.dustT||-9)>.45){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);sim.dust.push({x:b.pos[0],y:b.pos[1],z:Math.max(0,b.bb[2]),r:Math.min(5,1.5+b.m/6000),t:0,life:1.8,c:[175,170,160]})}
+    // crushing: a heavy part pressing down on a much lighter loose one (a storey settling on the rubble of the one below) breaks
+    // it up, and bits that are already small are squeezed out sideways instead of propping the storey up
+    {const crushed=new Set();for(const c of contacts){if(c.jt||c.A===GROUND)continue;let H=c.A,L=c.B;if(H.m<L.m){H=c.B;L=c.A}
+        if(L.static||L.tool||L.gone||crushed.has(L)||H.m<3000||H.m<L.m*6||c.n[2]*(H===c.B?1:-1)<.55||c.ln<L.m*GRAV*h*4)continue;crushed.add(L);
+        if(L.m>150||L.sv){if(!L.sv&&bodies.length<o.maxBodies)frag(L,2,null)}
+        else{L.sq=H;L.sqT=sim.t;const a=Math.random()*6.283,sp=.8+Math.random()*1.2;L.v=[Math.cos(a)*sp,Math.sin(a)*sp,Math.random()*.6];L.asleep=false;L.sleep=0;
+          if(room(20)&&frand()<.3)pfx({k:'dust',x:c.p[0],y:c.p[1],z:Math.max(.1,c.p[2]),vx:L.v[0],vy:L.v[1],r:.4,r1:rnd(1.2,2),life:rnd(1.4,2.2),buoy:.2,drag:1.5,c:[176,170,160],a:.45})}}
+      sim.nCrush=(sim.nCrush||0)+crushed.size}
+    for(const [b,imp] of impact){if(!b.static&&b.m>450&&imp>b.m*2.6&&room(30)&&sim.t-(b.dustT||-9)>.45){b.dustT=sim.t;if(b.m>1500)plume(b.pos[0],b.pos[1],Math.max(0,b.bb[2]),1);const rr=Math.min(5,1.5+b.m/6000),x=b.pos[0],y=b.pos[1],z=Math.max(0,b.bb[2]);pfx({k:'dust',x,y,z,r:rr*.45,r1:rr*1.25,life:rnd(1.8,2.8),buoy:.25,drag:1,c:[175,170,160],a:.45});if(z<.7&&room(12))dustRing(x,y,.3,5+Math.min(4,b.m/3000|0),1.5+Math.min(4,imp/b.m*.3),rr*.55);if(room(10))chips(x,y,z+.2,4+Math.min(8,b.m/1500|0),2.5+Math.min(5,imp/b.m*.4),[rgbOf(b)],.7);if(b.mem&&room(20))jets(b,1.6);else if((b.kind==='slab'||b.kind==='roof')&&z>1.2&&room(16))jets(b)}
       if(b.static){const o2=touchedBy.get(b);if(o2&&!o2.static&&o2.m>=b.m*.3)brk(b,imp*Math.min(1,o2.m/b.m*1.2+.2))}else if(imp>b.brk*5)brk(b,imp)}
     // split push-out: what the velocity bias does not cover is corrected in position, the lighter part moving more
-    {const PP=new Map();for(const c of contacts){const pen=c.d-(c.al||0)-.01-c.bias*h;if(pen<=.003)continue;const k=c.pk||(c.A===GROUND?-c.B.id-1:0);const e=PP.get(k);
+    {const PP=new Map();for(const c of contacts){if(c.jt)continue;const pen=c.d-(c.al||0)-.01-c.bias*h;if(pen<=.003)continue;const k=c.pk||(c.A===GROUND?-c.B.id-1:0);const e=PP.get(k);
         if(!e||pen>e.pen)PP.set(k||PP.size+1e12,{c,pen})}
       const mvb=new Map(),acc=(b,v)=>{let a=mvb.get(b);if(!a)mvb.set(b,a=[0,0,0]);a[0]+=v[0];a[1]+=v[1];a[2]+=v[2]};
       for(const {c,pen} of PP.values()){const A=c.A,B=c.B,ia=A===GROUND||A.static||A.asleep||A.gone?0:A.im,ib=B.static||B.asleep||B.gone?0:B.im,s=ia+ib;if(!s)continue;const k=Math.min(.05,pen*.35)/s,n=c.n;
@@ -592,10 +700,14 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
     const T4=performance.now();
     // move
     for(const b of dyn){if(b.asleep||b.static||b.gone)continue;
+      // rubble resting on something loses its energy quickly (it grinds and crumbles where it touches), so slow rocking and
+      // sliding die away instead of keeping the pile awake
+      if(!b.tool&&!b.hinged&&sim.t-(b.tc??-9)<.05){const v2=b.v[0]*b.v[0]+b.v[1]*b.v[1]+b.v[2]*b.v[2],w2=b.w[0]*b.w[0]+b.w[1]*b.w[1]+b.w[2]*b.w[2];
+        if(v2<2.25&&w2<4){const kv=1-2.2*dt,kw=1-4.5*dt;b.v[0]*=kv;b.v[1]*=kv;if(b.v[2]>0)b.v[2]*=kv;b.w[0]*=kw;b.w[1]*=kw;b.w[2]*=kw}}
       b.pos=add(b.pos,mul(b.v,dt));const w=b.w,q=b.q,dq=[-.5*(w[0]*q[1]+w[1]*q[2]+w[2]*q[3]),.5*(w[0]*q[0]+w[1]*q[3]-w[2]*q[2]),.5*(w[1]*q[0]+w[2]*q[1]-w[0]*q[3]),.5*(w[2]*q[0]+w[0]*q[2]-w[1]*q[1])];
       const nq=[q[0]+dq[0]*dt,q[1]+dq[1]*dt,q[2]+dq[2]*dt,q[3]+dq[3]*dt],l=Math.hypot(...nq)||1;b.q=nq.map(x=>x/l);b.R=q2R(b.q);setW(b);
       if(!Number.isFinite(b.pos[0]+b.pos[1]+b.pos[2])){b.gone=true;for(const k of b.kids)pcs[k.pi].hide=true;continue}
-      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){if(!topple(b)){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
+      const sp=len(b.v)+len(b.w)*(b.sub?1:Math.max(b.h[0],b.h[1],b.h[2])*.5);if(sp<(b.small?(sim.nAwake>350?1.8:.9):b.sub?.35:.7)*(1+(sim.lv||0)*.7)&&b.pos[2]<200&&(b.tool||sim.t-(b.tc??-9)<.15)){b.sleep+=dt;if(b.sleep>(b.small?.1:.25)/(1+(sim.lv||0)*.5)&&!b.tool){if(!topple(b)){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else if(b.sleep>2.5&&b.tool){b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}else b.sleep=0;
       sync(b)}
     // floaters: a part that came to rest in mid-air (what held it up fell away) is woken so it drops
     if(sim.t-(sim.swT||0)>.45){sim.swT=sim.t;const cand=[];
@@ -604,18 +716,21 @@ const f=Math.min(.55,b.dmg/b.hpMax*.55);if(Math.abs(f-(b.shd||0))<.04)return;b.s
         for(const c of bodies){if(c===b||c.gone||c.tool||!c.bb)continue;const q=c.bb;if(q[2]>b.bb[2]+.1||q[5]<lo||q[0]>x1||q[3]<x0||q[1]>y1||q[4]<y0)continue;sup=true;break}
         if(!sup){b.asleep=false;b.sleep=0}}}
     const T5=performance.now();const pf=sim.prof||(sim.prof={n:0,hash:0,narrow:0,solve:0,impact:0,move:0});pf.n++;pf.hash+=T1-T0;pf.narrow+=T2-T1;pf.solve+=T3-T2;pf.impact+=T4-T3;pf.move+=T5-T4;{const d=T5-T0;sim.ema=(sim.ema||d)*.92+d*.08;sim.lv=sim.ema>13?3:sim.ema>9?2:sim.ema>6?1:0;
-      if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
+      if(sim.lv>=2&&(pf.n%8===0)&&sim.nAwake>(sim.lv>=3?380:520)){const cand=dyn.filter(b=>!b.asleep&&!b.tool&&!b.sub&&!b.gone&&b.small&&sim.t-(b.tc??-9)<.15);cand.sort((x,y)=>(Math.abs(x.v[0])+Math.abs(x.v[1])+Math.abs(x.v[2]))-(Math.abs(y.v[0])+Math.abs(y.v[1])+Math.abs(y.v[2])));const ex=Math.min(cand.length,sim.nAwake-(sim.lv>=3?380:520));for(let i=0;i<ex;i++){const b=cand[i];b.asleep=true;b.v=[0,0,0];b.w=[0,0,0]}}}
     // tools (wrecking balls, dropped objects) vanish after a few seconds so they never end up in the export
     if(sim.toolLife>0)for(const b of bodies)if(b.tool&&!b.gone&&sim.t-b.born>sim.toolLife){b.gone=true;b.static=false;for(const k of b.kids){pcs[k.pi].hide=true;sim.moved.add(k.pi)}}
     for(const p of sim.pendulums){const b=p.b;p.life-=dt;if(p.life<=0||b.gone)continue;const d=sub(b.pos,p.anchor),l=len(d);if(l>p.L){const n=mul(d,1/l);b.pos=add(p.anchor,mul(n,p.L));const vn=dot(b.v,n);if(vn>0)b.v=sub(b.v,mul(n,vn))}b.asleep=false;b.sleep=0;sync(b)}
     sim.pendulums=sim.pendulums.filter(p=>p.life>0);
     for(const f of sim.fx)f.t+=dt;sim.fx=sim.fx.filter(f=>f.t<.5);
-    for(const d of sim.dust)d.t+=dt;if(sim.dust.length)sim.dust=sim.dust.filter(d=>d.t<d.life);
+    if(sim.dust.length){const L=sim.dust;let j=0;for(let i=0;i<L.length;i++){const q=L[i];q.t+=dt;if(q.t>=q.life)continue;L[j++]=q;
+      if(q.vx||q.vy||q.vz||q.g||q.buoy){const dr=q.drag?Math.exp(-q.drag*dt):1;q.vx=q.vx*dr+(q.wind||0)*(1-dr);q.vy*=dr;q.vz=q.vz*dr+((q.buoy||0)-(q.g||0)*GRAV)*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;
+        if(q.k==='chip'){if(q.z<q.r){q.z=q.r;if(q.vz<-1.2){q.vz=-q.vz*.3;q.vx*=.55;q.vy*=.55}else{q.vx=q.vy=q.vz=0;q.g=0;q.life=Math.min(q.life,q.t+1.2)}}}else if(q.z<.1){q.z=.1;if(q.vz<0)q.vz=0}}}
+      L.length=j;let nc=0;for(const q of L)if(q.k==='chip')nc++;sim.nChip=nc}
     // delayed storey collapses
     if(sim.pend.length){const keep=[];for(const e of sim.pend){if(sim.t>=e.t){if(e.solid){const live=e.solid.filter(b=>b.static&&!b.gone);
         for(const b of struct){if(!b.static||b.gone||b.pend||b.nb.length||b.tool||live.includes(b))continue;
           const m=live.find(a=>Math.min(a.bb[3],b.bb[3])-Math.max(a.bb[0],b.bb[0])>-.25&&Math.min(a.bb[4],b.bb[4])-Math.max(a.bb[1],b.bb[1])>-.25&&Math.min(a.bb[5],b.bb[5])-Math.max(a.bb[2],b.bb[2])>-.25);
-          if(m){b.nb.push(m);m.nb.push(b);live.push(b)}}const grp=++nid;for(const g of groupChunks(live)){if(g.length>1)chunkify(g,grp);else for(const b of g){const parts=crumble(b);for(const x of parts.length?parts:[b])free(x,[0,0,0])}}}for(const b of e.bodies||[])if(b.static){const parts=crumble(b);for(const x of parts.length?parts:[b])free(x,[(Math.random()-.5)*.4,(Math.random()-.5)*.4,0]);if(!parts.length&&b.m>500&&!b.tool)frag(b,2,null)}}else keep.push(e)}sim.pend=keep}
+          if(m){b.nb.push(m);m.nb.push(b);live.push(b)}}const grp=++nid;for(const g of groupChunks(live)){if(g.length>1)hingeUp(chunkify(g,grp));else for(const b of g){const parts=crumble(b);for(const x of parts.length?parts:[b])free(x,[0,0,0]);if(!parts.length)hingeUp(b)}}}for(const b of e.bodies||[])if(b.static){const parts=crumble(b);for(const x of parts.length?parts:[b])free(x,[(Math.random()-.5)*.4,(Math.random()-.5)*.4,0]);if(!parts.length&&b.m>500&&!b.tool)frag(b,2,null)}}else keep.push(e)}sim.pend=keep}
     if(sim.dirty&&(!sim.lastStress||sim.t-sim.lastStress>.25)){sim.lastStress=sim.t;settleStress()}
     // anything newly loose needs a place in the broad phase next step; static ones left the shash
   };

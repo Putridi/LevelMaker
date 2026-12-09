@@ -83,8 +83,12 @@ jobs:
           name: studio-${{ matrix.os }}
           path: out/*
 
+  # The release goes out even when the Mac build fails or never gets a machine (GitHub's Mac runners are sometimes
+  # too busy and the job is cancelled unstarted). Windows and Linux must have built. "Re-run failed jobs" on a run
+  # builds the Mac installer again and then runs this job again, which republishes the release with every file.
   release:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -97,6 +101,9 @@ jobs:
           TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'studio-latest' }}
         run: |
           ls -la files
+          ls files/*.exe >/dev/null 2>&1 || { echo "No Windows installer: not publishing"; exit 1; }
+          ls files/*.AppImage >/dev/null 2>&1 || { echo "No Linux installer: not publishing"; exit 1; }
+          ls files/*.dmg >/dev/null 2>&1 || echo "::warning::No Mac installer in this release (the Mac build failed or got no machine). Re-run failed jobs to add it."
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Terrain Tool Studio ${TAG#studio-v}" \
