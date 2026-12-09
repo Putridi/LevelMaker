@@ -60,8 +60,9 @@ const FLY=(()=>{
   const OB={R:1024,tex:null,arr:null,key:'',n:0,max:0};let obKey='';
   function objects(){
     const key=[featVersion,typeof plantVersion!=='undefined'?plantVersion:0,mapM(),N].join();if(key===OB.key&&OB.tex)return;OB.key=key;obKey=key;
-    const R=OB.R,m=mapM(),cell=m/R;if(!OB.arr)OB.arr=new Float32Array(R*R);const a=OB.arr;a.fill(0);let n=0,mx=0;
-    const put=(i,j,h)=>{const k=j*R+i;if(a[k]<h){if(!a[k])n++;a[k]=h;if(h>mx)mx=h}};
+    const R=OB.R,m=mapM(),cell=m/R;if(!OB.arr)OB.arr=new Float32Array(R*R*2);const a=OB.arr;a.fill(0);let n=0,mx=0;
+    // two numbers a texel: the top of what stands there and the underside of it (0 for a building, the crown's underside for a tree), both in metres above the ground
+    const put=(i,j,h,lo=0)=>{const k=(j*R+i)*2;if(a[k]<h){if(!a[k])n++;a[k]=h;a[k+1]=lo;if(h>mx)mx=h}else if(a[k]===h||lo<a[k+1])a[k+1]=Math.min(a[k+1],lo)};
     for(const p of pieces()){if(p.shape==='mesh')continue;const h0=(p.lift||0)+(p.height||0);if(!(h0>=2))continue;
       const round=p.shape==='cyl'||p.shape==='cone'||p.shape==='dome'||p.shape==='ball',h=h0*(p.shape==='cone'?.65:p.shape==='dome'||p.shape==='ball'?.8:1),
         hx=Math.max((p.len||1)/2,cell*.6),hy=Math.max((p.depth||1)/2,cell*.6),c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),r=Math.hypot(hx,hy);
@@ -71,11 +72,11 @@ const FLY=(()=>{
     try{const types=new Map(foliage.types.map(t=>[t.id,t]));
       for(const p of allPlants()){const t=types.get(p[2]);if(!t)continue;const sc=p[3]||1,h=t.height*sc;if(!(h>=3))continue;const rr=Math.max(cell*.7,t.width*sc/2),x=p[0]*m,y=p[1]*m,
         i0=Math.max(0,Math.floor((x-rr)/cell)),i1=Math.min(R-1,Math.floor((x+rr)/cell)),j0=Math.max(0,Math.floor((y-rr)/cell)),j1=Math.min(R-1,Math.floor((y+rr)/cell));
-        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-x,dy=(j+.5)*cell-y;if(dx*dx+dy*dy<=rr*rr)put(i,j,h*.9)}}}catch(e){}
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-x,dy=(j+.5)*cell-y;if(dx*dx+dy*dy<=rr*rr)put(i,j,h*.9,h*.3)}}}catch(e){}
     OB.n=n;OB.max=mx;
     if(!OB.tex)OB.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,OB.tex);
     for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,R,R,0,gl.RED,gl.FLOAT,a);gl.activeTexture(gl.TEXTURE0)}
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,R,R,0,gl.RG,gl.FLOAT,a);gl.activeTexture(gl.TEXTURE0)}
   let envKey='',envVal=null;
   function env(){
     if(!F.on)return null;

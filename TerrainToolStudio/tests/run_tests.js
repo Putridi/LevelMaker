@@ -525,6 +525,17 @@ const suites = {
     await p.waitForTimeout(1000); const on = await p.screenshot();
     await p.evaluate(() => FLY.setEnv({ recv: false })); await p.waitForTimeout(800); const off = await p.screenshot();
     ok('a house in the morning shade of its neighbour is darker when buildings receive shadows', Buffer.compare(on, off) !== 0);
+    // a tall block, houses and a row of trees in its afternoon shadow: they are darker with shadows from objects than without
+    await p.evaluate(() => { features = emptyFeatures(); const mk = (ty, u, v) => features.buildings.push(makeBuilding(ty, () => .5, u, v, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 }));
+      mk('highrise', .5, .5); mk('house', .5 + 22 / 2000, .5 - 9 / 2000); mk('house', .5 + 40 / 2000, .5 - 16 / 2000);
+      foliage.plants = []; const id = foliage.types.filter(q => q.height >= 6)[0].id; for (let i = 0; i < 6; i++) foliage.plants.push([.5 + (52 + i * 7) / 2000, .5 - (20 + i * 3) / 2000, id, 1, i * 40]);
+      featVersion++; plantsChanged(true); paintAll(); const F = FLY.state, m = mapM(); F.x = .52; F.z = .56; F.y = surfaceY(getH(.5 * (N - 1), .5 * (N - 1))) + 70 / m; F.yaw = .15; F.pitch = .55; FLY.apply(); FLY.setEnv({ tod: 15.3, fog: 0, recv: true, objShadows: true }); });
+    await p.waitForTimeout(1200); const t1 = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: false, objShadows: false })); await p.waitForTimeout(800); const t0 = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: true, objShadows: true })); await p.waitForTimeout(800);
+    const objs = await p.evaluate(() => FLY.objStats());
+    ok('the tall block, houses and trees all go into the shadow map', objs.n > 150 && objs.max >= 40, objs);
+    ok('shadows between buildings and trees change the picture', Buffer.compare(t1, t0) !== 0);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

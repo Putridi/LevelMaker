@@ -28,7 +28,7 @@ OBJLIGHT = (
     # a point on a building, wall or tree: march toward the sun through the terrain and the shadow map; the object's own footprint shades its far side
     "float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;"
     "for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;"
-    "float over=hT(q)*terr.x+obk*max(texture(ob,q).r-3.,0.)-(w.z+.3+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}"
+    "float rh=w.z+.3+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hT(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>3.&&rh>gh+o.g)over=max(over,gh+o.r-3.-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}"
     "return .42+.58*sh;}"
 )
 RELIGHT = (
@@ -39,8 +39,8 @@ RELIGHT = (
     "vec2 g=vec2(hAt(u+vec2(e,0.))-hAt(u-vec2(e,0.)),hAt(u+vec2(0.,e))-hAt(u-vec2(0.,e)))*terr.x/(2.*terr.y);"
     "float old=clamp(.82+(g.x+g.y)*.75/sqrt(1.+dot(g,g)),.38,1.3);vec3 nn=normalize(vec3(-g.x,1.,-g.y));float dif=max(dot(nn,sunu.xyz),0.),sh=1.;"
     "if(sunu.y>.02&&dif>0.){float h0=h*terr.x+.6;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=u+sunu.xz*t/(terr.y*(n-1.));"
-    "if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hAt(q)*terr.x+obk*texture(ob,q).r-(h0+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}"
-    "return c/old*(.30+.62*dif*sh);}"
+    "if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float rh=h0+sunu.y*t;vec2 o=texture(ob,q).rg;float gh=hAt(q)*terr.x,over=gh-rh;if(obk>.5&&o.r>0.&&rh>gh+o.g)over=max(over,gh+o.r-rh);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}"
+    "return c/old*(.30+.62*min(dif*1.5,1.)*sh);}"
 )
 GRADE = "in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}"
 rep("uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\nvoid main(){", "uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\n" + GRADE + RELIGHT + "\nvoid main(){")
