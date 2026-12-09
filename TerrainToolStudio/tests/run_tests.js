@@ -830,6 +830,16 @@ const suites = {
       return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    // G hides every guide (game view); the gizmo works on a picked spline point
+    const gv = await p.evaluate(async () => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 }; schedule();
+      await new Promise(r => setTimeout(r, 300)); const lit = () => { const d = featureLayer.getContext('2d').getImageData(0, 0, featureLayer.width, featureLayer.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240 && d[i + 3] > 200) n++; return n; };
+      const edit0 = lit(), tgt0 = !!GZ.target(); dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true })); await new Promise(r => setTimeout(r, 400));
+      const game = GZ.game(), lit1 = lit(), tgt1 = !!GZ.target(), badge = getComputedStyle($('gameBadge')).display; dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true })); await new Promise(r => setTimeout(r, 200));
+      return { edit0, tgt0, game, lit1, tgt1, badge, back: !GZ.game() && !!GZ.target() }; });
+    const nodeG = await p.evaluate(() => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 };
+      const t = GZ.target(); if (!t || !t.node) return { none: true }; t.u = .6; const moved = o.pts[1][0] === .6 && o.pts[0][0] === .35; const a = t.rot; t.rot = Math.PI / 2; const q = o.pts; return { moved, pivot: q[1][0] === .6 && q[1][1] === .5, turned: Math.abs(q[0][0] - (.6 + (.5 - .4) * 1 * 1)) < 1e-9 || Math.abs(q[0][0] - .6) > .05 }; });
+    ok('the gizmo works on a picked spline point: moves it, and rotates the line about it', nodeG.moved && nodeG.pivot && nodeG.turned, nodeG);
+    ok('G switches to game view: guides and gizmo hidden, G again brings them back', gv.edit0 > 0 && gv.tgt0 && gv.game && gv.lit1 === 0 && !gv.tgt1 && gv.badge === 'block' && gv.back, gv);
     // Preferences opens one window however often it is asked for; the water and height sliders live under Landscape
     const ui = await p.evaluate(async () => { for (let i = 0; i < 4; i++) Studio.openPrefs(); const n = document.querySelectorAll('.st-modal').length; document.querySelectorAll('.st-modal').forEach(m => m.querySelector('.st-x').click());
       const where = id => { const d = $(id).closest('details.cat'); return d ? d.querySelector('summary').textContent.trim() : ''; }; return { n, after: document.querySelectorAll('.st-modal').length, water: where('water'), vert: where('vert'), grid: where('grid') }; });

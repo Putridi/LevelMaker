@@ -37,8 +37,8 @@ rep("head,apply,names},live,rows);\n  if(live){", "head,apply,names},live,rows);
 rep("    if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',",
     "    if(sel.type==='buildings')MS.buildingTools(rows,el,button);\n    if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',")
 # drawing
-rep("  if(opt.mark.show){paintMarks(c,at,px,s);", "  MS.paint(c,at,px);\n  if(opt.mark.show){paintMarks(c,at,px,s);")
-rep("  paintSight(c);paintBalance(c);\n", "  paintSight(c);paintBalance(c);MS.paintBox(c);\n")
+rep("  if(opt.mark.show&&!GAMEVIEW){paintMarks(c,at,px,s);", "  if(!GAMEVIEW)MS.paint(c,at,px);\n  if(opt.mark.show&&!GAMEVIEW){paintMarks(c,at,px,s);")
+rep("  paintSight(c);paintBalance(c);\n", "  if(!GAMEVIEW){paintSight(c);paintBalance(c);MS.paintBox(c)}\n")
 # the Select tool's hint
 rep("Object.assign(hints,{fsel:'Click a road, wall or building to select it. Drag a point or building to move it. W move, E rotate, R scale with the gizmo. Delete removes.',",
     "Object.assign(hints,{fsel:'Click a road, wall or building to select it. Shift-click or drag a box on empty ground to pick several; Ctrl+A picks all buildings and walls. Drag to move (snaps to roads and buildings, Alt = free). W move, E rotate, R scale. Delete removes.',")

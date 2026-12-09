@@ -1072,13 +1072,33 @@ bindView(glc,pick,(dx,dy,pan)=>{
 // and height (Z); the middle cube scales all three. Snapping: 5 degrees and 0.5 m (hold Shift for none).
 // Alt-drag a handle copies the building first; Ctrl+D copies it; End puts it back on the ground;
 // Ctrl+` switches the move arrows between world and local axes.
+// G: game view. Every guide (splines, points, outlines, markers, the gizmo) is hidden, and nothing can be picked, so the
+// map reads as the finished level; G again is edit view. The flag is shared by the 2D and 3D drawing.
+let GAMEVIEW=false;
+const gameBadge=(()=>{const b=document.createElement('div');b.id='gameBadge';b.textContent='Game view: press G to edit';
+  b.style.cssText='position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;padding:4px 12px;border-radius:12px;background:#1b2a3acc;color:#9fd0ff;font:600 12px system-ui,sans-serif;pointer-events:none;display:none';
+  (document.getElementById('views')||document.body).append(b);return b})();
+function setGame(on){GAMEVIEW=on===undefined?!GAMEVIEW:!!on;gameBadge.style.display=GAMEVIEW?'block':'none';
+  const h=document.getElementById('hint');if(h)h.textContent=GAMEVIEW?'Game view: the guides are hidden. Press G to go back to editing.':'Edit view: guides and handles are shown.';
+  schedule()}
 const GZ=(()=>{
   const st={mode:'move',local:false};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
   const save=()=>{try{localStorage.setItem('studioGizmo',JSON.stringify(st))}catch(e){}};
   const COL={x:'#ff4b4b',y:'#5ad25a',z:'#4b8bff',xy:'#ffd54b',all:'#f0f0f0',hot:'#ffee55'};
   let hot=null,drag=null,tip='',rmb=false;
   // what the gizmo can work on
-  const target=()=>{if(tool!=='fsel'||!sel||sel.point!==undefined||!sel.o||sel.o.pts||sel.o.u===undefined)return null;
+  // a picked spline point: u and v are the point itself; rotating turns the whole line or outline about that point
+  let nodeP=null;
+  const nodeOf=()=>{const o=sel&&sel.o;if(!o||!o.pts||sel.point===undefined||!o.pts[sel.point])return null;
+    if(nodeP&&nodeP.o===o&&nodeP.k===sel.point&&nodeP.n===o.pts.length)return nodeP.p;
+    const k=sel.point;let snap=null;
+    const p={node:true,get u(){return o.pts[k][0]},set u(v){o.pts[k][0]=v},get v(){return o.pts[k][1]},set v(v){o.pts[k][1]=v},
+      get rot(){snap=o.pts.map(q=>q.slice());return 0},
+      set rot(a){if(!snap)return;const c=snap[k],ca=Math.cos(a),sa=Math.sin(a);o.pts.forEach((q,i)=>{const dx=snap[i][0]-c[0],dy=snap[i][1]-c[1];q[0]=clamp(c[0]+dx*ca-dy*sa);q[1]=clamp(c[1]+dx*sa+dy*ca)})}};
+    nodeP={o,k,n:o.pts.length,p};return p};
+  const target=()=>{if(GAMEVIEW||tool!=='fsel'||!sel||!sel.o)return null;
+    if(sel.point!==undefined&&sel.o.pts)return nodeOf();
+    if(sel.o.pts||sel.o.u===undefined)return null;
     if(!['buildings','bases','markers','group'].includes(sel.type))return null;return sel.o};
   const angleKey=o=>'rot' in o?'rot':'yaw' in o?'yaw':null;
   const canScale=o=>sel.type==='buildings'&&o.w!==undefined;
@@ -1120,7 +1140,7 @@ const GZ=(()=>{
       if(st.mode==='move'){const q=planeQuad(f);if(q){c.beginPath();q.forEach((p,i)=>c[i?'lineTo':'moveTo'](...p));c.closePath();c.fillStyle=(hot==='xy'||drag&&drag.k==='xy')?'#ffee5599':'#ffd54b55';c.fill();c.strokeStyle=colour('xy');c.lineWidth=1.5*px;c.stroke()}}
       if(st.mode==='scale'&&canScale(o)){const s=7*px;c.fillStyle=colour('all');c.fillRect(f.O[0]-s,f.O[1]-s,s*2,s*2);c.strokeStyle='#000b';c.lineWidth=px;c.strokeRect(f.O[0]-s,f.O[1]-s,s*2,s*2)}}
     if(tip){c.font=`600 ${12*px}px system-ui,sans-serif`;const w=c.measureText(tip).width+12*px,x=f.O[0]+18*px,y=f.O[1]-30*px;c.fillStyle='#111e';c.fillRect(x,y-14*px,w,20*px);c.fillStyle='#fff';c.fillText(tip,x+6*px,y+1*px)}
-    else{c.font=`${11*px}px system-ui,sans-serif`;const t={move:'Move (W)',rotate:'Rotate (E)',scale:'Scale (R)'}[st.mode]+(st.mode==='move'&&st.local?' · local':'');c.fillStyle='#000a';c.fillText(t,f.O[0]+12*px+1,f.O[1]+22*px+1);c.fillStyle='#fff';c.fillText(t,f.O[0]+12*px,f.O[1]+22*px)}
+    else{c.font=`${11*px}px system-ui,sans-serif`;const t={move:'Move (W)',rotate:'Rotate (E)',scale:'Scale (R)'}[st.mode]+(st.mode==='move'&&st.local?' · local':'')+(o.node&&st.mode==='rotate'?' · turns the whole line about this point':'');c.fillStyle='#000a';c.fillText(t,f.O[0]+12*px+1,f.O[1]+22*px+1);c.fillStyle='#fff';c.fillText(t,f.O[0]+12*px,f.O[1]+22*px)}
   }
   const ringAt=(f,a)=>f.view==='2d'?[f.O[0]+Math.cos(a)*f.L*.8*f.s,f.O[1]+Math.sin(a)*f.L*.8*f.s]:P3(target().u+Math.cos(a)*f.L*.8/mapM(),target().v+Math.sin(a)*f.L*.8/mapM(),f.h0);
   const ring=f=>{const out=[];for(let k=0;k<48;k++){const q=ringAt(f,k/48*Math.PI*2);if(q)out.push(q)}return out};
@@ -1149,7 +1169,7 @@ const GZ=(()=>{
     e.preventDefault();e.stopPropagation();
     pushUndo();if(sel.type==='group')MS.grab();
     let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
-    drag={k,view,cv,f,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
+    drag={k,view,cv,f,o:obj,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
     if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
     cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
     addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);return true}
@@ -1160,7 +1180,7 @@ const GZ=(()=>{
   function along(f,axisEnd,d){const ax=axisEnd[0]-f.O[0],ay=axisEnd[1]-f.O[1],l2=ax*ax+ay*ay||1;return(d[0]*ax+d[1]*ay)/l2*f.L}
   const snap=(v,step,e)=>e.shiftKey?v:Math.round(v/step)*step;
   function move(e){
-    if(!drag)return;e.preventDefault();e.stopPropagation();const o=sel.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
+    if(!drag)return;e.preventDefault();e.stopPropagation();const o=drag.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
     if(st.mode==='move'){
       if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
       else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
@@ -1170,7 +1190,7 @@ const GZ=(()=>{
       if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
     else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
       if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
-      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°`}
+      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°${o.node?' about this point':''}`}
     else if(st.mode==='scale'){
       if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
       else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
@@ -1182,7 +1202,10 @@ const GZ=(()=>{
     // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
     if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
     if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
-    const was=shownNow();if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}refresh(was);clearUnder();showFields();schedule()}
+    const was=shownNow();
+    if(sel&&sel.point!==undefined&&sel.o&&sel.o.pts){const t=sel.type;if(t==='paths'){keepRoad(sel.o);relayout(sel.o)}else if(t==='fields')relayoutField(sel.o);else if(t==='forests')relayoutForest(sel.o);else if(t==='cities')relayoutCity(sel.o);else if(t==='bases'){sel.o.face=false;if(sel.o.kind==='checkpoint')aimBase(sel.o);relayoutBase(sel.o)}}
+    else if(sel&&sel.type==='bases'){sel.o.face=false;relayoutBase(sel.o)}
+    refresh(was);clearUnder();showFields();schedule()}
 
   // handles take the pointer before the tools do
   for(const[view,cv]of[['2d',map],['3d',glc]]){
@@ -1195,6 +1218,7 @@ const GZ=(()=>{
   addEventListener('keydown',e=>{
     if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
     if(rmb||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();
+    if(k==='g'&&!e.ctrlKey&&!e.shiftKey&&!draft){e.preventDefault();e.stopImmediatePropagation();setGame();return}
     if(e.ctrlKey){if(e.code==='Backquote'){e.preventDefault();st.local=!st.local;save();schedule()}
       else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
       return}
@@ -1204,7 +1228,7 @@ const GZ=(()=>{
       end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
     if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
   },true);
-  return{draw2d,draw3d,state:st,setMode,target};
+  return{draw2d,draw3d,state:st,setMode,target,game:()=>GAMEVIEW,setGame};
 })();
 
 /* --- picking several things at once, and snapping / lining them up (Select / move tool) --- */
@@ -6412,17 +6436,17 @@ function featureInfo(){$('ftotal').textContent=`${features.details.length?featur
 /* --- top view --- */
 const featureLayer=document.createElement('canvas');let layerStamp='',layerPick=null;
 function drawFeatures(c){
-  const stamp=[featVersion,map.width,map.height,v2.x,v2.y,v2.z,tool,mapM(),N,sel&&sel.point,opt.mark.show].join();
+  const stamp=[featVersion,map.width,map.height,v2.x,v2.y,v2.z,tool,mapM(),N,sel&&sel.point,opt.mark.show,GAMEVIEW].join();
   if(stamp!==layerStamp||layerPick!==(sel&&(sel.plot||sel.o))){layerStamp=stamp;layerPick=sel&&(sel.plot||sel.o);featureLayer.width=map.width;featureLayer.height=map.height;paintFeatures(featureLayer.getContext('2d'))}
   c.drawImage(featureLayer,0,0);
-  paintSight(c);paintBalance(c);MS.paintBox(c);
+  if(!GAMEVIEW){paintSight(c);paintBalance(c);MS.paintBox(c)}
   if(draft){const m=mapM(),at=q=>toScreen([q[0]*(N-1),q[1]*(N-1)]),{pts,snap}=draftLine();
     if(pts.length>1){c.beginPath();spline(pts,3,isRegion(draft.tool)).forEach((q,k)=>c[k?'lineTo':'moveTo'](...at([q[0]/m,q[1]/m])));c.strokeStyle='#ffdd55';c.lineWidth=2.5*devicePixelRatio;c.stroke()}
     for(const q of draft.pts){const[x,y]=at(q);c.beginPath();c.arc(x,y,4*devicePixelRatio,0,7);c.fillStyle='#fff';c.fill();c.strokeStyle='#000';c.lineWidth=1;c.stroke()}
     if(snap){const[x,y]=at(draft.pts[0]);c.beginPath();c.arc(x,y,10*devicePixelRatio,0,7);c.strokeStyle='#ffdd55';c.lineWidth=3*devicePixelRatio;c.stroke()}}
 }
 function paintFeatures(c){
-  const m=mapM(),at=q=>toScreen([q[0]/m*(N-1),q[1]/m*(N-1)]),shown=FEATURE_TOOLS.includes(tool),px=devicePixelRatio,s=scale2()/m;
+  const m=mapM(),at=q=>toScreen([q[0]/m*(N-1),q[1]/m*(N-1)]),shown=FEATURE_TOOLS.includes(tool)&&!GAMEVIEW,px=devicePixelRatio,s=scale2()/m;
   const trace=(pts,close)=>{c.beginPath();pts.forEach((q,k)=>c[k?'lineTo':'moveTo'](...at(q)));if(close)c.closePath()};
   c.lineCap=c.lineJoin='round';
   for(const p0 of pieces()){
@@ -6449,8 +6473,8 @@ function paintFeatures(c){
     for(const f of features.forests){const picked=sel&&sel.o===f;c.setLineDash([6*px,4*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#b8f0a0aa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
     if(tool==='fsel'&&opt.mark.show)for(const a of features.areas)dots(a.pts,sel&&sel.o===a?sel.point:-1);
   }
-  MS.paint(c,at,px);
-  if(opt.mark.show){paintMarks(c,at,px,s);if(sel&&sel.type==='markers'){const[x,y]=at([sel.o.u*m,sel.o.v*m]);c.beginPath();c.arc(x,y,13*px,0,7);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
+  if(!GAMEVIEW)MS.paint(c,at,px);
+  if(opt.mark.show&&!GAMEVIEW){paintMarks(c,at,px,s);if(sel&&sel.type==='markers'){const[x,y]=at([sel.o.u*m,sel.o.v*m]);c.beginPath();c.arc(x,y,13*px,0,7);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
 }
 
 /* --- 3D view: every piece is one instance of a box or a roof prism --- */
@@ -8212,7 +8236,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
@@ -8521,7 +8545,7 @@ function draw3dLines(){
   if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
   Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
   const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
-  if(!show3d)return;
+  if(!show3d||GAMEVIEW)return;
   const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
@@ -8642,6 +8666,7 @@ function holdArea(p,e){
 const plainBeginEdit=beginEdit;
 beginEdit=function(p,e){
   underneath=null;
+  if(GAMEVIEW&&FEATURE_TOOLS.includes(tool))return;   // game view: look only
   if(!draft&&FEATURE_TOOLS.includes(tool)){
     if(e.altKey){if(altPoint(p,e))return}
     else if(tool==='fsel'&&holdArea(p,e))return;
