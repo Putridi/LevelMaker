@@ -50,6 +50,7 @@
 #endif
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
@@ -780,7 +781,11 @@ public:
 		MatDirOverride = InMatDir;
 		bShareMaterials = true;
 		bMasterMaterial = true;
+		// the whole level goes through here (hundreds of meshes): never delete the importer's own materials, they are only
+		// left unused once the instances are in place, and deleting them while the editor rebuilds meshes crashed UE 5.8
+		bKeepOld = true;
 		Import(Files, Folders);
+		bKeepOld = false;
 		MatDirOverride.Empty();
 		return Status;
 	}
@@ -789,7 +794,18 @@ private:
 	FString Dest, Status, MatDirOverride;
 	bool bShareMaterials = true;
 	bool bMasterMaterial = true;
+	bool bKeepOld = false;
 	TSharedPtr<SEditableTextBox> DestBox;
+
+	// one line in the Output Log per step, flushed at once, so a crash log says which step it died in
+	static void Trace(const FString& What)
+	{
+		UE_LOG(LogTemp, Display, TEXT("TerrainToolStudio import: %s"), *What);
+		if (GLog)
+		{
+			GLog->Flush();
+		}
+	}
 
 	FString MaterialDir() const
 	{
@@ -887,14 +903,22 @@ private:
 				}
 			}
 		}
+		// changing a mesh's material starts a background rebuild of that mesh; renaming and deleting assets (both run garbage
+		// collection) while those rebuilds are in flight is what crashed the editor, so wait for them between every step
+		Trace(FString::Printf(TEXT("sharing materials: %d to move, %d duplicates"), Renames.Num(), Dupes.Num()));
+		FinishBuilds();
 		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
 		if (Renames.Num() > 0)
 		{
 			Tools.Get().RenameAssets(Renames);
+			Trace(FString(TEXT("materials moved")));
+			FinishBuilds();
 		}
-		if (Dupes.Num() > 0)
+		if (Dupes.Num() > 0 && !bKeepOld)
 		{
 			ObjectTools::DeleteObjects(Dupes, false);
+			Trace(FString(TEXT("duplicate materials deleted")));
+			FinishBuilds();
 		}
 		return Canon.Num();
 	}
@@ -910,6 +934,7 @@ private:
 		{
 			Master = LoadObject<UMaterial>(nullptr, *(MasterPath + TEXT(".M_TT_Master")));
 		}
+		Trace(FString(Master ? TEXT("M_TT_Master found") : TEXT("making M_TT_Master")));
 		if (!Master)
 		{
 			Master = Cast<UMaterial>(Tools.Get().CreateAsset(TEXT("M_TT_Master"), MatDir, UMaterial::StaticClass(), NewObject<UMaterialFactoryNew>()));
@@ -1003,7 +1028,10 @@ private:
 				}
 			}
 		}
+		Trace(FString::Printf(TEXT("%d colour instances ready"), Made.Num()));
+		FinishBuilds();
 		// the importer's own copies of these colours are no longer used: remove the ones this import made
+		// (the level import keeps them: see bKeepOld)
 		TArray<UObject*> Old;
 		for (const TPair<FString, UMaterialInterface*>& It : Canon)
 		{
@@ -1012,9 +1040,11 @@ private:
 				Old.Add(It.Value);
 			}
 		}
-		if (Old.Num() > 0)
+		if (Old.Num() > 0 && !bKeepOld)
 		{
 			ObjectTools::DeleteObjects(Old, false);
+			Trace(FString(TEXT("importer's own colour materials deleted")));
+			FinishBuilds();
 		}
 		return Made.Num();
 	}
@@ -1042,7 +1072,9 @@ private:
 			Tasks.Add(Task);
 		}
 		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
+		Trace(FString::Printf(TEXT("importing %d files"), Files.Num()));
 		Tools.Get().ImportAssetTasks(Tasks);
+		Trace(FString(TEXT("files imported")));
 		// the importer builds Nanite, distance fields and collision in the background; changing the meshes' materials or
 		// deleting the importer's own materials while that runs crashed the editor, so let every build finish first
 		FinishBuilds();
@@ -1072,11 +1104,13 @@ private:
 			TArray<UStaticMesh*> MeshList;
 			const int32 Unique = ShareMaterials(Imported, Merged, Canon, MeshList);
 			FinishBuilds();
+			Trace(FString::Printf(TEXT("materials shared: %d"), Unique));
 			Status += FString::Printf(TEXT(" %d shared materials in %s (%d duplicates merged)."), Unique, *MaterialDir(), Merged);
 			if (bMasterMaterial)
 			{
 				const int32 Inst = MakeInstances(Canon, MeshList);
 				FinishBuilds();
+				Trace(FString(TEXT("colours are instances of M_TT_Master")));
 				Status += FString::Printf(TEXT(" %d colours are now instances of M_TT_Master."), Inst);
 			}
 			Status += TEXT(" Press Save All to keep the changes.");

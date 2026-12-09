@@ -16,7 +16,7 @@ const libNames=()=>Object.keys(BUILD).filter(k=>k.startsWith('lib:')).map(k=>[k.
 // name -> {fbx,ver}). Exports use it in place of the simplified parts when its version matches the building's.
 const LIBFULL=new Map();
 function loadLibFull(){try{const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
-  q.onsuccess=()=>{const db=q.result;const c=db.transaction('m').objectStore('m').openCursor();c.onsuccess=()=>{const k=c.result;if(!k){db.close();return}LIBFULL.set(k.key,k.value);k.continue()}}}catch(e){}}
+  q.onsuccess=()=>{const db=q.result;const c=db.transaction('m').objectStore('m').openCursor();c.onsuccess=()=>{const k=c.result;if(!k){db.close();return}const v=k.value||{};LIBFULL.set(k.key,{fbx:v.fbx,col:v.col,ver:v.ver});k.continue()}}}catch(e){}}
 function libFull(type){if(typeof type!=='string'||!type.startsWith('lib:'))return null;const n=type.slice(4),e=LIBFULL.get(n),L=(features.libs&&features.libs[n])||(BUILD[type]&&BUILD[type].lib);
   if(!e||!L||e.ver!==L.ver)return null;return{fbx:e.fbx,size:{w:L.w,d:L.d,h:L.h}}}
 loadLibFull();

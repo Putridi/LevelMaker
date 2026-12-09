@@ -439,6 +439,73 @@ const suites = {
     await p.close();
   },
 
+  // Save building keeps a building inside the program (Content Browser): every tool reaches it, and the Maker opens it again
+  async 'maker saves buildings into the Content Browser'(b) {
+    const ctx = await b.newContext({ viewport: { width: 1500, height: 900 } }), errs = [];
+    const open = async f => { const q = await ctx.newPage(); q.on('pageerror', e => errs.push(f + ': ' + e.message)); await q.goto(APP + f); await q.evaluate(() => { localStorage.setItem('studioTour', '1'); localStorage.setItem('studioTour:terrain', '1'); localStorage.setItem('studioTour:maker', '1'); }); await q.reload(); await q.waitForTimeout(1800); return q; };
+    const un = await open('unreal.html'), mk = await open('maker.html');   // the terrain tool is already open when the Maker saves
+    const r = await mk.evaluate(async () => {
+      const out = {}; let asked = '';
+      window.askText = async (q, d) => { asked = q + '|' + d; return 'Test Barn'; };
+      out.btn = { text: $('saveBld').textContent.trim(), title: $('saveBld').title };
+      const it = items[selected], n0 = it.pieces.length; out.first = n0;
+      await saveToBrowser(it);
+      const L = JSON.parse(localStorage.getItem('studioBuildLib') || '{}'), rec = await blRec('Test Barn');
+      out.saved = { lib: L['Test Barn'] && [L['Test Barn'].ver, L['Test Barn'].parts.length], rec: rec && [rec.ver, !!rec.fbx, !!rec.col, rec.src && rec.src.pieces.length, rec.src && rec.src.app], asked, asset: it.asset };
+      out.tiles = [...document.querySelectorAll('.st-cb .tile b')].map(x => x.textContent);
+      // the same building edited and saved again updates it
+      it.pieces.pop(); await saveToBrowser(it);
+      const rec2 = await blRec('Test Barn'); out.updated = { ver: JSON.parse(localStorage.getItem('studioBuildLib'))['Test Barn'].ver, src: rec2.src.pieces.length, want: n0 - 1 };
+      return out; });
+    await un.waitForTimeout(500);
+    const t1 = await un.evaluate(() => { syncLib(); return { has: !!BUILD['lib:Test Barn'], ver: BUILD['lib:Test Barn'] && BUILD['lib:Test Barn'].lib.ver, full: LIBFULL.has('Test Barn'), fullKeys: Object.keys(LIBFULL.get('Test Barn') || {}) }; });
+    ok('the toolbar button is Save building and says it goes to the Content Browser', r.btn.text === 'Save building' && /Content Browser/.test(r.btn.title), r.btn);
+    ok('Save building asks for a name (default: the building\'s name) and saves it to the library with the building\'s source', r.saved.lib && r.saved.lib[0] === 1 && r.saved.lib[1] > 10 && r.saved.rec && r.saved.rec[1] && r.saved.rec[2] && r.saved.rec[3] === r.first && r.saved.rec[4] === 'TerrainToolStudioBuilding' && /Content Browser/.test(r.saved.asked) && r.saved.asset === 'Test Barn', r.saved);
+    ok('the building is a tile in the Content Browser at once', r.tiles.includes('Test Barn'), r.tiles);
+    ok('saving the same building again updates it (version 2, the edited pieces) without a replace prompt', r.updated.ver === 2 && r.updated.src === r.updated.want, r.updated);
+    ok('a terrain tool that was already open sees it (library entry, full mesh) without any export or import', t1.has && t1.ver === 2 && t1.full && !t1.fullKeys.includes('src'), t1);
+    // open it again in the Maker: from the Content Browser's double-click, the right-click menu, and a request from another tab
+    const r2 = await mk.evaluate(async () => {
+      const out = {}; const have = items.length;
+      await assetOpen('Test Barn'); out.same = items.length === have;                       // already open: selects it
+      const i = items.findIndex(x => x.asset === 'Test Barn'); items.splice(i, 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery();
+      await assetOpen('Test Barn'); const o = items.find(x => x.asset === 'Test Barn');
+      out.opened = o && [o.name, o.pieces.length, items[selected] === o, o.custom];
+      return out; });
+    ok('a building from the Content Browser opens in the Maker as a variant with all its pieces; opening it twice selects the same one', r2.same && r2.opened && r2.opened[1] === r.updated.want && r2.opened[2] && r2.opened[3] && r2.opened[0] === 'SM_Test_Barn', r2);
+    const tile = mk.locator('.st-cb .tile', { hasText: 'Test Barn' }).first();
+    await tile.click({ button: 'right' });
+    const menu = await mk.evaluate(() => [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent));
+    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Open in the Building Maker to edit', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place in the middle of the view'), menu);
+    await mk.locator('.st-cbm button', { hasText: 'Duplicate' }).click(); await mk.waitForTimeout(300);
+    const dup = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Test Barn copy')) }));
+    ok('Duplicate adds "Test Barn copy" with its own full mesh record', dup.lib.includes('Test Barn copy') && dup.rec, dup);
+    await mk.evaluate(() => { window.askText = async () => 'Cow Shed'; });
+    await mk.locator('.st-cb .tile', { hasText: 'Test Barn copy' }).first().click({ button: 'right' });
+    await mk.locator('.st-cbm button', { hasText: 'Rename' }).click(); await mk.waitForTimeout(400);
+    const ren = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), old: !!(await blRec('Test Barn copy')), rec: await blRec('Cow Shed').then(r => r && !!r.src) }));
+    ok('Rename moves the building and its full mesh record to the new name', ren.lib.includes('Cow Shed') && !ren.lib.includes('Test Barn copy') && !ren.old && ren.rec, ren);
+    await mk.evaluate(() => { window.confirm = () => true; });
+    await mk.locator('.st-cb .tile', { hasText: 'Cow Shed' }).first().click({ button: 'right' });
+    await mk.locator('.st-cbm button', { hasText: 'Delete' }).click(); await mk.waitForTimeout(400);
+    const del = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Cow Shed')) }));
+    ok('Delete removes the building and its record', !del.lib.includes('Cow Shed') && !del.rec && del.lib.includes('Test Barn'), del);
+    // the terrain tool: double-click places it; its tile menu opens the Maker on it
+    await un.evaluate(() => { localStorage.setItem('studioBuildLib', localStorage.getItem('studioBuildLib')); });
+    const place = await un.evaluate(async () => { features = emptyFeatures(); featVersion++; syncLib(); const n0 = features.buildings.length; Studio.emit('content:place', 'Test Barn'); await new Promise(r => setTimeout(r, 400)); return { added: features.buildings.length - n0, type: features.buildings.slice(-1)[0] && features.buildings.slice(-1)[0].type }; });
+    ok('a terrain tool places it from the Content Browser (double-click) as a library building', place.added === 1 && place.type === 'lib:Test Barn', place);
+    const tmenu = await un.evaluate(() => { const t = [...document.querySelectorAll('.st-cb .tile')].find(x => /Test Barn/.test(x.textContent)); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent); });
+    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place in the middle of the view') && tmenu.includes('Open in the Building Maker to edit'), tmenu);
+    await un.evaluate(() => { localStorage.removeItem('studioMakerOpen'); });
+    await mk.evaluate(() => { items.splice(items.findIndex(x => x.asset === 'Test Barn'), 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery(); });
+    await un.evaluate(() => Studio.content.edit('Test Barn'));   // sets the request, then (in a plain browser) goes to the Maker page
+    await mk.waitForTimeout(900);
+    const asked = await mk.evaluate(() => items.some(x => x.asset === 'Test Barn'));
+    ok('asking from a terrain tool opens the Maker (another tab) on that building', asked, asked);
+    ok('no page errors', errs.length === 0, errs.slice(0, 3));
+    await ctx.close();
+  },
+
   async 'maker variants right-click menu'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; build(); }); await p.waitForTimeout(400);
@@ -466,11 +533,11 @@ const suites = {
     await p.evaluate(() => { window.__saved = null; Studio.desk = { saveFile: async o => { window.__saved = { ...o, text: new TextDecoder().decode(o.data) }; return { path: 'C:/Buildings/' + o.name, name: o.name } }, openFile: async () => window.__saved && { name: window.__saved.name, data: new TextEncoder().encode(window.__saved.text).buffer } }; items[2].pieces[0].x += 1.5; touch(items[2]); });
     await (await p.$$('#gallery canvas'))[2].click({ button: 'right' }); await p.waitForTimeout(100);
     const l2 = await p.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
-    ok('save building: right-click on a variant has Save building and Open a saved building', l2.includes('Save building…') && l2.includes('Open a saved building…'), l2);
-    await click('Save building'); await p.waitForTimeout(200);
+    ok('save building: right-click on a variant has Save building (Content Browser and file) and Open a building from a file', l2.includes('Save building to the Content Browser…') && l2.includes('Save building to a file…') && l2.includes('Open a building from a file…'), l2);
+    await click('Save building to a file'); await p.waitForTimeout(200);
     const sv = await p.evaluate(() => { const o = window.__saved; if (!o) return null; const d = JSON.parse(o.text); return { name: o.name, asks: !o.path && !o.export, filter: o.filters[0].extensions.join(), app: d.app, n: d.pieces.length, same: JSON.stringify(d.pieces) === JSON.stringify(items[2].pieces), edited: d.pieces[0].x === items[2].pieces[0].x, info: !!d.info } });
-    ok('save building: asks where to save and writes that building with its hand edits', sv && sv.asks && sv.name.endsWith('.ttbuilding') && sv.filter === 'ttbuilding' && sv.app === 'TerrainToolStudioBuilding' && sv.same && sv.edited && sv.info, sv);
-    await p.evaluate(() => { window.__saved.name = 'other.ttbuilding' }); await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Open a saved building');
+    ok('save building: to a file asks where to save and writes that building with its hand edits', sv && sv.asks && sv.name.endsWith('.ttbuilding') && sv.filter === 'ttbuilding' && sv.app === 'TerrainToolStudioBuilding' && sv.same && sv.edited && sv.info, sv);
+    await p.evaluate(() => { window.__saved.name = 'other.ttbuilding' }); await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Open a building from a file');
     const op = await p.evaluate(() => { const it = items[items.length - 1]; return { n: items.length, sel: selected === items.length - 1, name: it.name, src: items[2].name, same: JSON.stringify(it.pieces) === JSON.stringify(items[2].pieces), sep: it.pieces !== items[2].pieces, opened: OPENED.length } });
     ok('open building: the saved file comes back as a new variant', op.sel && op.same && op.sep && op.opened === 1 && op.name === op.src + '_2', op);
     await p.evaluate(() => { $('seed').value = 7; build(); }); await p.waitForTimeout(200);
@@ -480,7 +547,7 @@ const suites = {
     await (await p.$$('#gallery canvas'))[oi].click({ button: 'right' }); await click('Delete');
     ok('open building: Delete removes it for good', await p.evaluate(() => OPENED.length === 0 && !items.some(it => it.opened) && JSON.parse(localStorage.getItem('studioMakerOpened') || '[]').length === 0));
     // in a browser without the desktop program: the browser's save picker when it has one
-    const br = await p.evaluate(async () => { Studio.desk = null; let got = null; window.showSaveFilePicker = async o => ({ name: o.suggestedName, createWritable: async () => ({ write: async b => { got = await b.text() }, close: async () => {} }) }); await saveBuilding(items[0]); return { got: !!got && JSON.parse(got).name === items[0].name } });
+    const br = await p.evaluate(async () => { Studio.desk = null; let got = null; window.showSaveFilePicker = async o => ({ name: o.suggestedName, createWritable: async () => ({ write: async b => { got = await b.text() }, close: async () => {} }) }); await saveBuildingFile(items[0]); return { got: !!got && JSON.parse(got).name === items[0].name } });
     ok('save building: in a browser it uses the save picker (asks where)', br.got, br);
     ok('variants: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();

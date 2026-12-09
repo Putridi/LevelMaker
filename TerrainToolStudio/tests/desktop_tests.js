@@ -81,6 +81,11 @@ app.whenReady().then(async () => {
   await mk.evaluate(() => { const m = document.querySelector('.st-modal'); if (m) m.remove(); });
   ok(await click('Start screen'), 'Start screen menu item exists');
   ok(await until(() => page.evaluate(() => !document.getElementById('home').hidden)), 'Start screen shown from the menu');
+  // one menu bar: the native one is hidden (the tools draw their own), but its menu is still installed for the shortcuts
+  ok(await app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows()[0].isMenuBarVisible()), 'the native File / Edit / View bar is hidden');
+  ok(await app.evaluate(({ Menu }) => !!Menu.getApplicationMenu() && Menu.getApplicationMenu().items.some(i => i.label === 'File')), 'the native menu is still installed (its shortcuts keep working)');
+  const dm = await mk.evaluate(() => Studio.desktopMenu().filter(Boolean).map(x => x[0]));
+  ok(dm.some(l => /About/.test(l)) && dm.some(l => /Remove the Unreal plugins/.test(l)) && dm.some(l => /native Unreal plugin/.test(l)), 'the in-page Help menu carries the desktop items: ' + dm.join(' | '));
   await page.evaluate(() => { studioHost.show(studioHost.tabs.find(t => t.key === 'maker')) });
   await wait(300);
 
