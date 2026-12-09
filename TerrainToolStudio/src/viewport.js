@@ -132,7 +132,7 @@ main{position:relative}
 #vpBar .vp-wrap{position:relative}
 #vpBar .vp-show{display:none;position:absolute;right:0;top:30px;background:#1d1f22f2;border:1px solid #3a3d42;border-radius:6px;padding:6px 10px;min-width:220px;box-shadow:0 6px 20px #0008}
 #vpBar .vp-show.open{display:block}#vpBar .vp-show label{display:flex;gap:6px;align-items:center;padding:3px 0;color:#ddd;white-space:nowrap;cursor:pointer}
-body.vp-split #v3>.tag,body.vp-split #tag3d{top:40px!important}
+body.vp-split #v3>.tag,body.vp-split #tag3d,body.vp-split #boostTag{top:40px!important}
 body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!important;width:auto!important;height:auto!important}
 @media (max-width:900px){#vpBar .vp-lay span{display:none}}`});
   document.head.append(css);

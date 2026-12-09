@@ -15,6 +15,10 @@ def rep(old, new, count=1):
 
 
 # the camera object, after the input handlers and the gizmo exist (it needs VP, getH, surfaceY, schedule)
+rep("c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);", "c.onpointerdown=e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(x){}")
+# with the pointer locked (fly mode, right mouse held) the mouse reports movementX/Y instead of a position
+rep("c.onpointermove=e=>{if(nav){nav.moved=nav.moved||hyp(e.clientX-nav.x0,e.clientY-nav.y0)>5;if(nav.moved){drag(e.clientX-nav.x,e.clientY-nav.y,nav.pan);nav.x=e.clientX;nav.y=e.clientY;schedule()}}",
+    "c.onpointermove=e=>{if(nav){const L=document.pointerLockElement===c&&!!(e.movementX||e.movementY),mx=L?e.movementX:e.clientX-nav.x,my=L?e.movementY:e.clientY-nav.y;if(L){nav.lx=(nav.lx||0)+mx;nav.ly=(nav.ly||0)+my}nav.moved=nav.moved||(L?hyp(nav.lx,nav.ly):hyp(e.clientX-nav.x0,e.clientY-nav.y0))>5;if(nav.moved){drag(mx,my,nav.pan);if(!L){nav.x=e.clientX;nav.y=e.clientY}schedule()}}")
 rep('\nfunction labels(){', '\n' + open('src/fly.js', encoding='utf-8').read().replace('\r\n', '\n') + '\nfunction labels(){')
 # the sky, drawn after the clear and before the ground while flying
 rep("gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);", "gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(typeof FLY!=='undefined'&&FLY.on())FLY.sky();gl.useProgram(pr);")

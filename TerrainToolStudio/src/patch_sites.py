@@ -133,7 +133,7 @@ rep("range('Garages',0,1,.05,c,'garage'),", "range('Garages',0,1,.05,c,'garage')
 rep("range('How built-up',.1,1,.05,v,'density'),", "range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),")
 rep("range('Village clusters',0,12,1,f,'clusters'),", "range('Village clusters',0,12,1,f,'clusters'),...libFields(range,choose,f),")
 
-rep("seed:v.seed,first,", "seed:v.seed,first,lib:v.lib,libPick:v.libPick,", 2)
+rep("seed:v.seed,first,", "seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,", 2)
 # library buildings go out as their full-detail Building Maker mesh when one was saved with them
 rep("const{g:model,b:size}=list[list.length>>1];", "let{g:model,b:size}=list[list.length>>1];const full=libFull(type);if(full)size=full.size;")
 rep("size:[size.w*100,size.d*100,size.h*100],parts:model.parts}", "size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx}:{})}")

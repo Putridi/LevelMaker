@@ -144,18 +144,21 @@ const dockHost=make('div',{id:'body',className:'dk-root'});
 const frame=make('div',{id:'ue'},menubar,toolbar,dockHost,status);
 document.body.prepend(frame);
 /* ----- every panel can be docked anywhere, tabbed together or floated; the layout is remembered ----- */
-const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const LAYOUT={s:'h',k:[{t:['modes'],a:0},{s:'v',k:[{t:['viewport'],a:0},{t:['content'],a:0}],f:[70,30]},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
 const probs=Studio.problems({check:()=>terrainProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Buildings, roads, spawns and export settings are checked as you work.'});
 const problemPanel=make('section',{id:'problemPanel',className:'panel'},probs.el);
+const contentPanel=make('section',{id:'contentPanel',className:'panel'},Studio.content.build(true));
 const dock=Dock.create(dockHost,{key:'terrain',main:'viewport',layout:LAYOUT,floatHost:frame,
   panels:[{id:'modes',title:'Landscape',tip:'The tools and settings of the mode chosen in the toolbar',el:modePanel,home:'details',help:'mode'},
     {id:'viewport',title:'Viewport',tip:'The top and perspective views',el:main,closable:false,help:'viewport'},
     {id:'outliner',title:'Outliner',tip:'Everything placed on the map',el:outliner,home:'details',help:'outliner'},
     {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'},
+    {id:'content',title:'Content Browser',tip:'Your buildings from the Building Maker and your saved terrains. Drag a building onto the map or into a road, village or city panel',el:contentPanel,home:'viewport',help:'viewport'},
     {id:'problems',title:'Problems',tip:'Things to fix before exporting: floating buildings, steep roads, spawns, export settings',el:problemPanel,home:'outliner',help:'problems'}],
   presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner','problems'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
     'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
   help:k=>openHelp(k),onResize:()=>schedule()});
+Studio.content.dock=()=>dock.toggle('content');
 
 const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
 const press=id=>()=>$(id)&&$(id).click();
@@ -268,7 +271,8 @@ const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textCont
 // the search box and preferences, at the right of the menu bar as in an engine editor
 const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
 const prefsBtn=make('button',{type:'button',className:'mbicon',title:'Preferences (Ctrl+,)',onclick:()=>Studio.openPrefs()});prefsBtn.innerHTML=Studio.icon('gear');
-menubar.append(searchBtn,prefsBtn);
+const contentBtn=make('button',{type:'button',className:'mbsearch',title:'Content Browser: your buildings from the Building Maker and your saved terrains. Drag a building onto the map (Ctrl+Space)',onclick:()=>dock.toggle('content')});contentBtn.innerHTML=Studio.icon('folder')+'<span>Content</span><kbd>Ctrl+Space</kbd>';
+menubar.append(contentBtn,searchBtn,prefsBtn);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
@@ -830,6 +834,7 @@ async function saveToBrowser(asNew){
     status(`Saved "${name}" to the content browser${folder?' in '+folder:''}.`)}
   catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
 async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)throw new Error('missing');loading=true;try{await openProject(blob)}finally{loading=false}localStorage.setItem(curKey,id);unsaved=false;status('Opened "'+(lib()[id]||{}).name+'" from the content browser.')}catch(e){alert('That terrain could not be opened from the content browser.')}}
+Studio.content.openTerrain=id=>{const a=lib()[id];if(a&&a.edition&&a.edition!==S.key)return Studio.say('That terrain was saved by another game edition. Open it from that edition.');if(!replaceOk())return;openFromBrowser(id)};
 function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
   listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
 addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');await openFromBrowser(id)}},1600));

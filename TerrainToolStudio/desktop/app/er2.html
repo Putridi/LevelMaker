@@ -956,7 +956,7 @@ main{position:relative}
 #vpBar .vp-wrap{position:relative}
 #vpBar .vp-show{display:none;position:absolute;right:0;top:30px;background:#1d1f22f2;border:1px solid #3a3d42;border-radius:6px;padding:6px 10px;min-width:220px;box-shadow:0 6px 20px #0008}
 #vpBar .vp-show.open{display:block}#vpBar .vp-show label{display:flex;gap:6px;align-items:center;padding:3px 0;color:#ddd;white-space:nowrap;cursor:pointer}
-body.vp-split #v3>.tag,body.vp-split #tag3d{top:40px!important}
+body.vp-split #v3>.tag,body.vp-split #tag3d,body.vp-split #boostTag{top:40px!important}
 body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!important;width:auto!important;height:auto!important}
 @media (max-width:900px){#vpBar .vp-lay span{display:none}}`});
   document.head.append(css);
@@ -1042,9 +1042,9 @@ const pick=e=>{const b=glc.getBoundingClientRect();return pickAt((e.clientX-b.le
 /* ---------- input ---------- */
 function bindView(c,toPoint,drag,zoom){
   let nav=null;
-  c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);
+  c.onpointerdown=e=>{e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(x){}
     if(e.button===0){const p=toPoint(e);if(p){moveEdit(p);beginEdit(p,e)}}else nav={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.button===1||e.shiftKey,button:e.button,moved:false}};
-  c.onpointermove=e=>{if(nav){nav.moved=nav.moved||hyp(e.clientX-nav.x0,e.clientY-nav.y0)>5;if(nav.moved){drag(e.clientX-nav.x,e.clientY-nav.y,nav.pan);nav.x=e.clientX;nav.y=e.clientY;schedule()}}else{reverse=e.shiftKey;moveEdit(toPoint(e))}};
+  c.onpointermove=e=>{if(nav){const L=document.pointerLockElement===c&&!!(e.movementX||e.movementY),mx=L?e.movementX:e.clientX-nav.x,my=L?e.movementY:e.clientY-nav.y;if(L){nav.lx=(nav.lx||0)+mx;nav.ly=(nav.ly||0)+my}nav.moved=nav.moved||(L?hyp(nav.lx,nav.ly):hyp(e.clientX-nav.x0,e.clientY-nav.y0))>5;if(nav.moved){drag(mx,my,nav.pan);if(!L){nav.x=e.clientX;nav.y=e.clientY}schedule()}}else{reverse=e.shiftKey;moveEdit(toPoint(e))}};
   c.onpointerup=e=>{if(nav){if(e.button===nav.button){const click=nav.button===2&&!nav.moved;nav=null;if(click&&draft){endEdit();finishByClick()}else if(click&&mapContext(e,toPoint(e))){}else if(click&&placing()){endEdit();sel=null;setTool('fsel')}}}else endEdit()};
   c.onpointercancel=()=>{nav=null;endEdit(true)};
   c.onpointerleave=()=>{if(!editing){cursor=null;schedule()}};
@@ -1418,8 +1418,11 @@ const FLY=(()=>{
       F.x+=(d.f[0]*fw+d.r[0]*sd)*sp;F.y+=(d.f[1]*fw+up)*sp;F.z+=(d.f[2]*fw+d.r[2]*sd)*sp;apply()}}}
     requestAnimationFrame(tick)})(0);
   const dropKeys=()=>{F.keys={}};
-  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on)F.rmb=true},true);
-  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys()}});addEventListener('blur',()=>{F.rmb=false;dropKeys()});
+  // holding the right mouse button in fly mode locks the pointer to the view, so looking round never runs out of screen
+  const lock=()=>{try{const c=$('gl');if(c&&c.requestPointerLock&&document.pointerLockElement!==c){const r=c.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}}catch(x){}};
+  const unlock=()=>{try{if(document.pointerLockElement)document.exitPointerLock()}catch(x){}};
+  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on){F.rmb=true;lock()}},true);
+  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys();unlock()}});addEventListener('blur',()=>{F.rmb=false;dropKeys();unlock()});
   addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
     if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
     if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
@@ -2618,7 +2621,7 @@ function panel(kit,live,rows){
   return true;
 }
 
-return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
+return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,assetNames:()=>Object.keys(ASSETS),themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
 })();
 
 /* --- building kits and village styles by region --- */
@@ -3558,7 +3561,7 @@ function village(cu,cv,radius){
   if(v.layout==='plots'||style.slabs){
     const near=features.paths.filter(p=>!isDug(p)&&(!p.houses||p.houses.side==='none')&&spline(p.pts,2).some(inside));
     let n=0,first=true;
-    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,circle:[cu,cv,radius]};first=false;cull(p)}
+    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:[cu,cv,radius]};first=false;cull(p)}
     for(const p of near)n+=lay(p);
     $('fnote').textContent=(n?`Added ${n} buildings on joined plots.`:'No room for plots there. Try flatter ground or a bigger radius.')+note;
     return;
@@ -3730,7 +3733,7 @@ function branchPoints(parent,b){
 // a whole village strung along the line that was drawn: main street, side streets and plots
 function villageAlong(pts){
   const v=opt.village,style=STYLES[v.style],r=rng(v.seed*7919+Math.round(pts[0][0]*1e4)),wall=v.walls;
-  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,circle:null});
+  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:null});
   strip();
   const main={...opt[style.street],kind:style.street,pts,id:newId(),houses:houses(true)};features.paths.push(main);
   for(let k=0;k<v.branches;k++){
@@ -5080,11 +5083,53 @@ loadLibFull();
 // owner.lib is the share (0..1) and owner.libPick one name, or '' for any of them. With no share the
 // random sequence is untouched, so existing layouts come out the same.
 function libMix(owner,r,pick){const share=+(owner&&owner.lib)||0;if(!(share>0))return pick;
-  const keys=Object.keys(BUILD).filter(k=>k.startsWith('lib:')&&(!owner.libPick||k==='lib:'+owner.libPick));if(!keys.length)return pick;
+  const set=(owner.libSet||[]).map(n=>'lib:'+n).filter(k=>BUILD[k]);
+  const keys=set.length?set:Object.keys(BUILD).filter(k=>k.startsWith('lib:')&&(!owner.libPick||k==='lib:'+owner.libPick));if(!keys.length)return pick;
   return()=>r()<share?keys[Math.floor(r()*keys.length)]:pick()}
-function libFields(range,choose,o){o.lib??=0;const L=libNames();
-  if(!L.length)return[el('p',{textContent:'Your own buildings: send some from the Building Maker (Send to terrain library) and they can be mixed in here.'})];
-  return[range('Your buildings mixed in',0,1,.05,o,'lib'),choose('Which of your buildings',[['','Any of them'],...L],o.libPick||'',v=>o.libPick=v)]}
+// the "Drag your own buildings here" area of the road, village, city and farm panels: buildings dragged in from the
+// Content Browser (Ctrl+Space) are the ones the tool then uses
+function libDrop(o){
+  o.libSet=Array.isArray(o.libSet)?o.libSet:[];
+  const box=el('div',{className:'libdrop'});box.style.cssText='border:1px dashed #5b8fc7;border-radius:6px;padding:8px;margin:4px 0;min-height:38px;color:#9fb0c3;font-size:12px';
+  const hint=el('div',{textContent:o.libSet.length?'Drop more of your buildings here. Only these are used.':'Drag your own buildings here from the Content Browser (Ctrl+Space). Nothing dropped = any of your buildings.'});box.append(hint);
+  for(const n of o.libSet){const chip=el('span',{textContent:'★ '+n+'  '});chip.style.cssText='display:inline-block;margin:4px 4px 0 0;padding:2px 6px;background:#2c3641;border:1px solid #435062;border-radius:10px;color:#d8dee6';
+    const x=el('button',{type:'button',textContent:'✕',title:'Remove'});x.style.cssText='border:0;background:none;color:#e5534b;cursor:pointer;padding:0 2px';x.onclick=()=>change(()=>{o.libSet=o.libSet.filter(k=>k!==n)});chip.append(x);box.append(chip)}
+  const ok=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('application/x-studio-asset');
+  box.ondragover=e=>{if(ok(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';box.style.background='#243246'}};box.ondragleave=()=>{box.style.background=''};
+  box.ondrop=e=>{box.style.background='';if(!ok(e))return;e.preventDefault();let a=null;try{a=JSON.parse(e.dataTransfer.getData('application/x-studio-asset'))}catch(x){}
+    if(!a||a.kind!=='building')return;change(()=>{syncLib();if(!BUILD['lib:'+a.name])return;if(!o.libSet.includes(a.name))o.libSet.push(a.name);if(!(+o.lib>0))o.lib=.6})};
+  return box}
+function libFields(range,choose,o){o.lib??=0;o.libSet??=[];const L=libNames();
+  return[range('Your buildings mixed in',0,1,.05,o,'lib'),libDrop(o),...(L.length&&!o.libSet.length?[choose('Or only this one',[['','Any of them'],...L],o.libPick||'',v=>o.libPick=v)]:[])]}
+// buildings dragged out of the Content Browser onto the map (top or perspective view)
+function placeTypeBuilding(type,u,v){const B=BUILD[type];if(!B)return;change(()=>{const b={type,u,v,rot:0,w:(B.w[0]+B.w[1])/2,d:B.round?(B.w[0]+B.w[1])/2:(B.d[0]+B.d[1])/2,h:B.h,roof:B.roof,blend:opt.house.blend,yard:'none',margin:4,yardH:1.8,gate:true};features.buildings.push(b);sel={type:'buildings',o:b}})}
+function placeLibBuilding(name,u,v){syncLib();const t='lib:'+name,B=BUILD[t];if(!B){if(window.Studio)Studio.say('That building is not in the library any more.');return}
+  change(()=>{const b={type:t,u,v,rot:0,w:B.w[0],d:B.d[0],h:B.h,roof:'flat',blend:4,yard:'none',margin:4,yardH:1.8,gate:true};features.buildings.push(b);sel={type:'buildings',o:b}})}
+addEventListener('load',()=>{
+  const MIME='application/x-studio-asset',ok=e=>e.dataTransfer&&[...e.dataTransfer.types].includes(MIME);
+  for(const id of['v2','v3']){const host=document.getElementById(id);if(!host)continue;
+    host.addEventListener('dragover',e=>{if(ok(e)){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+    host.addEventListener('drop',e=>{if(!ok(e))return;e.preventDefault();let a=null;try{a=JSON.parse(e.dataTransfer.getData(MIME))}catch(x){}
+      if(!a)return;const g=id==='v3'?pick(e):toGrid(e);if(!g){if(window.Studio)Studio.say('Drop it on the map.');return}
+      const u=g[0]/(N-1),v=g[1]/(N-1);
+      if(a.kind==='building')placeLibBuilding(a.name,u,v);
+      else if(a.kind==='engine'&&a.what==='building')placeTypeBuilding(a.type,u,v);
+      else if(a.kind==='engine'&&a.what==='site')change(()=>{opt.site.kind=a.type;placeSite(u,v)})})}
+  // Content Browser > Engine: everything built into the program, by folder. Double-click uses it (picks the tool and the
+  // kind); buildings and sites can also be dragged onto the map.
+  if(window.Studio)Studio.content.engine=()=>{const use=(tool,fn)=>()=>{try{fn&&fn()}catch(e){}setTool(tool);try{showFields()}catch(e){}};const out=[];
+    const names=o=>Object.entries(o).filter(([k])=>!k.startsWith('lib:'));
+    out.push({folder:'Buildings',items:names(BUILD).map(([k,b])=>({name:b.label||k,sub:`${Math.round((b.w[0]+b.w[1])/2)} × ${Math.round(((b.d||b.w)[0]+(b.d||b.w)[1])/2)} × ${b.h} m`,colour:b.colour,tip:'Drag onto the map to place one, or double-click to pick it in the Building tool.',drag:{kind:'engine',what:'building',type:k},act:use('fhouse',()=>{const h=opt.house;Object.assign(h,{type:k,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})})}))});
+    out.push({folder:'Sites',items:Object.entries(SITES).map(([k,x])=>({name:x.label,sub:'site',colour:'#7a8a99',tip:(x.note||'')+'\nDrag onto the map to place it, or double-click to pick it in the Site tool.',drag:{kind:'engine',what:'site',type:k},act:use('fsite',()=>{opt.site.kind=k})}))});
+    out.push({folder:'Roads and tracks',items:Object.entries(PATHS).map(([k,x])=>({name:x.label,sub:`${x.width} m wide`,colour:x.colour||'#555a60',tip:'Double-click to draw this kind of road, track or river.',act:use('froad',()=>{opt.roadKind=k})}))});
+    out.push({folder:'Walls and fences',items:Object.entries(WALLS).map(([k,x])=>({name:x.label,sub:`${x.height} m high`,colour:x.colour,tip:'Double-click to draw this kind of wall or fence.',act:use('fwall',()=>{opt.wallKind=k})}))});
+    out.push({folder:'Bridges',items:Object.entries(BRIDGES).map(([k,x])=>({name:x.label,sub:`${x.width} m wide`,colour:x.colour||'#9a9388',tip:'Double-click to build this kind of bridge.',act:use('fbridge',()=>{Object.assign(opt.bridge,{style:k,width:x.width,arch:x.arch,thick:x.thick,rail:x.rail,piers:x.piers})})}))});
+    if(typeof DAM_STYLES!=='undefined')out.push({folder:'Dams',items:Object.entries(DAM_STYLES).filter(([k])=>k!=='auto').map(([k,x])=>({name:String(x.label).split(' (')[0],sub:'dam',colour:'#b9b4a8',tip:'Double-click to build this style of dam.',act:use('fdam',()=>{(opt.dam??={depth:14}).style=k})}))});
+    out.push({folder:'Plants and trees',items:Object.entries(TREES).map(([k,x])=>({name:x[0],sub:x[1],colour:x[2],tip:'Double-click to plant woodland.',act:use('fforest')}))});
+    if(typeof DET!=='undefined'&&DET.assetNames)out.push({folder:'Street details',items:DET.assetNames().map(k=>({name:k.replace(/_/g,' '),sub:'street detail',colour:'#8f8a80',tip:'Cars, lamps, benches, bins, stalls and more. Double-click to open the Street details tool; they are placed in areas you draw.',act:use('fdetail')}))});
+    return out};
+  if(window.Studio){Studio.on('content',()=>{syncLib();loadLibFull();try{showFields()}catch(e){}});Studio.on('content:place',n=>placeLibBuilding(n,v2.x,v2.y))}
+});
 // copies the library data of every placed library building into the project
 function adoptLibs(){
   features.libs=features.libs||{};
@@ -7967,6 +8012,122 @@ command({id:'g:presetsOut',label:'Export presets to a file',group:'Program',icon
 command({id:'g:presetsIn',label:'Import presets from a file',group:'Program',icon:'open',run:importPresets});
 command({id:'g:sheet',label:'Shortcuts sheet',group:'Help',icon:'keyboard',keys:'?',run:keySheet});
 
+/* ---------------- content browser window: the same library from every tool (Ctrl+Space) ---------------- */
+// Buildings made in the Building Maker and sent to the terrain library live in localStorage "studioBuildLib" (full
+// meshes in IndexedDB "studioBuildMeshes"); terrains saved to the content browser are in "studioPieceLib".
+// Tiles can be dragged: the terrain tools take a dropped building into the map, or into the "Drag your own
+// buildings here" areas of the road, village, city and site panels.
+const content=(()=>{
+  const MIME='application/x-studio-asset',BK='studioBuildLib',PK='studioPieceLib';
+  const jget=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+  let win=null,tab='buildings',query='';const thumbs=new Map();
+  const buildings=()=>Object.values(jget(BK,{})).filter(b=>b&&b.parts).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  function thumb(L){const key=L.name+':'+L.ver+':'+(L.parts||[]).length;if(thumbs.has(key))return thumbs.get(key);
+    const c=document.createElement('canvas');c.width=c.height=112;const g=c.getContext('2d');g.fillStyle='#161b21';g.fillRect(0,0,112,112);
+    const P=(L.parts||[]).slice().sort((a,b)=>(a[3]+a[6])-(b[3]+b[6]));let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    for(const p of P){const r=Math.max(p[4],p[5])/2;x0=Math.min(x0,p[1]-r);x1=Math.max(x1,p[1]+r);y0=Math.min(y0,p[2]-r);y1=Math.max(y1,p[2]+r)}
+    const s=88/Math.max(1,x1-x0,y1-y0),cx=(x0+x1)/2,cy=(y0+y1)/2;
+    for(const p of P){const[sh,x,y,,len,dep,,yaw,col]=p;g.save();g.translate(56+(x-cx)*s,56+(y-cy)*s);g.rotate(yaw||0);g.fillStyle=col||'#999';g.strokeStyle='#0008';
+      if(sh==='cyl'||sh==='cone'||sh==='dome'){g.beginPath();g.ellipse(0,0,Math.max(1,len*s/2),Math.max(1,dep*s/2),0,0,7);g.fill();g.stroke()}else{g.fillRect(-len*s/2,-dep*s/2,Math.max(1,len*s),Math.max(1,dep*s));g.strokeRect(-len*s/2,-dep*s/2,Math.max(1,len*s),Math.max(1,dep*s))}g.restore()}
+    const u=c.toDataURL();thumbs.set(key,u);return u}
+  const meshDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('studioBuildMeshes',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+  const meshAll=async()=>{try{const d=await meshDB();return await new Promise(ok=>{const out={},c=d.transaction('m').objectStore('m').openCursor();c.onsuccess=()=>{const k=c.result;if(!k){d.close();ok(out);return}out[k.key]=k.value;k.continue()};c.onerror=()=>ok(out)})}catch(e){return{}}};
+  const meshSet=async(name,v)=>{try{const d=await meshDB();await new Promise(ok=>{const t=d.transaction('m','readwrite');v===null?t.objectStore('m').delete(name):t.objectStore('m').put(v,name);t.oncomplete=ok;t.onerror=ok});d.close()}catch(e){}};
+  async function exportFile(names){const all=jget(BK,{}),pick=names&&names.length?names:Object.keys(all),out={app:'studio-content',v:1,buildings:{},meshes:{}},m=await meshAll();
+    for(const n of pick)if(all[n]){out.buildings[n]=all[n];if(m[n])out.meshes[n]=m[n]}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download=(pick.length===1?pick[0]:'my-buildings')+'.ttcontent';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);say(`Saved ${pick.length} building${pick.length===1?'':'s'} to a file.`)}
+  async function importText(text){const d=JSON.parse(text);if(!d||d.app!=='studio-content'||!d.buildings)throw new Error('That is not a content file from this program.');
+    const all=jget(BK,{});let n=0;for(const[k,L]of Object.entries(d.buildings)){if(!L||!L.parts)continue;const old=all[k];all[k]={...L,name:k,ver:((old&&old.ver)||0)+1+(L.ver||0),date:Date.now()};if(d.meshes&&d.meshes[k])await meshSet(k,{...d.meshes[k],ver:all[k].ver});n++}
+    localStorage.setItem(BK,JSON.stringify(all));emit('content');draw();return n}
+  function importFile(){const i=el('input');i.type='file';i.accept='.ttcontent,.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{say(`Added ${await importText(await f.text())} building(s) to the content browser.`)}catch(e){say(e.message||String(e))}};i.click()}
+  async function remove(name){if(!confirm(`Delete "${name}" from the content browser? Buildings already placed on a map keep their own copy.`))return;const all=jget(BK,{});delete all[name];localStorage.setItem(BK,JSON.stringify(all));await meshSet(name,null);emit('content');draw()}
+  const CSS=`.st-cb{position:fixed;left:14%;bottom:34px;width:min(860px,76vw);height:380px;min-width:420px;min-height:240px;resize:both;overflow:hidden;z-index:99990;display:flex;flex-direction:column;background:#1b1b1d;color:#d3d6da;border:1px solid #3a3d42;border-radius:6px;box-shadow:0 10px 36px #000a;font:12px system-ui,sans-serif}
+.st-cb header{display:flex;gap:6px;align-items:center;padding:5px 8px;background:#232427;border-bottom:1px solid #35383d;flex:none;cursor:move}.st-cb header b{font-size:13px;margin-right:6px}
+.st-cb button,.st-cb input{font:inherit;color:inherit;background:#2b2d31;border:1px solid #42454b;border-radius:3px;padding:3px 8px}.st-cb button:hover{background:#383b41}.st-cb input{flex:1;min-width:60px;cursor:text}
+.st-cb .cols{flex:1;display:flex;min-height:0}.st-cb .tree{width:170px;flex:none;overflow:auto;background:#161618;border-right:1px solid #35383d;padding:6px 0}
+.st-cb .tn{display:flex;align-items:center;gap:4px;padding:2px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.st-cb .tn:hover{background:#26282c}.st-cb .tn.on{background:#2d4a6b}.st-cb .tn i{font-style:normal;width:12px;color:#8a8f97;text-align:center;flex:none}
+.st-cb .fold{display:inline-block;width:15px;height:11px;background:#d9a441;border-radius:2px 2px 1px 1px;position:relative;flex:none;margin-top:3px}.st-cb .fold:before{content:'';position:absolute;left:0;top:-3px;width:7px;height:4px;background:#d9a441;border-radius:2px 2px 0 0}
+.st-cb .main{flex:1;display:flex;flex-direction:column;min-width:0}.st-cb .crumbs{display:flex;gap:3px;align-items:center;padding:5px 8px;border-bottom:1px solid #2a2c30;flex:none;color:#9a9fa7}.st-cb .crumbs a{cursor:pointer;color:#d3d6da}.st-cb .crumbs a:hover{text-decoration:underline}
+.st-cb .body{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start}
+.st-cb .tile{background:#242629;border:1px solid #33363b;border-radius:4px;padding:5px;cursor:grab;user-select:none;position:relative}.st-cb .tile:hover{border-color:#5b8fc7}.st-cb .tile.f{cursor:pointer;background:none;border-color:transparent;text-align:center}.st-cb .tile.f:hover{background:#26282c}
+.st-cb .tile img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:3px;background:#161618;display:block;pointer-events:none}.st-cb .tile .big{display:block;margin:6px auto 4px;width:62px;height:46px;background:#d9a441;border-radius:3px 3px 2px 2px;position:relative}.st-cb .tile .big:before{content:'';position:absolute;left:0;top:-8px;width:26px;height:9px;background:#d9a441;border-radius:3px 3px 0 0}
+.st-cb .tile b{display:block;margin-top:4px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-cb .tile small{color:#8a8f97;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-cb .tile .x{position:absolute;top:6px;right:6px;padding:0 5px;opacity:.85}.st-cb .tile .x+.x{right:30px}
+.st-cb .note{grid-column:1/-1;color:#8a8f97;padding:6px 2px;line-height:1.5}.st-cb footer{flex:none;padding:4px 10px;color:#8a8f97;border-top:1px solid #35383d}
+.st-cb.docked{position:static;width:100%;height:100%;min-width:0;min-height:0;resize:none;border:0;border-radius:0;box-shadow:none}.st-cb.docked header{cursor:default}`;
+  const sources=[];
+  function terrains(){const out=[];const L=jget(PK,{});for(const e of Object.values(L))if(e&&e.kind==='terrain')out.push(e);return out.sort((a,b)=>String(a.name).localeCompare(String(b.name)))}
+  const roots=new Set();
+  let cur='Content/Buildings';const open_=new Set(['Content','Engine']);
+  const flat=new Map();
+  const tint=(colour,label)=>{const key=colour+label;if(flat.has(key))return flat.get(key);const c=document.createElement('canvas');c.width=c.height=112;const g=c.getContext('2d');g.fillStyle='#161618';g.fillRect(0,0,112,112);
+    g.fillStyle=colour||'#8a8f97';g.beginPath();g.roundRect?g.roundRect(18,18,76,76,10):g.rect(18,18,76,76);g.fill();g.fillStyle='#0009';g.font='bold 30px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(String(label||'?').slice(0,2).toUpperCase(),56,58);const u=c.toDataURL();flat.set(key,u);return u};
+  // the folder tree: Content (yours) and Engine (what is built into the program; the page supplies it)
+  function engineFolders(){try{return(content.engine&&content.engine())||[]}catch(e){console.error(e);return[]}}
+  function folders(path){
+    if(path==='')return['Content','Engine'];
+    if(path==='Content')return['Buildings','Terrains'];
+    if(path==='Engine')return engineFolders().map(f=>f.folder);
+    return[]}
+  function assets(path){
+    if(path==='Content/Buildings')return buildings().map(b=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\nDrag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),del:()=>remove(b.name),save:()=>exportFile([b.name])}));
+    if(path==='Content/Terrains')return terrains().map(e=>({name:e.name,sub:(e.edition||'terrain')+(e.folder?' · '+e.folder:''),thumb:e.thumb,tip:(e.folder?e.folder+' / ':'')+e.name+'  ('+(e.edition||'')+')\nDouble-click to open it in the terrain tool.',act:()=>{if(content.openTerrain)content.openTerrain(e.id);else say('Open this terrain from its terrain tool.')}}));
+    if(path.startsWith('Engine/')){const f=engineFolders().find(x=>x.folder===path.slice(7));return f?f.items:[]}
+    return[]}
+  const crumbs=p=>['All',...(p?p.split('/'):[])];
+  function drawOne(win){
+    const tree=win.querySelector('.tree'),body=win.querySelector('.body'),bar=win.querySelector('.crumbs'),qq=query.toLowerCase();
+    tree.replaceChildren();body.replaceChildren();bar.replaceChildren();
+    const node=(path,label,depth)=>{const kids=folders(path),row=el('div','tn');row.style.paddingLeft=(6+depth*12)+'px';row.classList.toggle('on',cur===path);
+      const arrow=el('i','',kids.length?(open_.has(path)?'▾':'▸'):'');arrow.onclick=e=>{e.stopPropagation();open_.has(path)?open_.delete(path):open_.add(path);draw()};
+      row.append(arrow,el('span','fold'),el('span','',label));row.onclick=()=>{cur=path;if(kids.length)open_.add(path);draw()};tree.append(row);
+      if(open_.has(path)||path==='')for(const k of kids)node(path?path+'/'+k:k,k,depth+1)};
+    {const r=el('div','tn');r.classList.toggle('on',cur==='');r.append(el('i','','▾'),el('span','fold'),el('span','','All'));r.onclick=()=>{cur='';draw()};tree.append(r);for(const k of folders(''))node(k,k,1)}
+    crumbs(cur).forEach((c,i,a)=>{const path=a.slice(1,i+1).join('/');const l=el('a','',c);l.onclick=()=>{cur=path;draw()};bar.append(l);if(i<a.length-1)bar.append(el('span','','›'))});
+    const note=t=>{const d=el('div','note');d.innerHTML=t;body.append(d)};
+    let list=[],n=0;
+    if(qq){// searching looks in every folder
+      const walk=p=>{for(const a of assets(p))if(String(a.name).toLowerCase().includes(qq))list.push(a);for(const k of folders(p))walk(p?p+'/'+k:k)};walk('')}
+    else{for(const k of folders(cur)){const t=el('div','tile f');t.append(el('span','big'),el('b','',k));t.ondblclick=t.onclick=()=>{cur=cur?cur+'/'+k:k;open_.add(cur.split('/').slice(0,-1).join('/'));draw()};body.append(t)}list=assets(cur)}
+    for(const a of list){n++;const t=el('div','tile');t.title=a.tip||a.name;const im=new Image();im.src=a.thumb||tint(a.colour,a.name);t.append(im);
+      if(a.del){const x=el('button','x','✕');x.title='Delete from the content browser';x.onclick=ev=>{ev.stopPropagation();a.del()};t.append(x)}
+      if(a.save){const sv=el('button','x','⤓');sv.title='Save this building to a file';sv.onclick=ev=>{ev.stopPropagation();a.save()};t.append(sv)}
+      t.append(el('b','',a.name),el('small','',a.sub||''));
+      if(a.drag){t.draggable=true;t.ondragstart=ev=>{ev.dataTransfer.setData(MIME,JSON.stringify(a.drag));ev.dataTransfer.setData('text/plain',a.name);ev.dataTransfer.effectAllowed='copy'}}
+      if(a.act)t.ondblclick=a.act;body.append(t)}
+    if(!list.length&&!folders(cur).length||qq&&!list.length){
+      if(cur==='Content/Buildings'&&!qq)note('No buildings yet. In the Building Maker press <b>Send to terrain library</b> on a building, or use <b>Import file…</b> above. They then appear here, in the terrain tools and in every road, village and city panel.');
+      else if(cur==='Content/Terrains'&&!qq)note('No terrains saved yet. In a terrain tool use <b>File › Save to content browser</b>.');
+      else note(qq?'Nothing matches that search.':'Empty.')}
+    win.querySelector('footer').textContent=`${n} item${n===1?'':'s'}${cur.startsWith('Engine')?' · built into the program: double-click one to use it'+(cur==='Engine/Buildings'||cur==='Engine/Sites'?', or drag it onto the map':''):''}`}
+  const draw=()=>{for(const r of roots)drawOne(r)};
+  let styled=false;
+  // the browser itself: docked in a panel (docked=true) or a floating window
+  function build(docked){
+    if(!styled){const st=el('style');st.textContent=CSS;document.head.append(st);styled=true}
+    const win=el('div','st-cb'+(docked?' docked':''));
+    const head=el('header'),title=el('b','','Content Browser');
+    const q=el('input');q.type='search';q.placeholder='Search all folders…';q.oninput=()=>{query=q.value;draw()};
+    const imp=el('button','','Import file…');imp.title='Add buildings from a .ttcontent file';imp.onclick=importFile;
+    const exp=el('button','','Export all…');exp.title='Save every building of yours to one file you can keep or send';exp.onclick=()=>exportFile();
+    const extras=(content.extra||[]).map(e=>{const b=el('button','',e.label);b.title=e.title||'';b.onclick=e.run;return b});
+    head.append(...(docked?[]:[title]),q,...extras,imp,exp);
+    if(!docked){const x=el('button','','✕');x.onclick=()=>{win.style.display='none'};x.title='Close (Ctrl+Space)';head.append(x)}
+    const cols=el('div','cols'),main=el('div','main');main.append(el('div','crumbs'),el('div','body'));cols.append(el('div','tree'),main);
+    win.append(head,cols,el('footer'));roots.add(win);
+    if(!docked){let drag=null;head.onpointerdown=e=>{if(e.target!==head&&e.target!==title)return;const r=win.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};head.setPointerCapture(e.pointerId)};
+      head.onpointermove=e=>{if(!drag)return;win.style.left=Math.max(0,e.clientX-drag.dx)+'px';win.style.top=Math.max(0,e.clientY-drag.dy)+'px';win.style.bottom='auto'};head.onpointerup=()=>{drag=null}}
+    drawOne(win);return win}
+  addEventListener('storage',e=>{if(e.key===BK||e.key===PK)draw()});
+  let floating=null;
+  // Ctrl+Space shows the docked panel when the page has one, otherwise a floating window
+  function toggle(){if(content.dock)return content.dock();if(floating&&floating.style.display!=='none'){floating.style.display='none';return}
+    if(!floating){floating=build(false);document.body.append(floating)}floating.style.display='flex';draw()}
+  const open=toggle;
+  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();toggle()}},true);
+  command({id:'g:content',label:'Content Browser (your buildings and terrains)',group:'Window',icon:'folder',run:toggle});
+  return{open,toggle,build,draw,buildings,thumb,exportFile,importText,MIME,openTerrain:null,engine:null,extra:[],dock:null,get isOpen(){return!!floating&&floating.style.display!=='none'}}
+})();
+
 function init(o){
   hooks=o||{};
   if(hooks.menus)for(const[t,items]of hooks.menus)menuSource(t,items);
@@ -7977,7 +8138,7 @@ function init(o){
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
 return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
-  keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store}})();
+  keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store,content}})();
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
@@ -8126,18 +8287,21 @@ const dockHost=make('div',{id:'body',className:'dk-root'});
 const frame=make('div',{id:'ue'},menubar,toolbar,dockHost,status);
 document.body.prepend(frame);
 /* ----- every panel can be docked anywhere, tabbed together or floated; the layout is remembered ----- */
-const LAYOUT={s:'h',k:[{t:['modes'],a:0},{t:['viewport'],a:0},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
+const LAYOUT={s:'h',k:[{t:['modes'],a:0},{s:'v',k:[{t:['viewport'],a:0},{t:['content'],a:0}],f:[70,30]},{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]}],f:[20,58,22]};
 const probs=Studio.problems({check:()=>terrainProblems(),onCount:n=>dock.title('problems',n?'Problems ('+n+')':'Problems'),clear:'No problems found. Buildings, roads, spawns and export settings are checked as you work.'});
 const problemPanel=make('section',{id:'problemPanel',className:'panel'},probs.el);
+const contentPanel=make('section',{id:'contentPanel',className:'panel'},Studio.content.build(true));
 const dock=Dock.create(dockHost,{key:'terrain',main:'viewport',layout:LAYOUT,floatHost:frame,
   panels:[{id:'modes',title:'Landscape',tip:'The tools and settings of the mode chosen in the toolbar',el:modePanel,home:'details',help:'mode'},
     {id:'viewport',title:'Viewport',tip:'The top and perspective views',el:main,closable:false,help:'viewport'},
     {id:'outliner',title:'Outliner',tip:'Everything placed on the map',el:outliner,home:'details',help:'outliner'},
     {id:'details',title:'Details',tip:'The brush, and the settings of what is selected',el:details,home:'outliner',help:'details'},
+    {id:'content',title:'Content Browser',tip:'Your buildings from the Building Maker and your saved terrains. Drag a building onto the map or into a road, village or city panel',el:contentPanel,home:'viewport',help:'viewport'},
     {id:'problems',title:'Problems',tip:'Things to fix before exporting: floating buildings, steep roads, spawns, export settings',el:problemPanel,home:'outliner',help:'problems'}],
   presets:{'wide viewport':{root:{s:'h',k:[{t:['viewport'],a:0},{s:'v',k:[{t:['modes','outliner','problems'],a:0},{t:['details'],a:0}],f:[58,42]}],f:[74,26]}},
     'mirrored':{root:{s:'h',k:[{s:'v',k:[{t:['outliner','problems'],a:0},{t:['details'],a:0}],f:[34,66]},{t:['viewport'],a:0},{t:['modes'],a:0}],f:[22,58,20]}}},
   help:k=>openHelp(k),onResize:()=>schedule()});
+Studio.content.dock=()=>dock.toggle('content');
 
 const iconButton=(icon,text,fn,title,optional)=>{const b=make('button',{type:'button',title:title||text});b.innerHTML=svg(icon);if(text)b.append(make('span',{textContent:text,className:optional?'opt':''}));b.onclick=fn;return b};
 const press=id=>()=>$(id)&&$(id).click();
@@ -8250,7 +8414,8 @@ const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textCont
 // the search box and preferences, at the right of the menu bar as in an engine editor
 const searchBtn=make('button',{type:'button',className:'mbsearch',title:'Search every command, setting and help topic (Ctrl+K)',onclick:()=>Studio.openPalette()});searchBtn.innerHTML=Studio.icon('search')+'<span>Search</span><kbd>Ctrl+K</kbd>';
 const prefsBtn=make('button',{type:'button',className:'mbicon',title:'Preferences (Ctrl+,)',onclick:()=>Studio.openPrefs()});prefsBtn.innerHTML=Studio.icon('gear');
-menubar.append(searchBtn,prefsBtn);
+const contentBtn=make('button',{type:'button',className:'mbsearch',title:'Content Browser: your buildings from the Building Maker and your saved terrains. Drag a building onto the map (Ctrl+Space)',onclick:()=>dock.toggle('content')});contentBtn.innerHTML=Studio.icon('folder')+'<span>Content</span><kbd>Ctrl+Space</kbd>';
+menubar.append(contentBtn,searchBtn,prefsBtn);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
@@ -8812,6 +8977,7 @@ async function saveToBrowser(asNew){
     status(`Saved "${name}" to the content browser${folder?' in '+folder:''}.`)}
   catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
 async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)throw new Error('missing');loading=true;try{await openProject(blob)}finally{loading=false}localStorage.setItem(curKey,id);unsaved=false;status('Opened "'+(lib()[id]||{}).name+'" from the content browser.')}catch(e){alert('That terrain could not be opened from the content browser.')}}
+Studio.content.openTerrain=id=>{const a=lib()[id];if(a&&a.edition&&a.edition!==S.key)return Studio.say('That terrain was saved by another game edition. Open it from that edition.');if(!replaceOk())return;openFromBrowser(id)};
 function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
   listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
 addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');await openFromBrowser(id)}},1600));
