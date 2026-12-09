@@ -527,5 +527,5 @@ function panel(kit,live,rows){
   return true;
 }
 
-return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
+return{shapes:SHAPES,isShape:s=>SHAPES.includes(s),solid:shapeOf,prism,lay,unreal,add,addLot,removeLot,aroundVillage,forCity,panel,themes:THEMES,assetNames:()=>Object.keys(ASSETS),themeOf,stats:a=>(pieces(),stats.get(a)),items:()=>(pieces(),items),build,defaults};
 })();

@@ -594,7 +594,10 @@ const suites = {
       // looking and moving with the right button and W
       const box = await p.evaluate(() => { const r = glc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
       const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
+      // the headless mouse does not report movement while the pointer is locked, so only count the lock requests here (the movement path is tested below)
+      await p.evaluate(() => { window.__locks = 0; glc.requestPointerLock = () => { window.__locks++ }; });
       await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
+      ok(`${file}: holding the right button in fly mode locks the pointer to the view`, await p.evaluate(() => window.__locks >= 1));
       ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
       await p.keyboard.down('w'); await p.waitForFunction(a => Math.hypot(FLY.state.x - a.x, FLY.state.z - a.z) * mapM() > 8, y0, { timeout: 12000 }).catch(() => { }); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
       const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
@@ -629,7 +632,7 @@ const suites = {
     const dragFrom = async (a, c, opts = {}) => { await p.mouse.move(a[0], a[1]); if (opts.shift) await p.keyboard.down('Shift'); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a[0] + (c[0] - a[0]) * k / 6, a[1] + (c[1] - a[1]) * k / 6); await p.mouse.up(); if (opts.shift) await p.keyboard.up('Shift'); await p.waitForTimeout(300); };
     await setup([[.47, .5], [.5, .5], [.53, .5]]); await p.waitForTimeout(400);
     // zoom so the three houses are well apart on screen
-    await p.evaluate(() => { v2.x = .5; v2.y = .5; v2.z = Math.max(v2.z, 6); schedule(); }); await p.waitForTimeout(300);
+    await p.evaluate(() => { v2.x = .5; v2.y = .5; v2.z = Math.max(v2.z, 9); schedule(); }); await p.waitForTimeout(300);
     await dragFrom(await scr(.44, .47), await scr(.56, .53));
     const boxed = await p.evaluate(() => ({ n: MS.items.length, type: sel && sel.type, panel: /3 picked/.test($('ffields').textContent) }));
     ok('dragging a box on empty ground picks everything inside it', boxed.n === 3 && boxed.type === 'group' && boxed.panel, boxed);
@@ -808,6 +811,8 @@ const suites = {
       const set = !damSet && w.depth === deeper;
       const P = damPlan(w), m = mapM(), mh = maxH(), all = pieces();
       const water = all.filter(q => /Water/.test(q.name) || q.nocol).length, body = all.filter(q => q.dam === 0);
+      // every piece of a dam is its own mesh in the Unreal level (they share a piece name, which once collapsed them into one mesh placed many times)
+      const lvl = unrealLevel([]), dmLib = lvl.library.filter(i => i.group === 'Dams').length, dmPieces = body.filter(q => q.shape === 'mesh').length, dmRows = Object.entries(lvl.place).filter(([k]) => lvl.library.some(i => i.name === k && i.group === 'Dams')).reduce((a, [, v]) => a + v.length, 0);
       let crestTop = -1e9; for (const q of body) if (q.shape === 'mesh' && q.colour === '#9b9483') for (const v of q.mv) crestTop = Math.max(crestTop, v[2] * mh + v[3]);
       sel = { type: 'walls', o: w }; setTool('fsel'); showFields(); const selPanel = /Selected dam/.test($('ffields').textContent) && /Spillway level/.test($('ffields').textContent) && !/reservoir/i.test($('ffields').textContent);
       // every style builds, and the theme picks one when left on Match the area
@@ -827,9 +832,14 @@ const suites = {
       const y0 = faceY(); w.flip = true; featVersion++; const y1 = faceY(); const flipped = Math.sign(y0) !== Math.sign(y1);
       // Esc during the drag puts the depth back
       w.flip = false; damStart(w); damSet.y0 = 0; move(500); damEnd(false); const back = w.depth === 30;
-      return { toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
+      return { dmLib, dmPieces, dmRows, toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    // a damaged building is not a stretched copy of the intact one in the Unreal level
+    const ruinLevel = await p.evaluate(() => { const keep = features; features = emptyFeatures(); const mk = (u, ruin) => { const b = makeBuilding('house', () => .5, u, .5, 0, { blend: 4, yard: 'none', margin: 4, yardH: 1.8 }); b.ruin = ruin; features.buildings.push(b) };
+      mk(.3, 0); mk(.4, 0); mk(.5, 0); mk(.6, .7); featVersion++; const L = unrealLevel(unrealMeshes()), bl = L.library.filter(i => i.group === 'Buildings'), rows = bl.reduce((a, i) => a + L.place[i.name].length, 0); features = keep; featVersion++; return { meshes: bl.length, rows, own: bl.filter(i => /^SM_TT_B\d+_/.test(i.name)).length } });
+    ok('Unreal level: a damaged building gets its own mesh, the intact ones share one', ruinLevel.rows === 4 && ruinLevel.meshes === 2 && ruinLevel.own === 1, ruinLevel);
+    ok('every piece of a dam is its own mesh in the Unreal level, placed once', r.dmPieces > 1 && r.dmLib === r.dmPieces && r.dmRows === r.dmPieces, { lib: r.dmLib, pieces: r.dmPieces, rows: r.dmRows });
     // G hides every guide (game view); the gizmo works on a picked spline point
     const gv = await p.evaluate(async () => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 }; schedule();
       await new Promise(r => setTimeout(r, 300)); const lit = () => { const d = featureLayer.getContext('2d').getImageData(0, 0, featureLayer.width, featureLayer.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240 && d[i + 3] > 200) n++; return n; };
@@ -1050,6 +1060,28 @@ const suites = {
     ok('a damaged building is drawn as a ruin', pcs[0] !== pcs[1], pcs);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
   },
+  async 'content browser: your buildings, drag and drop'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(() => { localStorage.setItem('studioBuildLib', JSON.stringify({ Chapel: { name: 'Chapel', w: 10, d: 8, h: 7, ver: 1, parts: [['box', 0, 0, 0, 10, 8, 5, 0, '#bbaa99'], ['gable', 0, 0, 5, 10, 8, 2, 0, '#884433']] }, Barn: { name: 'Barn', w: 14, d: 9, h: 6, ver: 1, parts: [['box', 0, 0, 0, 14, 9, 4, 0, '#8a3b2e']] } })); Studio.content.draw(); });
+    await p.keyboard.press('Control+Space'); await p.waitForTimeout(400);
+    const tiles = await p.evaluate(() => [...document.querySelectorAll('.st-cb .tile b')].map(x => x.textContent));
+    ok('Ctrl+Space opens the content browser with the library buildings', tiles.includes('Chapel') && tiles.includes('Barn'), tiles);
+    const r = await p.evaluate(async () => {
+      features = emptyFeatures(); featVersion++; H.fill(.2); forget();
+      const mk = d => { const dt = new DataTransfer(); dt.setData('application/x-studio-asset', JSON.stringify({ kind: 'building', name: d })); return dt };
+      const host = document.getElementById('v2'), bb = host.getBoundingClientRect(), ev = { bubbles: true, cancelable: true, dataTransfer: mk('Chapel'), clientX: bb.left + bb.width / 2, clientY: bb.top + bb.height / 2 };
+      document.getElementById('map').dispatchEvent(new DragEvent('drop', ev)); await new Promise(r => setTimeout(r, 700));
+      const dropped = features.buildings.filter(x => x.type === 'lib:Chapel').length;
+      setTool('fvillage'); showFields(); await new Promise(r => setTimeout(r, 300));
+      const z = document.querySelector('#ffields .libdrop'); z.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: mk('Chapel') })); await new Promise(r => setTimeout(r, 700));
+      features = emptyFeatures(); village(.5, .5, 120); refresh(); await new Promise(r => setTimeout(r, 400));
+      const t = {}; for (const x of features.buildings) if (x.type.startsWith('lib:')) t[x.type] = (t[x.type] || 0) + 1;
+      return { dropped, set: opt.village.libSet, t };
+    });
+    ok('dropping a building on the map places it', r.dropped === 1, r);
+    ok('dropping into the village panel makes the village use only that building', r.set.join() === 'Chapel' && r.t['lib:Chapel'] > 5 && !r.t['lib:Barn'], r);
+    await p.close();
+  },
   async 'terrain sites'(b) {
     const p = await page(b, 'ohd.html', { wait: 2000 });
     const wait = () => p.waitForTimeout(250);
@@ -1164,7 +1196,7 @@ const suites = {
       features = emptyFeatures(); features.buildings.push(makeBuilding('lib:T1', () => .5, .5, .5, 0, {})); featVersion++;
       const files = unrealScriptFiles(unrealMeshes(), '/Game/X', 'S'), f = files.find(x => /Bld_libT1\.fbx$/.test(x[0])), full = libFull('lib:T1');
       out.full = !!(f && full && f[1] === full.fbx); out.json = !files.find(x => /level\.json$/.test(x[0]))[1].includes('FBXHeader');
-      out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length === 2;
+      out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length >= 2;
       out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes([FOLDER");
       return out;
     }, lib);
@@ -1234,12 +1266,13 @@ const suites = {
     const drag = async (p, sel, x, y) => { const bb = await (await p.$(sel)).boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 30, bb.y + 30, { steps: 4 }); await p.mouse.move(x, y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300); };
     const root = p => p.evaluate(k => JSON.parse(localStorage.getItem(k)).root, 'studioLayout:terrain');
     let p = await page(b, 'er2.html', { gl: false, w: 1500, h: 900 });
-    ok('terrain: five panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'details,modes,outliner,problems,viewport');
+    ok('terrain: six panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'content,details,modes,outliner,problems,viewport');
     ok('terrain: no explanation paragraphs left in the mode panels', await p.evaluate(() => [...document.querySelectorAll('#modePanel p')].filter(e => !e.id && !e.closest('#ffields,#editBox,.keep') && e.textContent.trim().length > 20 && e.offsetParent).length === 0));
     const vp = await (await p.$('.dk-stack:has([data-panel=viewport])')).boundingBox();
     await drag(p, '.dk-tab[data-panel=outliner]', vp.x + 30, vp.y + vp.height / 2);
     const r1 = await root(p);
-    ok('terrain: a tab dropped on the left of the viewport docks beside it', r1.s === 'h' && r1.k.findIndex(n => n.t && n.t[0] === 'outliner') === r1.k.findIndex(n => n.t && n.t[0] === 'viewport') - 1, r1);
+    const ob = await (await p.$('.dk-stack:has([data-panel=outliner])')).boundingBox(), vb = await (await p.$('.dk-stack:has([data-panel=viewport])')).boundingBox();
+    ok('terrain: a tab dropped on the left of the viewport docks beside it', ob.x + ob.width <= vb.x + 2 && Math.abs(ob.y - vb.y) < 40, [ob, vb]);
     await drag(p, '.dk-tab[data-panel=details]', 700, 14);
     ok('terrain: a tab dropped outside the panels floats', (await p.$$('.dk-float')).length === 1);
     await p.reload(); await p.waitForTimeout(1200);
@@ -1264,7 +1297,7 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
     p = await page(b, 'maker.html', { gl: false, w: 1500, h: 900 });
-    ok('maker: six panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'building,destruction,details,problems,variants,viewport');
+    ok('maker: seven panels with tabs', (await p.$$eval('.dk-tab', t => t.map(x => x.dataset.panel).sort().join())) === 'building,content,destruction,details,problems,variants,viewport');
     ok('maker: no explanation notes left in the panels', await p.evaluate(() => [...document.querySelectorAll('.dpanel p.note')].filter(e => e.offsetParent).length === 0));
     await p.click('#phGo'); await p.waitForTimeout(400);
     ok('maker: Start physics shows the physics controls', await p.isVisible('#phFreeze') && await p.isVisible('#selEmpty'));

@@ -24,11 +24,53 @@ loadLibFull();
 // owner.lib is the share (0..1) and owner.libPick one name, or '' for any of them. With no share the
 // random sequence is untouched, so existing layouts come out the same.
 function libMix(owner,r,pick){const share=+(owner&&owner.lib)||0;if(!(share>0))return pick;
-  const keys=Object.keys(BUILD).filter(k=>k.startsWith('lib:')&&(!owner.libPick||k==='lib:'+owner.libPick));if(!keys.length)return pick;
+  const set=(owner.libSet||[]).map(n=>'lib:'+n).filter(k=>BUILD[k]);
+  const keys=set.length?set:Object.keys(BUILD).filter(k=>k.startsWith('lib:')&&(!owner.libPick||k==='lib:'+owner.libPick));if(!keys.length)return pick;
   return()=>r()<share?keys[Math.floor(r()*keys.length)]:pick()}
-function libFields(range,choose,o){o.lib??=0;const L=libNames();
-  if(!L.length)return[el('p',{textContent:'Your own buildings: send some from the Building Maker (Send to terrain library) and they can be mixed in here.'})];
-  return[range('Your buildings mixed in',0,1,.05,o,'lib'),choose('Which of your buildings',[['','Any of them'],...L],o.libPick||'',v=>o.libPick=v)]}
+// the "Drag your own buildings here" area of the road, village, city and farm panels: buildings dragged in from the
+// Content Browser (Ctrl+Space) are the ones the tool then uses
+function libDrop(o){
+  o.libSet=Array.isArray(o.libSet)?o.libSet:[];
+  const box=el('div',{className:'libdrop'});box.style.cssText='border:1px dashed #5b8fc7;border-radius:6px;padding:8px;margin:4px 0;min-height:38px;color:#9fb0c3;font-size:12px';
+  const hint=el('div',{textContent:o.libSet.length?'Drop more of your buildings here. Only these are used.':'Drag your own buildings here from the Content Browser (Ctrl+Space). Nothing dropped = any of your buildings.'});box.append(hint);
+  for(const n of o.libSet){const chip=el('span',{textContent:'★ '+n+'  '});chip.style.cssText='display:inline-block;margin:4px 4px 0 0;padding:2px 6px;background:#2c3641;border:1px solid #435062;border-radius:10px;color:#d8dee6';
+    const x=el('button',{type:'button',textContent:'✕',title:'Remove'});x.style.cssText='border:0;background:none;color:#e5534b;cursor:pointer;padding:0 2px';x.onclick=()=>change(()=>{o.libSet=o.libSet.filter(k=>k!==n)});chip.append(x);box.append(chip)}
+  const ok=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('application/x-studio-asset');
+  box.ondragover=e=>{if(ok(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';box.style.background='#243246'}};box.ondragleave=()=>{box.style.background=''};
+  box.ondrop=e=>{box.style.background='';if(!ok(e))return;e.preventDefault();let a=null;try{a=JSON.parse(e.dataTransfer.getData('application/x-studio-asset'))}catch(x){}
+    if(!a||a.kind!=='building')return;change(()=>{syncLib();if(!BUILD['lib:'+a.name])return;if(!o.libSet.includes(a.name))o.libSet.push(a.name);if(!(+o.lib>0))o.lib=.6})};
+  return box}
+function libFields(range,choose,o){o.lib??=0;o.libSet??=[];const L=libNames();
+  return[range('Your buildings mixed in',0,1,.05,o,'lib'),libDrop(o),...(L.length&&!o.libSet.length?[choose('Or only this one',[['','Any of them'],...L],o.libPick||'',v=>o.libPick=v)]:[])]}
+// buildings dragged out of the Content Browser onto the map (top or perspective view)
+function placeTypeBuilding(type,u,v){const B=BUILD[type];if(!B)return;change(()=>{const b={type,u,v,rot:0,w:(B.w[0]+B.w[1])/2,d:B.round?(B.w[0]+B.w[1])/2:(B.d[0]+B.d[1])/2,h:B.h,roof:B.roof,blend:opt.house.blend,yard:'none',margin:4,yardH:1.8,gate:true};features.buildings.push(b);sel={type:'buildings',o:b}})}
+function placeLibBuilding(name,u,v){syncLib();const t='lib:'+name,B=BUILD[t];if(!B){if(window.Studio)Studio.say('That building is not in the library any more.');return}
+  change(()=>{const b={type:t,u,v,rot:0,w:B.w[0],d:B.d[0],h:B.h,roof:'flat',blend:4,yard:'none',margin:4,yardH:1.8,gate:true};features.buildings.push(b);sel={type:'buildings',o:b}})}
+addEventListener('load',()=>{
+  const MIME='application/x-studio-asset',ok=e=>e.dataTransfer&&[...e.dataTransfer.types].includes(MIME);
+  for(const id of['v2','v3']){const host=document.getElementById(id);if(!host)continue;
+    host.addEventListener('dragover',e=>{if(ok(e)){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+    host.addEventListener('drop',e=>{if(!ok(e))return;e.preventDefault();let a=null;try{a=JSON.parse(e.dataTransfer.getData(MIME))}catch(x){}
+      if(!a)return;const g=id==='v3'?pick(e):toGrid(e);if(!g){if(window.Studio)Studio.say('Drop it on the map.');return}
+      const u=g[0]/(N-1),v=g[1]/(N-1);
+      if(a.kind==='building')placeLibBuilding(a.name,u,v);
+      else if(a.kind==='engine'&&a.what==='building')placeTypeBuilding(a.type,u,v);
+      else if(a.kind==='engine'&&a.what==='site')change(()=>{opt.site.kind=a.type;placeSite(u,v)})})}
+  // Content Browser > Engine: everything built into the program, by folder. Double-click uses it (picks the tool and the
+  // kind); buildings and sites can also be dragged onto the map.
+  if(window.Studio)Studio.content.engine=()=>{const use=(tool,fn)=>()=>{try{fn&&fn()}catch(e){}setTool(tool);try{showFields()}catch(e){}};const out=[];
+    const names=o=>Object.entries(o).filter(([k])=>!k.startsWith('lib:'));
+    out.push({folder:'Buildings',items:names(BUILD).map(([k,b])=>({name:b.label||k,sub:`${Math.round((b.w[0]+b.w[1])/2)} × ${Math.round(((b.d||b.w)[0]+(b.d||b.w)[1])/2)} × ${b.h} m`,colour:b.colour,tip:'Drag onto the map to place one, or double-click to pick it in the Building tool.',drag:{kind:'engine',what:'building',type:k},act:use('fhouse',()=>{const h=opt.house;Object.assign(h,{type:k,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})})}))});
+    out.push({folder:'Sites',items:Object.entries(SITES).map(([k,x])=>({name:x.label,sub:'site',colour:'#7a8a99',tip:(x.note||'')+'\nDrag onto the map to place it, or double-click to pick it in the Site tool.',drag:{kind:'engine',what:'site',type:k},act:use('fsite',()=>{opt.site.kind=k})}))});
+    out.push({folder:'Roads and tracks',items:Object.entries(PATHS).map(([k,x])=>({name:x.label,sub:`${x.width} m wide`,colour:x.colour||'#555a60',tip:'Double-click to draw this kind of road, track or river.',act:use('froad',()=>{opt.roadKind=k})}))});
+    out.push({folder:'Walls and fences',items:Object.entries(WALLS).map(([k,x])=>({name:x.label,sub:`${x.height} m high`,colour:x.colour,tip:'Double-click to draw this kind of wall or fence.',act:use('fwall',()=>{opt.wallKind=k})}))});
+    out.push({folder:'Bridges',items:Object.entries(BRIDGES).map(([k,x])=>({name:x.label,sub:`${x.width} m wide`,colour:x.colour||'#9a9388',tip:'Double-click to build this kind of bridge.',act:use('fbridge',()=>{Object.assign(opt.bridge,{style:k,width:x.width,arch:x.arch,thick:x.thick,rail:x.rail,piers:x.piers})})}))});
+    if(typeof DAM_STYLES!=='undefined')out.push({folder:'Dams',items:Object.entries(DAM_STYLES).filter(([k])=>k!=='auto').map(([k,x])=>({name:String(x.label).split(' (')[0],sub:'dam',colour:'#b9b4a8',tip:'Double-click to build this style of dam.',act:use('fdam',()=>{(opt.dam??={depth:14}).style=k})}))});
+    out.push({folder:'Plants and trees',items:Object.entries(TREES).map(([k,x])=>({name:x[0],sub:x[1],colour:x[2],tip:'Double-click to plant woodland.',act:use('fforest')}))});
+    if(typeof DET!=='undefined'&&DET.assetNames)out.push({folder:'Street details',items:DET.assetNames().map(k=>({name:k.replace(/_/g,' '),sub:'street detail',colour:'#8f8a80',tip:'Cars, lamps, benches, bins, stalls and more. Double-click to open the Street details tool; they are placed in areas you draw.',act:use('fdetail')}))});
+    return out};
+  if(window.Studio){Studio.on('content',()=>{syncLib();loadLibFull();try{showFields()}catch(e){}});Studio.on('content:place',n=>placeLibBuilding(n,v2.x,v2.y))}
+});
 // copies the library data of every placed library building into the project
 function adoptLibs(){
   features.libs=features.libs||{};

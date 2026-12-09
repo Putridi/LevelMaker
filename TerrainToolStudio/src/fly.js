@@ -34,8 +34,11 @@ const FLY=(()=>{
       F.x+=(d.f[0]*fw+d.r[0]*sd)*sp;F.y+=(d.f[1]*fw+up)*sp;F.z+=(d.f[2]*fw+d.r[2]*sd)*sp;apply()}}}
     requestAnimationFrame(tick)})(0);
   const dropKeys=()=>{F.keys={}};
-  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on)F.rmb=true},true);
-  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys()}});addEventListener('blur',()=>{F.rmb=false;dropKeys()});
+  // holding the right mouse button in fly mode locks the pointer to the view, so looking round never runs out of screen
+  const lock=()=>{try{const c=$('gl');if(c&&c.requestPointerLock&&document.pointerLockElement!==c){const r=c.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}}catch(x){}};
+  const unlock=()=>{try{if(document.pointerLockElement)document.exitPointerLock()}catch(x){}};
+  $('v3').addEventListener('pointerdown',e=>{if(e.button===2&&F.on){F.rmb=true;lock()}},true);
+  addEventListener('pointerup',e=>{if(e.button===2){F.rmb=false;dropKeys();unlock()}});addEventListener('blur',()=>{F.rmb=false;dropKeys();unlock()});
   addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
     if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
     if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();

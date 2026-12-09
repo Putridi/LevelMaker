@@ -110,8 +110,6 @@ prep("Meshes whose collision needs a look: {} (collision_report.csv)'.format(", 
 prep("skipped, collision_problems)", "skipped, collision_problems, scale_notes)")
 prep("    colour_meshes([FOLDER + '/' + i['name'] for i in data['library'] if not i.get('ref') and i['name'] not in swaps], MATERIALS)\n",
      "    if not globals().get('TT_SKIP_COLOURS'):\n        colour_meshes([FOLDER + '/' + i['name'] for i in data['library'] if not i.get('ref') and i['name'] not in swaps], MATERIALS)\n")
-prep("                if 'Atlas' in str(slot.get_editor_property('material_slot_name')):\n",
-     "                cur = slot.get_editor_property('material_interface')\n                if 'Atlas' in str(slot.get_editor_property('material_slot_name')) or (cur is not None and 'Atlas' in cur.get_name() and cur != mat):\n")
 prep("    unreal.EditorDialog.show_message(", "    if not globals().get('TT_QUIET'):\n        unreal.EditorDialog.show_message(")
 old_js = "JSON.stringify({content:folder,library:"
 assert s.count(old_js) == 1
