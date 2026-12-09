@@ -343,3 +343,8 @@ The user walked round destroyed Building Maker buildings in UE 5.8 and got caugh
 - Close-up changes in `patch_fly.py`: `pickAt` starts at 0.0003 map units and steps by 1.2% of the distance (the orbit view starts at 0.05, about 200 m on a 4 km map); the gizmo's `P3` accepts objects much nearer the eye.
 - Test: suite `terrain fly camera` (ER2 and OHD pages: enter, lens, picking near the eye, look, move, select a building, drag the gizmo arrow, Esc restores).
 - Limits: no collision with buildings or trees (only the ground); no sky (the background is the plain clear colour); the terrain mesh is the editing grid, so the ground is coarse at eye level; the 2D map does not show where the camera is. Not tried by a person yet.
+
+## Viewport camera list and widget position (2026-12-09)
+- Terrain (`src/viewport.js`): the Top / Front / 3D buttons and the side dropdown are replaced by one **camera list** (Perspective, Top, Front, Back, Left, Right) plus a "2D + 3D" toggle. The old `[data-v]` layout buttons are still in the page, hidden, because other code and tests click them. `VP.camera(k)` is the entry point.
+- Terrain and Building Maker: the viewport widget now sits in the panel's tab strip (top -25px of the panel, right of the tab, left of the "?" button), in line with the other widgets, instead of floating below the toolbar.
+- Tests: `terrain viewport camera list`; Building Maker widget suite checks all four sides and the position.

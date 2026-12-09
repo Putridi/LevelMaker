@@ -1207,6 +1207,25 @@ const suites = {
     await p.close();
   },
 
+  async 'terrain viewport camera list'(b) {
+    for (const f of ['er2.html', 'ohd.html']) {
+      const p = await page(b, f, { w: 1500, h: 900, wait: 2000 });
+      const st = () => p.evaluate(() => [VP.state.layout, v3.ortho, +v3.yaw.toFixed(2), +v3.pitch.toFixed(2), document.querySelector('#vpBar select').value]);
+      ok(f + ' one list with Perspective, Top, Front, Back, Left, Right', await p.evaluate(() => [...document.querySelector('#vpBar select').options].map(o => o.value).join() === 'persp,top,front,back,left,right'));
+      await p.selectOption('#vpBar select >> nth=0', 'top'); await p.waitForTimeout(200);
+      ok(f + ' Top shows the 2D map only', (await st())[0] === 'top');
+      for (const [k, yaw] of [['front', 0], ['back', Math.PI], ['left', -Math.PI / 2], ['right', Math.PI / 2]]) {
+        await p.selectOption('#vpBar select >> nth=0', k); await p.waitForTimeout(250);
+        const r = await st(); ok(f + ' ' + k + ' is a flat view from that side', r[0] === 'front' && r[1] === 1 && Math.abs(r[2] - yaw) < .01 && r[3] === 0 && r[4] === k, r);
+      }
+      await p.selectOption('#vpBar select >> nth=0', 'persp'); await p.waitForTimeout(250);
+      const r = await st(); ok(f + ' Perspective goes back to the 3D view', r[0] === '3d' && r[1] === 0 && r[4] === 'persp', r);
+      ok(f + ' widget sits in line with the panel tab strip', await p.evaluate(() => { const w = document.getElementById('vpBar').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return w.bottom <= m.top + 2 && w.top >= m.top - 32 && w.right <= m.right; }));
+      ok(f + ' no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
+
   async 'maker viewport widget and view modes'(b) {
     const p = await page(b, 'maker.html', { w: 1500, h: 900, wait: 2000 });
     const px = async () => p.evaluate(() => { const c = $('big'), g = document.createElement('canvas'); g.width = 60; g.height = 40; const x = g.getContext('2d'); x.drawImage(c, 0, 0, 60, 40); return Array.from(x.getImageData(0, 0, 60, 40).data).join(','); });
@@ -1217,6 +1236,11 @@ const suites = {
     ok('collision colours: walls have collision, a light or marker does not', await p.evaluate(() => pieceCollides({ kind: 'wall', len: 4, depth: .3, height: 3 }) && !pieceCollides({ kind: 'light' }) && !pieceCollides({ kind: 'prop', len: .3, depth: .3, height: .3 })));
     await p.selectOption('#vpCam', 'top'); await p.waitForTimeout(200);
     ok('Top looks straight down', await p.evaluate(() => Math.abs(view.pitch - 1.5707) < .01));
+    for (const [k, yaw, pitch] of [['front', 0, 0], ['back', Math.PI, 0], ['left', Math.PI / 2, 0], ['right', -Math.PI / 2, 0]]) {
+      await p.selectOption('#vpCam', k); await p.waitForTimeout(150);
+      ok(`${k} view turns the camera to its side`, await p.evaluate(([y, pt]) => Math.abs(view.yaw - y) < .01 && Math.abs(view.pitch - pt) < .01, [yaw, pitch]));
+    }
+    ok('widget sits in line with the panel tab strip, not down in the viewport', await p.evaluate(() => { const w = $('vpw').getBoundingClientRect(), s = $('stage').getBoundingClientRect(); return w.bottom <= s.top + 2 && w.top >= s.top - 32 && w.right <= s.right; }));
     await p.keyboard.press('Alt+1'); await p.waitForTimeout(200);
     ok('Alt+1 goes back to perspective', await p.evaluate(() => view.pitch < 1.46 && $('vpCam').value === 'persp'));
     await p.keyboard.press('Alt+j'); await p.waitForTimeout(100);

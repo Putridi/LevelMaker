@@ -92,8 +92,8 @@ label.tick{grid-template-columns:20px 1fr}
 #prBody{display:flex;gap:8px;flex-wrap:wrap;min-height:34px}
 #prBody .g{background:transparent;border:none;padding:0;flex-wrap:wrap;gap:4px}
 #ptb .g.prOff{display:none!important}
-#vpw{position:absolute;top:44px;right:8px;z-index:6;display:flex;gap:4px;align-items:center;background:#1b2128e6;border:1px solid #333b44;border-radius:6px;padding:3px 4px;font-size:12px}
-#vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:3px 7px;font-size:12px;cursor:pointer}
+#vpw{position:absolute;top:-25px;right:34px;z-index:6;display:flex;gap:4px;align-items:center;font-size:12px}   /* in the line of the panel's tab strip */
+#vpw button,#vpw select{background:#262c33;color:#dde;border:1px solid #39424c;border-radius:4px;padding:0 7px;height:22px;font-size:12px;cursor:pointer}
 #vpw button.on{background:#2a6df4;border-color:#2a6df4;color:#fff}
 #vpw .lbl{color:#8a97a4;padding:0 2px}
 /* modular kit: content browser along the bottom of the viewport */
@@ -2154,8 +2154,6 @@ const TOOLHELP={sel:'Click anything (stairs, furniture, a door, a marker) to pic
     if(e.key==='Escape'&&document.body.classList.contains('vpMax')){setMax(false);return}
     if(!e.altKey)return;const k=e.key.toLowerCase(),cam={'1':'persp','2':'top','3':'front','4':'right'}[k],mode={g:'lit',h:'unlit',j:'wire',k:'clay',c:'collision'}[k];
     if(cam){setCam(cam);e.preventDefault()}else if(mode){setMode(mode);e.preventDefault()}});
-  // sits just under the viewport toolbar, however many rows it wraps to
-  const place=()=>{const t=$('vtb');if(t)$('vpw').style.top=(t.offsetTop+t.offsetHeight+6)+'px'};place();if(window.ResizeObserver)new ResizeObserver(place).observe($('vtb'));
   window.makerView={setCam,setMode,setMax}})();
 $('pRot').onclick=()=>{if(CUS.tool==='sel'&&CUS.sel&&CUS.slot!=='layout'){cusPush();if(selRotate(CUS.sel))cusSave();else CUS.hist.pop()}else CUS.dir=(CUS.dir+1)%4;cusDraw()};
 $('pSnap').onchange=cusDraw;
