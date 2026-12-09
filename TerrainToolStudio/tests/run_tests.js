@@ -832,6 +832,10 @@ const suites = {
       return { dmLib, dmPieces, dmRows, toolPanel, started, d0, deeper, set, water, lo: P.lo, wat: P.water, crestTop, crest: P.crest, selPanel, styles, auto, dm: dm && dm.parts.some(x => x.hullOnly) && dm.parts.filter(x => !x.hullOnly && x.points.length > 200).every(x => !x.collide), wm, damMeshes, group: dm && dm.group, flipped, y0, y1, back, warn: P.warn };
     });
     ok('Dam tool panel, and finishing the line starts the depth drag', r.toolPanel && r.started, r);
+    // a damaged building is not a stretched copy of the intact one in the Unreal level
+    const ruinLevel = await p.evaluate(() => { const keep = features; features = emptyFeatures(); const mk = (u, ruin) => { const b = makeBuilding('house', () => .5, u, .5, 0, { blend: 4, yard: 'none', margin: 4, yardH: 1.8 }); b.ruin = ruin; features.buildings.push(b) };
+      mk(.3, 0); mk(.4, 0); mk(.5, 0); mk(.6, .7); featVersion++; const L = unrealLevel(unrealMeshes()), bl = L.library.filter(i => i.group === 'Buildings'), rows = bl.reduce((a, i) => a + L.place[i.name].length, 0); features = keep; featVersion++; return { meshes: bl.length, rows, own: bl.filter(i => /^SM_TT_B\d+_/.test(i.name)).length } });
+    ok('Unreal level: a damaged building gets its own mesh, the intact ones share one', ruinLevel.rows === 4 && ruinLevel.meshes === 2 && ruinLevel.own === 1, ruinLevel);
     ok('every piece of a dam is its own mesh in the Unreal level, placed once', r.dmPieces > 1 && r.dmLib === r.dmPieces && r.dmRows === r.dmPieces, { lib: r.dmLib, pieces: r.dmPieces, rows: r.dmRows });
     // G hides every guide (game view); the gizmo works on a picked spline point
     const gv = await p.evaluate(async () => { features = emptyFeatures(); const o = { kind: 'road', pts: [[.35, .4], [.5, .5], [.65, .4]], id: newId(), ...opt[opt.roadKind] }; features.paths.push(o); featVersion++; setTool('fsel'); sel = { type: 'paths', o, point: 1 }; schedule();

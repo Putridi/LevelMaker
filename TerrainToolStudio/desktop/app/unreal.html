@@ -7102,8 +7102,11 @@ function unrealLevel(meshes){
   // buildings: the middle-sized one of each type becomes its mesh, and the rest are that mesh resized
   const types=new Map();
   for(const g of meshes){if(g.group!=='Buildings')continue;const b=features.buildings[+g.name.match(/_B(\d+)_/)[1]];(types.get(b.type)||types.set(b.type,[]).get(b.type)).push({g,b})}
-  for(const[type,list]of types){list.sort((a,c)=>a.b.w*a.b.d-c.b.w*c.b.d);let{g:model,b:size}=list[list.length>>1];const full=libFull(type);if(full)size=full.size;
-    for(const{g,b}of list)add('SM_TT_Bld_'+word(type),()=>({kind:'building',group:'Buildings',size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})}),[g.x,g.y,g.z,0,g.yaw,0,b.w/size.w,b.d/size.d,b.h/size.h])}
+  for(const[type,list]of types){list.sort((a,c)=>a.b.w*a.b.d-c.b.w*c.b.d);const pool=list.filter(x=>!x.b.ruin),pick=pool.length?pool:list;let{g:model,b:size}=pick[pick.length>>1];const full=libFull(type);if(full)size=full.size;
+    const shapeOf=parts=>{const lo=[1e12,1e12,1e12],hi=[-1e12,-1e12,-1e12];for(const q of parts.flatMap(r=>r.points))for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],q[a]);hi[a]=Math.max(hi[a],q[a])}return hi.map((x,a)=>x-lo[a])},base=shapeOf(model.parts);
+    for(const{g,b}of list){const sc=[b.w/size.w,b.d/size.d,b.h/size.h];
+      if(!full&&g!==model&&(b.ruin>0||g.parts.length!==model.parts.length||shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(50,.12*v)))){add(g.name,()=>({kind:'building',group:'Buildings',size:[b.w*100,b.d*100,b.h*100],parts:g.parts}),[g.x,g.y,g.z,0,g.yaw,0,1,1,1]);continue}
+      add('SM_TT_Bld_'+word(type),()=>({kind:'building',group:'Buildings',size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})}),[g.x,g.y,g.z,0,g.yaw,0,sc[0],sc[1],sc[2]])}}
   // street details: one shared mesh for each kind, placed by the script
   DET.unreal(add);
   // everything else: unit blocks, boulders and fence sections
