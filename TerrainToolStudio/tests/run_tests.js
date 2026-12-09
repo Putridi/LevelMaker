@@ -439,6 +439,73 @@ const suites = {
     await p.close();
   },
 
+  // Save building keeps a building inside the program (Content Browser): every tool reaches it, and the Maker opens it again
+  async 'maker saves buildings into the Content Browser'(b) {
+    const ctx = await b.newContext({ viewport: { width: 1500, height: 900 } }), errs = [];
+    const open = async f => { const q = await ctx.newPage(); q.on('pageerror', e => errs.push(f + ': ' + e.message)); await q.goto(APP + f); await q.evaluate(() => { localStorage.setItem('studioTour', '1'); localStorage.setItem('studioTour:terrain', '1'); localStorage.setItem('studioTour:maker', '1'); }); await q.reload(); await q.waitForTimeout(1800); return q; };
+    const un = await open('unreal.html'), mk = await open('maker.html');   // the terrain tool is already open when the Maker saves
+    const r = await mk.evaluate(async () => {
+      const out = {}; let asked = '';
+      window.askText = async (q, d) => { asked = q + '|' + d; return 'Test Barn'; };
+      out.btn = { text: $('saveBld').textContent.trim(), title: $('saveBld').title };
+      const it = items[selected], n0 = it.pieces.length; out.first = n0;
+      await saveToBrowser(it);
+      const L = JSON.parse(localStorage.getItem('studioBuildLib') || '{}'), rec = await blRec('Test Barn');
+      out.saved = { lib: L['Test Barn'] && [L['Test Barn'].ver, L['Test Barn'].parts.length], rec: rec && [rec.ver, !!rec.fbx, !!rec.col, rec.src && rec.src.pieces.length, rec.src && rec.src.app], asked, asset: it.asset };
+      out.tiles = [...document.querySelectorAll('.st-cb .tile b')].map(x => x.textContent);
+      // the same building edited and saved again updates it
+      it.pieces.pop(); await saveToBrowser(it);
+      const rec2 = await blRec('Test Barn'); out.updated = { ver: JSON.parse(localStorage.getItem('studioBuildLib'))['Test Barn'].ver, src: rec2.src.pieces.length, want: n0 - 1 };
+      return out; });
+    await un.waitForTimeout(500);
+    const t1 = await un.evaluate(() => { syncLib(); return { has: !!BUILD['lib:Test Barn'], ver: BUILD['lib:Test Barn'] && BUILD['lib:Test Barn'].lib.ver, full: LIBFULL.has('Test Barn'), fullKeys: Object.keys(LIBFULL.get('Test Barn') || {}) }; });
+    ok('the toolbar button is Save building and says it goes to the Content Browser', r.btn.text === 'Save building' && /Content Browser/.test(r.btn.title), r.btn);
+    ok('Save building asks for a name (default: the building\'s name) and saves it to the library with the building\'s source', r.saved.lib && r.saved.lib[0] === 1 && r.saved.lib[1] > 10 && r.saved.rec && r.saved.rec[1] && r.saved.rec[2] && r.saved.rec[3] === r.first && r.saved.rec[4] === 'TerrainToolStudioBuilding' && /Content Browser/.test(r.saved.asked) && r.saved.asset === 'Test Barn', r.saved);
+    ok('the building is a tile in the Content Browser at once', r.tiles.includes('Test Barn'), r.tiles);
+    ok('saving the same building again updates it (version 2, the edited pieces) without a replace prompt', r.updated.ver === 2 && r.updated.src === r.updated.want, r.updated);
+    ok('a terrain tool that was already open sees it (library entry, full mesh) without any export or import', t1.has && t1.ver === 2 && t1.full && !t1.fullKeys.includes('src'), t1);
+    // open it again in the Maker: from the Content Browser's double-click, the right-click menu, and a request from another tab
+    const r2 = await mk.evaluate(async () => {
+      const out = {}; const have = items.length;
+      await assetOpen('Test Barn'); out.same = items.length === have;                       // already open: selects it
+      const i = items.findIndex(x => x.asset === 'Test Barn'); items.splice(i, 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery();
+      await assetOpen('Test Barn'); const o = items.find(x => x.asset === 'Test Barn');
+      out.opened = o && [o.name, o.pieces.length, items[selected] === o, o.custom];
+      return out; });
+    ok('a building from the Content Browser opens in the Maker as a variant with all its pieces; opening it twice selects the same one', r2.same && r2.opened && r2.opened[1] === r.updated.want && r2.opened[2] && r2.opened[3] && r2.opened[0] === 'SM_Test_Barn', r2);
+    const tile = mk.locator('.st-cb .tile', { hasText: 'Test Barn' }).first();
+    await tile.click({ button: 'right' });
+    const menu = await mk.evaluate(() => [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent));
+    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Open in the Building Maker to edit', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place in the middle of the view'), menu);
+    await mk.locator('.st-cbm button', { hasText: 'Duplicate' }).click(); await mk.waitForTimeout(300);
+    const dup = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Test Barn copy')) }));
+    ok('Duplicate adds "Test Barn copy" with its own full mesh record', dup.lib.includes('Test Barn copy') && dup.rec, dup);
+    await mk.evaluate(() => { window.askText = async () => 'Cow Shed'; });
+    await mk.locator('.st-cb .tile', { hasText: 'Test Barn copy' }).first().click({ button: 'right' });
+    await mk.locator('.st-cbm button', { hasText: 'Rename' }).click(); await mk.waitForTimeout(400);
+    const ren = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), old: !!(await blRec('Test Barn copy')), rec: await blRec('Cow Shed').then(r => r && !!r.src) }));
+    ok('Rename moves the building and its full mesh record to the new name', ren.lib.includes('Cow Shed') && !ren.lib.includes('Test Barn copy') && !ren.old && ren.rec, ren);
+    await mk.evaluate(() => { window.confirm = () => true; });
+    await mk.locator('.st-cb .tile', { hasText: 'Cow Shed' }).first().click({ button: 'right' });
+    await mk.locator('.st-cbm button', { hasText: 'Delete' }).click(); await mk.waitForTimeout(400);
+    const del = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Cow Shed')) }));
+    ok('Delete removes the building and its record', !del.lib.includes('Cow Shed') && !del.rec && del.lib.includes('Test Barn'), del);
+    // the terrain tool: double-click places it; its tile menu opens the Maker on it
+    await un.evaluate(() => { localStorage.setItem('studioBuildLib', localStorage.getItem('studioBuildLib')); });
+    const place = await un.evaluate(async () => { features = emptyFeatures(); featVersion++; syncLib(); const n0 = features.buildings.length; Studio.emit('content:place', 'Test Barn'); await new Promise(r => setTimeout(r, 400)); return { added: features.buildings.length - n0, type: features.buildings.slice(-1)[0] && features.buildings.slice(-1)[0].type }; });
+    ok('a terrain tool places it from the Content Browser (double-click) as a library building', place.added === 1 && place.type === 'lib:Test Barn', place);
+    const tmenu = await un.evaluate(() => { const t = [...document.querySelectorAll('.st-cb .tile')].find(x => /Test Barn/.test(x.textContent)); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent); });
+    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place in the middle of the view') && tmenu.includes('Open in the Building Maker to edit'), tmenu);
+    await un.evaluate(() => { localStorage.removeItem('studioMakerOpen'); });
+    await mk.evaluate(() => { items.splice(items.findIndex(x => x.asset === 'Test Barn'), 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery(); });
+    await un.evaluate(() => Studio.content.edit('Test Barn'));   // sets the request, then (in a plain browser) goes to the Maker page
+    await mk.waitForTimeout(900);
+    const asked = await mk.evaluate(() => items.some(x => x.asset === 'Test Barn'));
+    ok('asking from a terrain tool opens the Maker (another tab) on that building', asked, asked);
+    ok('no page errors', errs.length === 0, errs.slice(0, 3));
+    await ctx.close();
+  },
+
   async 'maker variants right-click menu'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await p.selectOption('#style', 'european'); await p.evaluate(() => { $('count').value = 3; build(); }); await p.waitForTimeout(400);
@@ -461,6 +528,27 @@ const suites = {
     ok('variants: Rename sets the mesh name', await p.evaluate(() => items[0].name === 'SM_My_house'));
     await (await p.$$('#gallery canvas'))[1].click({ button: 'right' }); await click('Export this one');
     ok('variants: Export this one opens the export window for it', await p.evaluate(() => { const d = document.getElementById('packDlg'); const v = d && d.querySelector('#pdScope').value; if (d) d.parentNode.removeChild(d); return v === 'one' && selected === 1 }));
+    // Save building: asks where to save (the desktop Save dialog, stubbed here) and writes one building; Open brings it back as a variant
+    ok('save building: a Save building button on the toolbar', await p.evaluate(() => { const b = document.getElementById('saveBld'); return !!b && b.offsetWidth > 0 && /Save building/.test(b.textContent) }));
+    await p.evaluate(() => { window.__saved = null; Studio.desk = { saveFile: async o => { window.__saved = { ...o, text: new TextDecoder().decode(o.data) }; return { path: 'C:/Buildings/' + o.name, name: o.name } }, openFile: async () => window.__saved && { name: window.__saved.name, data: new TextEncoder().encode(window.__saved.text).buffer } }; items[2].pieces[0].x += 1.5; touch(items[2]); });
+    await (await p.$$('#gallery canvas'))[2].click({ button: 'right' }); await p.waitForTimeout(100);
+    const l2 = await p.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
+    ok('save building: right-click on a variant has Save building (Content Browser and file) and Open a building from a file', l2.includes('Save building to the Content Browser…') && l2.includes('Save building to a file…') && l2.includes('Open a building from a file…'), l2);
+    await click('Save building to a file'); await p.waitForTimeout(200);
+    const sv = await p.evaluate(() => { const o = window.__saved; if (!o) return null; const d = JSON.parse(o.text); return { name: o.name, asks: !o.path && !o.export, filter: o.filters[0].extensions.join(), app: d.app, n: d.pieces.length, same: JSON.stringify(d.pieces) === JSON.stringify(items[2].pieces), edited: d.pieces[0].x === items[2].pieces[0].x, info: !!d.info } });
+    ok('save building: to a file asks where to save and writes that building with its hand edits', sv && sv.asks && sv.name.endsWith('.ttbuilding') && sv.filter === 'ttbuilding' && sv.app === 'TerrainToolStudioBuilding' && sv.same && sv.edited && sv.info, sv);
+    await p.evaluate(() => { window.__saved.name = 'other.ttbuilding' }); await (await p.$$('#gallery canvas'))[0].click({ button: 'right' }); await click('Open a building from a file');
+    const op = await p.evaluate(() => { const it = items[items.length - 1]; return { n: items.length, sel: selected === items.length - 1, name: it.name, src: items[2].name, same: JSON.stringify(it.pieces) === JSON.stringify(items[2].pieces), sep: it.pieces !== items[2].pieces, opened: OPENED.length } });
+    ok('open building: the saved file comes back as a new variant', op.sel && op.same && op.sep && op.opened === 1 && op.name === op.src + '_2', op);
+    await p.evaluate(() => { $('seed').value = 7; build(); }); await p.waitForTimeout(200);
+    ok('open building: it stays in the list when the settings change', await p.evaluate(() => items.some(it => it.opened && it === OPENED[0]) && items.length === 4));
+    ok('open building: project files carry it', await p.evaluate(() => (makerProject().opened || []).length === 1 && makerProject().opened[0].pieces.length > 0));
+    const oi = await p.evaluate(() => items.indexOf(OPENED[0]));
+    await (await p.$$('#gallery canvas'))[oi].click({ button: 'right' }); await click('Delete');
+    ok('open building: Delete removes it for good', await p.evaluate(() => OPENED.length === 0 && !items.some(it => it.opened) && JSON.parse(localStorage.getItem('studioMakerOpened') || '[]').length === 0));
+    // in a browser without the desktop program: the browser's save picker when it has one
+    const br = await p.evaluate(async () => { Studio.desk = null; let got = null; window.showSaveFilePicker = async o => ({ name: o.suggestedName, createWritable: async () => ({ write: async b => { got = await b.text() }, close: async () => {} }) }); await saveBuildingFile(items[0]); return { got: !!got && JSON.parse(got).name === items[0].name } });
+    ok('save building: in a browser it uses the save picker (asks where)', br.got, br);
     ok('variants: no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
@@ -936,7 +1024,7 @@ const suites = {
     for (const [n2, t] of Object.entries(files)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
     const png = files['L/Meshes/T_TT_Atlas.png'], own = lvl.library.filter(i => !i.ref && !i.collision);
     ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
-    ok('the level\'s own meshes all use the one atlas material', own.length > 0 && own.every(i => /"Material::M_TT_Atlas"/.test(files[`L/Meshes/${i.name}.fbx`]) && (files[`L/Meshes/${i.name}.fbx`].match(/^ Material: /gm) || []).length === 1), own.map(i => i.name));
+    ok('the level\'s own meshes all use the one atlas material, plus only their colour slots', own.length > 0 && own.every(i => { const t = files[`L/Meshes/${i.name}.fbx`], sw = i.swap || [], n = (t.match(/^ Material: /gm) || []).length, at = /"Material::M_TT_Atlas"/.test(t); return (at || sw.length) && sw.every(q => t.includes(`"Material::${q}"`)) && n === sw.length + (at ? 1 : 0); }), own.map(i => i.name));
     let r;
     try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
@@ -947,6 +1035,56 @@ const suites = {
     const own2 = own.map(i => M(i.name)).filter(Boolean);
     ok('build_level.py puts M_TT_AtlasMaster in every atlas slot', own2.length === own.length && own2.every(m => m.materials.length === 1 && m.materials[0] === 'M_TT_AtlasMaster') && r.log.some(l => /share the one atlas material/.test(l)), { meshes: own2.slice(0, 3), log: r.log.filter(l => /atlas|colour/i.test(l)) });
     ok('collision_report.csv lists every mesh and none needs a look', !/,NO\s*$/m.test(rep) && rep.trim().split('\n').length >= 4 && r.log.some(l => /collision: \d+ meshes checked, 0 need a look/.test(l)), rep);
+  },
+
+  // things that differ only in colour share one mesh in the Unreal level; each copy sets its colour slots
+  async 'unreal level: one mesh per shape, each copy its own colours'(b) {
+    const p = await page(b, 'unreal.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.site, { kind: 'dock', size: 1, seed: 3, angle: 25, lib: '', density: 1, jitter: .3, damage: 0, roads: true, fences: true, place: 'click', depth: 0 });
+      change(() => placeSite(.3, .3)); await new Promise(res => setTimeout(res, 200));
+      const c = addCity([[.55, .55], [.75, .55], [.75, .75], [.55, .75]], { ...defaultCity(), ...cityType('european') }); DET.add(c.pts, { ...DET.defaults(), parked: .8, traffic: .5 }, { theme: 'auto', owner: c.id }); featVersion++;
+      const levels = features.buildings.filter(q => q.type === 'container').reduce((a, q) => a + Math.max(1, Math.round(q.h / 2.6)), 0), tall = features.buildings.filter(q => q.type === 'container' && q.h > 3).length;
+      const L = unrealLevel(unrealMeshes()), geo = i => i.parts.map(q => q.points.flat().map(v => Math.round(v)).join()).join(';'), seen = new Map(), dup = [];
+      for (const i of L.library) if (i.parts) { const k = geo(i); if (seen.has(k)) dup.push([seen.get(k), i.name]); else seen.set(k, i.name) }
+      const C = L.library.find(i => i.name === 'SM_TT_Container'), rows = L.place.SM_TT_Container || [];
+      const zs = new Map(); for (const row of rows) { const k = row[0].toFixed(1) + ',' + row[1].toFixed(1); zs.set(k, (zs.get(k) || []).concat(row[2])) }
+      const stacked = [...zs.values()].filter(z => z.length > 1), steps = stacked.every(z => z.sort((a, b2) => a - b2).every((v, k) => !k || Math.abs(v - z[k - 1] - 260) < 1));
+      const cars = L.library.filter(i => /^SM_TT_Det_.*(Saloon|Hatch|Van|Estate|Suv)/.test(i.name)), labels = new Set(DET.items().map(i => i.mesh.label)).size, det = L.library.filter(i => /^SM_TT_Det_/.test(i.name)).length;
+      const files = Object.fromEntries(unrealScriptFiles(unrealMeshes(), '/Game/TT', 'L').map(f => [f[0], f[1] instanceof Uint8Array ? { b64: btoa(Array.from(f[1], c => String.fromCharCode(c)).join("")) } : f[1]]));
+      return { levels, tall, dup, C, rows, stacked: stacked.length, steps, oldStacks: L.library.filter(i => /^SM_TT_B\d+_container$/.test(i.name)).length, cols: [...new Set(rows.map(q => q[9] && q[9][0]))],
+        cars: cars.map(i => [i.name, i.swap && i.swap.length, L.place[i.name].every(q => q.length === 10)]), labels, det, files };
+    });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+    ok('every container stack is one container mesh placed once per level (no SM_TT_B####_container meshes)', r.C && r.oldStacks === 0 && r.rows.length === r.levels && r.tall > 0, { rows: r.rows.length, levels: r.levels, old: r.oldStacks });
+    ok('the container mesh has one colour slot and every level of a stack sits 2.6 m above the one below', r.C.swap && r.C.swap.length === 1 && /^M_TT_[0-9a-f]{6}_S0$/.test(r.C.swap[0]) && r.stacked > 0 && r.steps, { swap: r.C.swap, stacked: r.stacked });
+    ok('each container carries its own colour (rrggbb) as the 10th value of its row', r.rows.every(q => q.length === 10 && q[9].length === 1 && /^[0-9a-f]{6}$/.test(q[9][0])) && r.cols.length >= 5, r.cols);
+    ok('no two meshes in the level have the same shape', r.dup.length === 0, r.dup.slice(0, 5));
+    ok('cars of one shape are one mesh with paint slots, not a mesh per colour', r.cars.length >= 2 && r.cars.every(c => c[1] >= 1 && c[2]) && r.det < r.labels, { cars: r.cars, det: r.det, labels: r.labels });
+    const F = r.files, fb = F['L/Meshes/SM_TT_Container.fbx'] || '';
+    ok('SM_TT_Container.fbx: the colour slot is a material of its own beside the atlas', fb.includes(`"Material::${r.C.swap[0]}"`) && fb.includes('"Material::M_TT_Atlas"') && (fb.match(/^ Material: /gm) || []).length === 2, (fb.match(/"Material::[^"]+"/g) || []));
+    const pb = F['L/paste_Buildings.t3d.txt'] || '', pal = F['L/Colours/SM_TT_Colours.fbx'] || '';
+    ok('paste files set each copy\'s colour, from the materials in Colours/SM_TT_Colours.fbx', /OverrideMaterials\(0\)=Material'"\/Game\/TT\/M_TT_[0-9a-f]{6}\.M_TT_[0-9a-f]{6}"'/.test(pb) && r.cols.filter(h => h !== r.C.swap[0].slice(5, 11)).every(h => pal.includes(`"Material::M_TT_${h}"`)) && /Colours\/SM_TT_Colours\.fbx/.test(F['L/READ ME.txt']), pb.match(/OverrideMaterials[^\n]*/));
+    // build_level.py, run with the stand-in for Unreal: as actors, then with the blocks as foliage
+    const fs = require('fs'), os = require('os'), { execFileSync } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ttsw-')), lvl = JSON.parse(F['L/level.json']);
+    for (const [n2, t] of Object.entries(F)) { const f = path.join(dir, n2); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t && t.b64 ? Buffer.from(t.b64, 'base64') : t); }
+    const run = mode => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, mode + '.json');
+      if (mode === 'foliage') fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('BLOCKS_AS_FOLIAGE_ABOVE = 8000', 'BLOCKS_AS_FOLIAGE_ABOVE = 0'));
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(src)}, init_globals={'TT_QUIET': True}, run_name='__main__')\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    let A, B;
+    try { A = run('actors'); B = run('foliage'); } catch (e) { ok('build_level.py runs with colour slots', false, String(e.stderr || e).slice(-800)); return; }
+    const own = r.C.swap[0].slice(5, 11), placed = A.placed.filter(a => a.label === 'SM_TT_Container'), rows = lvl.place.SM_TT_Container;
+    ok('build_level.py: every container is placed from the one mesh, with MI_TT_<its colour> on the slot', placed.length === rows.length && placed.every((a, k) => (a.materials['0'] || 'MI_TT_' + own) === 'MI_TT_' + rows[k][9][0]) && placed.some(a => a.materials['0']),
+      placed.slice(0, 3).map(a => a.materials));
+    const cm = A.meshes.find(m => m.path.endsWith('/SM_TT_Container'));
+    ok('build_level.py: the mesh keeps its own colour instance in the slot and the atlas for the rest', cm && cm.materials[0] === 'MI_TT_' + own && cm.materials[1] === 'M_TT_AtlasMaster', cm && cm.materials);
+    ok('build_level.py: says how many copies got their own colours', A.log.some(l => /Copies given their own colours[^:]*: \d+/.test(l)), A.log.filter(l => /finished/.test(l)));
+    const ft = Object.entries(B.foliage).filter(([k]) => /FT_SM_TT_Det_/.test(k)), tinted = ft.filter(([, v]) => v.override.some(m => /^MI_TT_/.test(m || '')));
+    ok('build_level.py as foliage: a foliage type per colouring, with the colours as override materials', tinted.length > 0 && tinted.every(([k, v]) => /_[0-9a-f]{6}$/.test(k) && v.count > 0) && ft.some(([k, v]) => !/_[0-9a-f]{6}$/.test(k) && !v.override.length), ft.slice(0, 4));
   },
 
   async 'unreal gameplay script reads gameplay.json'(b) {

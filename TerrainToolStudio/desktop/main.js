@@ -219,6 +219,9 @@ ipcMain.on('studio-progress', (e, f) => { if (win) win.setProgressBar(f < 0 ? -1
 ipcMain.handle('studio-update', (e, manual) => checkUpdates(manual));
 ipcMain.handle('studio-plugin-info', () => ({ python: !!pluginSource(), native: !!nativeSource(), folder: loadSettings().pluginDir || '' }));
 ipcMain.on('studio-install-plugin', () => installPlugin());
+ipcMain.on('studio-install-native', () => installNative());
+ipcMain.on('studio-remove-plugins', () => removePluginsDialog());
+ipcMain.on('studio-about', () => aboutDialog());
 
 // ----- updates: new versions come from the "studio-latest" release on GitHub (see docs/RELEASES.md) -----
 let updater = null;
@@ -285,6 +288,7 @@ function create() {
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js'), nodeIntegrationInSubFrames: true }
   });
   if (st.max) win.maximize();
+  if (process.platform !== 'darwin') win.setMenuBarVisibility(false);   // the tools draw their own menu bar; the native menu stays for its shortcuts
   win.on('closed', () => { win = null; pageReady = false; });
   win.once('ready-to-show', () => { win.show(); setTimeout(askPluginOnce, 1200); });
   win.webContents.on('did-start-loading', () => { pageReady = false; });
@@ -318,6 +322,17 @@ function create() {
   });
 }
 
+// the Unreal plugin removal and the About box: from the menu (kept on a Mac) and from the pages' own Help menu
+function removePluginsDialog() {
+  const l = loadSettings().pluginInstalls || [];
+  if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Remove the Unreal plugins', message: 'Delete the Terrain Tool Studio plugins from Unreal?', detail: (l.length ? l.join('\n') : 'The folders used last time.') + '\n\nClose the Unreal editor first.' }) !== 0) return;
+  const r = removeAllPlugins();
+  dialog.showMessageBox(win, { type: r.failed.length ? 'warning' : 'info', message: r.removed.length ? 'Removed ' + r.removed.length + ' plugin folder(s).' : 'No installed plugin was found.', detail: r.failed.length ? 'Could not delete (close Unreal, or run as administrator for Program Files):\n' + r.failed.join('\n') : r.removed.join('\n') });
+}
+function aboutDialog() {
+  dialog.showMessageBox(win, { type: 'info', message: 'Terrain Tool Studio ' + app.getVersion(), detail: 'Unofficial tools for Easy Red 2, Operation: Harsh Doorstop, Squad and Unreal Engine maps. Not affiliated with any game or engine maker.' + (updateNote ? '\n\n' + updateNote : '') });
+}
+
 function menu() {
   const mac = process.platform === 'darwin', cmd = (id, arg) => () => send(id, arg);
   const recent = (loadSettings().recent || []).filter(f => fs.existsSync(f));
@@ -342,12 +357,7 @@ function menu() {
     { label: 'View', submenu: [{ label: 'Search commands and settings...', accelerator: 'CmdOrCtrl+K', click: cmd('palette') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
     { label: 'Unreal', submenu: [
       { label: 'Install Unreal plugin...', click: () => installPlugin() },
-      { label: 'Remove the Unreal plugins we installed...', click: () => {
-        const l = loadSettings().pluginInstalls || [];
-        if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Remove the Unreal plugins', message: 'Delete the Terrain Tool Studio plugins from Unreal?', detail: (l.length ? l.join('\n') : 'The folders used last time.') + '\n\nClose the Unreal editor first.' }) !== 0) return;
-        const r = removeAllPlugins();
-        dialog.showMessageBox(win, { type: r.failed.length ? 'warning' : 'info', message: r.removed.length ? 'Removed ' + r.removed.length + ' plugin folder(s).' : 'No installed plugin was found.', detail: r.failed.length ? 'Could not delete (close Unreal, or run as administrator for Program Files):\n' + r.failed.join('\n') : r.removed.join('\n') });
-      } },
+      { label: 'Remove the Unreal plugins we installed...', click: () => removePluginsDialog() },
       { label: 'Install native Unreal plugin (builds it; engine or one project)...', click: () => installNative() },
       { label: 'Unreal / SDK setup guide', click: cmd('go', 'setup.html') } ] },
     { role: 'windowMenu' },
@@ -356,7 +366,7 @@ function menu() {
       { label: 'Keyboard shortcuts...', click: cmd('prefs') },
       { label: 'Check for updates...', click: () => checkUpdates('menu') },
       { type: 'separator' },
-      { label: 'About Terrain Tool Studio', click: () => dialog.showMessageBox(win, { type: 'info', message: 'Terrain Tool Studio ' + app.getVersion(), detail: 'Unofficial tools for Easy Red 2, Operation: Harsh Doorstop, Squad and Unreal Engine maps. Not affiliated with any game or engine maker.' + (updateNote ? '\n\n' + updateNote : '') }) } ] }
+      { label: 'About Terrain Tool Studio', click: () => aboutDialog() } ] }
   ]));
 }
 

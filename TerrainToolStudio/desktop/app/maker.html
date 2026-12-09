@@ -242,6 +242,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <span class="gap"></span>
 <button id="tbPlan" title="Open the plan editor for a custom building or interior level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 11h9M12 4v16M12 14h9"/></svg><span>Plan editor</span></button>
 <button id="tbPhys" title="Physics: bring the building down (Space pauses)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6 21V9l4-3v15M14 21V4l4 3v14M9 12h1M15 10h1M15 14h1"/></svg><span>Physics</span></button>
+<button id="saveBld" title="Save the selected building into the Content Browser (Ctrl+Space), where every tool in the program can use it. File &gt; Save building to a file… writes a .ttbuilding file instead."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg><span>Save building</span></button>
 <span class="space"></span>
 <label class="tbl" title="How the FBX is laid out. One mesh + collision mesh: each building is one mesh, and a second light mesh beside it is its collision (the import script sets it up), so collision follows the real shape. Compiled: a few meshes (shell, floors, roof, glass, details, props) with merged collision boxes, best for the game. Single mesh: everything as one mesh. Raw: every piece is its own mesh, for a 3D artist to edit.">Mesh <select id="optMesh"><option value="game">One mesh + collision mesh (best for Unreal)</option><option value="compiled">Compiled (few meshes, UCX collision)</option><option value="single">Single mesh</option><option value="raw">Raw pieces (every piece)</option></select></label>
 <label class="tbl" title="Takes out faces hidden inside other pieces (wall corners, walls through floors, furniture on floors) so meshes are smaller and faster. Collision is not changed."><input type="checkbox" id="optGeo" checked> Remove hidden faces</label>
@@ -251,7 +252,7 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <div id="dockHost" class="dk-root"></div>
 <footer id="statusbar"><span id="sbTool"></span><span id="sbMsg"></span></footer>
 </div>
-<div id="legacy" hidden><button id="sideBtn"></button><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".ttsproj,.json"><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain">Send to terrain library…</button><button id="help"></button></div>
+<div id="legacy" hidden><button id="sideBtn"></button><button id="saveProj">Save project…</button><button id="openProj">Open project…</button><input type="file" id="projFile" accept=".ttsproj,.ttbuilding,.json"><input type="file" id="bldFile" accept=".ttbuilding,.json"><button id="one">Selected building (.fbx)</button><button id="streetExp">Street (.zip)</button><button id="toTerrain">Send to terrain library…</button><button id="help"></button></div>
 <div id="plan" style="display:none">
 <div id="ptb">
 <span class="g"><b>Modular</b><button id="tabPiece" class="on" title="Design one piece, such as a corridor">Piece</button><button id="tabLayout" title="Build a level by placing saved pieces">Layout</button><button id="pSavePc" title="Save this plan to the content browser, in a folder you choose. Later edits update layouts automatically.">Save as piece</button><button id="pNewPc" title="Start a fresh piece">New piece</button><button id="pBrowse" title="Show the content browser">Content browser</button><button id="pModExp" title="Export every piece as its own FBX with doorway sockets, plus placements for Unreal and Unity">Export modular</button><button id="pSplit" title="Show the other tab next to this one">Split view</button><button id="pDock" title="Dock this editor beside the 3D view, which updates as you work">Dock 3D</button><span id="pPcName" style="color:#9ab;font-size:12px;padding-left:4px"></span></span>
@@ -308,7 +309,8 @@ p.empty{display:none;margin:22px 14px;color:#6f6f6f;text-align:center}
 <p>Click a piece in the preview to select it; Shift-click adds more. With one piece selected its position, size, turn and colour can be typed in exactly.</p>
 <p>Right-click the preview for copy, paste, duplicate, delete, mirror and turn. Manual edits last until you change a setting or press Randomise, so export first.</p></section>
 <section id="h-variants" data-t="Variants"><h2>Variants</h2>
-<p>Randomise picks a new seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set. <b>How many</b> sets how many variants are made. Click a variant to show it in the viewport.</p></section>
+<p>Randomise picks a new seed. Each variant keeps your settings but varies its size, floors, shape, colour, windows, balconies and stairs inside the ranges you set. <b>How many</b> sets how many variants are made. Click a variant to show it in the viewport.</p>
+<p><b>Save building</b> (toolbar, File menu, or right-click a variant) keeps that one building, with your hand edits and damage, inside the program in the <b>Content Browser</b> (Ctrl+Space). You name it. From there every tool can use it: drag it onto a terrain map, into a village, city or road panel, or double-click it here to open it again as a variant and keep editing. Pressing Save building on it again updates it. In the Content Browser, right-click a building to open, rename, duplicate or delete it. <b>Save building to a file…</b> and <b>Open building from a file…</b> (File menu, or right-click a variant) are for backups and for sending a building to someone else.</p></section>
 <section id="h-problems" data-t="Problems"><h2>Problems</h2>
 <p>The <b>Problems</b> panel lists things worth fixing before you export: buildings with very many triangles or pieces, pieces that float with nothing under them, upper floors with no stairs, ladder or hatch, a custom building with no way in, and rooms you cannot walk to. Click a line to go to it: floating pieces are selected so you can move or delete them. The count is on the panel's tab, and the checks run again as you work.</p>
 <p><b>Check walking routes</b> walks through the selected custom building or interior level with the walk-mode body (doors open, steps up to 45 cm, ladders and hatches climbable) and lists the rooms it cannot reach, from the player start if there is one, from outside for a custom building, or from the first room. Big levels take a few seconds; the progress window has a Cancel button.</p></section>
@@ -887,6 +889,15 @@ function reveal(target,press){
   requestAnimationFrame(()=>{target.scrollIntoView({block:'center',behavior:'smooth'});const box=target.closest('label')||target;box.classList.remove('st-flash');void box.offsetWidth;box.classList.add('st-flash');setTimeout(()=>box.classList.remove('st-flash'),1800);
     if(press)target.click();else try{target.focus({preventScroll:true})}catch(e){}})}
 const PAGES=[['er2.html','Easy Red 2 terrain tool','map'],['ohd.html','Operation: Harsh Doorstop terrain tool','map'],['squad.html','Squad SDK terrain tool','map'],['unreal.html','Unreal Engine terrain tool','map'],['maker.html','Building Maker','build'],['setup.html','Unreal and SDK setup guide','book']];
+// the desktop program's own commands (Unreal plugins, updates, About), for the Help menu of every page; empty in a browser.
+// The program's native menu bar is hidden on Windows and Linux, so these live here
+function desktopMenu(){if(!desk)return[];const out=[null];
+  if(desk.installPlugin)out.push(['Install the Unreal plugin…',()=>desk.installPlugin(),'',null,'Copies the Python plugin into your Unreal engine or project, so colours, paint layers and plants come in for you.','download']);
+  if(desk.installNative)out.push(['Build the native Unreal plugin…',()=>desk.installNative(),'',null,'Builds the C++ plugin (needs Visual Studio) into the engine or one project.']);
+  if(desk.removePlugins)out.push(['Remove the Unreal plugins we installed…',()=>desk.removePlugins()]);
+  if(desk.checkUpdates)out.push(null,['Check for updates…',async()=>{say('Checking for updates…');try{const r=await desk.checkUpdates(true);say(r&&r.text)}catch(e){say('Could not check: '+(e.message||e))}},'',null,'','download']);
+  if(desk.about)out.push(['About Terrain Tool Studio',()=>desk.about(),'',null,'','info']);
+  return out}
 function globalCommands(){
   const out=[{id:'g:home',label:'Start screen (recent projects, templates)',group:'Go to',icon:'home',run:home},
     {id:'g:prefs',label:'Preferences',group:'Program',icon:'gear',keys:'Ctrl+,',run:openPrefs},
@@ -1320,8 +1331,22 @@ const content=(()=>{
     const all=jget(BK,{});let n=0;for(const[k,L]of Object.entries(d.buildings)){if(!L||!L.parts)continue;const old=all[k];all[k]={...L,name:k,ver:((old&&old.ver)||0)+1+(L.ver||0),date:Date.now()};if(d.meshes&&d.meshes[k])await meshSet(k,{...d.meshes[k],ver:all[k].ver});n++}
     localStorage.setItem(BK,JSON.stringify(all));emit('content');draw();return n}
   function importFile(){const i=el('input');i.type='file';i.accept='.ttcontent,.json,application/json';i.onchange=async()=>{const f=i.files[0];if(!f)return;try{say(`Added ${await importText(await f.text())} building(s) to the content browser.`)}catch(e){say(e.message||String(e))}};i.click()}
+  const meshGet=async name=>{try{const d=await meshDB();const v=await new Promise(ok=>{const g=d.transaction('m').objectStore('m').get(name);g.onsuccess=()=>ok(g.result||null);g.onerror=()=>ok(null)});d.close();return v}catch(e){return null}};
+  // a building opens in the Building Maker: straight away when this is the Maker, otherwise the Maker's tab is opened and told which one
+  function edit(name){if(hooks&&hooks.page==='maker')return emit('content:edit',name);
+    try{localStorage.setItem('studioMakerOpen',JSON.stringify({name,t:Date.now()}))}catch(e){}go('maker.html')}
+  async function rename(name){const all=jget(BK,{});if(!all[name])return;const n=String((await (window.askText||(async(a,b)=>prompt(a,b)))('New name for this building:',name))||'').trim().slice(0,40);if(!n||n===name)return;
+    if(all[n]&&!confirm(`"${n}" already exists. Replace it?`))return;const m=await meshGet(name);all[n]={...all[name],name:n,ver:(all[name].ver||0)+1,date:Date.now()};delete all[name];
+    if(m)await meshSet(n,{...m,ver:all[n].ver});await meshSet(name,null);localStorage.setItem(BK,JSON.stringify(all));emit('content');draw()}
+  async function duplicate(name){const all=jget(BK,{});if(!all[name])return;let n=name+' copy',k=2;while(all[n])n=name+' copy '+(k++);const m=await meshGet(name);
+    all[n]={...all[name],name:n,ver:1,date:Date.now()};if(m)await meshSet(n,{...m,ver:1});localStorage.setItem(BK,JSON.stringify(all));emit('content');draw()}
+  // right-click menu of a tile
+  let menuEl=null;const closeMenu=()=>{if(menuEl){menuEl.remove();menuEl=null}};addEventListener('pointerdown',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu()},true);addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()},true);
+  function showMenu(ev,rows){closeMenu();ev.preventDefault();const m=el('div','st-cbm');for(const r of rows){if(!r){m.append(el('hr'));continue}const b=el('button','',r[0]);b.type='button';b.onclick=()=>{closeMenu();r[1]()};m.append(b)}
+    document.body.append(m);const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-w-6))+'px';m.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-h-6))+'px';menuEl=m}
   async function remove(name){if(!confirm(`Delete "${name}" from the content browser? Buildings already placed on a map keep their own copy.`))return;const all=jget(BK,{});delete all[name];localStorage.setItem(BK,JSON.stringify(all));await meshSet(name,null);emit('content');draw()}
-  const CSS=`.st-cb{position:fixed;left:14%;bottom:34px;width:min(860px,76vw);height:380px;min-width:420px;min-height:240px;resize:both;overflow:hidden;z-index:99990;display:flex;flex-direction:column;background:#1b1b1d;color:#d3d6da;border:1px solid #3a3d42;border-radius:6px;box-shadow:0 10px 36px #000a;font:12px system-ui,sans-serif}
+  const CSS=`.st-cbm{position:fixed;z-index:100060;min-width:210px;background:#232427;border:1px solid #4a4d53;border-radius:5px;box-shadow:0 8px 24px #000a;padding:4px;font:12px system-ui,sans-serif}.st-cbm button{display:block;width:100%;text-align:left;background:none;border:0;color:#d3d6da;padding:5px 10px;border-radius:3px;font:inherit;cursor:pointer}.st-cbm button:hover{background:#2d4a6b}.st-cbm hr{border:0;border-top:1px solid #3a3d42;margin:4px 2px}
+.st-cb{position:fixed;left:14%;bottom:34px;width:min(860px,76vw);height:380px;min-width:420px;min-height:240px;resize:both;overflow:hidden;z-index:99990;display:flex;flex-direction:column;background:#1b1b1d;color:#d3d6da;border:1px solid #3a3d42;border-radius:6px;box-shadow:0 10px 36px #000a;font:12px system-ui,sans-serif}
 .st-cb header{display:flex;gap:6px;align-items:center;padding:5px 8px;background:#232427;border-bottom:1px solid #35383d;flex:none;cursor:move}.st-cb header b{font-size:13px;margin-right:6px}
 .st-cb button,.st-cb input{font:inherit;color:inherit;background:#2b2d31;border:1px solid #42454b;border-radius:3px;padding:3px 8px}.st-cb button:hover{background:#383b41}.st-cb input{flex:1;min-width:60px;cursor:text}
 .st-cb .cols{flex:1;display:flex;min-height:0}.st-cb .tree{width:170px;flex:none;overflow:auto;background:#161618;border-right:1px solid #35383d;padding:6px 0}
@@ -1349,7 +1374,8 @@ const content=(()=>{
     if(path==='Engine')return engineFolders().map(f=>f.folder);
     return[]}
   function assets(path){
-    if(path==='Content/Buildings')return buildings().map(b=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\nDrag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),del:()=>remove(b.name),save:()=>exportFile([b.name])}));
+    if(path==='Content/Buildings')return buildings().map(b=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\n${hooks&&hooks.page==='maker'?'Double-click opens it here to edit.':'Drag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.'}\nRight-click for more.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),del:()=>remove(b.name),save:()=>exportFile([b.name]),
+      menu:[...(hooks&&hooks.page==='maker'?[]:[['Place in the middle of the view',()=>emit('content:place',b.name)]]),['Open in the Building Maker to edit',()=>edit(b.name)],null,['Rename…',()=>rename(b.name)],['Duplicate',()=>duplicate(b.name)],['Save to a file…',()=>exportFile([b.name])],null,['Delete…',()=>remove(b.name)]]}));
     if(path==='Content/Terrains')return terrains().map(e=>({name:e.name,sub:(e.edition||'terrain')+(e.folder?' · '+e.folder:''),thumb:e.thumb,tip:(e.folder?e.folder+' / ':'')+e.name+'  ('+(e.edition||'')+')\nDouble-click to open it in the terrain tool.',act:()=>{if(content.openTerrain)content.openTerrain(e.id);else say('Open this terrain from its terrain tool.')}}));
     if(path.startsWith('Engine/')){const f=engineFolders().find(x=>x.folder===path.slice(7));return f?f.items:[]}
     return[]}
@@ -1373,9 +1399,10 @@ const content=(()=>{
       if(a.save){const sv=el('button','x','⤓');sv.title='Save this building to a file';sv.onclick=ev=>{ev.stopPropagation();a.save()};t.append(sv)}
       t.append(el('b','',a.name),el('small','',a.sub||''));
       if(a.drag){t.draggable=true;t.ondragstart=ev=>{ev.dataTransfer.setData(MIME,JSON.stringify(a.drag));ev.dataTransfer.setData('text/plain',a.name);ev.dataTransfer.effectAllowed='copy'}}
-      if(a.act)t.ondblclick=a.act;body.append(t)}
+      if(a.act)t.ondblclick=a.act;
+      if(a.menu)t.oncontextmenu=ev=>showMenu(ev,a.menu);body.append(t)}
     if(!list.length&&!folders(cur).length||qq&&!list.length){
-      if(cur==='Content/Buildings'&&!qq)note('No buildings yet. In the Building Maker press <b>Send to terrain library</b> on a building, or use <b>Import file…</b> above. They then appear here, in the terrain tools and in every road, village and city panel.');
+      if(cur==='Content/Buildings'&&!qq)note('No buildings yet. In the Building Maker press <b>Save building</b> (or right-click a building in its Variants list). It is kept here, inside the program, and can be dragged onto any terrain map, used in every road, village and city panel, or opened in the Building Maker again. <b>Import file…</b> above adds buildings from a file.');
       else if(cur==='Content/Terrains'&&!qq)note('No terrains saved yet. In a terrain tool use <b>File › Save to content browser</b>.');
       else note(qq?'Nothing matches that search.':'Empty.')}
     win.querySelector('footer').textContent=`${n} item${n===1?'':'s'}${cur.startsWith('Engine')?' · built into the program: double-click one to use it'+(cur==='Engine/Buildings'||cur==='Engine/Sites'?', or drag it onto the map':''):''}`}
@@ -1397,7 +1424,7 @@ const content=(()=>{
     if(!docked){let drag=null;head.onpointerdown=e=>{if(e.target!==head&&e.target!==title)return;const r=win.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};head.setPointerCapture(e.pointerId)};
       head.onpointermove=e=>{if(!drag)return;win.style.left=Math.max(0,e.clientX-drag.dx)+'px';win.style.top=Math.max(0,e.clientY-drag.dy)+'px';win.style.bottom='auto'};head.onpointerup=()=>{drag=null}}
     drawOne(win);return win}
-  addEventListener('storage',e=>{if(e.key===BK||e.key===PK)draw()});
+  addEventListener('storage',e=>{if(e.key===BK||e.key===PK){draw();if(e.key===BK)emit('content')}});
   let floating=null;
   // Ctrl+Space shows the docked panel when the page has one, otherwise a floating window
   function toggle(){if(content.dock)return content.dock();if(floating&&floating.style.display!=='none'){floating.style.display='none';return}
@@ -1405,7 +1432,7 @@ const content=(()=>{
   const open=toggle;
   addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();toggle()}},true);
   command({id:'g:content',label:'Content Browser (your buildings and terrains)',group:'Window',icon:'folder',run:toggle});
-  return{open,toggle,build,draw,buildings,thumb,exportFile,importText,MIME,openTerrain:null,engine:null,extra:[],dock:null,get isOpen(){return!!floating&&floating.style.display!=='none'}}
+  return{open,toggle,build,draw,buildings,thumb,exportFile,importText,edit,MIME,openTerrain:null,engine:null,extra:[],dock:null,reveal:null,get isOpen(){return!!floating&&floating.style.display!=='none'}}
 })();
 
 function init(o){
@@ -1417,7 +1444,7 @@ function init(o){
   applyPrefs();document.documentElement.classList.toggle('st-hosted',hosted);
   if(hosted){tell();setInterval(tell,1000);host.post({t:'hello',page:hooks.page,title:hooks.title?hooks.title():document.title})}
 }
-return{get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
+return{desktopMenu,get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
   keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store,content}})();
 
 </script>
@@ -1496,7 +1523,7 @@ function atlasCanvas(){const S=ATLAS_G*ATLAS_PX,c=document.createElement('canvas
   for(let i=0;i<4096;i++){g.fillStyle='rgb('+(i%16)*17+','+((i>>4)%16)*17+','+(i>>8)*17+')';g.fillRect((i%ATLAS_G)*ATLAS_PX,Math.floor(i/ATLAS_G)*ATLAS_PX,ATLAS_PX,ATLAS_PX)}return c}
 function atlasPNGBytes(){const d=atlasCanvas().toDataURL('image/png'),b=atob(d.slice(d.indexOf(',')+1)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function fbx(name,parts,extras,opts){
-  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS;
+  const objects=[],links=[];let id=1000;const AT=FBX_ATLAS,KEY=p=>p.slot||(AT?'atlas':p.colour);   // the material of a part: its colour slot, else the atlas or its flat colour
   // small files: a corner shared by several faces is written once, and normals and UVs are tables with an index per corner
   // (collision meshes, UCX_, carry no UVs: the engine only reads their points)
   const mesh=(label,list,colours)=>{
@@ -1507,7 +1534,7 @@ function fbx(name,parts,extras,opts){
         const ids=[],src=[];for(const k of face){const i=ids0[k];if(ids.length&&ids[ids.length-1]===i)continue;ids.push(i);src.push(P[k])}if(ids.length>2&&ids[0]===ids[ids.length-1]){ids.pop();src.pop()}if(ids.length<3)continue;
         const n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1,flat=Math.abs(n[2])/l>.5,side=Math.abs(n[0])>Math.abs(n[1]),ni=tab(normals,nix,n.map(v=>+(v/l).toFixed(4)));
         ids.forEach((k,j)=>{index.push(j===ids.length-1?-k-1:k);nidx.push(ni);if(!hull){const q=src[j],wuv=[+((flat||!side?q[0]:q[1])/100).toFixed(3),+((flat?q[1]:q[2])/100).toFixed(3)];if(AT){uidx.push(tab(uvs,uix,AT.cell(p.colour)));uidx2.push(tab(uvs2,uix2,wuv))}else uidx.push(tab(uvs,uix,wuv))}});
-        if(colours)mats.push(AT?0:colours.indexOf(p.colour))}}
+        if(colours)mats.push(colours.indexOf(KEY(p)))}}
     const list_=(key,v)=>`${key}: *${v.length} {\n a: ${v.join(',')}\n }`,g=id++,m=id++;
     const layer=(type,key,body)=>`  LayerElement${type}: 0 {\n   Version: 101\n   Name: ""\n   MappingInformationType: "${key}"\n   ${body}\n  }`;
     objects.push(` Geometry: ${g}, "Geometry::${label}", "Mesh" {
@@ -1536,19 +1563,19 @@ ${AT&&!hull?'  Layer: 1 {\n   Version: 100\n   LayerElement:  {\n    Type: "Laye
  }`);
     links.push(` C: "OO",${m},0`,` C: "OO",${g},${m}`);return m;
   };
-  const matIds=new Map(),addMat=(cs,model)=>{if(AT)cs=cs.length?['atlas']:[];for(const c of cs){let m=matIds.get(c);if(m===undefined&&c==='atlas'){m=id++;matIds.set(c,m);const t=id++,v=id++,f=AT.file;
+  const matIds=new Map(),addMat=(cs,model)=>{for(const c of cs){let m=matIds.get(c);if(m===undefined&&c==='atlas'){m=id++;matIds.set(c,m);const t=id++,v=id++,f=AT.file;
     objects.push(` Material: ${m}, "Material::M_TT_Atlas", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",1,1,1\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`,
       ` Texture: ${t}, "Texture::T_TT_Atlas", "" {\n  Type: "TextureVideoClip"\n  Version: 202\n  TextureName: "Texture::T_TT_Atlas"\n  Media: "Video::T_TT_Atlas"\n  FileName: "${f}"\n  RelativeFilename: "${f}"\n  ModelUVTranslation: 0,0\n  ModelUVScaling: 1,1\n  Texture_Alpha_Source: "None"\n  Cropping: 0,0,0,0\n }`,
       ` Video: ${v}, "Video::T_TT_Atlas", "Clip" {\n  Type: "Clip"\n  Properties70:  {\n   P: "Path", "KString", "XRefUrl", "", "${f}"\n  }\n  UseMipMap: 0\n  Filename: "${f}"\n  RelativeFilename: "${f}"\n }`);
     links.push(` C: "OP",${t},${m}, "DiffuseColor"`,` C: "OO",${v},${t}`)}
-    if(m===undefined){const q=rgb(c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
-    objects.push(` Material: ${m}, "Material::M_TT_${c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`)}links.push(` C: "OO",${m},${model}`)}};
+    if(m===undefined){const slot=c.startsWith('M_TT_'),q=rgb(slot?'#'+c.slice(5,11):c).map(v=>(v/255).toFixed(4));m=id++;matIds.set(c,m);
+    objects.push(` Material: ${m}, "Material::${slot?c:'M_TT_'+c.slice(1)}", "" {\n  Version: 102\n  ShadingModel: "lambert"\n  MultiLayer: 0\n  Properties70:  {\n   P: "DiffuseColor", "Color", "", "A",${q}\n   P: "DiffuseFactor", "Number", "", "A",1\n  }\n }`)}links.push(` C: "OO",${m},${model}`)}};
   if(opts&&opts.groups){// compiled: a few meshes by kind, each with its own collision hulls
-    for(const g of opts.groups){const cs=[...new Set(g.parts.map(p=>p.colour))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
+    for(const g of opts.groups){const cs=[...new Set(g.parts.map(KEY))];addMat(cs,mesh(`${name}_${g.label}`,g.parts,cs))}
     (opts.hulls||[]).forEach((h,k)=>mesh(`UCX_${name}_${h.group}_${String(k).padStart(3,'0')}`,[h]))}
   else if(opts&&opts.raw){// raw: every piece is its own mesh, with its own collision hull
-    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([p.colour],mesh(nm,[p],[p.colour]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
-  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(p=>p.colour))],model=mesh(name,shown,colours);addMat(colours,model);
+    parts.forEach((p,k)=>{if(p.hullOnly)return;const nm=`${p.kind||'piece'}_${String(k).padStart(4,'0')}`;addMat([KEY(p)],mesh(nm,[p],[KEY(p)]));if(p.collide!==false)mesh(`UCX_${nm}_00`,[p])})}
+  else{const shown=parts.filter(p=>!p.hullOnly),colours=[...new Set(shown.map(KEY))],model=mesh(name,shown,colours);addMat(colours,model);
     parts.filter(p=>p.collide!==false).forEach((p,k)=>mesh(`UCX_${name}_${String(k).padStart(3,'0')}`,[p]))}
   (extras||[]).forEach(e=>mesh(e.name,[e.part]));
   const prop=(n,v)=>`  P: "${n}", "int", "Integer", "",${v}`;
@@ -4199,6 +4226,9 @@ clevSync();
 function fillSizes(){const S=resolve($('style').value,{style:$('style').value,downtown:$('downtown').checked});$('f0').value=S.floors[0];$('f1').value=S.floors[1];$('w0').value=S.width[0];$('w1').value=S.width[1];$('d0').value=S.depth[0];$('d1').value=S.depth[1];$('dtRow').style.display=$('style').value==='american'?'':'none'}
 const dmg={},dkey=(P,sd)=>P.style+'|'+P.downtown+'|'+sd;
 let items=[],street=null,streetOn=false,selected=0,view={yaw:-.75,pitch:.5,zoom:1};
+// buildings opened from a .ttbuilding file: they stay in the Variants list when the settings change, until deleted
+const BLD_APP='TerrainToolStudioBuilding';
+let OPENED=(()=>{try{return(JSON.parse(localStorage.getItem('studioMakerOpened')||'[]')||[]).map(d=>bldItem(d,[]))}catch(e){return[]}})();
 // with several buildings in the pack, Detail and Condition belong to the selected one
 const ovr={};let gBase=null,gCount=0,skipBase=false;
 const condOf=v=>v===0?'intact':v<=55?'damaged':'ruin';
@@ -4231,6 +4261,7 @@ function build(){
   KIT.was=P.kind==='kit';if(KIT.ready)kitDockUI(KIT.was);
   // tick boxes: open window holes without glass, and open doorways without door leaves
   {const noG=$('noGlass').checked,noD=$('noDoors').checked;if(noG||noD)for(const it of items){if(!it.pieces)continue;it.pieces=it.pieces.filter(q=>!(noG&&q.kind==='glass')&&!(noD&&q.kind==='door'));if(it.info)it.info.pieces=it.pieces.length}}
+  for(const o of OPENED)if(!items.includes(o))items.push(o);
   street=null;if(streetOn)makeStreet();
   selected=Math.min(selected,items.length-1);if(tool==='paint'&&!(items[selected]&&items[selected].key))tool='select';gallery();tbSync();syncInsp();show();
 }
@@ -4585,9 +4616,10 @@ function varMenu(e,i){const it=items[i];if(!it)return;const S=(l,k,fn,on=true)=>
     S('Duplicate','',()=>varInsert(varClone(it,varName(it.name)),i+1)),S('Copy','',()=>{vclip=varClone(it,it.name);toast('Copied '+it.name)}),
     S('Paste after this one','',()=>varInsert(varClone(vclip,varName(vclip.name)),i+1),!!vclip),null,
     S('Move left','',()=>{items.splice(i-1,0,items.splice(i,1)[0]);selected=i-1;gallery();show()},i>0),S('Move right','',()=>{items.splice(i+1,0,items.splice(i,1)[0]);selected=i+1;gallery();show()},i<items.length-1),null,
+    S('Save building to the Content Browser…','',()=>saveToBrowser(it)),S('Save building to a file…','',()=>saveBuildingFile(it)),S('Open a building from a file…','',()=>openBuilding()),null,
     S('Export this one…','',()=>{varPick(i);exportAll();const sc=document.querySelector('#packDlg #pdScope');if(sc){sc.value='one';sc.dispatchEvent(new Event('change'))}}),
     S('Export all…','',()=>{exportAll();const sc=document.querySelector('#packDlg #pdScope');if(sc){sc.value='all';sc.dispatchEvent(new Event('change'))}}),null,
-    S('Delete','Del',()=>{if(PHY.on)phStop(false);items.splice(i,1);selected=Math.max(0,Math.min(selected>i?selected-1:selected,items.length-1));gallery();tbSync();syncInsp();show();toast('Deleted '+it.name)},items.length>1)];
+    S('Delete','Del',()=>{if(PHY.on)phStop(false);items.splice(i,1);if(OPENED.includes(it)){OPENED=OPENED.filter(o=>o!==it);openedStore()}selected=Math.max(0,Math.min(selected>i?selected-1:selected,items.length-1));gallery();tbSync();syncInsp();show();toast('Deleted '+it.name)},items.length>1)];
   ctx.innerHTML='';for(const r of rows){if(!r){ctx.append(document.createElement('hr'));continue}const b=document.createElement('button');b.disabled=!r.on;b.innerHTML=`<span>${r.l}</span><i>${r.k}</i>`;b.onclick=()=>{hideMenu();r.fn()};ctx.append(b)}
   ctx.style.display='block';const w=ctx.offsetWidth,h=ctx.offsetHeight;ctx.style.left=Math.min(e.clientX,innerWidth-w-6)+'px';ctx.style.top=Math.min(e.clientY,innerHeight-h-6)+'px'}
 
@@ -5297,7 +5329,7 @@ KIT.ready=true;kitDockUI($('kind').value==='kit');
 $('kdTurn').onclick=()=>{const it=cur();if(it&&it.kitAsm)turnSel(90)};$('kdExp').onclick=e=>kdExportMenu(e);$('kdMin').onclick=()=>{KIT.min=!KIT.min;kitDockUI(true)};
 /* ----- save / open the whole project ----- */
 function makerProject(){try{localStorage.setItem('studioMaker',JSON.stringify(read()))}catch(e){}const g=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
-  const P={app:'TerrainToolStudioMaker',v:1,kitAsm:{pieces:KIT.pieces||[],name:KIT.asmName},kitLib:KIT.lib,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg};
+  const P={app:'TerrainToolStudioMaker',v:1,kitAsm:{pieces:KIT.pieces||[],name:KIT.asmName},kitLib:KIT.lib,maker:g('studioMaker'),custom:g('studioCustomPlan'),interior:g('studioInteriorPlan'),toolbar:g('studioMakerTb'),ovr:{...ovr},gBase,gCount,dmg,opened:OPENED.map(bldData)};
   if(CUS.plan){if(CUS.mode==='interior')P.interior=CUS.plan;else P.custom=CUS.plan}return P}
 const projTitle=()=>$('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project'):(STYLES[$('style').value]||{label:'Buildings'}).label+' buildings, seed '+$('seed').value;
 const projName=()=>($('kind').value==='interior'||$('kind').value==='custom'?String((CUS.plan&&CUS.plan.name)||'Project').replace(/[^A-Za-z0-9_-]/g,'_'):'MakerProject_seed'+$('seed').value)+'.ttsproj';
@@ -5309,18 +5341,43 @@ async function saveProject(asNew){
     projPath=r.path;try{sessionStorage.setItem('studioMakerPath',r.path)}catch(e){}toast('Saved '+r.name);rememberProject(r.path,r.name,null);return}
   download(blob,projName());toast('Saved '+projName()+' to your Downloads folder');rememberProject('',projName(),blob)}
 // a project file puts its settings and plans back, then the page starts again with them
-async function applyProject(text,name,path){const P=JSON.parse(text);if(!P||P.app!=='TerrainToolStudioMaker')throw new Error('not a project');
+async function applyProject(text,name,path){const P=JSON.parse(text);if(P&&P.app===BLD_APP){bldOpenData(P);return}if(!P||P.app!=='TerrainToolStudioMaker')throw new Error('not a project');
   const set=(k,v)=>{if(v)localStorage.setItem(k,JSON.stringify(v))};set('studioMaker',P.maker);set('studioCustomPlan',P.custom);set('studioInteriorPlan',P.interior);set('studioMakerTb',P.toolbar);
   if(P.kitAsm)localStorage.setItem(KA_KEY,JSON.stringify(P.kitAsm));if(P.kitLib&&P.kitLib.items){const cur0=KIT.lib||{items:{},folders:[]};localStorage.setItem(KL_KEY,JSON.stringify({items:{...cur0.items,...P.kitLib.items},folders:[...new Set([...(cur0.folders||[]),...(P.kitLib.folders||[])])]}))}
   localStorage.setItem('studioMakerExtra',JSON.stringify({ovr:P.ovr||{},gBase:P.gBase||null,gCount:P.gCount||0,dmg:P.dmg||{}}));
+  try{localStorage.setItem('studioMakerOpened',JSON.stringify(Array.isArray(P.opened)?P.opened:[]))}catch(e){}
   try{sessionStorage.setItem('studioMakerPath',path||'');sessionStorage.setItem('studioMakerRemember',JSON.stringify({name,path:path||''}))}catch(e){}
   if(!path||!Studio.desk)try{await Studio.recent.add({page:'maker',kind:'maker',label:'Building Maker',name:String(name).replace(/\.ttsproj(\.json)?$/,''),file:name,path:path||'',thumb:''},new Blob([text]))}catch(e){}
   location.reload()}
 $('saveProj').onclick=()=>saveProject(false);
 $('openProj').onclick=async()=>{const D=Studio.desk;
-  if(D&&D.openFile){const r=await D.openFile({filters:[{name:'Building Maker project',extensions:['ttsproj','json']}]});if(r)try{await applyProject(new TextDecoder().decode(r.data),r.name,r.path)}catch(err){alert('That is not a Building Maker project file.')}return}
+  if(D&&D.openFile){const r=await D.openFile({filters:[{name:'Building Maker project',extensions:['ttsproj','json']},{name:'Saved building',extensions:['ttbuilding']}]});if(r)try{await applyProject(new TextDecoder().decode(r.data),r.name,r.path)}catch(err){alert('That is not a Building Maker project file.')}return}
   $('projFile').click()};
 $('projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{await applyProject(await f.text(),f.name)}catch(err){alert('That is not a Building Maker project file.')}};
+/* ----- save one building to a file you choose (.ttbuilding), and open it again as a variant (BLD_APP and OPENED are declared with items) ----- */
+// what a building is: its pieces (with hand edits and damage), the standing copy kept after physics, and its description
+function bldData(it){const o={app:BLD_APP,v:1,name:it.name,pieces:it.pieces,info:it.info||{}};for(const k of['P','seed','storey','intact'])if(it[k]!==undefined)o[k]=it[k];return o}
+function bldItem(d,others){if(!d||d.app!==BLD_APP||!Array.isArray(d.pieces))throw new Error('not a building');
+  let name=/^SM_/.test(String(d.name||''))?String(d.name):'SM_'+String(d.name||'Building').replace(/[^A-Za-z0-9_]/g,'_');const base=name;for(let n=2;others.some(x=>x.name===name);n++)name=base+'_'+n;
+  const pieces=JSON.parse(JSON.stringify(d.pieces)),info={...(d.info||{}),pieces:pieces.length};
+  const it={pieces,info,name,seed:d.seed,P:d.P,storey:d.storey,custom:true,opened:true,sel:new Set(),undo:[],redo:[],ver:0};if(typeof d.intact==='string')it.intact=d.intact;return it}
+const bldFileName=it=>String(it.name||'Building').replace(/[^A-Za-z0-9_\-]/g,'_')+'.ttbuilding';
+function openedStore(){try{localStorage.setItem('studioMakerOpened',JSON.stringify(OPENED.map(bldData)))}catch(e){toast('Opened buildings are too big to keep between sessions: save them to files')}}
+addEventListener('pagehide',()=>{if(OPENED.length)openedStore()});
+async function saveBuildingFile(it){it=it||items[selected];if(!it||!it.pieces||!it.pieces.length){toast('Select a building in the Variants list first');return}
+  const name=bldFileName(it),blob=new Blob([JSON.stringify(bldData(it))],{type:'application/json'}),D=Studio.desk;
+  try{
+    if(D&&D.saveFile){const r=await D.saveFile({name,data:await blob.arrayBuffer(),filters:[{name:'Saved building',extensions:['ttbuilding']}]});if(!r)return;toast('Saved '+it.name+' to '+r.path);return}
+    if(window.showSaveFilePicker){let h;try{h=await showSaveFilePicker({suggestedName:name,types:[{description:'Saved building',accept:{'application/json':['.ttbuilding']}}]})}catch(e){if(e&&e.name==='AbortError')return;h=null}
+      if(h){const w=await h.createWritable();await w.write(blob);await w.close();toast('Saved '+it.name+' as '+h.name);return}}
+    download(blob,name);toast('Saved '+name+' to your Downloads folder')
+  }catch(e){console.error(e);toast('The building could not be saved: '+((e&&e.message)||e))}}
+function bldOpenData(d,asset){if(PHY.on)phStop(false);const it=bldItem(d,items);if(asset)it.asset=asset;OPENED.push(it);items.push(it);selected=items.length-1;gallery();tbSync();syncInsp();show();openedStore();toast(asset?'Opened "'+asset+'" from the Content Browser. Edit it, then press Save building to update it.':'Opened '+it.name+'. It stays in the Variants list until you delete it.')}
+async function openBuilding(){const D=Studio.desk,bad=()=>alert('That is not a saved building (.ttbuilding) file.');
+  if(D&&D.openFile){const r=await D.openFile({filters:[{name:'Saved building',extensions:['ttbuilding','json']}]});if(r)try{bldOpenData(JSON.parse(new TextDecoder().decode(r.data)))}catch(err){bad()}return}
+  $('bldFile').click()}
+$('bldFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{bldOpenData(JSON.parse(await f.text()))}catch(err){alert('That is not a saved building (.ttbuilding) file.')}};
+$('saveBld').onclick=()=>saveToBrowser();
 // after opening a project, the recent list gets a picture of it once it is drawn
 setTimeout(()=>{let r=null;try{r=JSON.parse(sessionStorage.getItem('studioMakerRemember')||'null');sessionStorage.removeItem('studioMakerRemember')}catch(e){}if(r)rememberProject(r.path,r.name,r.path&&Studio.desk?null:new Blob([JSON.stringify(makerProject())]))},1500);
 
@@ -5845,19 +5902,37 @@ function bakeForTerrain(it,cap){
   return{origin:[cx,cy,z0],w:r2(x1-x0),d:r2(y1-y0),h:r2(z1-z0),parts:list.map(p=>[BL_SHAPE[p.shape],r2(p.x-cx),r2(p.y-cy),r2(p.z-z0),r2(p.len),r2(p.depth),r2(p.height),r2(p.yaw||0),p.colour||'#999999'])};
 }
 // the full-detail mesh goes along too (IndexedDB, it can be large): the terrain tool's exports use it for this building
-function blSaveFull(n,it,[cx,cy,z0],ver){try{
+function blSaveFull(n,it,[cx,cy,z0],ver){return new Promise(done=>{try{
   // library buildings use the shared colour atlas, so in the terrain level they share its one material
   const nm='SM_TT_Bld_lib'+n.replace(/[^A-Za-z0-9]+/g,''),moved=it.pieces.filter(p=>!p.hide&&!p.swap).map(p=>({...p,x:p.x-cx,y:p.y-cy,z:p.z-z0})),text=atlasMode()==='atlas'?withAtlasOn(()=>fbxPack(nm,moved)):fbxPack(nm,moved),col=fbx(nm+'_Col',collisionParts(moved));
   const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');
-  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,col,ver},n);tx.oncomplete=()=>db.close()}}
-  catch(e){console.error('full mesh for the terrain library not saved',e)}}
-$('toTerrain').onclick=async()=>{const it=cur();if(!it){toast('Pick a building first (not a street preview)');return}
-  const n=((await askText('Name for this building in the terrain tools:',String(it.name||'Building').replace(/^KIT_/,'')))||'').trim().slice(0,40);if(!n)return;
+  let src=null;try{src=JSON.parse(JSON.stringify(bldData(it)))}catch(e){}
+  q.onsuccess=()=>{const db=q.result,tx=db.transaction('m','readwrite');tx.objectStore('m').put({fbx:text,col,ver,src},n);tx.oncomplete=()=>{db.close();done(true)};tx.onerror=()=>done(false)};q.onerror=()=>done(false)}
+  catch(e){console.error('full mesh for the terrain library not saved',e);done(false)}})}
+const blRec=n=>new Promise(ok=>{try{const q=indexedDB.open('studioBuildMeshes',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>{const db=q.result,g=db.transaction('m').objectStore('m').get(n);g.onsuccess=()=>{db.close();ok(g.result||null)};g.onerror=()=>{db.close();ok(null)}};q.onerror=()=>ok(null)}catch(e){ok(null)}});
+// Save building: puts the building in the program's own Content Browser (Ctrl+Space), where every tool can reach it: drag it onto a
+// terrain map, into a village or city panel, or open it here again to keep editing. Nothing is exported or re-imported.
+async function saveToBrowser(it){it=it||cur();if(!it||!it.pieces||!it.pieces.length){toast('Select a building in the Variants list first (not the street preview)');return}
+  const n=((await askText('Name for this building in the Content Browser:',String(it.asset||it.name||'Building').replace(/^(KIT_|SM_)/,'')))||'').trim().slice(0,40);if(!n)return;
+  const L=blGet(),old=L[n];
+  if(old&&it.asset!==n&&!confirm(`"${n}" is already in the Content Browser. Replace it?\n\nBuildings already placed on a map keep their own copy until you press "Refresh library buildings".`))return;
   const b=bakeForTerrain(it,1500);if(!b){toast('That building has nothing the terrain tools can draw');return}
-  const{origin,...keep}=b,L=blGet(),old=L[n],ver=((old&&old.ver)||0)+1;L[n]={name:n,...keep,ver,date:Date.now()};
-  try{localStorage.setItem(BL_KEY,JSON.stringify(L))}catch(e){toast('Could not save: browser storage is full');return}
-  blSaveFull(n,it,origin,ver);
-  toast(`Saved "${n}" for the terrain tools (${b.parts.length} parts, ${b.w} x ${b.d} x ${b.h} m)`)};
+  const{origin,...keep}=b,ver=((old&&old.ver)||0)+1;
+  await blSaveFull(n,it,origin,ver);
+  L[n]={name:n,...keep,ver,date:Date.now()};
+  try{localStorage.setItem(BL_KEY,JSON.stringify(L))}catch(e){toast('Could not save: browser storage is full. Delete some buildings from the Content Browser.');return}
+  it.asset=n;Studio.content.draw();Studio.emit('content');
+  if(!window.__cbShown&&Studio.content.reveal){window.__cbShown=1;Studio.content.reveal()}
+  toast(`${old?'Updated':'Saved'} "${n}" in the Content Browser (${b.parts.length} parts, ${b.w} x ${b.d} x ${b.h} m). Drag it onto a terrain map, or double-click it there.`)}
+$('toTerrain').onclick=()=>saveToBrowser();
+// a building from the Content Browser opens here as a variant to edit; Save building then updates it
+async function assetOpen(name){const L=blGet()[name];if(!L){toast('That building is not in the Content Browser any more');return}
+  const have=items.find(x=>x.asset===name);if(have){selected=items.indexOf(have);gallery();tbSync();syncInsp();show();toast('"'+name+'" is already open in the Variants list');return}
+  const rec=await blRec(name);let d=rec&&rec.src,rebuilt=false;
+  if(!d||!Array.isArray(d.pieces)){rebuilt=true;   // saved before the building itself was kept: its terrain parts are all there is
+    d={app:BLD_APP,v:1,name,pieces:L.parts.map(p=>({shape:p[0],x:p[1],y:p[2],z:p[3],len:p[4],depth:p[5],height:p[6],yaw:p[7],colour:p[8],collide:true,kind:''})),info:{pieces:L.parts.length,style:'saved',condition:'intact',interior:false}}}
+  bldOpenData({...d,name},name);
+  if(rebuilt)toast('Opened "'+name+'" from its simplified parts (it was saved before the Content Browser kept the whole building). Save it again to keep every detail.')}
 pfFill();
 $('pPref').onclick=async()=>{if(!CUS.sel){toast('Select something first with the Select tool');return}const n=((await askText('Name for this prefab:','Room 1'))||'').trim();if(!n)return;const P=pfGet();P[n]=selClone(CUS.sel);try{localStorage.setItem(PF_KEY,JSON.stringify(P))}catch(e){}pfFill();toast('Saved prefab '+n)};
 $('pPrefSel').onchange=()=>{const n=$('pPrefSel').value;if(!n)return;const C=pfGet()[n];if(!C)return;cusPush();const at=CUS.hover||[2,2];CUS.sel=selPaste(cusFl(),C,at);cusSave();CUS.tool='sel';cusSyncBar();cusDraw();$('pPrefSel').value=''};
@@ -6389,13 +6464,13 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   addEventListener('keydown',e=>{if(e.key==='Escape')close()});
   const press=id=>()=>$(id)&&$(id).click();
   $('menus').append(
-    menu('File',()=>[['Save project',()=>saveProject(false),'Ctrl+S',null,'','save'],['Save project as…',()=>saveProject(true),'Ctrl+Shift+S'],['Open project…',press('openProj'),'Ctrl+O',null,'','open'],...recentItems(),null,['Open the plan editor',press('tbPlan'),'',null,'','plan'],null,['Start screen (recent projects and templates)',()=>Studio.home(),'',null,'','home']]),
+    menu('File',()=>[['Save project',()=>saveProject(false),'Ctrl+S',null,'','save'],['Save project as…',()=>saveProject(true),'Ctrl+Shift+S'],['Open project…',press('openProj'),'Ctrl+O',null,'','open'],null,['Save building to the Content Browser…',()=>saveToBrowser(),'',null,'Keeps the selected building inside the program, in the Content Browser, so every tool can use it','save'],['Save building to a file…',()=>saveBuildingFile(),'',null,'Writes the building to a .ttbuilding file you choose, to back it up or send it to someone','save'],['Open building from a file…',()=>openBuilding(),'',null,'Open a saved building (.ttbuilding) as a new variant','open'],...recentItems(),null,['Open the plan editor',press('tbPlan'),'',null,'','plan'],null,['Start screen (recent projects and templates)',()=>Studio.home(),'',null,'','home']]),
     menu('Edit',[['Undo',press('undo'),'Ctrl+Z',null,'','undo'],['Redo',press('redo'),'Ctrl+Y',null,'','redo'],['History…',()=>openHistory($('histBtn')),'Ctrl+H'],['Roof and facade…',()=>openLook()],['Furnish every room…',()=>openFurnish(),''],null,['Randomise',press('rand'),'',null,'','dice'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
     menu('View',[['Physics',press('phBtn')],['Walk',press('walkBtn')],['Fly camera',press('flyBtn')],['Reset view',press('frame'),'F'],null,['1.7 m person',press('figBtn')],['Painted trail',press('trailBtn')],['Fast orbit',press('draftBtn')],['Street preview',press('streetBtn')],null,['Screenshot',press('shotBtn')],['Turntable video',press('turnBtn')]]),
     menu('Window',()=>dock.menu(toast)),
-    menu('Content',[['Open the Content Browser (Ctrl+Space)',()=>Studio.content.toggle(),'Ctrl+Space',null,'Your buildings for the terrain tools and your saved terrains. Drag a building from there onto a terrain map.','folder'],['Send the selected building to the terrain tools…',()=>$('toTerrain').click(),'',null,'Saves the building in the content browser so it can be dragged into any terrain tool.','export']]),
-    menu('Export',[['Get it into Unreal… (guided)',()=>makerWizard(),'',null,'Step by step: checks the buildings, exports the pack and lists the import steps with a tick for each.','wand'],null,['Export FBX pack…',press('all'),'',null,'','export'],['Selected building (.fbx)',press('one')],['Street (.zip)',press('streetExp')],null,['Send to terrain library…',press('toTerrain'),'',null,'Save the selected building into the library the terrain tools use, so you can place it on a map, in villages and in sites']]),
-    menu('Help',[['Help',()=>openHelp('start'),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard and mouse',()=>openHelp('keys')],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour',press('tourBtn')],['Unreal / SDK setup guide',()=>Studio.go('setup.html'),'',null,'','book'],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()]]));
+    menu('Content',[['Open the Content Browser (Ctrl+Space)',()=>Studio.content.toggle(),'Ctrl+Space',null,'Your buildings for the terrain tools and your saved terrains. Drag a building from there onto a terrain map.','folder'],['Save the selected building to the Content Browser…',()=>saveToBrowser(),'',null,'Keeps the building inside the program so it can be dragged into any terrain tool or opened here again.','save']]),
+    menu('Export',[['Get it into Unreal… (guided)',()=>makerWizard(),'',null,'Step by step: checks the buildings, exports the pack and lists the import steps with a tick for each.','wand'],null,['Export FBX pack…',press('all'),'',null,'','export'],['Selected building (.fbx)',press('one')],['Street (.zip)',press('streetExp')],null,['Save building to the Content Browser…',()=>saveToBrowser(),'',null,'Keeps the selected building inside the program, so you can place it on a map, in villages and in sites']]),
+    menu('Help',[['Help',()=>openHelp('start'),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard and mouse',()=>openHelp('keys')],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour',press('tourBtn')],['Unreal / SDK setup guide',()=>Studio.go('setup.html'),'',null,'','book'],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()],...Studio.desktopMenu()]));
   /* ----- start screen, recent projects, search, Problems, the guided export ----- */
   function recentItems(){const r=Studio.recent.list().filter(e=>e.page==='maker').slice(0,6);if(!r.length)return[];
     return[null,{head:'Recent projects'},...r.map(e=>[e.name||e.file,()=>openRecent(e.id),'',null,e.path||e.file||'','clock'])]}
@@ -6581,7 +6656,8 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
     return W}
   /* the program around it: Ctrl+K, recent projects, the tab host */
   Studio.content.dock=()=>dock.toggle('content');
-  Studio.content.extra.push({label:'Send selected building',title:'Saves the selected building in the content browser so it can be dragged into the terrain tools',run:()=>$('toTerrain').click()});
+  Studio.content.reveal=()=>dock.show('content');
+  Studio.content.extra.push({label:'Save selected building',title:'Puts the building selected in the Variants list into the Content Browser, so it can be dragged into the terrain tools',run:()=>saveToBrowser()});
   Studio.init({page:'maker',busy:null,sheet:()=>[...document.querySelectorAll('#h-keys h4')].map(h=>[h.textContent,[...h.nextElementSibling.querySelectorAll('tr')].map(r=>[r.cells[0].textContent,r.cells[1].textContent])]),
     title:()=>projTitle(),dirty:()=>false,
     controls:()=>[$('pBuilding'),$('pDestruction'),$('pDetails'),$('pVariants'),$('vtb'),$('toolbar'),$('ptb')].filter(Boolean),
@@ -6598,7 +6674,15 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
     commands:[{id:'maker:wizard',label:'Get it into Unreal, Unity or the terrain tools (guided)',group:'Export',icon:'wand',run:()=>makerWizard()},
       {id:'maker:walk',label:'Check walking routes (rooms you cannot get to)',group:'Problems',icon:'walk',run:()=>checkWalk()},
       {id:'maker:problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}},
-      {id:'maker:save',label:'Save project',group:'File',icon:'save',keys:'Ctrl+S',run:()=>saveProject(false)}]});
+      {id:'maker:save',label:'Save project',group:'File',icon:'save',keys:'Ctrl+S',run:()=>saveProject(false)},
+      {id:'maker:saveBuilding',label:'Save building (the selected one, into the Content Browser)',group:'File',icon:'save',run:()=>saveToBrowser()},
+      {id:'maker:saveBuildingFile',label:'Save building to a file…',group:'File',icon:'save',run:()=>saveBuildingFile()},
+      {id:'maker:openBuilding',label:'Open building from a file… (adds it as a variant)',group:'File',icon:'open',run:()=>openBuilding()}]});
+  // the Content Browser, from this page: double-click opens a building here; the other tools ask for it through localStorage
+  Studio.on('content:place',n=>assetOpen(n));
+  Studio.on('content:edit',n=>assetOpen(n));
+  const wanted=()=>{let r=null;try{r=JSON.parse(localStorage.getItem('studioMakerOpen')||'null')}catch(e){}if(r&&r.name&&Date.now()-r.t<60000){localStorage.removeItem('studioMakerOpen');assetOpen(r.name)}};
+  addEventListener('storage',e=>{if(e.key==='studioMakerOpen'&&e.newValue)wanted()});setTimeout(wanted,800);
   // Ctrl+S, Ctrl+Shift+S and Ctrl+O, as in any program
   addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();if(k==='s'){e.preventDefault();saveProject(e.shiftKey)}else if(k==='o'&&!e.shiftKey){e.preventDefault();$('openProj').click()}});
   function makerTemplate(key){const[,what,arg]=String(key).split(':'),k=$('kind'),fire=el=>el.dispatchEvent(new Event('change',{bubbles:true}));

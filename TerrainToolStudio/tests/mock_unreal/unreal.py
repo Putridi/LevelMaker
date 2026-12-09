@@ -21,6 +21,10 @@ class _Component:
     def __init__(self, kind):
         self.kind = kind
         self.size = None
+        self.materials = {}
+
+    def set_material(self, i, mat):
+        self.materials[i] = mat
 
     def set_box_extent(self, v, update=True):
         self.size = ['box', v.x, v.y, v.z]
@@ -61,7 +65,8 @@ class Actor:
     def info(self):
         return {'cls': type(self).__name__, 'label': self.label, 'tags': self.tags, 'folder': self.folder,
                 'x': self.location.x, 'y': self.location.y, 'z': self.location.z, 'yaw': self.rotation.yaw,
-                'size': self.comp.size, 'props': self.props}
+                'size': self.comp.size, 'props': self.props,
+                'materials': {str(i): m.get_name() for i, m in self.comp.materials.items()}}
 
 
 class PlayerStart(Actor): pass
@@ -70,6 +75,7 @@ class TriggerBox(Actor): pass
 class TriggerSphere(Actor): pass
 class TriggerCapsule(Actor): pass
 class BoxComponent: pass
+class StaticMeshComponent: pass
 class SphereComponent: pass
 class CapsuleComponent: pass
 
@@ -131,6 +137,9 @@ class StaticMesh(_Obj):
     def set_material(self, i, mat):
         self.static_materials[i].material_interface = mat
 
+    def get_material(self, i):
+        return self.static_materials[i].material_interface
+
     def get_name(self):
         return self.path.rsplit('/', 1)[-1]
 
@@ -191,6 +200,10 @@ class EditorAssetLibrary:
     @staticmethod
     def save_loaded_asset(asset):
         return True
+
+    @staticmethod
+    def save_asset(path):
+        return path in ASSETS
 
     @staticmethod
     def does_asset_exist(path):
@@ -295,9 +308,32 @@ class EditorDialog:
         LOG.append('DIALOG ' + text)
 
 
+# foliage: what each foliage type holds after a script ran
+FOLIAGE = {}
+
+
+class FoliageType_InstancedStaticMesh(_Obj):
+    def __init__(self, path):
+        super().__init__(path=path, mesh=None, override_materials=[])
+
+    def get_name(self):
+        return self.path.rsplit('/', 1)[-1]
+
+
+class InstancedFoliageActor:
+    @staticmethod
+    def remove_all_instances(world, kind):
+        FOLIAGE.pop(kind.path, None)
+
+    @staticmethod
+    def add_instances(world, kind, transforms):
+        FOLIAGE[kind.path] = {'mesh': kind.mesh.get_name() if kind.mesh else None, 'count': len(transforms),
+                              'override': [m.get_name() if m else None for m in (kind.override_materials or [])]}
+
+
 def dump(path):
     with open(path, 'w', encoding='utf-8') as f:
-        json.dump({'placed': [a.info() for a in PLACED], 'log': LOG,
+        json.dump({'placed': [a.info() for a in PLACED], 'log': LOG, 'foliage': FOLIAGE,
                    'meshes': [m.info() for m in ASSETS.values() if isinstance(m, StaticMesh)]}, f, indent=1)
 
 
