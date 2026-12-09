@@ -23,6 +23,9 @@ Layer weight maps (folder "layers", 8-bit grey, same size as the heightmap):
 ${layers.map(n=>`  ${n.padEnd(20)} layers/${n}.png`).join('\n')}
 Your landscape material needs a weight-blended layer for each one you want.
 
+HEIGHTS: the Scale Z above gives the TRUE heights, 0 to ${maxH()} m. The Studio's 3D view can exaggerate heights (the 3D height boost slider in Landscape mode); that is a view setting only.
+Set the boost to 1 to see the terrain as it will look in Unreal. Buildings, plants and markers sit at true heights, so they only line up with the landscape when it is imported with exactly this Location and Scale.
+
 AFTER IMPORT: click the Landscape actor and open Details > Transform. Location must read exactly X ${s.loc[0]}  Y ${s.loc[1]}  Z ${s.loc[2]}.
 Unreal can move the actor by half the map size when it imports; if it differs, type these values in. The blockout paste and plants rely on them.
 `;

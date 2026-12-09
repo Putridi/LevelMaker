@@ -563,6 +563,10 @@ const tag3d=btn('',()=>toggle3d(),{id:'tag3d',title:'Show or hide splines, point
 const label3d=()=>{tag3d.textContent=show3d?'Lines: on':'Lines: off';tag3d.classList.toggle('on',show3d)};
 function toggle3d(){show3d=!show3d;try{localStorage.setItem('studioLines3d',show3d?'on':'off')}catch(e){}label3d();schedule()}
 label3d();
+// the 3D view can exaggerate heights; say so on screen, because exports and Unreal always use the true heights
+const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==1){boostTag.prev=v.value;v.value=1}else v.value=boostTag.prev||2;v.dispatchEvent(new Event('input'));v.dispatchEvent(new Event('change'));schedule()},{id:'boostTag',title:'The 3D view exaggerates heights by this much. Unreal and every export use the true heights, so set it to 1 to see the terrain as it will look there. Click to switch between true height and your boost.'});$('v3').append(boostTag);
+const labelBoost=()=>{const b=+$('vert').value||1;boostTag.textContent=b===1?'Height: true':'Height x'+(+b.toFixed(1));boostTag.classList.toggle('on',b!==1)};
+$('vert').addEventListener('input',labelBoost);$('vert').addEventListener('change',labelBoost);labelBoost();
 function draw3dLines(){
   if(!glc.clientWidth)return;
   const W=glc.width,Ht=glc.height;

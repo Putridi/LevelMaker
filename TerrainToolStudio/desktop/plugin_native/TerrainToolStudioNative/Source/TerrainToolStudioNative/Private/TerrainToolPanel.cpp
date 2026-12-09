@@ -1195,6 +1195,10 @@ public:
 						"1. Pick the Content Browser folder the meshes should be saved in (or type a /Game/... path). Right-click a folder to make a new one. It is remembered per project.\n"
 						"2. 'Import block-out folder' takes a Terrain Studio or Building Maker export folder and imports every .fbx in it (LODs skipped). 'Import custom meshes' imports your own .fbx / .obj / .glb / .gltf files. No import dialogs appear.\n"
 						"3. Colours come across as one master material (M_TT_Master) with an instance per colour (MI_TT_rrggbb) in <folder>/Materials. Meshes that came in grey before: 'Give colours to meshes in this folder'. Edit M_TT_Master once (for example add a texture) to change every block-out.\n\n"
+						"IMPORT ASSETS TAB\n"
+						"1. Browse to the exported 'Swappable level' folder (the one with level.json).\n"
+						"2. Pick the Content Browser folder for the meshes and one for the materials.\n"
+						"3. Import and place everything: imports all meshes and materials, then places every building, wall, rock, bridge, street detail and plant where it is in Terrain Studio. Import the landscape first with the exact Location and Scale from import_settings.txt.\n\n"
 						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
 						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
 				]
@@ -1202,6 +1206,158 @@ public:
 		];
 	}
 };
+
+class STerrainLevelPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STerrainLevelPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		FString Saved;
+		if (GConfig && GConfig->GetString(TEXT("TerrainToolStudio"), TEXT("LevelDir"), Saved, GEditorPerProjectIni)) { LevelDir = Saved; }
+		MeshDest = ReadFolder(TEXT("LevelMeshFolder"), TEXT("/Game/TerrainToolBlockout"));
+		MatDest = ReadFolder(TEXT("LevelMatFolder"), TEXT("/Game/TerrainToolBlockout/Materials"));
+		Status = TEXT("Choose the exported level folder and where the meshes and materials should go, then press Import and place.");
+		FContentBrowserModule& CB = FModuleManager::LoadModuleChecked<FContentBrowserModule>("ContentBrowser");
+		FPathPickerConfig MeshConfig;
+		MeshConfig.DefaultPath = MeshDest;
+		MeshConfig.bAllowContextMenu = true;
+		MeshConfig.OnPathSelected = FOnPathSelected::CreateLambda([this](const FString& P) { SetFolder(MeshDest, MeshBox, TEXT("LevelMeshFolder"), P); });
+		FPathPickerConfig MatConfig;
+		MatConfig.DefaultPath = MatDest;
+		MatConfig.bAllowContextMenu = true;
+		MatConfig.OnPathSelected = FOnPathSelected::CreateLambda([this](const FString& P) { SetFolder(MatDest, MatBox, TEXT("LevelMatFolder"), P); });
+		ChildSlot
+		[
+			SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Panel")).Padding(14)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(1, LOCTEXT("L1", "The exported level (the 'Swappable level' folder from the Unreal kit)"), LOCTEXT("L1T", "In Terrain Studio use Export > Unreal kit, unzip it, and pick the folder that contains level.json (the folder one level above it also works). It holds every building, wall, rock, bridge, street detail and plant, and where each one goes."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[SAssignNew(DirBox, SEditableTextBox).Text(FText::FromString(LevelDir)).OnTextCommitted_Lambda([this](const FText& T, ETextCommit::Type) { SetDir(T.ToString()); })]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)[FTerrainToolStyle::MakeButton("Folder", LOCTEXT("LBrowse", "Browse..."), FText::GetEmpty(), false, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnBrowse))]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(2, LOCTEXT("L2", "Where to save the meshes, and where to save the materials (Content Browser folders)"), LOCTEXT("L2T", "Pick a folder in each tree, or type a /Game/... path. Right-click a folder to make a new one. For an SDK mod both must be inside your mod's own content folder."))]
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 6)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).Text(LOCTEXT("LM", "Meshes"))]
+						+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Card")).Padding(4)[CB.Get().CreatePathPicker(MeshConfig)]]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)[SAssignNew(MeshBox, SEditableTextBox).Text(FText::FromString(MeshDest)).OnTextCommitted_Lambda([this](const FText& T, ETextCommit::Type) { SetFolder(MeshDest, MeshBox, TEXT("LevelMeshFolder"), T.ToString()); })]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 0, 0)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).Text(LOCTEXT("LMat", "Materials"))]
+						+ SVerticalBox::Slot().FillHeight(1.0f)[SNew(SBorder).BorderImage(FTerrainToolStyle::Get().GetBrush("TT.Card")).Padding(4)[CB.Get().CreatePathPicker(MatConfig)]]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)[SAssignNew(MatBox, SEditableTextBox).Text(FText::FromString(MatDest)).OnTextCommitted_Lambda([this](const FText& T, ETextCommit::Type) { SetFolder(MatDest, MatBox, TEXT("LevelMatFolder"), T.ToString()); })]
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("L3", "Import and place"), LOCTEXT("L3T", "Imports every mesh and its materials, then puts every building, wall, rock, bridge, street detail and plant on the landscape at the same spot as in Terrain Studio. Import the landscape first with the Location and Scale from import_settings.txt, or nothing will line up. Running it again replaces its own work."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					FTerrainToolStyle::MakeButton("Check", LOCTEXT("LGo", "Import and place everything"), LOCTEXT("LGoT", "Imports the meshes and materials into the folders above and places everything in the open level. Plants go in as paintable foliage."), true, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnGo))
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					FTerrainToolStyle::MakeStatus(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda([this]() { return FText::FromString(Status); })))
+				]
+			]
+		];
+	}
+
+private:
+	FString LevelDir, MeshDest, MatDest, Status;
+	TSharedPtr<SEditableTextBox> DirBox, MeshBox, MatBox;
+
+	static FString ReadFolder(const TCHAR* Key, const TCHAR* Default)
+	{
+		FString V;
+		if (GConfig && GConfig->GetString(TEXT("TerrainToolStudio"), Key, V, GEditorPerProjectIni) && !V.IsEmpty()) { return V; }
+		return Default;
+	}
+
+	void SetFolder(FString& Target, TSharedPtr<SEditableTextBox> Box, const TCHAR* Key, FString Path)
+	{
+		Path.TrimStartAndEndInline();
+		while (Path.Len() > 1 && Path.EndsWith(TEXT("/"))) { Path.LeftChopInline(1); }
+		Target = Path;
+		if (Box.IsValid()) { Box->SetText(FText::FromString(Target)); }
+		if (GConfig)
+		{
+			GConfig->SetString(TEXT("TerrainToolStudio"), Key, *Target, GEditorPerProjectIni);
+			GConfig->Flush(false, GEditorPerProjectIni);
+		}
+	}
+
+	void SetDir(FString Path)
+	{
+		Path.TrimStartAndEndInline();
+		Path.ReplaceInline(TEXT("\""), TEXT(""));
+		LevelDir = Path;
+		if (DirBox.IsValid()) { DirBox->SetText(FText::FromString(LevelDir)); }
+		if (GConfig)
+		{
+			GConfig->SetString(TEXT("TerrainToolStudio"), TEXT("LevelDir"), *LevelDir, GEditorPerProjectIni);
+			GConfig->Flush(false, GEditorPerProjectIni);
+		}
+	}
+
+	FReply OnBrowse()
+	{
+		IDesktopPlatform* Platform = FDesktopPlatformModule::Get();
+		FString Folder;
+		const void* Parent = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr);
+		if (Platform && Platform->OpenDirectoryDialog(Parent, TEXT("Choose the exported 'Swappable level' folder (the one with level.json)"), LevelDir, Folder))
+		{
+			SetDir(Folder);
+		}
+		return FReply::Handled();
+	}
+
+	static bool UnderGame(const FString& P)
+	{
+		return P == TEXT("/Game") || P.StartsWith(TEXT("/Game/"));
+	}
+
+	FReply OnGo()
+	{
+		if (LevelDir.IsEmpty() || !IFileManager::Get().DirectoryExists(*LevelDir))
+		{
+			Status = TEXT("Choose the exported level folder first (the 'Swappable level' folder with level.json in it).");
+			return FReply::Handled();
+		}
+		if (!UnderGame(MeshDest) || !UnderGame(MatDest))
+		{
+			Status = TEXT("Pick a mesh folder and a material folder under Content (paths that start with /Game).");
+			return FReply::Handled();
+		}
+		TSharedRef<FJsonObject> Root = MakeShareable(new FJsonObject());
+		Root->SetStringField(TEXT("dir"), LevelDir);
+		Root->SetStringField(TEXT("meshes"), MeshDest);
+		Root->SetStringField(TEXT("materials"), MatDest);
+		FString Json;
+		FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json));
+		const FString Temp = FPaths::ProjectSavedDir() / TEXT("TerrainToolLevel.json");
+		FFileHelper::SaveStringToFile(Json, *Temp);
+		FString Err;
+		if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.place_level_from_file(r'%s')"), *Temp), Err))
+		{
+			Status = TEXT("Import failed: ") + Err;
+			return FReply::Handled();
+		}
+		Status = FString::Printf(TEXT("Done. Meshes are in %s, materials in %s, and everything is placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), *MeshDest, *MatDest);
+		return FReply::Handled();
+	}
+};
+
 
 static TWeakPtr<SWindow> GWindow;
 
@@ -1216,7 +1372,8 @@ void TerrainToolOpenWindow()
 		+ SWidgetSwitcher::Slot()[SNew(STerrainToolPanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainFoliagePanel)]
 		+ SWidgetSwitcher::Slot()[SNew(STerrainHelpPanel)]
-		+ SWidgetSwitcher::Slot()[SNew(STerrainMeshPanel)];
+		+ SWidgetSwitcher::Slot()[SNew(STerrainMeshPanel)]
+		+ SWidgetSwitcher::Slot()[SNew(STerrainLevelPanel)];
 	TFunction<int32()> Active = [Tabs]() { return Tabs->GetActiveWidgetIndex(); };
 	TFunction<void(int32)> Select = [Tabs](int32 Index) { Tabs->SetActiveWidgetIndex(Index); };
 	TSharedRef<SWindow> Window = SNew(SWindow)
@@ -1236,6 +1393,7 @@ void TerrainToolOpenWindow()
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Layers", LOCTEXT("TabPaint", "Landscape layers"), LOCTEXT("TabPaintT", "Paint your landscape material's layers from the export"), 0, Active, Select)]
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Foliage", LOCTEXT("TabFoliage", "Foliage"), LOCTEXT("TabFoliageT", "Place every plant from the export with the Foliage tool"), 1, Active, Select)]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Level", LOCTEXT("TabLevel", "Import assets"), LOCTEXT("TabLevelT", "Import every mesh and material of the exported level and place it all on the landscape, like in Terrain Studio"), 4, Active, Select)]
 						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeTab("Meshes", LOCTEXT("TabMeshes", "Meshes"), LOCTEXT("TabMeshesT", "Import block-out and custom meshes into a Content Browser folder you choose"), 3, Active, Select)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)[SNullWidget::NullWidget]
 						+ SHorizontalBox::Slot().AutoWidth()[FTerrainToolStyle::MakeTab("Help", LOCTEXT("TabHelp", "Help"), LOCTEXT("TabHelpT", "How to set everything up and use this window"), 2, Active, Select)]
