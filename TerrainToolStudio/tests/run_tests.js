@@ -970,6 +970,16 @@ const suites = {
     ok('3D view: wheel zooms toward the cursor', z[2] > 1 && z[0] > .5, z);
     await p.keyboard.press('f'); await p.waitForTimeout(200);
     ok('3D view: F frames the map', JSON.stringify(await g()) === JSON.stringify([.5, .5, 1]));
+    // the gizmo's overlay canvas sits on top of the 3D view: an opaque background on it hid the whole terrain
+    {const pix = await p.evaluate(() => { const g = document.getElementById('gizmo3d'), l = document.getElementById('lines3d'); return [g, l].map(e => e ? getComputedStyle(e).backgroundColor : 'missing'); });
+      ok('3D view: the overlay canvases are transparent (the terrain shows through)', pix.every(c => c === 'rgba(0, 0, 0, 0)'), pix);
+    }
+    // a dam waits for its height after it is drawn; undoing it in that moment used to leave the page stuck in that step, so no tool could draw
+    {const r = await p.evaluate(() => { pushUndo(); const w = { kind: 'dam', style: 'gravity', depth: 20, height: 3, pts: [[.3, .3], [.6, .6]] }; features.walls.push(w); sel = { type: 'walls', o: w }; damStart(w);
+        const waiting = !!damSet; return { waiting, n: features.walls.length }; });
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+      const q = await p.evaluate(() => ({ n: features.walls.length, live: !!damLive(), set: !!damSet }));
+      ok('undo of a dam that is still being set ends that step (tools can draw again)', r.waiting && r.n === 1 && q.n === 0 && !q.live && !q.set, { r, q }); }
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

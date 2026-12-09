@@ -26,13 +26,13 @@ rep("const FEATURE_TOOLS=['fdamage','fsel','froad','fwall',", "const FEATURE_TOO
 rep("Object.assign(hints,{fdamage:'", "Object.assign(hints,{fdam:'Click across a valley from one side to the other, or drag to paint the line, then right-click. Move the mouse down to make the dam taller and click to set it.',fdamage:'")
 rep("  if(tool==='froad'||tool==='fwall'||tool==='fgarage'||", "  if(tool==='froad'||tool==='fwall'||tool==='fdam'||tool==='fgarage'||")
 rep("function featureDown(p,e){\n  editing=false;lastView=e.target;\n",
-    "function featureDown(p,e){\n  if(damSet){if(e.timeStamp-damSet.t0>250)damSet.down=true;return}\n  editing=false;lastView=e.target;\n")
-rep("function featureUp(){", "function featureUp(){if(damSet){if(damSet.down)damEnd(true);return}")
+    "function featureDown(p,e){\n  if(damLive()){if(e.timeStamp-damSet.t0>250)damSet.down=true;return}\n  editing=false;lastView=e.target;\n")
+rep("function featureUp(){", "function featureUp(){if(damLive()){if(damSet.down)damEnd(true);return}")
 rep("    else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}",
     "    else if(d.tool==='fdam'){const o=damOpt(),w={kind:'dam',style:o.style,depth:o.depth,height:3,pts:d.pts};features.walls.push(w);sel={type:'walls',o:w};damStart(w)}\n"
     "    else if(d.tool==='fgarage'){addGarages(d.pts,opt.garage);sel=null}")
 rep("  if(draft){if(k==='enter')finishDraft();",
-    "  if(damSet&&(k==='escape'||k==='enter')){damEnd(k==='enter');e.preventDefault();return}\n  if(draft){if(k==='enter')finishDraft();")
+    "  if(damLive()&&(k==='escape'||k==='enter')){damEnd(k==='enter');e.preventDefault();return}\n  if(draft){if(k==='enter')finishDraft();")
 rep("  else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));",
     "  else if(tool==='fdam')rows.push(...damFields(damOpt(),range,choose,button,head,tick,false));\n"
     "  else if(tool==='fgarage')rows.push(...garageFields(range,choose,button,head,tick));")
