@@ -518,6 +518,17 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
   },
   // the 3D view's fly camera: a first-person camera written into the orbit camera's numbers, so tools, picking and the gizmo still work
+  async 'terrain fly camera: buildings receive shadows'(b) {
+    const p = await page(b, 'er2.html', { wait: 2000 });
+    await p.evaluate(() => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); for (const u of [.5, .5035]) features.buildings.push(makeBuilding('house', () => .5, u, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++; paintAll(); VP.layout('3d'); FLY.enter(); FLY.setEnv({ tod: 7, fog: 0 }); });
+    await p.evaluate(() => { const F = FLY.state, m = mapM(); F.x = .5175; F.z = .5 + .02 * Math.cos(Math.PI); F.y = surfaceY(getH(.5 * (N - 1), .5 * (N - 1))) + 22 / m; F.yaw = Math.PI; F.pitch = .4; FLY.apply(); FLY.setEnv({ recv: true }); });
+    await p.waitForTimeout(1000); const on = await p.screenshot();
+    await p.evaluate(() => FLY.setEnv({ recv: false })); await p.waitForTimeout(800); const off = await p.screenshot();
+    ok('a house in the morning shade of its neighbour is darker when buildings receive shadows', Buffer.compare(on, off) !== 0);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+
   async 'terrain fly camera'(b) {
     for (const file of ['er2.html', 'ohd.html']) {
       const p = await page(b, file, { wait: 2000 });

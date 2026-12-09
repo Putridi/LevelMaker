@@ -21,9 +21,18 @@ rep("gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);", "gl.clear(gl.COLOR_BUF
 # distance fog and the light's colour: every 3D shader gets the view depth and grades its colour (only in the Lit mode, only while flying)
 rep("float d=mix(2.-q.z,2.,vp.x);", "float d=mix(2.-q.z,2.,vp.x);fd=d;", 4)
 rep("uniform vec4 vp;out vec2 uv;", "uniform vec4 vp;out vec2 uv;out float fd;")
-rep("uniform sampler2D heat;out vec3 c;out vec3 bc;", "uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;", 3)
+rep("uniform sampler2D heat;out vec3 c;out vec3 bc;", "uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;", 3)
+OBJLIGHT = (
+    "uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;"
+    "float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}"
+    # a point on a building, wall or tree: march toward the sun through the terrain and the shadow map; the object's own footprint shades its far side
+    "float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;"
+    "for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;"
+    "float over=hT(q)*terr.x+obk*max(texture(ob,q).r-3.,0.)-(w.z+.3+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}"
+    "return .42+.58*sh;}"
+)
 RELIGHT = (
-    "uniform sampler2D hm,ob;uniform float wl,obk;uniform vec4 sunu;uniform vec2 terr;"
+    "uniform sampler2D hm,ob;uniform float wl,obk;uniform vec4 sunu,terr;"
     "float hAt(vec2 u){return texture(hm,(u*(n-1.)+.5)/n).r;}"
     # the colour texture holds colour * a fixed slope shade: take that out and light the ground from the sun instead, with shadows from the hills
     "vec3 relight(vec3 c,vec2 u){if(sunu.w<.5||vp.z!=0.)return c;float h=hAt(u);if(h<wl)return c;float e=1./(n-1.);"
@@ -38,7 +47,11 @@ rep("uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\nvoid main(){", "u
 rep("vec3 c=texture(col,(uv*(n-1.)+.5)/n).rgb;", "vec3 c=relight(texture(col,(uv*(n-1.)+.5)/n).rgb,uv);")
 rep("c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(c,1);}", "c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(grade(c),1);}")
 rep("precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}",
-    "precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;" + GRADE + "void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}", 3)
+    "precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;" + GRADE + OBJLIGHT + "void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}", 3)
+# the world position (map fraction x and y, height in metres) of every object vertex, for the fragment shader's march
+rep("*disp/mapm;\nq.y-=vp.y;", "*disp/mapm;wp=vec3(q.x+pan.x,q.z+pan.y,h*terr.x+vert.y*inst.z*disp);\nq.y-=vp.y;")
+rep("(place.y+l.x*s+l.y*k)/mapm-pan.y);\nq.y-=vp.y;", "(place.y+l.x*s+l.y*k)/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,ground*terr.x+vert.y*size.y+tint.w);\nq.y-=vp.y;")
+rep("vert.y/mapm-pan.y);\nq.y-=vp.y;", "vert.y/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,vert.z*terr.x+vert.w);\nq.y-=vp.y;")
 # picking close to the eye: start nearer and take bigger steps the further the ray goes
 rep("  for(let d=.05;d<4;d+=step)if(under(at(d))){let a=d-step,b=d;",
     "  const fl=typeof FLY!=='undefined'&&FLY.on();\n  for(let d=fl?.0003:.05,inc=step;d<4;d+=inc){inc=fl?Math.max(.0002,d*.012):step;if(under(at(d))){let a=Math.max(fl?.0003:.05,d-inc),b=d;")

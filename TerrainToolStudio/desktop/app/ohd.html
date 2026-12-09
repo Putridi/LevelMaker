@@ -877,12 +877,12 @@ const VP=(()=>{
 
   /* ---- shader uniforms: called after each program is in use ---- */
   const locs=new WeakMap();
-  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone'),sunu:gl.getUniformLocation(pr,'sunu'),terr:gl.getUniformLocation(pr,'terr'),ob:gl.getUniformLocation(pr,'ob'),obk:gl.getUniformLocation(pr,'obk')};locs.set(pr,l)}
+  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone'),sunu:gl.getUniformLocation(pr,'sunu'),terr:gl.getUniformLocation(pr,'terr'),ob:gl.getUniformLocation(pr,'ob'),obk:gl.getUniformLocation(pr,'obk'),rcv:gl.getUniformLocation(pr,'rcv'),hm:gl.getUniformLocation(pr,'hm')};locs.set(pr,l)}
     if(st.mode==='cost')heatGrid();
     const cells=Math.min(N-1,Math.round(40*Math.max(1,v3.zoom)));
     if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);
     const ev=typeof FLY!=='undefined'?FLY.env():null;   // fog and the light's colour while flying (fly.js)
-    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.sunu){const L=ev&&ev.shadows?ev.light:[0,1,0];gl.uniform4f(l.sunu,L[0],L[1],L[2],ev&&ev.shadows?1:0);gl.uniform2f(l.terr,maxH(),cellM());gl.uniform1i(l.ob,3);gl.uniform1f(l.obk,ev&&ev.obj?1:0)}if(l.heat)gl.uniform1i(l.heat,2)}
+    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.sunu){const L=ev&&ev.shadows?ev.light:[0,1,0];gl.uniform4f(l.sunu,L[0],L[1],L[2],ev&&ev.shadows?1:0);gl.uniform4f(l.terr,maxH(),cellM(),mapM(),N);gl.uniform1i(l.ob,3);gl.uniform1f(l.obk,ev&&ev.obj?1:0);gl.uniform1f(l.rcv,ev&&ev.recv?1:0)}if(l.hm)gl.uniform1i(l.hm,0);if(l.heat)gl.uniform1i(l.heat,2)}
   const key=()=>st.mode+(st.build?1:0)+(st.det?1:0);
 
   /* ---- layouts ---- */
@@ -981,7 +981,7 @@ float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
 in vec2 uv;uniform sampler2D col;uniform vec2 brush;uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;
-in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform float wl,obk;uniform vec4 sunu;uniform vec2 terr;float hAt(vec2 u){return texture(hm,(u*(n-1.)+.5)/n).r;}vec3 relight(vec3 c,vec2 u){if(sunu.w<.5||vp.z!=0.)return c;float h=hAt(u);if(h<wl)return c;float e=1./(n-1.);vec2 g=vec2(hAt(u+vec2(e,0.))-hAt(u-vec2(e,0.)),hAt(u+vec2(0.,e))-hAt(u-vec2(0.,e)))*terr.x/(2.*terr.y);float old=clamp(.82+(g.x+g.y)*.75/sqrt(1.+dot(g,g)),.38,1.3);vec3 nn=normalize(vec3(-g.x,1.,-g.y));float dif=max(dot(nn,sunu.xyz),0.),sh=1.;if(sunu.y>.02&&dif>0.){float h0=h*terr.x+.6;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=u+sunu.xz*t/(terr.y*(n-1.));if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hAt(q)*terr.x+obk*texture(ob,q).r-(h0+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}return c/old*(.30+.62*dif*sh);}
+in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform float wl,obk;uniform vec4 sunu,terr;float hAt(vec2 u){return texture(hm,(u*(n-1.)+.5)/n).r;}vec3 relight(vec3 c,vec2 u){if(sunu.w<.5||vp.z!=0.)return c;float h=hAt(u);if(h<wl)return c;float e=1./(n-1.);vec2 g=vec2(hAt(u+vec2(e,0.))-hAt(u-vec2(e,0.)),hAt(u+vec2(0.,e))-hAt(u-vec2(0.,e)))*terr.x/(2.*terr.y);float old=clamp(.82+(g.x+g.y)*.75/sqrt(1.+dot(g,g)),.38,1.3);vec3 nn=normalize(vec3(-g.x,1.,-g.y));float dif=max(dot(nn,sunu.xyz),0.),sh=1.;if(sunu.y>.02&&dif>0.){float h0=h*terr.x+.6;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=u+sunu.xz*t/(terr.y*(n-1.));if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hAt(q)*terr.x+obk*texture(ob,q).r-(h0+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}return c/old*(.30+.62*dif*sh);}
 void main(){
 if(vp.z==2.){vec2 g=uv*vp.w,f=abs(fract(g-.5)-.5)/fwidth(g);float e=g.x-g.y,k=abs(fract(e+.5)-.5)/fwidth(e),l=min(min(f.x,f.y),k);if(l>.8)discard;o=vec4(mix(vec3(.62,.82,.95),vec3(.3,.4,.48),l),1);return;}
 vec3 c=relight(texture(col,(uv*(n-1.)+.5)/n).rgb,uv);
@@ -1401,7 +1401,7 @@ const FLY=(()=>{
   /* Time of day, sky colours, light colour and distance fog while flying. Everything is adjustable from the Sky panel and kept in this browser.
      The ground colour texture already has its sun and shade baked in, so time of day changes the sky, the light's colour and strength and the haze, but
      the baked shadows do not move. */
-  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true,objShadows:true};
+  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true,objShadows:true,recv:true};
   try{Object.assign(E,JSON.parse(localStorage.getItem('studioFlyEnv')||'{}'))}catch(e){}
   const saveEnv=()=>{try{localStorage.setItem('studioFlyEnv',JSON.stringify(E))}catch(e){}};
   const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -1431,12 +1431,12 @@ const FLY=(()=>{
   function env(){
     if(!F.on)return null;
     if(E.shadows&&E.objShadows)objects();
-    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,E.objShadows,obKey,mapM()].join();if(key===envKey)return envVal;envKey=key;
+    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,E.objShadows,E.recv,obKey,mapM()].join();if(key===envKey)return envVal;envKey=key;
     const a=(E.tod-6)/12*Math.PI,el=Math.sin(a)*.906,ce=Math.sqrt(1-el*el),sun=[Math.cos(a)*ce,el,.4*ce],sl=Math.hypot(...sun);
     const dk=ss(-.02,.3,el),sk=Math.exp(-Math.pow((el-.02)/.17,2)),mix=n=>lerp(lerp(PAL[n][0],PAL[n][1],dk),PAL[n][2],sk*.85);
     const hz=mix('hz'),tone=mix('tone').map(v=>v*E.sun),vis=150*Math.pow(60,1-E.fog);
     const sd=sun.map(v=>v/sl);
-    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,obj:E.shadows&&E.objShadows&&!!OB.tex,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
+    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,obj:E.shadows&&E.objShadows&&!!OB.tex,recv:E.shadows&&E.recv,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
       k:E.fogOn&&E.fog>0?3/vis*mapM():0};
     return envVal}
   const fmtT=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
@@ -1449,8 +1449,8 @@ const FLY=(()=>{
     const pre=document.createElement('div');pre.style.cssText='display:flex;gap:4px;margin-bottom:4px';
     for(const[n,h]of[['Dawn',6.3],['Noon',12.5],['Dusk',18.3],['Night',23.5]]){const b=document.createElement('button');b.type='button';b.textContent=n;b.style.flex='1';b.onclick=()=>{E.tod=h;saveEnv();schedule();F.panel.sync()};pre.append(b)}pan.append(pre);
     const syncs=[row('Time of day',0,24,.25,()=>E.tod,v=>E.tod=v,fmtT),row('Light strength',.3,1.6,.05,()=>E.sun,v=>E.sun=v,v=>Math.round(v*100)+'%'),
-      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v),tick('Buildings, walls and trees cast shadows',()=>E.objShadows,v=>E.objShadows=v)];
-    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants cast shadows on the ground but keep their own fixed shading.';pan.append(note);
+      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v),tick('Buildings, walls and trees cast shadows',()=>E.objShadows,v=>E.objShadows=v),tick('Buildings, walls and trees receive shadows',()=>E.recv,v=>E.recv=v)];
+    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants cast and receive shadows.';pan.append(note);
     F.panel={sync:()=>syncs.forEach(s=>s())};F.panel.sync();
     btn.onclick=e=>{e.stopPropagation();F.panel.sync();pan.classList.toggle('open')};addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))pan.classList.remove('open')});
     wrap.append(btn,pan);const fb=VP.bar.querySelector('#flyBtn');VP.bar.insertBefore(wrap,fb?fb.nextSibling:VP.bar.firstChild);F.sbtn=wrap}
@@ -1832,16 +1832,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 inst;layout(location=2) in vec4 tint;
-uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;
+uniform sampler2D hm;uniform float yaw,pitch,zoom,vs,wl,aspect,n,mapm,disp;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
 void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec2 t=(inst.xy*(n-1.)+.5)/n;float h=texture(hm,t).r;
 float k=cos(tint.w),s=sin(tint.w);
-vec3 q=vec3(inst.x-pan.x,(max(h,wl)-.2)*vs,inst.y-pan.y)+vec3((vert.x*k-vert.z*s)*inst.w,vert.y*inst.z,(vert.x*s+vert.z*k)*inst.w)*disp/mapm;
+vec3 q=vec3(inst.x-pan.x,(max(h,wl)-.2)*vs,inst.y-pan.y)+vec3((vert.x*k-vert.z*s)*inst.w,vert.y*inst.z,(vert.x*s+vert.z*k)*inst.w)*disp/mapm;wp=vec3(q.x+pan.x,q.z+pan.y,h*terr.x+vert.y*inst.z*disp);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
 float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(vert.w<0.?vec3(.38,.28,.19):tint.rgb,abs(vert.w),inst.xy);if(vp.z==4.){c=vec3(.33,.76,.68)*abs(vert.w);if(inst.z<2.5)gl_Position=vec4(9,9,9,1);}}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hT(q)*terr.x+obk*max(texture(ob,q).r-3.,0.)-(w.z+.3+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   // detailed shapes, and simpler ones for when there are very many plants
   const meshes=[false,true].map(light=>Object.fromEntries(TREE_KINDS.map(kind=>[kind,treeTriangles(kind,light)])));
@@ -6704,16 +6704,16 @@ if(gl){
   gl.attachShader(pr,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 place;layout(location=2) in vec4 size;layout(location=3) in vec4 tint;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
 void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);float k=cos(size.w),s=sin(size.w);vec2 l=vec2(vert.x*size.x,vert.z*size.z);
 float ground=mix(place.z,place.w,vert.x+.5);
-vec3 q=vec3((place.x+l.x*k-l.y*s)/mapm-pan.x,(ground-.2)*vs+(vert.y*size.y+tint.w)/mapm,(place.y+l.x*s+l.y*k)/mapm-pan.y);
+vec3 q=vec3((place.x+l.x*k-l.y*s)/mapm-pan.x,(ground-.2)*vs+(vert.y*size.y+tint.w)/mapm,(place.y+l.x*s+l.y*k)/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,ground*terr.x+vert.y*size.y+tint.w);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
 float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tint.rgb,vert.w,place.xy/mapm);}`));
   gl.attachShader(pr,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hT(q)*terr.x+obk*max(texture(ob,q).r-3.,0.)-(w.z+.3+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(pr));
   const batches=['box','gable','cyl','cone','dome','bank','ball',...DET.shapes].map(shape=>{const mesh=new Float32Array(prism(shape)),vao=gl.createVertexArray();gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
@@ -6724,14 +6724,14 @@ precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in
   gl.attachShader(mp,compile(gl.VERTEX_SHADER,`#version 300 es
 precision highp float;
 layout(location=0) in vec4 vert;layout(location=1) in vec4 tone;
-uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;
+uniform float yaw,pitch,zoom,vs,wl,aspect,mapm;uniform vec2 pan;uniform vec4 vp;uniform sampler2D heat;uniform vec4 terr;out vec3 c;out vec3 bc;out float fd;out vec3 wp;
 vec3 shadeOf(vec3 base,float sh,vec2 at){if(vp.z==1.)return base;if(vp.z==3.)return vec3(.78)*sh;if(vp.z==5.)return texture(heat,at).rgb*(.6+.4*sh);if(vp.z==2.)return base;return base*sh;}
-void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);
+void main(){int k3=gl_VertexID%3;bc=vec3(k3==0,k3==1,k3==2);vec3 q=vec3(vert.x/mapm-pan.x,(vert.z-.2)*vs+vert.w/mapm,vert.y/mapm-pan.y);wp=vec3(q.x+pan.x,q.z+pan.y,vert.z*terr.x+vert.w);
 q.y-=vp.y;q.xz=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*q.xz;
 q.yz=vec2(q.y*cos(pitch)-q.z*sin(pitch),q.y*sin(pitch)+q.z*cos(pitch));
 float d=mix(2.-q.z,2.,vp.x);fd=d;gl_Position=vec4(q.x*2.6*zoom/max(aspect,1.),q.y*2.6*zoom*min(aspect,1.),-q.z*.5*d,d);c=shadeOf(tone.rgb,tone.w,vert.xy/mapm);}`));
   gl.attachShader(mp,compile(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}`));
+precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}uniform sampler2D hm,ob;uniform vec4 sunu,terr;uniform float obk,rcv;in vec3 wp;float hT(vec2 u){return texture(hm,(u*(terr.w-1.)+.5)/terr.w).r;}float objLight(vec3 w){if(rcv<.5||sunu.w<.5||vp.z!=0.||sunu.y<=.02)return 1.;float sh=1.;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=w.xy+sunu.xz*t/terr.z;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hT(q)*terr.x+obk*max(texture(ob,q).r-3.,0.)-(w.z+.3+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}return .42+.58*sh;}void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c*objLight(wp)),1);}`));
   gl.linkProgram(mp);if(!gl.getProgramParameter(mp,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(mp));
   const MU={};for(const k of['yaw','pitch','zoom','vs','wl','aspect','mapm','pan'])MU[k]=gl.getUniformLocation(mp,k);
   const mvao=gl.createVertexArray(),mvb=gl.createBuffer();gl.bindVertexArray(mvao);gl.bindBuffer(gl.ARRAY_BUFFER,mvb);
