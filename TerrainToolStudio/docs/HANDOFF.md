@@ -25,12 +25,48 @@ Unofficial tools; exports have not yet been tested in the games themselves.
 ```
 cd TerrainToolStudio
 python build.py                      # regenerate desktop/app/*.html
-node tests/run_tests.js              # whole suite (about 14 minutes, ~210 checks)
-node tests/run_tests.js physics      # only suites whose name contains "physics"
+node tests/run_tests.js              # whole suite (about 580 checks, 25 to 30 minutes)
+node tests/run_tests.js physics      # only suites whose name contains "physics" (any part of the name works)
 node tests/run_tests.js walkable     # interior reachability suite
+xvfb-run -a node tests/desktop_tests.js   # the real Electron app (about 1 minute; needs desktop/node_modules and xvfb)
 cd desktop && npm install && npm start      # run the app
 ```
-Tests need Playwright with Chromium (`npm i playwright`, `npx playwright install chromium`).
+Tests need Playwright with Chromium. In the Claude cloud sandbox Playwright is already installed: run `NODE_PATH=/opt/node22/lib/node_modules node tests/run_tests.js ...`. Run the long suite in the background and poll its log; do not run `build.py` while it runs (the suite loads `desktop/app/*.html` and a rebuild corrupts the run). The suite keeps going after a crashed test, so read the log for "suite crashed" lines as well as FAIL lines.
+
+## START HERE: where things stand (end of the 2026-12-09 session)
+
+Everything is pushed to `terrain-tool-studio-gr120u`; CI release build 1.1.208 (commit `98293a3`) passed and is published as `studio-latest`. The sections below this one were written over many sessions, newest at the bottom; the "State at handoff" list further down is older and partly out of date (for example the native plugin now compiles and loads in UE 5.8). Search this file for the headings named here.
+
+### What this session did
+1. Save building to a file, then to the in-app **Content Browser** (see "Save building goes into the in-app Content Browser").
+2. **One mesh per shape** in the Unreal level export, colours per copy through material slots (see "One mesh per shape in the Unreal level"; `src/patch_swaps.py`).
+3. **One menu bar** in the desktop app (see "One menu bar in the desktop app").
+4. A second **UE 5.8 import crash** was hardened but not solved (see "Second import crash in UE 5.8").
+5. Release workflow moved to Node 24 actions.
+
+### What is waiting on the user's PC (none of this has run in real Unreal or on Windows)
+1. **The UE 5.8 import crash.** The user reinstalls the latest exe, rebuilds the native plugin (Help > Build the native Unreal plugin, or `BUILD_NATIVE.bat "F:\UE_5.8"` from `desktop/plugin_native/TerrainToolStudioNative`), and runs the Import assets tab again. The C++ change was **not compiled here**: if the build prints errors, they will be in the `Trace`, `bKeepOld` or `FinishBuilds` edits in `STerrainMeshPanel` (`TerrainToolPanel.cpp`). If it still crashes, the Output Log ends with a `LogTemp: TerrainToolStudio import: ...` line that names the step; ask for that line and for `<project>/Saved/Crashes/<latest>/CrashContext.runtime-xml`. Do not guess a third time without a callstack. If the crash is in `ShareMaterials` or `MakeInstances` after the waits, the next options are to drop those C++ steps for the level import and let `build_level.py` do the colours (its `colour_instance` already makes `MI_TT_<hex>` from `M_TT_Master`), or to run each step on a later editor tick.
+2. **Colour slots in real Unreal:** that FBX slots keep the names `M_TT_rrggbb_S<k>` after import, that `StaticMeshComponent.set_material` works on spawned actors, and that foliage `override_materials` works.
+3. **Desktop app on Windows:** the native menu bar is gone (and Alt does not bring it back), the accelerators still work, and the Save and Open dialogs for `.ttbuilding`. The user's "File > Open does nothing" was **not reproduced**; hiding the second bar may have fixed it or the real problem may be a different menu item, so ask which one if it comes back.
+4. `TESTING_TODO.md` lists the PC checks; section "0z" (added in this handoff) covers the three items above.
+
+### Open task list (from the session's task list)
+- #77 Optimisation: profile hot paths. #78 Fix, test, document and commit the audit results. #84 Modular kit builder (content browser, drag pieces into the viewport, groups, prefabs, piece export; see "Modular kit builder, fly-camera gizmo, and smaller fixes").
+- Known gaps worth doing next: meshes, foliage and street details are not Content Browser assets yet (only buildings and terrains are); the Maker still keeps its own bottom dock; `Studio.content` tiles for buildings saved before this session have no `src`, so "Open in the Building Maker" for those opens the baked parts, not the original plan.
+
+### How the build and the tests fit together
+- `build.py` runs the `src/patch_*.py` files **in order** on `er2-terrain-tool.html` (order matters; each patch asserts the text it replaces, so a patch that no longer matches fails loudly), then writes the editions and `src/studio/build_studio.py` copies the Studio pages into `desktop/app`. The patches near the end that matter for the Unreal export: `patch_levelfit` (own mesh for buildings that differ), `patch_pluginhooks` (folders from the plugin), `patch_swaps` (one mesh per shape, colour slots). Patches use a `rep(old, new, count)` assert-replace helper; copy it when writing a new one.
+- `UNREAL_SCRIPT` (the exported `build_level.py`) lives in `src/build_level.py`-style source inside the terrain page as a JSON string; patches decode it with `re.search(r'const UNREAL_SCRIPT=("(?:[^"\\]|\\.)*");', s)`, edit the Python text and re-encode it with `json.dumps`.
+- `tests/mock_unreal/unreal.py` is a stand-in Unreal module; `tests/full_run.js` and the "unreal level" tests run the exported `build_level.py` against it. It proves the script runs and places things, **not** that real Unreal behaves the same.
+- `desktop/app/*.html` are generated but **tracked**: after changing `src/`, run `python build.py` and commit the regenerated files with the source. `desktop/app` is in `.gitignore`, so use `git add -u .` (plus explicit paths for new files) rather than `git add <path>`.
+
+### Working agreements (the user's preferences, from CLAUDE.md and the conversation)
+- Read `HANDOFF.md`, `ARCHITECTURE.md`, `UNREAL_PLUGIN.md` first. Work on `terrain-tool-studio-gr120u`. Do not open pull requests unless asked. Run the tests before committing physics or Building Maker changes.
+- Plain, short, British English for the user. Give exact PowerShell steps for PC work (`.\script.bat`, short paths, no brackets).
+- Say plainly what was tested and what was not. The user tests Unreal and Windows things on their own PC; headless Chromium and the mock Unreal are the only checks available in the cloud session.
+- Keep the user's personal details (name, email) out of commits, code and any outside request. Do not put model names in commits or code. Use the attribution lines the session's harness gives for commit messages.
+- Do not claim a C++ change works: there is no Unreal engine in the cloud session, so it cannot be compiled there.
+- The user watches the release page: every push builds a release (`studio-latest`, version `1.1.<run number>`). macOS can queue for a long time; that is not a failure. A Windows reinstall of the exe gets the app changes; the native Unreal plugin has to be rebuilt separately on the PC.
 
 ## State at handoff (all pushed, branch `terrain-tool-studio-gr120u`)
 

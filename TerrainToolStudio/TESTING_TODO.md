@@ -15,6 +15,15 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0z. Latest session (2026-12-09): Content Browser, one menu bar, import crash
+- [ ] Reinstall the newest exe. Run `BUILD_NATIVE.bat "F:\UE_5.8"` (or Help > Build the native Unreal plugin). Tell me if it prints compile errors.
+- [ ] Import assets tab in UE 5.8 (kit folder 'Swappable level'): does it finish without crashing? If it crashes, send the end of `Saved/Logs/<project>.log` (look for lines starting `TerrainToolStudio import:`) and the newest folder in `Saved/Crashes`.
+- [ ] After the import: containers share one mesh and each stack shows its own colours; cars and walls show their own colours; trees and plants are in the level (foliage); no grey blocks.
+- [ ] Building Maker: select a variant, press Save building, name it. Open the terrain tool (any edition): Ctrl+Space shows it under Buildings, drag it onto the map. Right-click the tile: Open in the Building Maker to edit, Rename, Duplicate, Save to a file, Delete.
+- [ ] Save building in the Maker again after an edit: the same Content Browser entry updates (a terrain tool tab that is open shows the change).
+- [ ] Windows: only one menu bar is showing (the program's own File / Edit / View...). Alt does not bring a second one back. Ctrl+O, Ctrl+S, Ctrl+R, F11 still work. The Help menu has Install the Unreal plugin, Build the native Unreal plugin, Remove the Unreal plugins, Check for updates and About.
+- [ ] If "File > Open" ever does nothing again, say which menu bar and which tab you were on.
+
 ## 0a. Collision (new, UE 5.8)
 - [ ] Building Maker: destroy a building, keep it, Export FBX pack with Mesh layout "One mesh + collision mesh". Run unreal_import.py. Output Log shows "Collision check" lines and "0 need a look"; collision_report.csv is in the pack folder.
 - [ ] Open the building's Static Mesh: Collision Complexity = Use Complex Collision As Simple, Complex Collision Mesh = <Name>_Col. Show > Complex Collision matches the building (door and window gaps open).
