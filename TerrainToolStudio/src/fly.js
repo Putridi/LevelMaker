@@ -50,20 +50,42 @@ const FLY=(()=>{
   /* Time of day, sky colours, light colour and distance fog while flying. Everything is adjustable from the Sky panel and kept in this browser.
      The ground colour texture already has its sun and shade baked in, so time of day changes the sky, the light's colour and strength and the haze, but
      the baked shadows do not move. */
-  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true};
+  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true,objShadows:true};
   try{Object.assign(E,JSON.parse(localStorage.getItem('studioFlyEnv')||'{}'))}catch(e){}
   const saveEnv=()=>{try{localStorage.setItem('studioFlyEnv',JSON.stringify(E))}catch(e){}};
   const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
   const PAL={hz:[[.07,.09,.16],[.80,.86,.92],[1,.62,.34]],mid:[[.03,.05,.11],[.46,.64,.86],[.78,.52,.55]],top:[[.01,.02,.06],[.16,.34,.70],[.24,.30,.56]],tone:[[.28,.34,.52],[1,1,1],[1.25,.82,.55]]};
+  /* Shadows from buildings, walls and trees: their top heights are drawn into a 1024 x 1024 map of metres above the ground (the "ob" texture,
+     texture unit 3), and the ground shader's march toward the sun adds it to the terrain's height. Rebuilt when features, plants or the map change. */
+  const OB={R:1024,tex:null,arr:null,key:'',n:0,max:0};let obKey='';
+  function objects(){
+    const key=[featVersion,typeof plantVersion!=='undefined'?plantVersion:0,mapM(),N].join();if(key===OB.key&&OB.tex)return;OB.key=key;obKey=key;
+    const R=OB.R,m=mapM(),cell=m/R;if(!OB.arr)OB.arr=new Float32Array(R*R);const a=OB.arr;a.fill(0);let n=0,mx=0;
+    const put=(i,j,h)=>{const k=j*R+i;if(a[k]<h){if(!a[k])n++;a[k]=h;if(h>mx)mx=h}};
+    for(const p of pieces()){if(p.shape==='mesh')continue;const h0=(p.lift||0)+(p.height||0);if(!(h0>=2))continue;
+      const round=p.shape==='cyl'||p.shape==='cone'||p.shape==='dome'||p.shape==='ball',h=h0*(p.shape==='cone'?.65:p.shape==='dome'||p.shape==='ball'?.8:1),
+        hx=Math.max((p.len||1)/2,cell*.6),hy=Math.max((p.depth||1)/2,cell*.6),c=Math.cos(p.yaw||0),s=Math.sin(p.yaw||0),r=Math.hypot(hx,hy);
+      const i0=Math.max(0,Math.floor((p.x-r)/cell)),i1=Math.min(R-1,Math.floor((p.x+r)/cell)),j0=Math.max(0,Math.floor((p.y-r)/cell)),j1=Math.min(R-1,Math.floor((p.y+r)/cell));
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-p.x,dy=(j+.5)*cell-p.y,lx=dx*c+dy*s,ly=-dx*s+dy*c;
+        if(round?(lx*lx/(hx*hx)+ly*ly/(hy*hy)<=1):(Math.abs(lx)<=hx&&Math.abs(ly)<=hy))put(i,j,h)}}
+    try{const types=new Map(foliage.types.map(t=>[t.id,t]));
+      for(const p of allPlants()){const t=types.get(p[2]);if(!t)continue;const sc=p[3]||1,h=t.height*sc;if(!(h>=3))continue;const rr=Math.max(cell*.7,t.width*sc/2),x=p[0]*m,y=p[1]*m,
+        i0=Math.max(0,Math.floor((x-rr)/cell)),i1=Math.min(R-1,Math.floor((x+rr)/cell)),j0=Math.max(0,Math.floor((y-rr)/cell)),j1=Math.min(R-1,Math.floor((y+rr)/cell));
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=(i+.5)*cell-x,dy=(j+.5)*cell-y;if(dx*dx+dy*dy<=rr*rr)put(i,j,h*.9)}}}catch(e){}
+    OB.n=n;OB.max=mx;
+    if(!OB.tex)OB.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,OB.tex);
+    for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,R,R,0,gl.RED,gl.FLOAT,a);gl.activeTexture(gl.TEXTURE0)}
   let envKey='',envVal=null;
   function env(){
     if(!F.on)return null;
-    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,mapM()].join();if(key===envKey)return envVal;envKey=key;
+    if(E.shadows&&E.objShadows)objects();
+    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,E.objShadows,obKey,mapM()].join();if(key===envKey)return envVal;envKey=key;
     const a=(E.tod-6)/12*Math.PI,el=Math.sin(a)*.906,ce=Math.sqrt(1-el*el),sun=[Math.cos(a)*ce,el,.4*ce],sl=Math.hypot(...sun);
     const dk=ss(-.02,.3,el),sk=Math.exp(-Math.pow((el-.02)/.17,2)),mix=n=>lerp(lerp(PAL[n][0],PAL[n][1],dk),PAL[n][2],sk*.85);
     const hz=mix('hz'),tone=mix('tone').map(v=>v*E.sun),vis=150*Math.pow(60,1-E.fog);
     const sd=sun.map(v=>v/sl);
-    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
+    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,obj:E.shadows&&E.objShadows&&!!OB.tex,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
       k:E.fogOn&&E.fog>0?3/vis*mapM():0};
     return envVal}
   const fmtT=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
@@ -76,8 +98,8 @@ const FLY=(()=>{
     const pre=document.createElement('div');pre.style.cssText='display:flex;gap:4px;margin-bottom:4px';
     for(const[n,h]of[['Dawn',6.3],['Noon',12.5],['Dusk',18.3],['Night',23.5]]){const b=document.createElement('button');b.type='button';b.textContent=n;b.style.flex='1';b.onclick=()=>{E.tod=h;saveEnv();schedule();F.panel.sync()};pre.append(b)}pan.append(pre);
     const syncs=[row('Time of day',0,24,.25,()=>E.tod,v=>E.tod=v,fmtT),row('Light strength',.3,1.6,.05,()=>E.sun,v=>E.sun=v,v=>Math.round(v*100)+'%'),
-      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v)];
-    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants keep their own fixed shading.';pan.append(note);
+      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v),tick('Buildings, walls and trees cast shadows',()=>E.objShadows,v=>E.objShadows=v)];
+    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants cast shadows on the ground but keep their own fixed shading.';pan.append(note);
     F.panel={sync:()=>syncs.forEach(s=>s())};F.panel.sync();
     btn.onclick=e=>{e.stopPropagation();F.panel.sync();pan.classList.toggle('open')};addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))pan.classList.remove('open')});
     wrap.append(btn,pan);const fb=VP.bar.querySelector('#flyBtn');VP.bar.insertBefore(wrap,fb?fb.nextSibling:VP.bar.firstChild);F.sbtn=wrap}
@@ -105,5 +127,5 @@ o=vec4(c,1.);}`));
     gl.uniform3fv(skyPr.sun,ev.sun);gl.uniform3fv(skyPr.hz,ev.hz);gl.uniform3fv(skyPr.mid,ev.mid);gl.uniform3fv(skyPr.top,ev.top);gl.uniform1f(skyPr.glow,ev.sunGlow);gl.uniform1f(skyPr.night,ev.night);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
-  return{state:F,env,E,setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
 })();

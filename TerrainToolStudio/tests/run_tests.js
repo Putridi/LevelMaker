@@ -553,6 +553,14 @@ const suites = {
       const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
       ok(`${file}: the ground is shaded differently in the morning and the afternoon`, diff(am, pm) > 30, { am, pm });
       ok(`${file}: the sun shading can be switched off`, diff(pm, off) > 15, { pm, off });
+      // shadows from buildings: the house goes into the shadow map and switching it off changes the picture
+      await p.evaluate(() => { FLY.setEnv({ tod: 17.5, fog: 0, shadows: true, objShadows: true }); }); await p.waitForTimeout(500);
+      const osOn = await p.evaluate(() => FLY.objStats()), shOn = await p.screenshot();
+      await p.evaluate(() => FLY.setEnv({ objShadows: false })); await p.waitForTimeout(500);
+      const shOff = await p.screenshot();
+      ok(`${file}: the house is in the shadow map (a few metres tall)`, osOn.n > 5 && osOn.max >= 3, osOn);
+      ok(`${file}: buildings' shadows show on the ground and can be switched off`, Buffer.compare(shOn, shOff) !== 0);
+      await p.evaluate(() => FLY.setEnv({ objShadows: true }));
       await p.evaluate(p0 => { FLY.state.pitch = p0; FLY.apply(); FLY.setEnv({ tod: 12.5, fog: .35, shadows: true }); }, pitch0); await p.waitForTimeout(300);
       // the eye 30 m from the house and 4 m up, looking at it
       await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
