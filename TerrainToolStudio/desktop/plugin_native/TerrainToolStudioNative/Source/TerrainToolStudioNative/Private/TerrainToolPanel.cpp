@@ -40,6 +40,9 @@
 #include "IAssetTools.h"
 #include "AssetImportTask.h"
 #include "ObjectTools.h"
+#if ENGINE_MAJOR_VERSION >= 5
+#include "AssetCompilingManager.h"
+#endif
 #if __has_include("AssetRegistry/AssetRegistryModule.h")
 #include "AssetRegistry/AssetRegistryModule.h"
 #else
@@ -999,6 +1002,14 @@ private:
 		return Made.Num();
 	}
 
+	// waits for the editor's background asset builds (static meshes, Nanite, distance fields, textures)
+	static void FinishBuilds()
+	{
+#if ENGINE_MAJOR_VERSION >= 5
+		FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+	}
+
 	// Files and their destination folders; imports them without dialogs and reports what came in.
 	void Import(const TArray<FString>& Files, const TArray<FString>& Folders)
 	{
@@ -1015,6 +1026,9 @@ private:
 		}
 		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
 		Tools.Get().ImportAssetTasks(Tasks);
+		// the importer builds Nanite, distance fields and collision in the background; changing the meshes' materials or
+		// deleting the importer's own materials while that runs crashed the editor, so let every build finish first
+		FinishBuilds();
 		int32 Meshes = 0, Failed = 0;
 		TArray<UObject*> Imported;
 		for (UAssetImportTask* Task : Tasks)
@@ -1040,10 +1054,12 @@ private:
 			TMap<FString, UMaterialInterface*> Canon;
 			TArray<UStaticMesh*> MeshList;
 			const int32 Unique = ShareMaterials(Imported, Merged, Canon, MeshList);
+			FinishBuilds();
 			Status += FString::Printf(TEXT(" %d shared materials in %s/Materials (%d duplicates merged)."), Unique, *Dest, Merged);
 			if (bMasterMaterial)
 			{
 				const int32 Inst = MakeInstances(Canon, MeshList);
+				FinishBuilds();
 				Status += FString::Printf(TEXT(" %d colours are now instances of M_TT_Master."), Inst);
 			}
 			Status += TEXT(" Press Save All to keep the changes.");
