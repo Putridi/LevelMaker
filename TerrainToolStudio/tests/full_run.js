@@ -130,6 +130,15 @@ async function main() {
     ok('it placed every row of level.json as an actor, plus the markers', (bl.placed || []).length >= nPlace, { placed: (bl.placed || []).length, nPlace });
     ok('it reported its collision check', (bl.log || []).some(l => /collision: \d+ meshes checked/.test(l)), (bl.log || []).slice(-4));
   }
+  { // the plugin route: terraintool.place_level with the mesh and material folders chosen in the window
+    const out = path.join(work, 'plugin_level.json'); const plug = path.join(__dirname, '..', 'desktop', 'plugin', 'TerrainToolStudio', 'Content', 'Python');
+    let pl; try { execFileSync('python3', ['-c', `import sys\nsys.path.insert(0, ${JSON.stringify(plug)})\nimport unreal, terraintool\nok = terraintool.place_level(${JSON.stringify(kit)}, '/Game/MyMod/Meshes', '/Game/MyMod/Mats')\nunreal.dump(${JSON.stringify(out)})\nprint(ok)`], { env: { ...process.env, PYTHONPATH: mock, MOCK_GROUND_CM: '-1' }, stdio: ['ignore', 'pipe', 'pipe'] }); pl = JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { pl = { error: String(e.stderr || e).slice(-1500) }; }
+    ok('plugin place_level finds the kit folder and runs', !pl.error, pl.error);
+    if (!pl.error) {
+      ok('plugin place_level puts the meshes in the folder chosen', (pl.meshes || []).length >= 3 && (pl.meshes || []).every(m => !/\/Game\/TerrainToolBlockout/.test(JSON.stringify(m)) ), (pl.meshes || [])[0]);
+      ok('plugin place_level placed every row like build_level.py', (pl.placed || []).length >= nPlace, { placed: (pl.placed || []).length, nPlace });
+    }
+  }
   const gp = run(path.join(lvlDir, 'gameplay_setup.py'), 'gameplay.json');
   ok('gameplay_setup.py runs to the end', !gp.error, gp.error);
   if (!gp.error) {

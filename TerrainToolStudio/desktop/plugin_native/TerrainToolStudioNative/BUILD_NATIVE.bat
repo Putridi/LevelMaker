@@ -6,6 +6,8 @@ rem engine folder and where to install; after that it remembers and you just pre
 rem Or run:  BUILD_NATIVE.bat "F:\UE_5.8" "" engine          (all projects on that engine)
 rem      or  BUILD_NATIVE.bat "F:\UE_5.8" "H:\Projects\test"   (one project)
 rem The engine folder contains Engine\Build\BatchFiles\RunUAT.bat. The project is its folder or its .uproject file.
+rem This first half is written flat (labels and goto, no nested brackets) so that a stray bracket or quote in a path
+rem or answer cannot break the parsing of a whole block.
 setlocal EnableExtensions EnableDelayedExpansion
 
 set "STORE=%LOCALAPPDATA%\TerrainToolStudio"
@@ -15,97 +17,107 @@ set "LOG=%STORE%\build_log.txt"
 set "WAIT=pause"
 if "%TTSN_NOPAUSE%"=="1" set "WAIT=rem"
 
-set "ENGINE=" & set "PROJECT=" & set "MODE="
-if exist "%SET%" (
-  for /f "usebackq tokens=1,* delims==" %%a in ("%SET%") do (
-    if /I "%%a"=="ENGINE" set "ENGINE=%%b"
-    if /I "%%a"=="PROJECT" set "PROJECT=%%b"
-    if /I "%%a"=="MODE" set "MODE=%%b"
-  )
-)
-if not "%~1"=="" set "ENGINE=%~1"
-if not "%~1"=="" set "MODE=project"
-if not "%~2"=="" set "PROJECT=%~2"
-if /I "%~3"=="engine" set "MODE=engine"
-if "%MODE%"=="" set "MODE=engine"
+set "ENGINE="
+set "PROJECT="
+set "MODE="
+if exist "%SET%" for /f "usebackq tokens=1,* delims==" %%a in ("%SET%") do call :readsetting "%%a" "%%b"
+
+set "A1=%~1"
+set "A2=%~2"
+set "A3=%~3"
+set "A4=%~4"
+if defined A1 set "ENGINE=%A1%"
+if defined A1 set "MODE=project"
+if defined A2 set "PROJECT=%A2%"
+if /I "%A3%"=="engine" set "MODE=engine"
+if not defined MODE set "MODE=engine"
 
 rem guess the engine in the usual launcher places
-if "%ENGINE%"=="" for /d %%d in ("%ProgramFiles%\Epic Games\UE_5*") do set "ENGINE=%%d"
+if not defined ENGINE for /d %%d in ("%ProgramFiles%\Epic Games\UE_5*") do set "ENGINE=%%d"
 
-if "%~1"=="" (
-  set "ANS="
-  set /p "ANS=Engine folder [!ENGINE!]: "
-  if not "!ANS!"=="" set "ENGINE=!ANS!"
-)
+if defined A1 goto :haveengine
+set "ANS="
+set /p "ANS=Engine folder [%ENGINE%]: "
+if defined ANS set "ENGINE=%ANS%"
+:haveengine
+if not defined ENGINE goto :noengine
 set "ENGINE=%ENGINE:"=%"
 if "%ENGINE:~-1%"=="\" set "ENGINE=%ENGINE:~0,-1%"
 
 set "UAT=%ENGINE%\Engine\Build\BatchFiles\RunUAT.bat"
-if not exist "%UAT%" (
-  echo.
-  echo CANNOT FIND  %UAT%
-  echo The engine folder must contain Engine\Build\BatchFiles\RunUAT.bat
-  %WAIT%
-  exit /b 1
-)
+if exist "%UAT%" goto :uatok
+:noengine
+echo.
+echo CANNOT FIND  %UAT%
+echo Type only the folder of your Unreal Engine, for example F:\UE_5.8
+echo It must contain Engine\Build\BatchFiles\RunUAT.bat
+%WAIT%
+exit /b 1
+:uatok
 
-if "%~1"=="" (
-  echo.
-  echo Where should the plugin go?
-  echo   E = into the engine: every project on this engine gets it ^(recommended^)
-  echo   P = into one project only
-  set "ANS="
-  set /p "ANS=E or P [!MODE!]: "
-  if /I "!ANS!"=="E" set "MODE=engine"
-  if /I "!ANS!"=="P" set "MODE=project"
-)
-if /I "%MODE%"=="project" if "%~2"=="" (
-  set "ANS="
-  set /p "ANS=Unreal project folder or .uproject (blank = do not install) [!PROJECT!]: "
-  if not "!ANS!"=="" set "PROJECT=!ANS!"
-)
-set "PROJECT=%PROJECT:"=%"
+if defined A1 goto :modeok
+echo.
+echo Where should the plugin go?
+echo   E = into the engine: every project on this engine gets it ^(recommended^)
+echo   P = into one project only
+set "ANS="
+set /p "ANS=E or P [%MODE%]: "
+if /I "%ANS%"=="E" set "MODE=engine"
+if /I "%ANS%"=="P" set "MODE=project"
+:modeok
+
+if /I not "%MODE%"=="project" goto :projectdone
+if defined A2 goto :projectdone
+set "ANS="
+set /p "ANS=Unreal project folder or .uproject, blank = do not install [%PROJECT%]: "
+if defined ANS set "PROJECT=%ANS%"
+:projectdone
+if defined PROJECT set "PROJECT=%PROJECT:"=%"
 set "PROJDIR="
-if /I "%MODE%"=="project" if not "%PROJECT%"=="" (
-  if exist "%PROJECT%\" (set "PROJDIR=%PROJECT%") else if exist "%PROJECT%" (for %%p in ("%PROJECT%") do set "PROJDIR=%%~dpp")
-  if "!PROJDIR!"=="" (
-    echo Could not find that project: %PROJECT%
-    %WAIT%
-    exit /b 1
-  )
-  if "!PROJDIR:~-1!"=="\" set "PROJDIR=!PROJDIR:~0,-1!"
-)
-(
-  echo ENGINE=%ENGINE%
-  echo PROJECT=%PROJECT%
-  echo MODE=%MODE%
-) > "%SET%"
+if /I not "%MODE%"=="project" goto :projdirdone
+if not defined PROJECT goto :projdirdone
+if exist "%PROJECT%\" set "PROJDIR=%PROJECT%"
+if defined PROJDIR goto :projdirtrim
+if not exist "%PROJECT%" goto :projbad
+for %%p in ("%PROJECT%") do set "PROJDIR=%%~dpp"
+:projdirtrim
+if "%PROJDIR:~-1%"=="\" set "PROJDIR=%PROJDIR:~0,-1%"
+goto :projdirdone
+:projbad
+echo Could not find that project: %PROJECT%
+%WAIT%
+exit /b 1
+:projdirdone
+
+>"%SET%" echo ENGINE=%ENGINE%
+>>"%SET%" echo PROJECT=%PROJECT%
+>>"%SET%" echo MODE=%MODE%
 
 rem an engine install writes under the engine folder, which for a launcher install is in Program Files:
 rem check now (before the long build) and ask Windows for administrator rights if needed
 set "ENGDEST=%ENGINE%\Engine\Plugins\Marketplace\TerrainToolStudioNative"
-if /I "%MODE%"=="engine" (
-  mkdir "%ENGINE%\Engine\Plugins\Marketplace" >nul 2>&1
-  set "PROBE=%ENGINE%\Engine\Plugins\Marketplace\tts_write_test.txt"
-  (echo test) 2>nul > "!PROBE!"
-  if exist "!PROBE!" (
-    del "!PROBE!" >nul 2>&1
-  ) else (
-    if /I "%~4"=="elevated" (
-      echo Cannot write to %ENGINE%\Engine\Plugins even as administrator.
-      %WAIT%
-      exit /b 1
-    )
-    echo The engine folder needs administrator rights. Windows will ask you to allow it...
-    set "TTSN_BAT=%~f0"
-    set "TTSN_ENG=%ENGINE%"
-    powershell -NoProfile -Command "$q=[char]34; Start-Process cmd.exe -Verb RunAs -ArgumentList ('/k ' + $q + $q + $env:TTSN_BAT + $q + ' ' + $q + $env:TTSN_ENG + $q + ' ' + $q + $q + ' engine elevated' + $q)"
-    if errorlevel 1 (echo Windows did not open the administrator window. Right-click BUILD_NATIVE.bat and choose Run as administrator.) else (echo A second window with the build should open now. If Windows asked for permission and you said No, run this again and say Yes.)
-    echo If no second window appears, right-click BUILD_NATIVE.bat and choose Run as administrator.
-    pause
-    exit /b 0
-  )
-)
+if /I not "%MODE%"=="engine" goto :accessok
+mkdir "%ENGINE%\Engine\Plugins\Marketplace" >nul 2>&1
+set "PROBE=%ENGINE%\Engine\Plugins\Marketplace\tts_write_test.txt"
+2>nul >"%PROBE%" echo test
+if not exist "%PROBE%" goto :needadmin
+del "%PROBE%" >nul 2>&1
+goto :accessok
+:needadmin
+if /I "%A4%"=="elevated" goto :stillnoaccess
+echo The engine folder needs administrator rights. Windows will ask you to allow it...
+set "TTSN_BAT=%~f0"
+set "TTSN_ENG=%ENGINE%"
+powershell -NoProfile -Command "$q=[char]34; Start-Process cmd.exe -Verb RunAs -ArgumentList ('/k ' + $q + $q + $env:TTSN_BAT + $q + ' ' + $q + $env:TTSN_ENG + $q + ' ' + $q + $q + ' engine elevated' + $q)"
+echo A second window with the build should open now. If Windows asked for permission and you said No, run this again and say Yes.
+echo If no second window appears, right-click BUILD_NATIVE.bat and choose Run as administrator.
+pause
+exit /b 0
+:stillnoaccess
+echo Cannot write to %ENGINE%\Engine\Plugins even as administrator.
+%WAIT%
+exit /b 1
+:accessok
 
 set "SRC=%~dp0"
 set "WORK=%SystemDrive%\TTSN_build"
@@ -234,3 +246,9 @@ echo The whole output is saved in:  %LOG%
 echo Send me the lines above (or that file) and I will fix them.
 %WAIT%
 exit /b 1
+
+:readsetting
+if /I "%~1"=="ENGINE" set "ENGINE=%~2"
+if /I "%~1"=="PROJECT" set "PROJECT=%~2"
+if /I "%~1"=="MODE" set "MODE=%~2"
+goto :eof

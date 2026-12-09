@@ -670,3 +670,39 @@ def place_foliage_from_file(path):
     with open(path) as handle:
         choice = json.load(handle)
     place_foliage(choice['folder'], choice.get('meshes') or {})
+
+
+def find_level_dir(folder):
+    """the folder that holds level.json: the one given, or one of its sub-folders (for example 'Swappable level')"""
+    folder = os.path.normpath(folder)
+    for root, _dirs, files in os.walk(folder):
+        if 'level.json' in files and os.path.isfile(os.path.join(root, 'build_level.py')):
+            return root
+        if root[len(folder):].count(os.sep) >= 3:
+            _dirs[:] = []
+    return None
+
+
+def place_level(level_dir, mesh_folder=None, material_folder=None):
+    """Imports every mesh of a Terrain Studio 'Swappable level' folder (buildings, walls, rocks, bridges, street details, plants),
+    shares their materials, and places everything on the landscape exactly where it is in Terrain Studio.
+    Meshes go to mesh_folder, materials to material_folder (Content Browser paths such as /Game/MyMod/Meshes)."""
+    import runpy
+    found = find_level_dir(level_dir)
+    if not found:
+        unreal.log_error('No level.json and build_level.py in ' + str(level_dir) + '. Export the Unreal kit from Terrain Studio and choose its "Swappable level" folder.')
+        return False
+    init = {'TT_LEVEL_DIR': found, 'TT_QUIET': True}
+    if mesh_folder:
+        init['TT_MESH_FOLDER'] = mesh_folder
+    if material_folder:
+        init['TT_MATERIAL_FOLDER'] = material_folder
+    runpy.run_path(os.path.join(found, 'build_level.py'), init_globals=init, run_name='__main__')
+    return True
+
+
+def place_level_from_file(path):
+    """Used by the Terrain Tool window: the level folder and the two Content Browser folders it chose."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    return place_level(choice['dir'], choice.get('meshes'), choice.get('materials'))
