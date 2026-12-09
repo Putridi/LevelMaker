@@ -276,6 +276,30 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  // the fly camera can pick, move and turn pieces with the gizmo, as the orbit view does
+  async 'maker fly camera gizmo'(b) {
+    for (const gl of [false, true]) {
+      const p = await page(b, 'maker.html', { gl }); await p.evaluate(seed); await build(p, 'european', [2, 2]);
+      await p.click('#flyBtn'); await p.waitForTimeout(500); await p.keyboard.press('w'); await p.waitForTimeout(100);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): W keeps the Move tool instead of leaving it`, await p.evaluate(() => tool === 'move' && !!view.fly));
+      const rc = await p.evaluate(() => { const r = big.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+      const pk = await p.evaluate(() => { const it = items[selected], C = it.pk; for (let y = Math.floor(C.h * .3); y < C.h * .8; y += 7) for (let x = Math.floor(C.w * .2); x < C.w * .8; x += 7) { const id = C.ib[y * C.w + x]; if (id >= 0 && id < it.pieces.length) return [x, y, C.w]; } return null; });
+      const sc = rc[2] / pk[2];
+      await p.mouse.click(rc[0] + pk[0] * sc, rc[1] + pk[1] * sc); await p.waitForTimeout(300);
+      const g = await p.evaluate(() => { const it = items[selected], g = it.gz; return { sel: [...it.sel], g: !!g, p0: g && g.P0, ax: g && g.axes.map(a => a.p1), q: it.pieces[[...it.sel][0]] && [it.pieces[[...it.sel][0]].x, it.pieces[[...it.sel][0]].y, it.pieces[[...it.sel][0]].z], W: it.pk.W }; });
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): clicking a piece selects it and shows the gizmo`, g.sel.length === 1 && g.g, g);
+      if (!g.g) { await p.close(); continue; }
+      const k = rc[2] / g.W, a0 = g.p0, ax = g.ax[0], mid = [a0[0] + (ax[0] - a0[0]) * .7, a0[1] + (ax[1] - a0[1]) * .7];
+      await p.mouse.move(rc[0] + mid[0] * k, rc[1] + mid[1] * k); await p.mouse.down(); await p.mouse.move(rc[0] + (mid[0] + 40) * k, rc[1] + mid[1] * k, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+      const after = await p.evaluate(id => { const q = items[selected].pieces[id]; return [q.x, q.y, q.z]; }, g.sel[0]);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): dragging the red arrow moves the piece along X only`, Math.abs(after[0] - g.q[0]) > .4 && Math.abs(after[1] - g.q[1]) < 1e-6 && Math.abs(after[2] - g.q[2]) < 1e-6, { before: g.q, after });
+      await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+      const back = await p.evaluate(id => { const q = items[selected].pieces[id]; return [q.x, q.y, q.z]; }, g.sel[0]);
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): undo puts it back`, Math.hypot(back[0] - g.q[0], back[1] - g.q[1], back[2] - g.q[2]) < 1e-6, { back, was: g.q });
+      ok(`fly camera (${gl ? 'GPU' : 'software'}): no page errors`, p.errors.length === 0, p.errors.slice(0, 2));
+      await p.close();
+    }
+  },
   async 'maker walk and camera'(b) {
     const p = await page(b, 'maker.html', { gl: false });
     await build(p, 'european');

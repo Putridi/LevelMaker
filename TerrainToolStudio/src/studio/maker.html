@@ -545,7 +545,7 @@ function rasterFly(item,pj,view,W,H,dpr){
     if(pl.fk===key)pc=pl.fp;else{let col=vmCol(pl,item,lit);if(isSel)col=col.map((v,j)=>(v*.5+[255,150,40][j]*.5)|0);pc=pack(col);pl.fk=key;pl.fp=pc}
     if(P)for(let k=1;k<P.length-1;k++)tri(P[0],P[k],P[k+1],pc,0,pl.pi);
     else for(let k=1;k<n-1;k++)triS(SX[0],SY[0],SZ[0],SX[k],SY[k],SZ[k],SX[k+1],SY[k+1],SZ[k+1],pc,0,pl.pi)}
-  return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true};
+  return{w,h,W,H,ox:0,oy:0,sc:1,cy:1,sy:0,cp:1,sp:0,zb,ib,buf,SS,k:W/w,fly:true,cam:{p:[F.x,F.y,F.z],f,r,u,Fl,hw:w/2,hh:h/2}};
 }
 // a brush splat that follows the surfaces: every pixel whose 3D position is inside the sphere gets tinted
 function splat(buf,C,d,col,al){if(C.fly)return;
@@ -586,13 +586,19 @@ function drawParts(buf,C,L){if(C.fly||!L||!L.length)return;const zb=C.zb,W=C.w,H
 function pmix(c,cr,cg,cb,al,add){const A=c>>>24;let r=c&255,g=(c>>8)&255,b=(c>>16)&255;
   if(A===255){if(add){r=Math.min(255,r+cr*al);g=Math.min(255,g+cg*al);b=Math.min(255,b+cb*al)}else{r+=(cr-r)*al;g+=(cg-g)*al;b+=(cb-b)*al}return(255<<24)|(b<<16)|(g<<8)|r}
   const ad=A/255,ao=al+ad*(1-al);if(ao<=0)return c;const k=ad*(1-al);r=(cr*al+r*k)/ao;g=(cg*al+g*k)/ao;b=(cb*al+b*k)/ao;return(((ao*255)|0)<<24)|(b<<16)|(g<<8)|r}
-const scr=(C,p)=>{const xr=p[0]*C.cy+p[1]*C.sy,yw=-p[0]*C.sy+p[1]*C.cy;return[(C.ox+xr*C.sc)*C.k,(C.oy-(p[2]*C.cp+yw*C.sp)*C.sc)*C.k]};
+const scr=(C,p)=>{if(C.fly){const m=C.cam,dx=p[0]-m.p[0],dy=p[1]-m.p[1],dz=p[2]-m.p[2],z=dx*m.f[0]+dy*m.f[1]+dz*m.f[2];if(z<.05)return null;return[(m.hw+(dx*m.r[0]+dy*m.r[1])/z*m.Fl)*C.k,(m.hh-(dx*m.u[0]+dy*m.u[1]+dz*m.u[2])/z*m.Fl)*C.k]}
+  const xr=p[0]*C.cy+p[1]*C.sy,yw=-p[0]*C.sy+p[1]*C.cy;return[(C.ox+xr*C.sc)*C.k,(C.oy-(p[2]*C.cp+yw*C.sp)*C.sc)*C.k]};
 function gizmoGeom(item,C){
   const ix=[...item.sel];if(!ix.length)return null;let c=[0,0,0];for(const i of ix){const p=item.pieces[i];c[0]+=p.x;c[1]+=p.y;c[2]+=p.z+p.height/2}c=c.map(v=>v/ix.length);
   const yaw0=gLocal&&ix.length?item.pieces[ix[0]].yaw:0,co=Math.cos(yaw0),si=Math.sin(yaw0),ax=[[co,si,0],[-si,co,0],[0,0,1]];
-  const Lm=90*(window.devicePixelRatio>1?2:1)/(C.sc*C.k),P0=scr(C,c);
-  return{c,P0,Lm,yaw0,axes:ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
-    ring:Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]))}}
+  const px90=90*(window.devicePixelRatio>1?2:1);let Lm=px90/(C.sc*C.k);
+  // in the fly camera a metre covers fewer pixels the further away it is, so the arrows are sized by the distance to them
+  if(C.fly){const m=C.cam,z=(c[0]-m.p[0])*m.f[0]+(c[1]-m.p[1])*m.f[1]+(c[2]-m.p[2])*m.f[2];if(z<.3)return null;Lm=px90*z/(m.Fl*C.k)}
+  const P0=scr(C,c);if(!P0)return null;
+  const axes=ax.map((a,i)=>({i,a,col:['#ff4d4d','#5ee06a','#4d8dff'][i],p1:scr(C,[c[0]+a[0]*Lm,c[1]+a[1]*Lm,c[2]+a[2]*Lm])})),
+    ring=Array.from({length:65},(_,j)=>scr(C,[c[0]+Math.cos(j/64*6.2832)*Lm*.9,c[1]+Math.sin(j/64*6.2832)*Lm*.9,c[2]]));
+  if(axes.some(a=>!a.p1)||ring.some(q=>!q))return null;
+  return{c,P0,Lm,yaw0,axes,ring}}
 /* a 1.7 m person to judge scale: orange so it stands out, never exported */
 const FIG=1e6;let showFig=false;
 function figOf(it){if(!it.fig){let x1=-1e9,y1=-1e9,x0=1e9;for(const p of it.pieces){x1=Math.max(x1,p.x+p.len/2);y1=Math.max(y1,p.y+p.depth/2);x0=Math.min(x0,p.x-p.len/2)}it.fig={x:Number.isFinite(x0)?(x0+x1)/2:0,y:(Number.isFinite(y1)?y1:3)+1.4}}return it.fig}
@@ -659,10 +665,10 @@ function draw(canvas,item,view){
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
   if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
-  if(isBig&&!view.fly&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')){const gz=gizmoGeom(item,C);item.gz=gz;g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
+  if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')&&!PHY.on){const gz=gizmoGeom(item,C);item.gz=gz;if(gz){g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
     else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}
-    g.fillStyle='#fff';g.beginPath();g.arc(gz.P0[0],gz.P0[1],4*dpr,0,6.2832);g.fill()}
+    g.fillStyle='#fff';g.beginPath();g.arc(gz.P0[0],gz.P0[1],4*dpr,0,6.2832);g.fill()}}
 }
 
 /* ----- state, controls, gallery ----- */
@@ -789,7 +795,7 @@ function enterFlyFromOrbit(){const it=items[selected];if(!it||view.fly||view.wal
 $('flyBtn').onclick=()=>{if(view.fly){view={yaw:-.75,pitch:.5,zoom:1};$('flyBtn').classList.remove('on');if(flyCeil){flyCeil=false;$('cCeil').checked=false;$('cCeil').dispatchEvent(new Event('change'))}show();return}
   const it=items[selected];if(!it)return;let a=[1e9,1e9,1e9],b=[-1e9,-1e9,-1e9];for(const p of it.pieces){a=[Math.min(a[0],p.x-p.len/2),Math.min(a[1],p.y-p.depth/2),Math.min(a[2],p.z)];b=[Math.max(b[0],p.x+p.len/2),Math.max(b[1],p.y+p.depth/2),Math.max(b[2],p.z+p.height)]}
   const c=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],R=Math.max(b[0]-a[0],b[1]-a[1],b[2]-a[2],4),yaw=.9,pitch=-.55,f=[Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch)];
-  if(tool==='move'||tool==='rotate'||tool==='paint')setTool('select');
+  if(tool==='paint')setTool('select');
   if(it.P&&it.P.interior&&$('cLightRow').style.display!==''&&false){}
   if($('cCeilRow').style.display!=='none'&&!$('cCeil').checked){$('cCeil').checked=true;$('cCeil').dispatchEvent(new Event('change'));flyCeil=true}
   view={...view,fly:{x:c[0]-f[0]*R*1.3,y:c[1]-f[1]*R*1.3,z:c[2]-f[2]*R*1.3,yaw,pitch,speed:Math.max(2,R*.25)}};$('flyBtn').classList.add('on');if(!flyToldOnce){flyToldOnce=true;toast('Fly camera: hold right mouse and use W A S D, Q / E for down and up, Shift to go faster. Scroll moves forward; scroll while holding right mouse changes speed. Press F to go back to the orbit view.')}show()};
@@ -1055,7 +1061,14 @@ function pickId(e,it){const C=it.pk;if(!C)return -1;const[ix,iy]=pxAt(e,C),x=Mat
 function hitAt(e){const it=items[selected],C=it&&it.pk;if(!C||C.fly)return null;const[fx,fy]=pxAt(e,C),ix=Math.floor(fx),iy=Math.floor(fy);
   if(ix<0||iy<0||ix>=C.w||iy>=C.h)return null;const d=C.zb[iy*C.w+ix];if(d>1e8)return null;
   const X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,yr=-Y*C.sp+d*C.cp,z=-Y*C.cp-d*C.sp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,z,C}}
-function planeAt(e,C,z){const[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,d=(-Y*C.cp-z)/C.sp,yr=-Y*C.sp+d*C.cp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,X,Y}}
+// the ray from the fly camera through the pointer
+function rayAt(e,C){const m=C.cam,[fx,fy]=pxAt(e,C),a=(fx-m.hw)/m.Fl,b=(fy-m.hh)/m.Fl;return{o:m.p,d:[m.f[0]+a*m.r[0]-b*m.u[0],m.f[1]+a*m.r[1]-b*m.u[1],m.f[2]+a*m.r[2]-b*m.u[2]]}}
+// where along an arrow (the line c + a*t) the pointer's ray passes closest; null when looking along it
+function axisT(e,C,c,a){const R=rayAt(e,C),v=R.d,w=[c[0]-R.o[0],c[1]-R.o[1],c[2]-R.o[2]],b=a[0]*v[0]+a[1]*v[1]+a[2]*v[2],cc=v[0]*v[0]+v[1]*v[1]+v[2]*v[2],d=a[0]*w[0]+a[1]*w[1]+a[2]*w[2],ee=v[0]*w[0]+v[1]*w[1]+v[2]*w[2],den=cc-b*b;
+  if(den<1e-4*cc)return null;return(b*ee-cc*d)/den}
+function planeAt(e,C,z){
+  if(C.fly){const R=rayAt(e,C),t=(z-R.o[2])/R.d[2];if(!Number.isFinite(t)||t<=0||Math.abs(R.d[2])<.02)return null;return{x:R.o[0]+R.d[0]*t,y:R.o[1]+R.d[1]*t}}
+  const[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,d=(-Y*C.cp-z)/C.sp,yr=-Y*C.sp+d*C.cp;return{x:X*C.cy-yr*C.sy,y:X*C.sy+yr*C.cy,X,Y}}
 let regenT=0;
 const paintOn=()=>tool==='paint'&&items[selected]&&items[selected].key;
 function regen(){regenT=0;const it=items[selected];if(!it||!it.key)return;const bl=dmg[it.key]||[],b=makeBuilding(bl.length?{...it.P,blasts:bl}:it.P,it.seed);
@@ -1088,19 +1101,21 @@ big.onpointerdown=e=>{
   st={btn:e.button,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false,mode:'orbit'};
   if(PHY.on&&e.button===0&&$('phTool').value==='trail'){st.mode='ptrail';st.last=null;phTrail(e);return}
   if(e.button===0&&tool==='paint'&&paintOn()){if(it.custom&&!confirm('Painting damage rebuilds this building and discards the pieces you edited by hand. Continue?')){st=null;return}it.custom=false;st.mode='paint';paintAt(e);return}
-  if(showFig&&e.button===0&&tool!=='paint'){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
-  if(view.fly){st.mode='orbit';st.id=pickId(e,items[selected]);return}
+  if(showFig&&e.button===0&&tool!=='paint'&&!view.fly){const sh=streetOn&&street?street:items[selected];if(sh&&sh.pk&&pickId(e,sh)>=FIG){const f=figOf(sh);st.mode='fig';st.fig=f;st.C=sh.pk;st.f0={x:f.x,y:f.y};st.p0=planeAt(e,sh.pk,0);st.sh=sh;return}}
+  // the fly camera can also pick, move and turn things: the left button works on pieces with Select, Move or Rotate and flies otherwise
+  if(view.fly&&!(e.button===0&&cur()&&(tool==='select'||tool==='move'||tool==='rotate'))){st.mode='orbit';st.id=pickId(e,items[selected]);return}
   if(PHY.on){st.mode='orbit';return}
   const ed=cur();
   if(e.button===2&&ed){const id=pickId(e,ed);ctxAt=hitAt(e);if(id>=0&&!ed.sel.has(id)){ed.sel=new Set([id]);selTouch(ed)}st.id=id}
   if(e.button===0&&ed&&tool!=='paint'){
     const g=hitGizmo(e,ed);
     if(g){const ix=selIdx(ed),gz=ed.gz,C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.gz=gz;st.C=C;st.pushed=false;
-      if(g.kind==='axis'){const a=gz.axes[g.i].a,[X,Y]=[(pxAt(e,C)[0]-C.ox)/C.sc,(pxAt(e,C)[1]-C.oy)/C.sc];st.mode='axis';st.a=a;st.X0=X;st.Y0=Y;st.sx=a[0]*C.cy+a[1]*C.sy;st.sy2=-(a[2]*C.cp+(-a[0]*C.sy+a[1]*C.cy)*C.sp)}
-      else{st.mode='rot';const p=planeAt(e,C,gz.c[2]);st.a0=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])}return}
+      if(g.kind==='axis'&&C.fly){const a=gz.axes[g.i].a,t0=axisT(e,C,gz.c,a);if(t0===null){st=null;return}st.mode='axisF';st.a=a;st.t0=t0}
+      else if(g.kind==='axis'){const a=gz.axes[g.i].a,[X,Y]=[(pxAt(e,C)[0]-C.ox)/C.sc,(pxAt(e,C)[1]-C.oy)/C.sc];st.mode='axis';st.a=a;st.X0=X;st.Y0=Y;st.sx=a[0]*C.cy+a[1]*C.sy;st.sy2=-(a[2]*C.cp+(-a[0]*C.sy+a[1]*C.cy)*C.sp)}
+      else{const p=planeAt(e,C,gz.c[2]);if(!p){st=null;return}st.mode='rot';st.a0=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])}return}
     const id=pickId(e,ed);st.id=id;
     if(id>=0){if(e.shiftKey||e.ctrlKey||e.metaKey){if(ed.sel.has(id))ed.sel.delete(id);else ed.sel.add(id)}else if(!ed.sel.has(id))ed.sel=new Set([id]);selTouch(ed);
-      if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));st.mode='plane';st.C=C;st.z0=c[2];const p=planeAt(e,C,c[2]);st.p0=p;st.pushed=false}}}
+      if(tool==='move'&&ed.sel.has(id)){const ix=selIdx(ed),c=centreOf(ed,ix),C=ed.pk;st.orig=ix.map(i=>({i,x:ed.pieces[i].x,y:ed.pieces[i].y,z:ed.pieces[i].z,yaw:ed.pieces[i].yaw}));const p=planeAt(e,C,c[2]);if(p){st.mode='plane';st.C=C;st.z0=c[2];st.p0=p;st.pushed=false}}}}
 };
 big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
   if(!st){hover(e);return}
@@ -1121,8 +1136,9 @@ big.onpointermove=e=>{if(st&&st.mode==='orbit')draftTouch();
   const set=(fn)=>{for(const o of st.orig)fn(ed.pieces[o.i],o);ed.ver=(ed.ver||0)+1;ed.proj=null;ed.bx=null;ed.cache=null;ed.custom=true;show()};
   if(st.mode==='axis'){const C=st.C,[fx,fy]=pxAt(e,C),X=(fx-C.ox)/C.sc,Y=(fy-C.oy)/C.sc,den=st.sx*st.sx+st.sy2*st.sy2;if(den<.02)return;
     const t=snapV(((X-st.X0)*st.sx+(Y-st.Y0)*st.sy2)/den,gStep());set((p,o)=>{p.x=o.x+st.a[0]*t;p.y=o.y+st.a[1]*t;p.z=o.z+st.a[2]*t})}
-  else if(st.mode==='plane'){const p=planeAt(e,st.C,st.z0),dx=snapV(p.x-st.p0.x,gStep()),dy=snapV(p.y-st.p0.y,gStep());set((q,o)=>{q.x=o.x+dx;q.y=o.y+dy})}
-  else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
+  else if(st.mode==='axisF'){const t=axisT(e,st.C,st.gz.c,st.a);if(t===null)return;const d=snapV(t-st.t0,gStep());set((p,o)=>{p.x=o.x+st.a[0]*d;p.y=o.y+st.a[1]*d;p.z=o.z+st.a[2]*d})}
+  else if(st.mode==='plane'){const p=planeAt(e,st.C,st.z0);if(!p)return;const dx=snapV(p.x-st.p0.x,gStep()),dy=snapV(p.y-st.p0.y,gStep());set((q,o)=>{q.x=o.x+dx;q.y=o.y+dy})}
+  else if(st.mode==='rot'){const gz=st.gz,p=planeAt(e,st.C,gz.c[2]);if(!p)return;let d=Math.atan2(p.y-gz.c[1],p.x-gz.c[0])-st.a0;if(aOn)d=Math.round(d/aStep())*aStep();
     const co=Math.cos(d),si=Math.sin(d);set((q,o)=>{if(!gLocal){const dx=o.x-gz.c[0],dy=o.y-gz.c[1];q.x=gz.c[0]+dx*co-dy*si;q.y=gz.c[1]+dx*si+dy*co}q.yaw=o.yaw+d})}
 };
 big.onpointerup=e=>{const s=st;st=null;if(!s)return;if(PHY.on){if(s.mode==='ptrail')return;if(s.btn===0&&!s.moved&&s.mode==='orbit')phApply(e);return}if(s.mode==='paint'||s.mode==='fig')return;
