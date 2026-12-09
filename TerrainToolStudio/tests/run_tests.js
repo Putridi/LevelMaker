@@ -300,6 +300,54 @@ const suites = {
       await p.close();
     }
   },
+  // modular kit builder: drag parts from the content browser into the viewport, group, save prefabs, export pieces
+  async 'maker modular kit builder'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);
+    await p.evaluate(() => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(800);
+    const s0 = await p.evaluate(() => ({ dock: getComputedStyle(document.getElementById('kitDock')).display, tiles: document.querySelectorAll('#kdTiles .tile').length, asm: items[0].kitAsm, sel: selected, n: items[0].pieces.length }));
+    ok('kit: the content browser shows the parts and the assembly is open', s0.dock !== 'none' && s0.tiles >= 10 && s0.asm && s0.sel === 0 && s0.n === 0, s0);
+    const bb = await p.evaluate(() => { const r = big.getBoundingClientRect(); return [r.width, r.height]; });
+    for (let i = 0; i < 3; i++) { await p.dragAndDrop('#kdTiles .tile:nth-child(' + (i + 1) + ')', '#big', { targetPosition: { x: bb[0] / 2 + i * 90 - 90, y: bb[1] / 2 - 60 } }); await p.waitForTimeout(250); }
+    const d = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size, sel: items[0].sel.size, snapped: items[0].pieces.every(q => Math.abs(q.x * 2 - Math.round(q.x * 2)) < 1e-6 || q.x !== 0) }));
+    ok('kit: dragging three parts into the viewport adds them, each as its own group', d.n > 3 && d.groups === 3 && d.sel > 0, d);
+    // clicking a piece selects its whole group, and the gizmo moves all of it
+    const g = await p.evaluate(() => { const it = items[0]; const q = it.pieces[0]; return { all: it.pieces.filter(x => x.g === q.g).length, one: grpOf(it, 0).length }; });
+    ok('kit: a piece knows the rest of its group', g.all === g.one && g.all >= 1, g);
+    await p.evaluate(() => { selectAll(); kitGroup(); });
+    ok('kit: Group joins everything into one group', await p.evaluate(() => new Set(items[0].pieces.map(q => q.g)).size === 1));
+    // two separate groups: picking one piece selects only its own group
+    const two = await p.evaluate(() => { const it = items[0], h = Math.floor(it.pieces.length / 2); for (let i = 0; i < it.pieces.length; i++) it.pieces[i].g = i < h ? 100 : 101; const x0 = it.pieces.map(q => q.x); it.sel = new Set(grpOf(it, 0)); nudge(1, 0, 0); const moved = it.pieces.map((q, i) => Math.abs(q.x - x0[i] - 1) < 1e-9); return { h, movedFirst: moved.slice(0, h).every(Boolean), othersStill: moved.slice(h).every(m => !m) }; });
+    ok('kit: moving one piece of a group moves the whole group and nothing else', two.movedFirst && two.othersStill, two);
+    await p.evaluate(() => { selectAll(); kitGroup(); });
+    await p.evaluate(() => { window.askText = async () => 'Test house'; }); await p.click('#kdSave'); await p.waitForTimeout(300);
+    const lib = await p.evaluate(() => { const L = Object.values(KIT.lib.items); const q = L[0]; return { n: L.length, name: q && q.name, minz: q && Math.min(...q.pieces.map(x => x.z)), grp: q && q.pieces.some(x => x.g), stored: !!localStorage.getItem('studioKitLib') }; });
+    ok('kit: Save as prefab stores it in the library with its lowest piece on the ground', lib.n === 1 && lib.name === 'Test house' && lib.minz === 0 && !lib.grp && lib.stored, lib);
+    await p.evaluate(() => { KIT.folder = ''; kdRender(); });
+    ok('kit: the prefab shows in My prefabs', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1));
+    await p.click('#kdTiles .tile'); await p.waitForTimeout(250);
+    const pf = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size }));
+    ok('kit: clicking a prefab places it as one new group', pf.groups === 2 && pf.n > 6, pf);
+    await p.evaluate(() => undoEdit());
+    ok('kit: undo takes the prefab out again', await p.evaluate(() => new Set(items[0].pieces.map(q => q.g)).size === 1));
+    // changing the style rebuilds the parts but keeps what was built by hand
+    const n1 = await p.evaluate(() => items[0].pieces.length);
+    await p.evaluate(() => { const e = document.getElementById('style'); e.value = 'soviet'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(700);
+    ok('kit: the assembly survives a change of style', await p.evaluate(n => items[0].kitAsm && items[0].pieces.length === n, n1));
+    // folders and moving prefabs
+    await p.evaluate(() => { KIT.lib.folders.push('Houses'); const id = Object.keys(KIT.lib.items)[0]; KIT.lib.items[id].folder = 'Houses'; KIT.folder = 'Houses'; kdRender(); });
+    ok('kit: a prefab inside a folder shows when the folder is open', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1 && [...document.querySelectorAll('#kdTree div')].some(d => d.textContent === 'Houses')));
+    // export: a part, a prefab and the whole assembly each give a zip with an FBX
+    const files = []; p.on('download', dl => files.push(dl.suggestedFilename()));
+    await p.evaluate(() => kitExportOne('part', kdParts()[0].name)); await p.waitForTimeout(1500);
+    await p.evaluate(() => kitExportOne('pf', Object.keys(KIT.lib.items)[0])); await p.waitForTimeout(1500);
+    await p.evaluate(() => kitExport([items[0]], 'asm')); await p.waitForTimeout(1500);
+    ok('kit: a part, a prefab and the assembly can each be exported', files.length === 3 && files.every(f => /\.zip$/.test(f)), files);
+    // reload keeps the assembly and the library
+    await p.reload(); await p.waitForTimeout(1200);
+    ok('kit: assembly and prefabs are still there after a reload', await p.evaluate(n => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); return !!items[0].kitAsm && items[0].pieces.length === n && Object.keys(KIT.lib.items).length === 1; }, n1));
+    ok('kit: no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+    await p.close();
+  },
   // an interior level that was destroyed and kept must stay destroyed when you walk or fly in it (these used to rebuild it from its plan)
   async 'maker interior: kept destruction survives walk and fly'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);

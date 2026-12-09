@@ -46,6 +46,10 @@ Debug hooks: `sim.supportInfo()` returns unsupported slabs/roofs and the support
 Playwright + Chromium (SwiftShader). Suites: pages, styles and rendering, interiors, exports, walkable interiors, physics (4 styles collapse, idle stability, no NaN, floaters, hulls), walk and camera, terrain tool. `seed()` makes `Math.random` deterministic.
 
 
+## Modular kit builder (`maker.html`, search for `kitAsmItem` and `KIT`)
+
+In kit mode `build()` makes the generated parts with `makeKit` and puts an editable assembly item first (`kitAsm:true`). The assembly's pieces, undo stacks and a group counter live in the global `KIT` because the item list is rebuilt from the settings on every change; `touch()` calls `kitSync`, which copies the item's pieces and undo stacks back and saves `studioKitAsm`. Pieces may carry `g` (group id): selection code goes through `grpOf`. The content browser (`#kitDock`, `kdRender`, `kdTile`) reads the parts from `items` and the prefab library from `localStorage['studioKitLib']`. Drag and drop uses plain HTML5 drag events on `#stage`, and `planeAt(e,C,0)` for the ground point. Exports reuse `exportAllRun` with a list of items.
+
 ## Sites and library buildings (`src/sites.js`, `src/patch_sites.py`)
 
 `build.py` runs `patch_sites.py` after the biome patch. It injects `sites.js` before the military bases block and patches `emptyFeatures`/`upgrade` (`features.libs`), `change()` (calls `adoptLibs()`), `setTool` (re-reads the library), `buildingKit` (dispatches `t.custom` to `customKit` and `t.site` to `siteKit`), the wall pieces (dam walls) and the tool panel (`fsite`). `SITES[kind].gen(S)` receives helpers `B` (building), `M` (main building, may be a library building), `Rd` (road), `Wl` (wall) in the site's local frame; roads must be added before buildings because a new road clears buildings in its way. The Building Maker side is `bakeForTerrain` in `maker.html`.
