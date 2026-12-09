@@ -50,7 +50,7 @@ const FLY=(()=>{
   /* Time of day, sky colours, light colour and distance fog while flying. Everything is adjustable from the Sky panel and kept in this browser.
      The ground colour texture already has its sun and shade baked in, so time of day changes the sky, the light's colour and strength and the haze, but
      the baked shadows do not move. */
-  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true};
+  const E={tod:15,fog:.35,sun:1,sky:true,fogOn:true,shadows:true};
   try{Object.assign(E,JSON.parse(localStorage.getItem('studioFlyEnv')||'{}'))}catch(e){}
   const saveEnv=()=>{try{localStorage.setItem('studioFlyEnv',JSON.stringify(E))}catch(e){}};
   const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -58,11 +58,12 @@ const FLY=(()=>{
   let envKey='',envVal=null;
   function env(){
     if(!F.on)return null;
-    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,mapM()].join();if(key===envKey)return envVal;envKey=key;
+    const key=[E.tod,E.fog,E.sun,E.sky,E.fogOn,E.shadows,mapM()].join();if(key===envKey)return envVal;envKey=key;
     const a=(E.tod-6)/12*Math.PI,el=Math.sin(a)*.906,ce=Math.sqrt(1-el*el),sun=[Math.cos(a)*ce,el,.4*ce],sl=Math.hypot(...sun);
     const dk=ss(-.02,.3,el),sk=Math.exp(-Math.pow((el-.02)/.17,2)),mix=n=>lerp(lerp(PAL[n][0],PAL[n][1],dk),PAL[n][2],sk*.85);
     const hz=mix('hz'),tone=mix('tone').map(v=>v*E.sun),vis=150*Math.pow(60,1-E.fog);
-    envVal={sun:sun.map(v=>v/sl),sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
+    const sd=sun.map(v=>v/sl);
+    envVal={sun:sd,light:el>-.03?sd:sd.map(v=>-v),shadows:E.shadows,sunGlow:ss(-.08,.05,el),night:ss(.06,-.2,el),hz,mid:mix('mid'),top:mix('top'),tone,fog:hz,
       k:E.fogOn&&E.fog>0?3/vis*mapM():0};
     return envVal}
   const fmtT=h=>{const m=Math.round(h*60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
@@ -75,8 +76,8 @@ const FLY=(()=>{
     const pre=document.createElement('div');pre.style.cssText='display:flex;gap:4px;margin-bottom:4px';
     for(const[n,h]of[['Dawn',6.3],['Noon',12.5],['Dusk',18.3],['Night',23.5]]){const b=document.createElement('button');b.type='button';b.textContent=n;b.style.flex='1';b.onclick=()=>{E.tod=h;saveEnv();schedule();F.panel.sync()};pre.append(b)}pan.append(pre);
     const syncs=[row('Time of day',0,24,.25,()=>E.tod,v=>E.tod=v,fmtT),row('Light strength',.3,1.6,.05,()=>E.sun,v=>E.sun=v,v=>Math.round(v*100)+'%'),
-      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v)];
-    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The ground\'s baked shadows do not move with the time.';pan.append(note);
+      row('Fog amount',0,1,.01,()=>E.fog,v=>E.fog=v,v=>Math.round(v*100)+'%'),tick('Show the sky',()=>E.sky,v=>E.sky=v),tick('Distance fog',()=>E.fogOn,v=>E.fogOn=v),tick('Sun shading and shadows on the ground',()=>E.shadows,v=>E.shadows=v)];
+    const note=document.createElement('div');note.style.cssText='color:#8a97a4;font-size:11px;margin-top:4px;max-width:250px';note.textContent='Fog amount: 0 none, 100% thick (about 150 m of sight). The sun shades the ground and casts shadows from hills; buildings and plants keep their own fixed shading.';pan.append(note);
     F.panel={sync:()=>syncs.forEach(s=>s())};F.panel.sync();
     btn.onclick=e=>{e.stopPropagation();F.panel.sync();pan.classList.toggle('open')};addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))pan.classList.remove('open')});
     wrap.append(btn,pan);const fb=VP.bar.querySelector('#flyBtn');VP.bar.insertBefore(wrap,fb?fb.nextSibling:VP.bar.firstChild);F.sbtn=wrap}

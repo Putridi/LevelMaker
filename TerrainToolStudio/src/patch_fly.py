@@ -22,8 +22,20 @@ rep("gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);", "gl.clear(gl.COLOR_BUF
 rep("float d=mix(2.-q.z,2.,vp.x);", "float d=mix(2.-q.z,2.,vp.x);fd=d;", 4)
 rep("uniform vec4 vp;out vec2 uv;", "uniform vec4 vp;out vec2 uv;out float fd;")
 rep("uniform sampler2D heat;out vec3 c;out vec3 bc;", "uniform sampler2D heat;out vec3 c;out vec3 bc;out float fd;", 3)
+RELIGHT = (
+    "uniform sampler2D hm;uniform float wl;uniform vec4 sunu;uniform vec2 terr;"
+    "float hAt(vec2 u){return texture(hm,(u*(n-1.)+.5)/n).r;}"
+    # the colour texture holds colour * a fixed slope shade: take that out and light the ground from the sun instead, with shadows from the hills
+    "vec3 relight(vec3 c,vec2 u){if(sunu.w<.5||vp.z!=0.)return c;float h=hAt(u);if(h<wl)return c;float e=1./(n-1.);"
+    "vec2 g=vec2(hAt(u+vec2(e,0.))-hAt(u-vec2(e,0.)),hAt(u+vec2(0.,e))-hAt(u-vec2(0.,e)))*terr.x/(2.*terr.y);"
+    "float old=clamp(.82+(g.x+g.y)*.75/sqrt(1.+dot(g,g)),.38,1.3);vec3 nn=normalize(vec3(-g.x,1.,-g.y));float dif=max(dot(nn,sunu.xyz),0.),sh=1.;"
+    "if(sunu.y>.02&&dif>0.){float h0=h*terr.x+.6;for(int i=0;i<32;i++){float t=terr.y*1.5*pow(1.2,float(i));vec2 q=u+sunu.xz*t/(terr.y*(n-1.));"
+    "if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)break;float over=hAt(q)*terr.x-(h0+sunu.y*t);sh=min(sh,1.-clamp(over/(t*.05+1.)+.1,0.,1.));}}"
+    "return c/old*(.30+.62*dif*sh);}"
+)
 GRADE = "in float fd;uniform highp vec4 fogc,tone;vec3 grade(vec3 c){if(tone.w<.5||vp.z!=0.)return c;c*=tone.rgb;return mix(c,fogc.rgb,1.-exp(-fd*fogc.w));}"
-rep("uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\nvoid main(){", "uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\n" + GRADE + "\nvoid main(){")
+rep("uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\nvoid main(){", "uniform float br,soft,n,grid;uniform vec4 vp;out vec4 o;\n" + GRADE + RELIGHT + "\nvoid main(){")
+rep("vec3 c=texture(col,(uv*(n-1.)+.5)/n).rgb;", "vec3 c=relight(texture(col,(uv*(n-1.)+.5)/n).rgb,uv);")
 rep("c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(c,1);}", "c=mix(c,vec3(1),1.-smoothstep(w,w*1.8,d));}\no=vec4(grade(c),1);}")
 rep("precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(c,1);}",
     "precision mediump float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;" + GRADE + "void main(){if(vp.z==2.){float e=min(min(bc.x,bc.y),bc.z),w=fwidth(e);if(e>w*1.3)discard;}o=vec4(grade(c),1);}", 3)

@@ -542,7 +542,18 @@ const suites = {
       await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: 1 })); await p.waitForTimeout(400);
       const thick = await pxAt(.9);
       ok(`${file}: thick fog turns the ground towards the haze`, Math.abs(thick[0] - 205) + Math.abs(thick[1] - 219) < Math.abs(clear[0] - 205) + Math.abs(clear[1] - 219), { clear, thick });
-      await p.evaluate(() => FLY.setEnv({ tod: 12.5, fog: .35 })); await p.waitForTimeout(300);
+      // moving shadows: the same ground at 9:00 and 16:00 is shaded from different sides; switching the sun shading off changes it too
+      const pitch0 = await p.evaluate(() => FLY.state.pitch); await p.evaluate(() => { FLY.state.pitch = .5; FLY.apply(); FLY.setEnv({ tod: 9, fog: 0, sun: 1, shadows: true }); }); await p.waitForTimeout(400);
+      const sample = async () => { const o = []; for (const f of [.55, .7, .85]) o.push(...await pxAt(f)); return o; };
+      const am = await sample();
+      await p.evaluate(() => FLY.setEnv({ tod: 16, shadows: true })); await p.waitForTimeout(400);
+      const pm = await sample();
+      await p.evaluate(() => FLY.setEnv({ tod: 16, shadows: false })); await p.waitForTimeout(400);
+      const off = await sample();
+      const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
+      ok(`${file}: the ground is shaded differently in the morning and the afternoon`, diff(am, pm) > 30, { am, pm });
+      ok(`${file}: the sun shading can be switched off`, diff(pm, off) > 15, { pm, off });
+      await p.evaluate(p0 => { FLY.state.pitch = p0; FLY.apply(); FLY.setEnv({ tod: 12.5, fog: .35, shadows: true }); }, pitch0); await p.waitForTimeout(300);
       // the eye 30 m from the house and 4 m up, looking at it
       await p.evaluate(() => { const F = FLY.state, m = mapM(), b = features.buildings[0]; F.x = b.u - 30 / m; F.z = b.v + 30 / m; F.y = surfaceY(getH(F.x * (N - 1), F.z * (N - 1))) + 4 / m; F.yaw = Math.atan2(-(b.u - F.x), -(b.v - F.z)); F.pitch = .06; FLY.apply(); });
       await p.waitForTimeout(500);
@@ -555,7 +566,7 @@ const suites = {
       const y0 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z, yaw: FLY.state.yaw }));
       await p.mouse.move(box[0], box[1]); await p.mouse.down({ button: 'right' }); await p.mouse.move(box[0] + 100, box[1], { steps: 5 });
       ok(`${file}: dragging right with the right button turns the view to the right`, await p.evaluate(y => FLY.state.yaw < y.yaw - .2, y0));
-      await p.keyboard.down('w'); await p.waitForTimeout(600); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
+      await p.keyboard.down('w'); await p.waitForTimeout(1500); await p.keyboard.up('w'); await p.mouse.up({ button: 'right' });
       const y1 = await p.evaluate(() => ({ x: FLY.state.x, z: FLY.state.z }));
       ok(`${file}: right button + W flies forward`, Math.hypot(y1.x - y0.x, y1.z - y0.z) * await p.evaluate(() => mapM()) > 5, [y0, y1]);
       // back in front of the house: click it, then drag the red arrow

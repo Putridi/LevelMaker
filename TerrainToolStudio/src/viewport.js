@@ -62,12 +62,12 @@ const VP=(()=>{
 
   /* ---- shader uniforms: called after each program is in use ---- */
   const locs=new WeakMap();
-  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone')};locs.set(pr,l)}
+  function uniforms(pr){let l=locs.get(pr);if(!l){l={vp:gl.getUniformLocation(pr,'vp'),heat:gl.getUniformLocation(pr,'heat'),fogc:gl.getUniformLocation(pr,'fogc'),tone:gl.getUniformLocation(pr,'tone'),sunu:gl.getUniformLocation(pr,'sunu'),terr:gl.getUniformLocation(pr,'terr')};locs.set(pr,l)}
     if(st.mode==='cost')heatGrid();
     const cells=Math.min(N-1,Math.round(40*Math.max(1,v3.zoom)));
     if(l.vp)gl.uniform4f(l.vp,v3.ortho,v3.oy,modeIndex(),cells);
     const ev=typeof FLY!=='undefined'?FLY.env():null;   // fog and the light's colour while flying (fly.js)
-    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.heat)gl.uniform1i(l.heat,2)}
+    if(l.fogc)gl.uniform4f(l.fogc,ev?ev.fog[0]:0,ev?ev.fog[1]:0,ev?ev.fog[2]:0,ev?ev.k:0);if(l.tone)gl.uniform4f(l.tone,ev?ev.tone[0]:1,ev?ev.tone[1]:1,ev?ev.tone[2]:1,ev?1:0);if(l.sunu){const L=ev&&ev.shadows?ev.light:[0,1,0];gl.uniform4f(l.sunu,L[0],L[1],L[2],ev&&ev.shadows?1:0);gl.uniform2f(l.terr,maxH(),cellM())}if(l.heat)gl.uniform1i(l.heat,2)}
   const key=()=>st.mode+(st.build?1:0)+(st.det?1:0);
 
   /* ---- layouts ---- */
