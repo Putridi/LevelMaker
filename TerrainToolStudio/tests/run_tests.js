@@ -1328,8 +1328,8 @@ const suites = {
     const lj = JSON.parse(fs.readFileSync(lvPath, 'utf8')), cont = lj.library.find(i => i.name === 'SM_TT_Container');
     cont.hash = 'deadbeef'; fs.writeFileSync(lvPath, JSON.stringify(lj));
     try { m3 = run2('map3', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py imports a mesh whose shape changed', false, String(e.stderr || e).slice(-800)); return; }
-    ok('same name, other shape (an earlier map): imported under a new name, the old mesh is left alone', m3.imported.filter(q => !/Atlas/.test(q)).length === 1 && m3.imported.includes(mesh('SM_TT_Container_deadbe')), m3.imported);
-    ok('that map places its containers with the new mesh', m3.placed.filter(a => /SM_TT_Container/.test(a.label)).length === m1.placed.filter(a => /SM_TT_Container/.test(a.label)).length && m3.meshes.some(q => q.path.endsWith('SM_TT_Container_deadbe')), m3.placed.filter(a => /Container/.test(a.label)).slice(0, 2));
+    ok('same name, other shape: replaced in place, no name_hash copy', m3.imported.filter(q => !/Atlas/.test(q)).length === 1 && m3.imported.includes(mesh('SM_TT_Container')) && !m3.imported.some(q => /_deadbe/.test(q)), m3.imported);
+    ok('that map places its containers with the new mesh', m3.placed.filter(a => /SM_TT_Container/.test(a.label)).length === m1.placed.filter(a => /SM_TT_Container/.test(a.label)).length && !m3.meshes.some(q => /_deadbe/.test(q.path)), m3.placed.filter(a => /Container/.test(a.label)).slice(0, 2));
     // batches: foliage, then buildings, then details, one at a time
     const kindOf = n2 => (lvl.library.find(i => i.name === n2) || {}).kind, stageOf = n2 => ['plant', 'rock'].includes(kindOf(n2)) ? 'foliage' : kindOf(n2) === 'building' ? 'buildings' : 'details';
     const runStage = (stages, name) => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, name + '.json');
