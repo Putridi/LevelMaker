@@ -377,6 +377,27 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'gizmo carries a whole site'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const setup = () => p.evaluate(() => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 0; opt.site.roads = true; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id); sel = { type: 'buildings', o: bs[0], i: features.buildings.indexOf(bs[0]) }; setTool('fsel'); GZ.state.site = true; showFields(); VP.layout('top'); schedule();
+      window.__id = id; return { n: bs.length, roads: features.paths.filter(q => q.site === id).length, walls: features.walls.filter(q => q.site === id).length }; });
+    const info = await setup(); await p.waitForTimeout(500);
+    const snap = () => p.evaluate(() => { const id = window.__id, bs = features.buildings.filter(b => b.site === id), q = features.paths.find(q => q.site === id), w = features.walls.find(w => w.site === id); return { b: bs.map(x => [x.u, x.v, x.rot || 0]), q: q && q.pts[0].slice(), w: w && w.pts[0].slice() }; });
+    const centre = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    const run = async mode => { await p.keyboard.press(mode); let hit = null;
+      for (let r = 6; r < 120 && !hit; r += 6) for (let a = 0; a < 360 && !hit; a += 15) { const x = centre[0] + Math.cos(a / 57.3) * r, y = centre[1] + Math.sin(a / 57.3) * r; await p.mouse.move(x, y); if (await p.evaluate(() => map.style.cursor === 'pointer')) hit = [x, y]; }
+      if (!hit) return null; const before = await snap(); const to = mode === 'e' ? [centre[0] - (hit[1] - centre[1]), centre[1] + (hit[0] - centre[0])] : [hit[0] + 25, hit[1] + 25]; await p.mouse.down(); await p.mouse.move(to[0], to[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500); return { before, after: await snap() }; };
+    const mv = await run('w');
+    const same = mv && mv.before.b.every((q, i) => { const d0 = mv.after.b[0][0] - mv.before.b[0][0], d = mv.after.b[i][0] - q[0]; return Math.abs(d - d0) < 1e-6; }) && Math.abs(mv.after.b[0][0] - mv.before.b[0][0]) > 1e-5;
+    ok('dragging a site building with the gizmo moves the whole site', !!same && (!mv.before.q || Math.abs((mv.after.q[0] - mv.before.q[0]) - (mv.after.b[0][0] - mv.before.b[0][0])) < 1e-6), { info, mv: !!mv });
+    await setup(); await p.waitForTimeout(400);
+    const ro = await run('e');
+    const turned = ro && ro.after.b.some((q, i) => i > 0 && Math.abs(q[2] - ro.before.b[i][2]) > .01) ;
+    ok('turning a site building with the gizmo turns the whole site', !!turned, { ro: !!ro, rots: ro && ro.before.b.slice(0, 3).map((q, i) => [q[2], ro.after.b[i][2]]) });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);

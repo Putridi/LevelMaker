@@ -577,3 +577,6 @@ Select a Soviet city on the map, then click inside one of its blocks: the block 
 
 ## Turning a placed site: preview and facing arrow
 Select any part of a site: a blue arrow on the map shows the way the site faces (`building.sa`, radians, 0 = +x/right, set when the site is made and added to by `rotateSite`). The Turn the whole site slider shows a dashed yellow outline and arrow while it moves (`sitePreview`, drawn by `siteDraw`) and applies on release; its input opts out of the live-while-dragging rebuild (`dataset.own`). Code: `src/patch_sitepreview.py`. Test: 'turn a site: preview and facing arrow'. Sites placed before this have no stored facing, so the arrow starts at 0 for them. The Rotation slider in New site (before placing) has no preview yet.
+
+## Gizmo on a whole site
+With a site part selected, the move and rotate handles (W/E, 2D and 3D) carry the whole site: the other buildings, roads and fences move or turn rigidly about the selected part (`siteSet` in `src/gizmo.js`; roads are re-laid on release). A checkbox under 'This is part of a site' (`GZ.state.site`, default on) switches it off so one part can be moved alone; Alt-drag (duplicate) and scale also act on the one part. Test: 'gizmo carries a whole site'.
