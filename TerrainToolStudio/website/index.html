@@ -48,6 +48,7 @@ ul.t{margin:0;padding-left:20px;color:var(--mute)}ul.t li{margin:4px 0}
 .feat h3{font-size:25px;margin:0 0 10px}.feat p{color:var(--mute);margin:0 0 12px}
 .feat ul{margin:0;padding-left:20px;color:var(--mute)}.feat li{margin:5px 0}
 .art{background:#0a121c;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:16/10}
+.art.shot{aspect-ratio:auto}.art.shot img{width:100%;display:block}
 .art svg{width:100%;height:100%;display:block}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -77,22 +78,7 @@ footer{padding:36px 0;color:var(--mute);font-size:14px;border-top:1px solid var(
 <div class="badges"><span>Works fully offline</span><span>Windows, macOS, Linux</span><span>Free of accounts and sign-ins</span><span>Unofficial tool</span></div>
 <p class="small">Unofficial: not affiliated with any game or engine maker.</p>
 </div>
-<div class="art" aria-hidden="true">
-<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
-<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12315a"/><stop offset="1" stop-color="#6aa4d8"/></linearGradient>
-<linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d98a6"/><stop offset="1" stop-color="#3b4654"/></linearGradient>
-<linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f7a5a"/><stop offset="1" stop-color="#24382a"/></linearGradient></defs>
-<rect width="640" height="400" fill="url(#sk)"/>
-<polygon points="0,260 90,150 150,200 240,90 330,210 420,120 520,200 640,110 640,400 0,400" fill="url(#m1)"/>
-<polygon points="240,90 262,125 246,118 232,140 220,118" fill="#fff" opacity=".85"/>
-<polygon points="640,110 600,160 615,152 590,185 640,170" fill="#fff" opacity=".8"/>
-<polygon points="0,300 120,250 260,290 400,240 560,285 640,260 640,400 0,400" fill="url(#m2)"/>
-<path d="M310 400 C 330 360 300 330 340 300 S 380 270 400 255" stroke="#d6c7a0" stroke-width="9" fill="none"/>
-<path d="M120 400 C 160 380 200 340 260 330" stroke="#3f8fd0" stroke-width="7" fill="none" opacity=".9"/>
-<g fill="#c9b79a"><rect x="410" y="238" width="22" height="14"/><rect x="438" y="244" width="18" height="12"/><rect x="392" y="246" width="16" height="10"/><rect x="462" y="250" width="24" height="14"/></g>
-<g fill="#7a4a3a"><polygon points="410,238 421,229 432,238"/><polygon points="438,244 447,236 456,244"/><polygon points="392,246 400,239 408,246"/><polygon points="462,250 474,241 486,250"/></g>
-<g fill="#1f4d2c"><circle cx="90" cy="330" r="12"/><circle cx="120" cy="340" r="10"/><circle cx="60" cy="345" r="11"/><circle cx="520" cy="320" r="11"/><circle cx="548" cy="332" r="9"/><circle cx="500" cy="338" r="10"/></g>
-</svg></div>
+<div class="art shot"><img src="img/hero.jpg" alt="The terrain editor with a river valley, villages and foliage" loading="lazy"></div>
 </div></header>
 
 <section id="what"><div class="wrap">
@@ -127,39 +113,22 @@ footer{padding:36px 0;color:var(--mute);font-size:14px;border-top:1px solid var(
 <div class="feat"><div class="txt"><h3>Landscape editor</h3>
 <p>A viewport with top, front, 3D and split views. Sculpt directly, or generate a starting landscape and refine it.</p>
 <ul><li>Create terrain window: size, resolution, height</li><li>Import any grey-scale heightmap image</li><li>Eight sculpt brushes, three stamps, six spline tools</li><li>Size readout in both views: map size, metres per point, height of white</li><li><b>3D height boost</b> slider: 0 flat, 5 true, 10 six times taller</li><li>Water level, auto-smoothing, undo history and autosave recovery</li></ul></div>
-<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#0a121c"/>
-<g stroke="#1b2b40" stroke-width="1"><path d="M0 100H640M0 200H640M0 300H640M160 0V400M320 0V400M480 0V400"/></g>
-<path d="M0 320 C 80 240 140 280 200 200 S 300 120 360 170 S 470 90 540 150 S 610 120 640 90 V400 H0Z" fill="#244a6e" opacity=".9"/>
-<path d="M0 350 C 90 290 160 320 230 250 S 330 190 390 230 S 480 160 560 210 S 620 190 640 170 V400 H0Z" fill="#2f6a53"/>
-<path d="M120 400 C 150 340 210 330 250 290 S 330 250 360 210" stroke="#59b3ff" stroke-width="7" fill="none"/>
-<circle cx="470" cy="140" r="34" fill="none" stroke="#ffb454" stroke-width="2" stroke-dasharray="5 4"/><circle cx="470" cy="140" r="3" fill="#ffb454"/></svg></div></div>
+<div class="art shot"><img src="img/landscape.jpg" alt="Sculpting a mountain landscape in the terrain editor" loading="lazy"></div></div>
 
 <div class="feat r"><div class="txt"><h3>Roads, rivers and villages</h3>
 <p>Draw a path and the world reacts. Roads flatten the ground under them and get kerbs, junctions and roundabouts. Villages and cities grow along the roads.</p>
 <ul><li>Roads with junctions, roundabouts and kerbs</li><li>Rivers and lakes with banks</li><li>Villages: houses, gardens, outbuildings and fences</li><li>Cities of up to 30,000 buildings that follow the hills instead of sitting on one flat plate</li><li>Bridges, dams, car parks, railways, power lines, harbours and piers</li><li>Hand-moved buildings stay put when you move the road</li></ul></div>
-<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#16241b"/>
-<path d="M0 300 C 160 280 220 160 340 170 S 520 90 640 80" stroke="#8a8f96" stroke-width="22" fill="none"/>
-<path d="M0 300 C 160 280 220 160 340 170 S 520 90 640 80" stroke="#e8d27a" stroke-width="2" stroke-dasharray="14 12" fill="none"/>
-<path d="M340 170 C 360 240 330 300 380 400" stroke="#8a8f96" stroke-width="16" fill="none"/>
-<path d="M0 120 C 120 140 160 90 260 60 S 340 20 380 0" stroke="#3f8fd0" stroke-width="12" fill="none" opacity=".85"/>
-<g fill="#cdbd9c"><rect x="190" y="210" width="28" height="20"/><rect x="236" y="190" width="24" height="18"/><rect x="380" y="210" width="26" height="18"/><rect x="420" y="190" width="22" height="16"/><rect x="450" y="130" width="30" height="20"/><rect x="520" y="120" width="26" height="18"/></g>
-<g fill="#7a4a3a"><rect x="190" y="206" width="28" height="6"/><rect x="236" y="186" width="24" height="6"/><rect x="380" y="206" width="26" height="6"/><rect x="420" y="186" width="22" height="6"/><rect x="450" y="126" width="30" height="6"/><rect x="520" y="116" width="26" height="6"/></g></svg></div></div>
+<div class="art shot"><img src="img/hero.jpg" alt="A river valley with roads and villages in the top and 3D views" loading="lazy"></div></div>
 
 <div class="feat"><div class="txt"><h3>Foliage and street details</h3>
 <p>Fill big areas quickly and still control the look.</p>
 <ul><li>Spawn from layers with <b>density</b>, <b>clustering</b> and <b>size variation</b> sliders</li><li>Up to 400,000 plants per map</li><li>Street details with themes: lamps, benches, bins, traffic lights, cars and more</li><li>Shadows from buildings, walls and trees</li><li>Sky, fog and time of day in the fly camera</li></ul></div>
-<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#10202a"/>
-<g fill="#1f5a34"><circle cx="90" cy="90" r="22"/><circle cx="150" cy="140" r="16"/><circle cx="60" cy="190" r="18"/><circle cx="200" cy="70" r="14"/><circle cx="250" cy="170" r="24"/><circle cx="330" cy="100" r="18"/><circle cx="400" cy="200" r="22"/><circle cx="470" cy="90" r="15"/><circle cx="540" cy="160" r="26"/><circle cx="590" cy="260" r="16"/><circle cx="130" cy="280" r="20"/><circle cx="300" cy="300" r="15"/><circle cx="450" cy="320" r="23"/><circle cx="560" cy="350" r="14"/></g>
-<g fill="#2f8f4d"><circle cx="96" cy="86" r="12"/><circle cx="256" cy="166" r="13"/><circle cx="546" cy="156" r="14"/><circle cx="456" cy="316" r="12"/></g></svg></div></div>
+<div class="art shot"><img src="img/foliage.jpg" alt="The foliage tools and layer filters" loading="lazy"></div></div>
 
 <div class="feat r"><div class="txt"><h3>Building Maker</h3>
 <p>A second workspace for buildings. Pick a style, press generate, then change what you like. Or draw your own plan.</p>
 <ul><li>15 building styles, and 16 interior themes</li><li>Rooms, corridors, stairs, doors, windows and furniture that stay clear of doorways</li><li>Plan editor for custom buildings with templates, array tool and measuring</li><li>Walk mode with a little person: spawn him where you like and walk through</li><li>Destruction physics: collapse, rubble and explosions, with the chunks and colliders exported</li><li>Modular kit builder, and a Save building button that puts buildings in the in-app Content Browser</li></ul></div>
-<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#0c1520"/>
-<g stroke="#5a7aa0" stroke-width="3" fill="none"><rect x="130" y="70" width="380" height="260"/><path d="M130 190H330V70M330 250H510M240 190V330M420 70V190"/></g>
-<g stroke="#0c1520" stroke-width="8"><path d="M286 190H300M240 280V296M420 120V136M400 250H416"/></g>
-<g fill="#ffb454"><rect x="165" y="100" width="30" height="16"/><rect x="450" y="280" width="34" height="16"/></g>
-<circle cx="360" cy="320" r="9" fill="#19d3a2"/><rect x="354" y="328" width="12" height="22" rx="4" fill="#19d3a2"/></svg></div></div>
+<div class="art shot"><img src="img/maker.jpg" alt="The Building Maker showing a generated three-floor building" loading="lazy"></div></div>
 
 <div class="feat"><div class="txt"><h3>Sites</h3>
 <p>Place ready-made sites: schools, docks, airports, quarries, military bases and more. Draw a big area and it fills up with repeated copies. Turn a placed site afterwards with a slider or 90 degree buttons.</p>
@@ -225,5 +194,5 @@ footer{padding:36px 0;color:var(--mute);font-size:14px;border-top:1px solid var(
 <details><summary>Can I edit things after import into Unreal?</summary><p>Meshes and placements arrive as normal actors and assets. A procedural (PCG) export for foliage, roads and buildings is planned but not built yet.</p></details>
 </div></section>
 
-<footer><div class="wrap">Terrain Tool Studio. Unofficial tool, not affiliated with any game or engine maker. This page works offline: it has no external files.</div></footer>
+<footer><div class="wrap">Terrain Tool Studio. Unofficial tool, not affiliated with any game or engine maker. This page works offline: the pictures are in the img folder beside it.</div></footer>
 </body></html>
