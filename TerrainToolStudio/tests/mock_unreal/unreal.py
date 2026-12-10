@@ -98,6 +98,7 @@ class UnrealEditorSubsystem:
 
 # ----- asset import (enough for the Building Maker's unreal_import.py) -----
 ASSETS = {}
+IMPORTED = []   # every asset path the script asked the importer for
 # like Unreal's importer, each imported mesh starts with one simple box it made by itself (the script must take it away
 # where a collision mesh is used)
 AUTO_SIMPLE = int(os.environ.get('MOCK_AUTO_SIMPLE', '1'))
@@ -168,6 +169,7 @@ class _AssetTools:
         for t in tasks:
             name = getattr(t, 'destination_name', None) or os.path.splitext(os.path.basename(t.filename))[0]
             path = t.destination_path + '/' + name
+            IMPORTED.append(path)
             text = open(t.filename, encoding='utf-8', errors='replace').read()
             if t.filename.lower().endswith('.fbx'):
                 import re
@@ -334,7 +336,7 @@ class InstancedFoliageActor:
 def dump(path):
     with open(path, 'w', encoding='utf-8') as f:
         json.dump({'placed': [a.info() for a in PLACED], 'log': LOG, 'foliage': FOLIAGE,
-                   'meshes': [m.info() for m in ASSETS.values() if isinstance(m, StaticMesh)]}, f, indent=1)
+                   'imported': IMPORTED, 'meshes': [m.info() for m in ASSETS.values() if isinstance(m, StaticMesh)]}, f, indent=1)
 
 
 # materials and textures, enough for the colour and atlas set-up of the level scripts
@@ -420,3 +422,14 @@ class ScopedSlowTask:
 class Transform:
     def __init__(self, location=None, rotation=None, scale=None):
         self.location, self.rotation, self.scale = location, rotation, scale
+
+
+class Paths:
+    @staticmethod
+    def project_saved_dir():
+        return os.environ.get('MOCK_SAVED') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '_saved')
+
+
+# assets a project already holds (a JSON list of paths in MOCK_EXISTING), as if an earlier map had imported them
+for _p in json.loads(os.environ.get('MOCK_EXISTING', '[]')):
+    ASSETS[_p] = StaticMesh(_p, 12, ['M_TT_Atlas'])

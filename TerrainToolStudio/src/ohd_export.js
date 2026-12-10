@@ -1,8 +1,12 @@
 /* ---------- Unreal Engine 4 export ---------- */
-const UE_SIZES={505:[63,'1x1','8 x 8'],1009:[63,'2x2','8 x 8'],2017:[63,'2x2','16 x 16'],4033:[63,'2x2','32 x 32']};
+const UE_SIZES={505:[63,'1x1','8 x 8'],1009:[63,'2x2','8 x 8'],2017:[63,'2x2','16 x 16'],4033:[63,'2x2','32 x 32'],8129:[127,'2x2','32 x 32']};
+// any other size Unreal accepts: resolution = quads x sections x components + 1 (up to 32 x 32 components)
+function ueLayout(R){if(UE_SIZES[R])return UE_SIZES[R];for(const q of[255,127,63,31,15,7])for(const s of[2,1]){const c=(R-1)/(q*s);if(Number.isInteger(c)&&c>=1&&c<=32)return[q,s+'x'+s,c+' x '+c]}return null}
+// Unreal edition: make the map as big as the heightmap that is being loaded (1 m per point)
+function fitToImage(w,h){const m=Math.max(w,h)-1;if(!(m>=64))return;if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m+1} × ${m+1} (${(m/1000).toFixed(3)} km, from the heightmap)`,m));$('mapSize').value=m;$('res').value='map';$('mapSize').dispatchEvent(new Event('input'));$('mapSize').dispatchEvent(new Event('change'))}
 const trim=v=>+v.toFixed(6);
 function ueSettings(){
-  const R=exportSize(),m=mapM(),[quads,sections,components]=UE_SIZES[R];
+  const R=exportSize(),m=mapM(),[quads,sections,components]=ueLayout(R)||[63,'2x2','?? (not a size Unreal accepts: pick the next one up in Landscape size)'];
   return{R,quads,sections,components,scaleXY:trim(m*100/(R-1)),scaleZ:trim(maxH()*100/512),loc:[-m*50,-m*50,maxH()*50]};
 }
 function settingsText(){

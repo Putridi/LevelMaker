@@ -106,11 +106,11 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 <div class="grid" data-tools><button data-t="fmark">Spawns / objectives</button><button data-t="fbound">Play boundary</button><button data-t="fbalance">Team balance</button><button data-t="flos">Sightline check</button></div>
 <div id="ffields"></div>
 <p id="fnote"></p><p id="ftotal"></p>
-<label><span>Fence round every building</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">No fence (takes them away)</option></select></label>
-<div class="row"><button id="yardAdd">Apply to every building</button></div>
-<div class="row"><button id="fclearAll" title="Deletes every road, building, wall and other planned item. Plants and terrain are not touched.">Delete the whole plan</button></div>
 <label><span>Garden slope from road</span><input type="range" id="ftie" min="0" max="15" step="1" value="4"><b></b></label>
 <label><span>Clear plants under new ones</span><input type="checkbox" id="fclear" checked></label>
+<label><span>Boundary round every building</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">None (removes them all)</option></select></label>
+<div class="row"><button id="yardAdd">Apply to all buildings</button></div>
+<div class="row"><button id="fclearAll" title="Deletes every road, building, wall and other planned item. Plants and terrain are not touched.">Delete everything planned</button></div>
 <div class="row"><button id="fobj">3D model (OBJ)</button><button id="fcsv">List (CSV)</button></div>
 <h3>Overview map</h3>
 <label><span>Picture size</span><select id="ovSize"><option value="2048">2048 px</option><option value="4096" selected>4096 px</option><option value="8192">8192 px</option></select></label>
@@ -3308,7 +3308,7 @@ const noFeatures=()=>{if(hasFeatures())return false;alert('There are no roads, b
 $('fobj').onclick=()=>{if(!noFeatures())download(new Blob([blockoutOBJ()]),fileName()+'_blockout.obj')};
 $('fcsv').onclick=()=>{if(!noFeatures())download(new Blob([featureCSV()],{type:'text/plain'}),fileName()+'_roads_buildings.csv')};
 $('yardAdd').onclick=()=>yardAll($('yardAllKind').value);
-$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Delete the whole plan: every road, building, wall, site and other planned item?\n\nTo only take fences or walls away, cancel, set "Fence round every building" to "No fence" and press Apply. Or click one building and use "Remove the fence or wall". Plants and terrain are not touched.'))change(()=>{features=emptyFeatures();sel=null})};
+$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Delete everything planned: every road, building, wall, site and other planned item?\n\nTo only take fences or walls away, cancel, set "Boundary round every building" to "None" and press Apply. Or click one building and use "Remove the fence or wall". Plants and terrain are not touched.'))change(()=>{features=emptyFeatures();sel=null})};
 addEventListener('keydown',featureKey);
 
 /* --- block-out for game engines --- */

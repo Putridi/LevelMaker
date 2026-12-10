@@ -15,6 +15,19 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0x. Content Browser (one browser, folders, drag to move)
+1. Building Maker, "Modular kit": the Content Browser shows Engine / Kit parts with pictures; the kit buttons sit above it. Save as prefab, then find it under Content / Prefabs.
+2. Right-click empty space: New folder, Paste. Right-click a prefab or building: Copy, Duplicate, Move, Rename, Delete.
+3. Open two Content Browsers (Window menu) and drag an asset from one folder to a folder in the other.
+4. Terrain page, File menu: save a heightmap, a colour map and a map preset to the content browser, then double-click the heightmap and the preset to use them.
+5. Terrain page 3D view: Walk button (Alt+W), WASD to walk, Alt+W to leave. Game view (G) hides splines and nodes.
+
+## 0y. Reusing meshes in a second map (needs the C++ plugin rebuilt)
+1. Export map 1 as an Unreal kit, "Import and place everything" in a project. Export map 2 with the same cars and containers and do the same into the same folders.
+2. Expect the status line to say how many meshes were reused, only new meshes in the Content Browser, and everything placed.
+3. Change a building's shape, export again: it should arrive as `<name>_<six letters>` and the old mesh stays.
+4. In the Details page, move "All vehicles" to 0 and check no cars, traffic or wrecks appear.
+
 ## 0z. Latest session (2026-12-09): Content Browser, one menu bar, import crash
 - [ ] Reinstall the newest exe. Run `BUILD_NATIVE.bat "F:\UE_5.8"` (or Help > Build the native Unreal plugin). Tell me if it prints compile errors.
 - [ ] Import assets tab in UE 5.8 (kit folder 'Swappable level'): does it finish without crashing? If it crashes, send the end of `Saved/Logs/<project>.log` (look for lines starting `TerrainToolStudio import:`) and the newest folder in `Saved/Crashes`.
@@ -83,7 +96,7 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] File > Open recent, and right-click the taskbar icon: the project is listed.
 - [ ] Ctrl+K search finds commands in every tool; shortcuts can be changed in Preferences > Keyboard.
 - [ ] Preferences > export folder with "do not ask": exports land there; a second export is called "(2)".
-- [ ] Export > Get it into Unreal… (guided): the check, export and import steps make sense for Unreal, OHD and Squad.
+- [ ] Export > Export to Unreal… (guided): the check, export and import steps make sense for Unreal, OHD and Squad.
 - [ ] Problems panel (Building Maker): warnings click through to the building; "Check walking" finishes.
 - [ ] Auto-update: install one build from `studio-latest`, push a change, wait for the new build, start the program: after a short while it asks to restart, and the new version number shows in Help > About.
 - [ ] Windows SmartScreen warns (not signed yet); "More info > Run anyway" works.
@@ -230,3 +243,4 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Building Maker > What to make > Modular kit: drag wall, window, door and floor parts from the content browser into the viewport, move them with the gizmo (grid snap), Group them, Save as prefab…, make a folder, drag the prefab into a folder, place it again, then Export… (assembly, one part, a prefab) and import the FBX in Unreal.
 - [ ] Terrain editor: 3D view > Fly (or Alt+F). Hold the right mouse button and use W A S D Q E, wheel for speed. Select a building or marker with the left button and move it with the gizmo from the fly camera; draw a road or paint with a brush while flying; Esc to leave.
 - [ ] Windows: install the program, install the Unreal plugin into an engine and a project, then uninstall the program: both plugin folders should be gone; an update (new version over the old) must NOT remove them.
+- [ ] Building Maker: make L, T and U shaped buildings with Interior on (European, American, British). Walk in: the doorway between two wings should open into a corridor, never into the middle of a room, and every room should have a door off a corridor. Soviet blocks with stair cores and Industrial halls were not changed and may still have a partition near the wing doorway.

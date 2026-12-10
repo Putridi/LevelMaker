@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('studioDesk', {
   pluginInfo: () => ipcRenderer.invoke('studio-plugin-info'),
   installPlugin: () => ipcRenderer.send('studio-install-plugin'),
   installNative: () => ipcRenderer.send('studio-install-native'),
+  installBoth: () => ipcRenderer.send('studio-install-both'),
   removePlugins: () => ipcRenderer.send('studio-remove-plugins'),
   about: () => ipcRenderer.send('studio-about'),
   onCommand: f => { if (typeof f === 'function') listeners.push(f); }

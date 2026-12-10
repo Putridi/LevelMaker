@@ -775,9 +775,10 @@ public:
 	}
 
 	// Used by the Import assets tab: the same import, material sharing and colour instances as this tab, into folders it chooses.
-	FString ImportLevel(const FString& InDest, const FString& InMatDir, const TArray<FString>& Files, const TArray<FString>& Folders)
+	FString ImportLevel(const FString& InDest, const FString& InMatDir, const TArray<FString>& Files, const TArray<FString>& Folders, const TArray<FString>& Names)
 	{
 		Dest = InDest;
+		NamesOverride = Names;
 		MatDirOverride = InMatDir;
 		bShareMaterials = true;
 		bMasterMaterial = true;
@@ -785,6 +786,7 @@ public:
 		// left unused once the instances are in place, and deleting them while the editor rebuilds meshes crashed UE 5.8
 		bKeepOld = true;
 		Import(Files, Folders);
+		NamesOverride.Empty();
 		bKeepOld = false;
 		MatDirOverride.Empty();
 		return Status;
@@ -792,6 +794,7 @@ public:
 
 private:
 	FString Dest, Status, MatDirOverride;
+	TArray<FString> NamesOverride; // asset names for a level import (a mesh whose shape changed gets a new name); empty means the file's own name
 	bool bShareMaterials = true;
 	bool bMasterMaterial = true;
 	bool bKeepOld = false;
@@ -1066,6 +1069,10 @@ private:
 			UAssetImportTask* Task = NewObject<UAssetImportTask>();
 			Task->Filename = Files[i];
 			Task->DestinationPath = Folders[i];
+			if (NamesOverride.IsValidIndex(i) && !NamesOverride[i].IsEmpty())
+			{
+				Task->DestinationName = NamesOverride[i];
+			}
 			Task->bAutomated = true;
 			Task->bReplaceExisting = true;
 			Task->bSave = true;
@@ -1412,20 +1419,79 @@ private:
 			Files.Add(Norm);
 			Folders.Add(Norm.Contains(TEXT("/Collision/")) ? MeshDest + TEXT("/Collision") : MeshDest);
 		}
+		// ask Python which of these the project already has: those are not imported again, the level uses what is there
+		const FString PlanFile = FPaths::ProjectSavedDir() / TEXT("TerrainToolPlan.json");
+		const FString ChoiceFile = FPaths::ProjectSavedDir() / TEXT("TerrainToolLevel.json");
+		TArray<FString> Names;
+		int32 Reused = 0;
+		bool bPlanned = false;
+		if (Files.Num() > 0)
+		{
+			TSharedRef<FJsonObject> Ask = MakeShareable(new FJsonObject());
+			Ask->SetStringField(TEXT("dir"), KitDir);
+			Ask->SetStringField(TEXT("meshes"), MeshDest);
+			Ask->SetStringField(TEXT("materials"), MatDest);
+			Ask->SetStringField(TEXT("plan"), PlanFile);
+			FString AskJson;
+			FJsonSerializer::Serialize(Ask, TJsonWriterFactory<>::Create(&AskJson));
+			IFileManager::Get().Delete(*PlanFile);
+			FFileHelper::SaveStringToFile(AskJson, *ChoiceFile);
+			FString PlanErr, PlanText;
+			if (RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.plan_level_from_file(r'%s')"), *ChoiceFile), PlanErr) && FFileHelper::LoadFileToString(PlanText, *PlanFile))
+			{
+				TSharedPtr<FJsonObject> Plan;
+				if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(PlanText), Plan) && Plan.IsValid())
+				{
+					TArray<FString> NewFiles, NewFolders;
+					const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+					if (Plan->TryGetArrayField(TEXT("import"), List))
+					{
+						for (const TSharedPtr<FJsonValue>& V : *List)
+						{
+							const TSharedPtr<FJsonObject> O = V->AsObject();
+							if (O.IsValid())
+							{
+								FString F = O->GetStringField(TEXT("file"));
+								FPaths::NormalizeFilename(F);
+								NewFiles.Add(F);
+								NewFolders.Add(O->GetStringField(TEXT("folder")));
+								Names.Add(O->GetStringField(TEXT("name")));
+							}
+						}
+						Reused = (int32)Plan->GetNumberField(TEXT("reused"));
+						Files = NewFiles;
+						Folders = NewFolders;
+						bPlanned = true;
+					}
+				}
+			}
+			if (!bPlanned)
+			{
+				Names.Empty(); // no plan: import everything, as before
+			}
+		}
 		FString ImportStatus = TEXT("No meshes were found to import.");
 		if (Files.Num() > 0)
 		{
 			TSharedRef<STerrainMeshPanel> Importer = SNew(STerrainMeshPanel);
-			ImportStatus = Importer->ImportLevel(MeshDest, MatDest, Files, Folders);
+			ImportStatus = Importer->ImportLevel(MeshDest, MatDest, Files, Folders, Names);
+		}
+		else if (bPlanned)
+		{
+			ImportStatus = TEXT("Every mesh was already in the project, so nothing was imported.");
+		}
+		if (Reused > 0)
+		{
+			ImportStatus += FString::Printf(TEXT(" %d meshes already in the project were reused."), Reused);
 		}
 		TSharedRef<FJsonObject> Root = MakeShareable(new FJsonObject());
 		Root->SetStringField(TEXT("dir"), KitDir);
-		Root->SetBoolField(TEXT("skip_colours"), Files.Num() > 0);
+		Root->SetBoolField(TEXT("skip_colours"), Files.Num() > 0 || bPlanned);
 		Root->SetStringField(TEXT("meshes"), MeshDest);
 		Root->SetStringField(TEXT("materials"), MatDest);
 		FString Json;
 		FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json));
-		const FString Temp = FPaths::ProjectSavedDir() / TEXT("TerrainToolLevel.json");
+		const FString Temp = ChoiceFile;
 		FFileHelper::SaveStringToFile(Json, *Temp);
 		FString Err;
 		if (!RunTerrainPython(FString::Printf(TEXT("import terraintool; terraintool.place_level_from_file(r'%s')"), *Temp), Err))

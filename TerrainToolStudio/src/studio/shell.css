@@ -3,6 +3,7 @@
 body{display:block;background:var(--bg);color:var(--text);font:12px "Segoe UI",system-ui,sans-serif;user-select:none}
 input,textarea{user-select:text}
 #ue{display:flex;flex-direction:column;height:100vh}
+html.hosted #menubar .menu{display:none}
 #menubar{display:flex;align-items:center;gap:2px;height:30px;flex:none;background:var(--deep);padding:0 8px;border-bottom:1px solid #000}
 #menubar .logo{width:18px;height:18px;margin-right:6px;color:var(--hi2)}
 .menu{position:relative}

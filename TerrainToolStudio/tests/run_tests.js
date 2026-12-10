@@ -322,14 +322,33 @@ const suites = {
       await p.close();
     }
   },
+  // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
+  async 'maker wing doorways'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
+    const r = await p.evaluate(() => { let n = 0; const bad = [];
+      for (const sh of ['L', 'T', 'U']) for (const k of ['european', 'american', 'british', 'italian']) for (const seed of [3, 5, 9, 12]) {
+        const P = read(); P.style = k; P.shape = sh; P.interior = 1; P.floors = [2, 3]; P.width = [18, 26]; P.depth = [14, 20];
+        const bd = makeBuilding(P, seed), parts = bd.pieces.filter(q => q.kind === 'wall' && q.colour === '#c9c3b2' && q.z < .5);
+        for (const j of makeBuilding.joins) { n++;
+          // the metre either side of the doorway, as wide as the opening: no partition may stand in it
+          const sg = (j.side % 2 === 0) ? -1 : 1, hz = j.n === 'y';
+          for (const dir of [1, -1]) { const c = hz ? [j.pos, j.face + dir * .55] : [j.face + dir * .55, j.pos], hw = hz ? [.55, .45] : [.45, .55];
+            for (const q of parts) { const lx = q.len / 2, ly = q.depth / 2;
+              if (Math.abs(q.x - c[0]) < lx + hw[0] && Math.abs(q.y - c[1]) < ly + hw[1]) bad.push({ sh, k, seed, side: j.side, at: [+c[0].toFixed(1), +c[1].toFixed(1)] }) } } } }
+      return { n, bad: bad.slice(0, 4), nb: bad.length } });
+    ok('wing buildings with interiors build for every shape, style and seed', r.n > 20, r);
+    ok('the doorway between wings opens into a corridor: no partition stands in front of it', r.nb === 0, r);
+    await p.close();
+  },
   // modular kit builder: drag parts from the content browser into the viewport, group, save prefabs, export pieces
   async 'maker modular kit builder'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);
     await p.evaluate(() => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(800);
-    const s0 = await p.evaluate(() => ({ dock: getComputedStyle(document.getElementById('kitDock')).display, tiles: document.querySelectorAll('#kdTiles .tile').length, asm: items[0].kitAsm, sel: selected, n: items[0].pieces.length }));
-    ok('kit: the content browser shows the parts and the assembly is open', s0.dock !== 'none' && s0.tiles >= 10 && s0.asm && s0.sel === 0 && s0.n === 0, s0);
+    await p.evaluate(() => Studio.content.goto('Engine/Kit parts')); await p.waitForTimeout(500);
+    const vis = () => [...document.querySelectorAll('.st-cb')].filter(w => w.offsetParent), s0 = await p.evaluate(() => ({ dock: document.querySelectorAll('.kdBar').length ? 'flex' : 'none', tiles: [...document.querySelectorAll('.st-cb')].filter(w => w.offsetParent).flatMap(w => [...w.querySelectorAll('.body .tile')]).length, asm: items[0].kitAsm, sel: selected, n: items[0].pieces.length }));
+    ok('kit: the one Content Browser shows the parts, the kit has no browser of its own, and the assembly is open', s0.dock !== 'none' && s0.tiles >= 10 && s0.asm && s0.sel === 0 && s0.n === 0, s0);
     const bb = await p.evaluate(() => { const r = big.getBoundingClientRect(); return [r.width, r.height]; });
-    for (let i = 0; i < 3; i++) { await p.dragAndDrop('#kdTiles .tile:nth-child(' + (i + 1) + ')', '#big', { targetPosition: { x: bb[0] / 2 + i * 90 - 90, y: bb[1] / 2 - 60 } }); await p.waitForTimeout(250); }
+    for (let i = 0; i < 3; i++) { await p.dragAndDrop('.st-cb:visible .body .tile:nth-child(' + (i + 1) + ')', '#big', { targetPosition: { x: bb[0] / 2 + i * 90 - 90, y: bb[1] / 2 - 60 } }); await p.waitForTimeout(250); }
     const d = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size, sel: items[0].sel.size, snapped: items[0].pieces.every(q => Math.abs(q.x * 2 - Math.round(q.x * 2)) < 1e-6 || q.x !== 0) }));
     ok('kit: dragging three parts into the viewport adds them, each as its own group', d.n > 3 && d.groups === 3 && d.sel > 0, d);
     // clicking a piece selects its whole group, and the gizmo moves all of it
@@ -341,12 +360,12 @@ const suites = {
     const two = await p.evaluate(() => { const it = items[0], h = Math.floor(it.pieces.length / 2); for (let i = 0; i < it.pieces.length; i++) it.pieces[i].g = i < h ? 100 : 101; const x0 = it.pieces.map(q => q.x); it.sel = new Set(grpOf(it, 0)); nudge(1, 0, 0); const moved = it.pieces.map((q, i) => Math.abs(q.x - x0[i] - 1) < 1e-9); return { h, movedFirst: moved.slice(0, h).every(Boolean), othersStill: moved.slice(h).every(m => !m) }; });
     ok('kit: moving one piece of a group moves the whole group and nothing else', two.movedFirst && two.othersStill, two);
     await p.evaluate(() => { selectAll(); kitGroup(); });
-    await p.evaluate(() => { window.askText = async () => 'Test house'; }); await p.click('#kdSave'); await p.waitForTimeout(300);
+    await p.evaluate(() => { window.askText = async () => 'Test house'; }); await p.click('.kdBar:visible button[data-k=save]'); await p.waitForTimeout(300);
     const lib = await p.evaluate(() => { const L = Object.values(KIT.lib.items); const q = L[0]; return { n: L.length, name: q && q.name, minz: q && Math.min(...q.pieces.map(x => x.z)), grp: q && q.pieces.some(x => x.g), stored: !!localStorage.getItem('studioKitLib') }; });
     ok('kit: Save as prefab stores it in the library with its lowest piece on the ground', lib.n === 1 && lib.name === 'Test house' && lib.minz === 0 && !lib.grp && lib.stored, lib);
-    await p.evaluate(() => { KIT.folder = ''; kdRender(); });
-    ok('kit: the prefab shows in My prefabs', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1));
-    await p.click('#kdTiles .tile'); await p.waitForTimeout(250);
+    await p.evaluate(() => Studio.content.goto('Content/Prefabs')); await p.waitForTimeout(400);
+    ok('kit: the prefab shows under Content / Prefabs with a picture', await p.evaluate(() => { const t = [...document.querySelectorAll('.st-cb')].filter(w => w.offsetParent).flatMap(w => [...w.querySelectorAll('.body .tile:not(.f) img')]); return t.length === 1 && t[0].src.startsWith('data:image'); }));
+    await p.dblclick('.st-cb:visible .body .tile:not(.f)'); await p.waitForTimeout(250);
     const pf = await p.evaluate(() => ({ n: items[0].pieces.length, groups: new Set(items[0].pieces.map(q => q.g)).size }));
     ok('kit: clicking a prefab places it as one new group', pf.groups === 2 && pf.n > 6, pf);
     await p.evaluate(() => undoEdit());
@@ -356,8 +375,8 @@ const suites = {
     await p.evaluate(() => { const e = document.getElementById('style'); e.value = 'soviet'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(700);
     ok('kit: the assembly survives a change of style', await p.evaluate(n => items[0].kitAsm && items[0].pieces.length === n, n1));
     // folders and moving prefabs
-    await p.evaluate(() => { KIT.lib.folders.push('Houses'); const id = Object.keys(KIT.lib.items)[0]; KIT.lib.items[id].folder = 'Houses'; KIT.folder = 'Houses'; kdRender(); });
-    ok('kit: a prefab inside a folder shows when the folder is open', await p.evaluate(() => document.querySelectorAll('#kdTiles .tile').length === 1 && [...document.querySelectorAll('#kdTree div')].some(d => d.textContent === 'Houses')));
+    await p.evaluate(() => { KIT.lib.folders.push('Houses'); const id = Object.keys(KIT.lib.items)[0]; KIT.lib.items[id].folder = 'Houses'; kitLibStore(); Studio.content.goto('Content/Prefabs/Houses'); }); await p.waitForTimeout(400);
+    ok('kit: a prefab inside a folder shows when the folder is open', await p.evaluate(() => [...document.querySelectorAll('.st-cb')].filter(w => w.offsetParent).flatMap(w => [...w.querySelectorAll('.body .tile:not(.f)')]).length === 1 && [...document.querySelectorAll('.st-cb .tn')].some(d => d.textContent.includes('Houses'))));
     // export: a part, a prefab and the whole assembly each give a zip with an FBX
     const files = []; p.on('download', dl => files.push(dl.suggestedFilename()));
     await p.evaluate(() => kitExportOne('part', kdParts()[0].name)); await p.waitForTimeout(1500);
@@ -368,6 +387,54 @@ const suites = {
     await p.reload(); await p.waitForTimeout(1200);
     ok('kit: assembly and prefabs are still there after a reload', await p.evaluate(n => { const k = document.getElementById('kind'); k.value = 'kit'; k.dispatchEvent(new Event('change', { bubbles: true })); return !!items[0].kitAsm && items[0].pieces.length === n && Object.keys(KIT.lib.items).length === 1; }, n1));
     ok('kit: no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+    await p.close();
+  },
+  // the one Content Browser: folders, right-click, copy / paste / duplicate / delete, drag to move, and heightmaps, colour maps and presets
+  async 'content browser: folders, right-click, move, copy, heightmaps and presets'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); p.on('dialog', d => d.accept());
+    const tiles = () => p.evaluate(() => [...document.querySelectorAll('.st-cb')].filter(w => w.offsetParent).flatMap(w => [...w.querySelectorAll('.body .tile')]).map(e => (e.classList.contains('f') ? '[F]' : '') + e.querySelector('b').textContent));
+    await p.evaluate(async () => { window.askText = async (q, d) => q.startsWith('Save in') ? 'Maps' : q.startsWith('Folder name') ? 'Sub' : d; await Studio.content.saveMap('preset'); await Studio.content.saveMap('heightmap'); await Studio.content.saveMap('albedo'); });
+    const kinds = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('studioPieceLib') || '{}')).map(e => e.kind + ':' + e.folder + ':' + !!e.thumb).sort());
+    ok('presets, heightmaps and colour maps are saved to the content browser in a folder, each with a picture', kinds.join() === 'albedo:Maps:true,heightmap:Maps:true,preset:Maps:true', kinds);
+    await p.evaluate(() => Studio.content.goto('Content/Presets/Maps')); await p.waitForTimeout(300);
+    const box = await (await p.$('.st-cb:visible .body')).boundingBox();
+    await p.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: 'right' }); await p.waitForTimeout(150);
+    ok('right-clicking empty space offers New folder and Paste', await p.evaluate(() => [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent).join() === 'New folder,Paste'));
+    await p.click('.st-cbm button:text("New folder")'); await p.waitForTimeout(400);
+    await p.evaluate(() => Studio.content.goto('Content/Presets/Maps')); await p.waitForTimeout(300);
+    ok('the new folder is there', (await tiles()).includes('[F]Sub'), await tiles());
+    await p.dragAndDrop('.st-cb:visible .body .tile:not(.f)', '.st-cb:visible .body .tile.f'); await p.waitForTimeout(400);
+    ok('dragging an asset onto a folder moves it there', JSON.stringify(await tiles()) === '["[F]Sub"]', await tiles());
+    await p.evaluate(() => Studio.content.goto('Content/Presets/Maps/Sub')); await p.waitForTimeout(300);
+    await p.click('.st-cb:visible .body .tile:not(.f)', { button: 'right' });
+    ok('an asset menu has Copy, Duplicate, Move, Rename and Delete', await p.evaluate(() => ['Copy', 'Duplicate', 'Move to folder…', 'Rename…', 'Delete…'].every(t => [...document.querySelectorAll('.st-cbm button')].some(x => x.textContent === t))));
+    await p.click('.st-cbm button:text("Copy")');
+    await p.evaluate(() => Studio.content.goto('Content/Presets/Maps')); await p.waitForTimeout(300);
+    await p.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: 'right' }); await p.click('.st-cbm button:text("Paste")'); await p.waitForTimeout(600);
+    ok('Paste puts a copy in the open folder', (await tiles()).some(t => /copy$/.test(t)), await tiles());
+    await p.click('.st-cb:visible .body .tile:not(.f)', { button: 'right' }); await p.click('.st-cbm button:text("Delete…")'); await p.waitForTimeout(500);
+    ok('Delete removes it', !(await tiles()).some(t => /copy$/.test(t)), await tiles());
+    // a different kind cannot be dropped into the wrong place
+    await p.evaluate(() => Studio.content.goto('Content/Heightmaps/Maps')); await p.waitForTimeout(300);
+    ok('heightmaps list under Heightmaps', (await tiles()).length === 1, await tiles());
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 3));
+    await p.close();
+  },
+  // walk mode in the terrain: eye height on the ground, W A S D walk, Alt+W again leaves
+  async 'terrain walk mode'(b) {
+    const p = await page(b, 'unreal.html', { gl: false });
+    await p.evaluate(() => { H.fill(.3); VP.layout('3d'); });
+    ok('the viewport bar has a Walk button beside Fly', await p.evaluate(() => !!document.getElementById('walkBtn') && !!document.getElementById('flyBtn')));
+    await p.evaluate(() => FLY.walk());
+    const eye = () => p.evaluate(() => { const F = FLY.state; return { on: F.on, walk: F.walk, h: +((F.y - surfaceY(getH(F.x * (N - 1), F.z * (N - 1)))) * mapM()).toFixed(2), x: F.x, z: F.z }; });
+    const a = await eye();
+    ok('Walk puts the camera on the ground at 1.7 m eye height', a.on && a.walk && Math.abs(a.h - 1.7) < .05, a);
+    await p.keyboard.down('w'); await p.waitForTimeout(700); await p.keyboard.up('w');
+    const c = await eye();
+    ok('W walks forward and stays at eye height', Math.hypot(c.x - a.x, c.z - a.z) > 1e-4 && Math.abs(c.h - 1.7) < .05, c);
+    await p.keyboard.press('Alt+w'); await p.waitForTimeout(200);
+    ok('Alt+W leaves walk mode', !(await eye()).on);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 3));
     await p.close();
   },
   // an interior level that was destroyed and kept must stay destroyed when you walk or fly in it (these used to rebuild it from its plan)
@@ -476,7 +543,7 @@ const suites = {
     const tile = mk.locator('.st-cb .tile', { hasText: 'Test Barn' }).first();
     await tile.click({ button: 'right' });
     const menu = await mk.evaluate(() => [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent));
-    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Open in the Building Maker to edit', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place in the middle of the view'), menu);
+    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Edit in the Building Maker', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place at the centre of the view'), menu);
     await mk.locator('.st-cbm button', { hasText: 'Duplicate' }).click(); await mk.waitForTimeout(300);
     const dup = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Test Barn copy')) }));
     ok('Duplicate adds "Test Barn copy" with its own full mesh record', dup.lib.includes('Test Barn copy') && dup.rec, dup);
@@ -495,7 +562,7 @@ const suites = {
     const place = await un.evaluate(async () => { features = emptyFeatures(); featVersion++; syncLib(); const n0 = features.buildings.length; Studio.emit('content:place', 'Test Barn'); await new Promise(r => setTimeout(r, 400)); return { added: features.buildings.length - n0, type: features.buildings.slice(-1)[0] && features.buildings.slice(-1)[0].type }; });
     ok('a terrain tool places it from the Content Browser (double-click) as a library building', place.added === 1 && place.type === 'lib:Test Barn', place);
     const tmenu = await un.evaluate(() => { const t = [...document.querySelectorAll('.st-cb .tile')].find(x => /Test Barn/.test(x.textContent)); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent); });
-    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place in the middle of the view') && tmenu.includes('Open in the Building Maker to edit'), tmenu);
+    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place at the centre of the view') && tmenu.includes('Edit in the Building Maker'), tmenu);
     await un.evaluate(() => { localStorage.removeItem('studioMakerOpen'); });
     await mk.evaluate(() => { items.splice(items.findIndex(x => x.asset === 'Test Barn'), 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery(); });
     await un.evaluate(() => Studio.content.edit('Test Barn'));   // sets the request, then (in a plain browser) goes to the Maker page
@@ -1026,7 +1093,7 @@ const suites = {
     ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
     ok('the level\'s own meshes all use the one atlas material, plus only their colour slots', own.length > 0 && own.every(i => { const t = files[`L/Meshes/${i.name}.fbx`], sw = i.swap || [], n = (t.match(/^ Material: /gm) || []).length, at = /"Material::M_TT_Atlas"/.test(t); return (at || sw.length) && sw.every(q => t.includes(`"Material::${q}"`)) && n === sw.length + (at ? 1 : 0); }), own.map(i => i.name));
     let r;
-    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\ncut = src.index("if globals().get('TT_PLAN_ONLY')")\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src[:cut], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
     const M = n2 => r.meshes.find(m => m.path.endsWith('/' + n2));
     ok('dams: complex as simple, the importer\'s own simple shapes removed', dams.every(i => M(i.name) && M(i.name).trace === 'complex_as_simple' && M(i.name).simple === 0), dams.map(i => M(i.name)));
@@ -1085,6 +1152,23 @@ const suites = {
     ok('build_level.py: says how many copies got their own colours', A.log.some(l => /Copies given their own colours[^:]*: \d+/.test(l)), A.log.filter(l => /finished/.test(l)));
     const ft = Object.entries(B.foliage).filter(([k]) => /FT_SM_TT_Det_/.test(k)), tinted = ft.filter(([, v]) => v.override.some(m => /^MI_TT_/.test(m || '')));
     ok('build_level.py as foliage: a foliage type per colouring, with the colours as override materials', tinted.length > 0 && tinted.every(([k, v]) => /_[0-9a-f]{6}$/.test(k) && v.count > 0) && ft.some(([k, v]) => !/_[0-9a-f]{6}$/.test(k) && !v.override.length), ft.slice(0, 4));
+    // a second map into the same project: what is already in the engine is not imported again
+    const lvPath = path.join(dir, 'L', 'level.json'), saved = path.join(dir, 'saved'), mesh = n2 => '/Game/TT/' + n2;
+    const run2 = (name, env) => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, name + '.json');
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(src)}, init_globals={'TT_QUIET': True}, run_name='__main__')\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal'), MOCK_SAVED: saved, ...env } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    let m1, m2, m3;
+    const blocks = lvl.library.filter(i => !i.ref).map(i => i.name), allPaths = blocks.map(mesh);
+    try { m1 = run2('map1', {}); m2 = run2('map2', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py reuses meshes already in the project', false, String(e.stderr || e).slice(-800)); return; }
+    ok('every mesh has a hash in level.json', lvl.library.filter(i => !i.ref).every(i => /^[0-9a-f]{8}$/.test(i.hash || '')), lvl.library.slice(0, 2));
+    ok('first map: every mesh is imported', m1.imported.some(q => q === mesh('SM_TT_Container')) && m1.imported.filter(q => !/_Col$/.test(q)).length >= blocks.length - 1, m1.imported.length);
+    ok('second map, same meshes already in the engine: nothing is imported again', m2.imported.length === 0, m2.imported.slice(0, 5));
+    ok('second map: everything is still placed', m2.placed.length === m1.placed.length && m2.log.some(l => /already in the project and are used as they are/.test(l)), [m2.placed.length, m1.placed.length]);
+    const lj = JSON.parse(fs.readFileSync(lvPath, 'utf8')), cont = lj.library.find(i => i.name === 'SM_TT_Container');
+    cont.hash = 'deadbeef'; fs.writeFileSync(lvPath, JSON.stringify(lj));
+    try { m3 = run2('map3', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py imports a mesh whose shape changed', false, String(e.stderr || e).slice(-800)); return; }
+    ok('same name, other shape (an earlier map): imported under a new name, the old mesh is left alone', m3.imported.filter(q => !/Atlas/.test(q)).length === 1 && m3.imported.includes(mesh('SM_TT_Container_deadbe')), m3.imported);
+    ok('that map places its containers with the new mesh', m3.placed.filter(a => /SM_TT_Container/.test(a.label)).length === m1.placed.filter(a => /SM_TT_Container/.test(a.label)).length && m3.meshes.some(q => q.path.endsWith('SM_TT_Container_deadbe')), m3.placed.filter(a => /Container/.test(a.label)).slice(0, 2));
   },
 
   async 'unreal gameplay script reads gameplay.json'(b) {
@@ -1335,7 +1419,7 @@ const suites = {
       const files = unrealScriptFiles(unrealMeshes(), '/Game/X', 'S'), f = files.find(x => /Bld_libT1\.fbx$/.test(x[0])), full = libFull('lib:T1');
       out.full = !!(f && full && f[1] === full.fbx); out.json = !files.find(x => /level\.json$/.test(x[0]))[1].includes('FBXHeader');
       out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length >= 2;
-      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes([FOLDER");
+      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes(new_paths");
       return out;
     }, lib);
     ok('library buildings mix into villages and cities, and not when the share is 0', r.village[0] > 0 && r.city[0] > 0 && r.off === 0, r);

@@ -272,7 +272,7 @@ const TYPE_THEME={house:'village',cottage:'village',barn:'village',shed:'village
   mudhouse:'mideast',mudtall:'mideast',watch:'mideast',mosque:'mideast',flat:'mideast',tall:'mideast',cityme:'mideast',casa:'italy',palazzo:'italy',villa:'italy',chiesa:'italy',
   apartment:'soviet',highrise:'soviet',culture:'soviet',factory:'soviet',izba:'sovietrural',izbalog:'sovietrural',izbaboard:'sovietrural',logbarn:'sovietrural',hut:'africa',bighut:'africa',tinhouse:'africa',stall:'africa',lodge:'africa',
   suburban:'usa',ranch:'usa',colonial:'usa',diner:'usa',brownstone:'usa',redbarn:'usarural',shophouse:'europe',tenement:'europe',boulevard:'europe',office:'europe',skyscraper:'europe',glasstower:'europe',carpark:'europe',cityhall:'europe'};
-const defaults=()=>({theme:'auto',level:2,wear:.3,parked:.45,traffic:.2,wrecks:0,lamps:.6,benches:.35,bins:.4,stops:.3,signs:.4,poles:.4,clutter:.35,stalls:.15,paths:true,seed:1});
+const defaults=()=>({theme:'auto',level:2,wear:.3,vehicles:1,parked:.45,traffic:.2,wrecks:0,lamps:.6,benches:.35,bins:.4,stops:.3,signs:.4,poles:.4,clutter:.35,stalls:.15,paths:true,seed:1});
 
 function themeOf(a){
   if(a.theme&&THEMES[a.theme])return a.theme;
@@ -416,19 +416,20 @@ function lay(out){
           if(off<R.half+(T.chaos||T.open?.9:1.2))return no(wall?'no room':'no wall');
           const[x,y]=pos(k,off,side);put(asset,v,x,y,face(k,side)+(r()-.5)*.3)})}
       // parked cars along the kerb, or on the verge of narrow roads
-      if(a.parked>0&&!foot){const r=rr(9),wide=R.half*2>=6.5,off=wide?R.half-1.05:R.half+1.3,gap=lerp2(16,.9,a.parked);
+      const V=a.vehicles??1,PK=a.parked*V;
+      if(PK>0&&!foot){const r=rr(9),wide=R.half*2>=6.5,off=wide?R.half-1.05:R.half+1.3,gap=lerp2(16,.9,PK);
         for(const side of[1,-1]){let s=r()*8,k=0;while(true){while(k<N-1&&R.s[k]<s)k++;if(k>=N-1)break;
           if(!inside[k]||R.jn[k]||R.jd[k]<9){s+=4;continue}
           const asset=pickW(r,r()<.08?T.big:T.cars),k0=build(th,asset,0,lv,wear),L=k0.box.len;
-          if(r()<.35+a.parked*.65){const yaw=dir(k,side)+(T.chaos&&r()<T.chaos?(r()-.5)*.7:(r()-.5)*.04),[x,y]=pos(k,off+(r()-.5)*.2,side);put(asset,(r()*4)|0,x,y,yaw,wide?1:0)}
+          if(r()<.35+PK*.65){const yaw=dir(k,side)+(T.chaos&&r()<T.chaos?(r()-.5)*.7:(r()-.5)*.04),[x,y]=pos(k,off+(r()-.5)*.2,side);put(asset,(r()*4)|0,x,y,yaw,wide?1:0)}
           s+=L+gap*(.4+r()*1.2)}}}
       // moving traffic in the lanes, keeping to the right
-      if(a.traffic>0&&(road||track)){const r=rr(10),two=R.half*2>=5.5,lanes=two?[1,-1]:[r()<.5?1:-1],off=two?Math.min(1.9,R.half/2):0,mean=lerp2(260,10,a.traffic)*(road?1:2.5);
+      if(a.traffic*V>0&&(road||track)){const r=rr(10),two=R.half*2>=5.5,lanes=two?[1,-1]:[r()<.5?1:-1],off=two?Math.min(1.9,R.half/2):0,mean=lerp2(260,0,a.traffic*V)*(road?1:2.5);
         for(const lane of lanes){let s=r()*40,k=0;while(true){while(k<N-1&&R.s[k]<s)k++;if(k>=N-1)break;
           let L=5;if(inside[k]&&!R.jn[k]){const asset=pickW(r,r()<(road?.22:.1)?T.big:T.cars);L=build(th,asset,0,lv,wear).box.len;const[x,y]=pos(k,off,lane);put(asset,(r()*4)|0,x,y,dir(k,lane),1)}
           s+=L+5+mean*-Math.log(1-r()*.98)}}}
       // wrecks: burnt or rusting, on the verge or left in the road
-      if(a.wrecks>0&&!foot&&T.wreck){const r=rr(11);along(lerp2(1000,45,a.wrecks),.5,r,k=>{const side=r()<.5?1:-1,offroad=r()<.6,[x,y]=pos(k,offroad?R.half+2+r()*3:R.half-1.2,side);put('wreck',(r()*4)|0,x,y,dir(k,side)+(r()-.5)*(offroad?2.4:.7),offroad?0:2)})}
+      if(a.wrecks*V>0&&!foot&&T.wreck){const r=rr(11);along(lerp2(1000,45,a.wrecks*V),.5,r,k=>{const side=r()<.5?1:-1,offroad=r()<.6,[x,y]=pos(k,offroad?R.half+2+r()*3:R.half-1.2,side);put('wreck',(r()*4)|0,x,y,dir(k,side)+(r()-.5)*(offroad?2.4:.7),offroad?0:2)})}
     }
     stats.set(a,{theme:th,count,parts,full:count>=most,why});
   });
@@ -445,7 +446,7 @@ function parkLot(a,P,put,out,name,T,pickW,zi){
   while(v+BAY*2+AISLE<=v1+.01){rows.push([v,1],[v+BAY+AISLE,-1]);v+=BAY*2+AISLE+1}
   if(v+BAY+AISLE<=v1+.01)rows.push([v,1]);
   const lane=u1-u0>30?6.5:0,ub=u0+lane,nb=Math.floor((u1-ub)/2.5);if(nb<1||!rows.length)return;
-  const fill=a.parked??.6,cars=T.cars||{hatch:1},lamp=T.park||T.lamp;
+  const fill=(a.parked??.6)*(a.vehicles??1),cars=T.cars||{hatch:1},lamp=T.park||T.lamp;
   for(const[rv,face]of rows){const vm=rv+BAY/2;
     for(let i=0;i<=nb;i++)line(ub+i*2.5,vm,.1,BAY-.2);line(ub+nb*1.25,face>0?rv+BAY:rv,nb*2.5,.1);
     for(let i=0;i<nb;i++){if(r()>fill)continue;const u=ub+(i+.5)*2.5,[x,y]=W(u,vm+(r()-.5)*.25),yaw=(a.yaw||0)+(face>0?-Math.PI/2:Math.PI/2)+(r()<.5?Math.PI:0)+(r()-.5)*.05;
@@ -506,11 +507,11 @@ function controls(o,apply){
   const head=t=>el2('h3',{textContent:t}),clutter=(T.clutter||[]).map(c=>NAMES[c]||c);
   if(o.lot)return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
     choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),range('Wear and dirt',0,1,.05,'wear'),
-    range('Bays with a car in',0,1,.05,'parked'),range('Lamps',0,1,.05,'lamps'),range('Layout seed',1,99,1,'seed')];
+    range('All vehicles: 0 none, 1 as set below',0,1,.05,'vehicles'),range('Bays with a car in',0,1,.05,'parked'),range('Lamps',0,1,.05,'lamps'),range('Layout seed',1,99,1,'seed')];
   return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
     choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),
     range('Wear and dirt',0,1,.05,'wear'),
-    head('Traffic'),range('Parked cars',0,1,.05,'parked'),range('Moving traffic',0,1,.05,'traffic'),range('Wrecks',0,1,.05,'wrecks'),
+    head('Vehicles'),range('All vehicles: 0 none, 1 as set below',0,1,.05,'vehicles'),range('Parked cars: 0 none, 1 packed',0,1,.05,'parked'),range('Traffic: 0 none, 1 very busy',0,1,.05,'traffic'),range('Wrecks',0,1,.05,'wrecks'),
     head('Street furniture'),range('Street lamps',0,1,.05,'lamps'),...(T.bench?[range('Benches',0,1,.05,'benches')]:[]),range('Bins',0,1,.05,'bins'),...(T.stop?[range('Bus stops',0,1,.05,'stops')]:[]),
     range(T.hydrant?'Signs, bollards and hydrants':T.post==='mailbox'?'Signs and mailboxes':'Signs and bollards',0,1,.05,'signs'),
     head('Life and clutter'),...(T.pole?[range('Utility poles and wires',0,1,.05,'poles')]:[]),...(clutter.length?[range('Clutter: '+clutter.join(', '),0,1,.05,'clutter')]:[]),...(T.stall?[range('Market stalls',0,1,.05,'stalls')]:[]),
