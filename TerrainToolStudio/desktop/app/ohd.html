@@ -5802,6 +5802,11 @@ function placeSiteArea(pts){
   $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${copies?`, repeated ${copies} more time${copies>1?'s':''} to fill it`:''}${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
   return id;
 }
+// turn a placed site (buildings, roads and fences) about its middle by rad radians
+function rotateSite(id,rad){const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
+  const cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,c=Math.cos(rad),s=Math.sin(rad),T=q=>{const dx=q[0]*m-cx,dy=q[1]*m-cy;return[+clamp((cx+dx*c-dy*s)/m,.002,.998).toFixed(6),+clamp((cy+dx*s+dy*c)/m,.002,.998).toFixed(6)]};
+  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad}
+    for(const p of features.paths)if(p.site===id)p.pts=p.pts.map(T);for(const w of features.walls)if(w.site===id)w.pts=w.pts.map(T)})}
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
 function siteFields(range,choose,button,head,tick){
   const o=opt.site;
@@ -7267,7 +7272,8 @@ function showFields(){
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
-      rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
+      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°');r.querySelector('input').onchange=e=>{const d=+e.target.value;e.target.value=0;if(d)rotateSite(o.site,d/57.2958)};return[head('This is part of a site'),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
+      rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...siteTurn,...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
     if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));
     if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));

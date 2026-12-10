@@ -360,6 +360,20 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  // a placed site can be turned afterwards
+  async 'turn a placed site'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 0; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id), first = { u: bs[0].u, v: bs[0].v, rot: bs[0].rot }, w0 = features.walls.filter(w => w.site === id).map(w => w.pts[0].slice());
+      rotateSite(id, Math.PI); await new Promise(r => setTimeout(r, 1200));
+      const b0 = features.buildings.filter(b => b.site === id)[0], w1 = features.walls.filter(w => w.site === id).map(w => w.pts[0]);
+      sel = { type: 'buildings', o: b0, i: features.buildings.indexOf(b0) }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 200));
+      return { rot: +(b0.rot - first.rot).toFixed(3), moved: Math.hypot(b0.u - first.u, b0.v - first.v) > 1e-4 || bs.length === 1, wallsMoved: w0.length ? Math.hypot(w1[0][0] - w0[0][0], w1[0][1] - w0[0][1]) > 1e-5 : true, panel: /Turn the whole site/.test(document.body.textContent) } });
+    ok('turning a site turns its buildings and fences', Math.abs(r.rot - 3.142) < .01 && r.wallsMoved, r);
+    ok('a selected site building shows Turn the whole site', r.panel, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
   async 'maker wing doorways'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
