@@ -32,10 +32,10 @@ rep("      const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some
     "    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}if(block.district!==3)continue}\n")
 
 # ground: grass courtyards with driveways
-rep("    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'?grass:paved;\n      eachInside(inner.Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}})}}",
+rep("    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'||b.district===3?grass:paved;\n      eachInside(inner.Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}})}}",
     "    const cover=(Q,surface)=>eachInside(Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}});\n"
     "    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;\n"
-    "      cover(inner.Q,b.kind==='park'?grass:paved);\n"
+    "      cover(inner.Q,b.kind==='park'||b.district===3?grass:paved);\n"
     "      const plan=CITIES[c.preset].micro&&b.kind!=='park'&&microPlan(c,b);if(!plan)continue;\n"
     "      if(!plan.square)cover(plan.Q,grass);\n"
     "      for(const q of plan.paved)cover(q,paved);\n"

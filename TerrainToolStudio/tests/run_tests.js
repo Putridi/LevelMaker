@@ -2075,6 +2075,36 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: suburb plot sliders'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.15, .15], [.85, .15], [.85, .85], [.15, .85]], { ...defaultCity(), ...cityType('soviet'), seed: 7, core: .3, parks: 0, squares: 0, landmark: false, suburb: .4 });
+      await new Promise(r => setTimeout(r, 1500));
+      const go = async patch => { Object.assign(o, patch); relayoutCity(o); await new Promise(r => setTimeout(r, 700)); const bs = features.buildings.filter(x => x.city === o.id); return { n: bs.length, fence: bs.filter(x => x.yard === 'fence').length, wall: bs.filter(x => x.yard === 'wall').length, none: bs.filter(x => x.yard === 'none').length, out: bs.filter(x => ['shed', 'banya', 'garage'].includes(x.type)).length, lanes: features.paths.filter(q => q.city === o.id && q.width === 5).length, mg: bs.filter(x => x.yard === 'fence').reduce((n, x) => n + x.margin, 0), fh: (bs.find(x => x.yard !== 'none') || {}).yardH }; };
+      const out = {};
+      out.base = await go({ subOut: 0, subLane: true });
+      out.outs = await go({ subOut: 1, subOutMax: 3 });
+      out.walls = await go({ subOut: 0, subFence: 'wall', subFenceH: 2 });
+      out.nofence = await go({ subFence: 'none' });
+      out.small = await go({ subFence: 'fence', subFenceH: 1.4, subYard: .5 });
+      out.wide = await go({ subYard: 1, subPlot: 50 });
+      out.nolane = await go({ subPlot: 30, subLane: false });
+      out.empty = await go({ subLane: true, subEmpty: .5 });
+      return out;
+    });
+    ok('suburb plots: fenced plots by default', r.base.fence > 20 && r.base.lanes > 0, r.base);
+    ok('suburb plots: outbuildings slider adds sheds and garages', r.outs.out > r.base.out + 10, r);
+    ok('suburb plots: boundary kind and height', r.walls.wall > 20 && r.walls.fence === 0 && r.walls.fh === 2, r.walls);
+    ok('suburb plots: no boundary at all', r.nofence.fence === 0 && r.nofence.wall === 0, r.nofence);
+    ok('suburb plots: yard size shrinks the fenced yards', r.small.mg < r.base.mg * .9, [r.small.mg, r.base.mg]);
+    ok('suburb plots: wider plots mean fewer houses', r.wide.n < r.base.n, [r.wide.n, r.base.n]);
+    ok('suburb plots: the lane can be turned off', r.nolane.lanes === 0 && r.base.lanes > 0, r.nolane);
+    ok('suburb plots: more empty plots, fewer houses', r.empty.n < r.nolane.n, [r.empty.n, r.nolane.n]);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of any city type'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {
