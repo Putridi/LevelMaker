@@ -872,6 +872,11 @@ private:
 			const FString Name = M->GetName();
 			UMaterialInterface** Have = Canon.Find(Name);
 			UMaterialInterface* Existing = Have ? *Have : nullptr;
+			if (!Existing)
+			{
+				// made earlier in this editor session (a previous batch) but not saved yet: it is in memory, not on disk
+				Existing = FindObject<UMaterialInterface>(nullptr, *(MatDir + TEXT("/") + Name + TEXT(".") + Name));
+			}
 			if (!Existing && FPackageName::DoesPackageExist(MatDir + TEXT("/") + Name))
 			{
 				Existing = LoadObject<UMaterialInterface>(nullptr, *(MatDir + TEXT("/") + Name + TEXT(".") + Name));
@@ -933,7 +938,10 @@ private:
 		FAssetToolsModule& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools");
 		UMaterial* Master = nullptr;
 		const FString MasterPath = MatDir + TEXT("/M_TT_Master");
-		if (FPackageName::DoesPackageExist(MasterPath))
+		// the master may have been made by an earlier batch in this session and not saved yet, so look in memory before the disk
+		// (looking only at the disk made every batch create the master again and overwrite the last one)
+		Master = FindObject<UMaterial>(nullptr, *(MasterPath + TEXT(".M_TT_Master")));
+		if (!Master && FPackageName::DoesPackageExist(MasterPath))
 		{
 			Master = LoadObject<UMaterial>(nullptr, *(MasterPath + TEXT(".M_TT_Master")));
 		}
@@ -1001,7 +1009,8 @@ private:
 				{
 					const FString InstName = TEXT("MI_TT_") + Hex;
 					const FString InstPath = MatDir + TEXT("/") + InstName;
-					if (FPackageName::DoesPackageExist(InstPath))
+					Inst = FindObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
+					if (!Inst && FPackageName::DoesPackageExist(InstPath))
 					{
 						Inst = LoadObject<UMaterialInstanceConstant>(nullptr, *(InstPath + TEXT(".") + InstName));
 					}

@@ -17,9 +17,9 @@ def rep(old, new, count=1):
 
 
 rep("function swapSlots(parts,ways){\n  const one=ways[0]",
-    "// the ten colours every part of a level is rounded to (off-white plaster, sand, light and dark grey, brick, timber,\n"
-    "// terracotta, ochre, blue-grey, green); set LEVEL_PAL to null to leave colours alone\n"
-    "const LEVEL_COLOURS=['#e8e2d2','#cdbd9c','#a8a49c','#4a4a4a','#a8523a','#6b4a35','#c4743a','#d6b84a','#6f93b5','#4f7a4a'];\n"
+    "// the eleven colours every part of a level is rounded to (off-white plaster, sand, light and dark grey, brick, timber,\n"
+    "// terracotta, ochre, blue-grey, green, dark green for trees); set LEVEL_PAL to null to leave colours alone\n"
+    "const LEVEL_COLOURS=['#e8e2d2','#cdbd9c','#a8a49c','#4a4a4a','#a8523a','#6b4a35','#c4743a','#d6b84a','#6f93b5','#4f7a4a','#2e5b22'];\n"
     "let LEVEL_PAL=LEVEL_COLOURS;const snapMemo=new Map();\n"
     "function snapColour(c){if(!LEVEL_PAL||typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))return c;let r=snapMemo.get(c);if(r)return r;\n"
     "  const n=parseInt(c.slice(1),16),R=n>>16,G=n>>8&255,B=n&255;let best=1e9;\n"
