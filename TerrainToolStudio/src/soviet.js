@@ -85,12 +85,13 @@ function sovKit(b,t,colour,put){
 function microPlan(c,block){
   const inner=blockInner(block,c.pave);if(!inner)return null;
   // this block's own settings (the city panel's Fine-tune a block) win over the city's
-  const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0;
+  const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0,
+    lotsK=tw.lots??c.lots??.6,lotSz=c.lotSize??1,gardenK=tw.gardens??c.gardens??.5,gardenSz=c.gardenSize??1,pathK=tw.paths??c.pathDensity??1;
   const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>Math.hypot(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
   const byLength=[...Q.keys()].sort((x,y)=>len(y)-len(x)),main=sides[byLength[0]],a=main.d,b=main.n;
   const[ul,uh]=reachAlong(Q,a),[vl,vh]=reachAlong(Q,b),W=uh-ul,D=vh-vl,cu=(ul+uh)/2,cv=(vl+vh)/2,O=[a[0]*cu+b[0]*cv,a[1]*cu+b[1]*cv],hx=W/2,hy=D/2;
   const world=(u,v)=>[O[0]+a[0]*u+b[0]*v,O[1]+a[1]*u+b[1]*v],dir=(u,v)=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v],local=p=>[(p[0]-O[0])*a[0]+(p[1]-O[1])*a[1],(p[0]-O[0])*b[0]+(p[1]-O[1])*b[1]];
-  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
+  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],lots=[],parks=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
   const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*hgt))*step).toFixed(1);
   // a building at a world position whose front looks along f; refused if it leaves the block or crowds another
   const stand=(type,p,f,w,d,h,gap=7,margin=3)=>{
@@ -105,6 +106,7 @@ function microPlan(c,block){
   const walk=(p,bend,q,width=3.4)=>{let was=p;for(let i=1;i<=9;i++){const t=i/9,at=[0,1].map(k=>(1-t)*(1-t)*p[k]+2*t*(1-t)*bend[k]+t*t*q[k]);
     const du=at[0]-was[0],dv=at[1]-was[1],L=Math.hypot(du,dv)||1,nx=-dv/L*width/2,ny=du/L*width/2,ex=du/L*.8,ey=dv/L*.8;
     paved.push([world(was[0]-ex+nx,was[1]-ey+ny),world(at[0]+ex+nx,at[1]+ey+ny),world(at[0]+ex-nx,at[1]+ey-ny),world(was[0]-ex-nx,was[1]-ey-ny)]);paths.push([world(...was),world(...at),width]);was=at}};
+  const lerpP=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],pathNear=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1};
   const doorstep=k=>{const f=.2+r()*.6;return local([lerp(Q[k][0],Q[(k+1)%n][0],f),lerp(Q[k][1],Q[(k+1)%n][1],f)])};
   const middle=()=>[(r()-.5)*W*.35,(r()-.5)*D*.35];
   // buildings along one real side of the block, so they follow the street however it runs
@@ -173,17 +175,50 @@ function microPlan(c,block){
       // a works yard
       front('factory',byLength[0],6,undefined,false,32)||somewhere('factory');for(let k=0;k<2+area/6000;k++)somewhere(k&1?'warehouse':'factory',30,10);somewhere('boiler');somewhere('garages')
     }
+    // car parks off the streets and landscaped gardens between the blocks (their sizes and numbers are the city's sliders)
+    if(style!==5){
+      const wantLots=Math.round(lotsK*area/9000+(lotsK>0?r()*.7:0));
+      for(let k=0,got=0;k<40&&got<wantLots;k++){const ks=byLength[r()*n|0],s=sides[ks],Ls=len(ks),w=Math.max(20,Math.round(34*lotSz*(.8+r()*.4))),d=Math.max(17,Math.round(18*lotSz*(.8+r()*.4)));if(Ls<w+16)continue;
+        const x=8+w/2+r()*(Ls-16-w),set=2.5+d/2,p=[Q[ks][0]+s.d[0]*x+s.n[0]*set,Q[ks][1]+s.d[1]*x+s.n[1]*set];if(stand('_lot',p,s.n,w,d,.12,5,1.5))got++}
+      const wantParks=Math.round(gardenK*area/14000+(gardenK>0?r()*.6:0));
+      for(let k=0,got=0;k<40&&got<wantParks;k++){const w=(26+r()*24)*gardenSz,d=(20+r()*18)*gardenSz,t=r()<.5?wild()*2:1.5708+wild()*2;
+        if(stand('_park',world((r()-.5)*Math.max(0,W-w-10),(r()-.5)*Math.max(0,D-d-10)),dir(Math.sin(t),Math.cos(t)),w,d,.1,6,2))got++}
+    }
     if(style!==5){for(let k=0;k<1+area/9000;k++)somewhere('playground',25);if(r()<.35)somewhere('garages',25)}
     // the small things every estate has: kiosks, a transformer booth, a shop, sometimes a water tower or a boiler house
     if(r()<.6)somewhere('kiosk',20,4);if(r()<.45)somewhere('substation',20,4);if(r()<.35)somewhere('shop',25,6);
     if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
+  // gardens: lawn, a ring path with its own entrances, and dense planting
+  for(const o of items.filter(o=>o.type==='_park')){const R=corners(o,-3).map(local);parks.push(o);lawn.push(corners(o,0));
+    for(let k=0;k<4;k++)walk(R[k],lerpP(R[k],R[(k+1)%4]),R[(k+1)%4],2.6);
+    const step=4.4/Math.max(.4,green);for(let a2=-o.w/2+2;a2<o.w/2-1;a2+=step)for(let b2=-o.d/2+2;b2<o.d/2-1;b2+=step){const c0=Math.cos(o.rot),s0=Math.sin(o.rot),x=a2+(r()-.5)*2.2,y=b2+(r()-.5)*2.2,p=[o.p[0]+x*c0-y*s0,o.p[1]+x*s0+y*c0];
+      if(r()<.85&&!paths.some(q=>pathNear(p,q))&&Math.abs(x)<o.w/2-1&&Math.abs(y)<o.d/2-1)trees.push(p)}}
+  // footpaths: every entrance, car park and garden is linked to its neighbours and to the street
+  if(pathK>0){
+    const nodes=[],front=o=>[-Math.sin(o.rot),Math.cos(o.rot)];
+    for(const o of items){if(o.type==='_park'){const R=corners(o,-3);for(let k=0;k<4;k++)nodes.push({p:lerpP(R[k],R[(k+1)%4]),kind:'park'});continue}
+      const t=BUILD[o.type];if(o.type==='_lot'){const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+1.8),o.p[1]+f[1]*(o.d/2+1.8)],kind:'lot'});continue}
+      if(!t||!['slab','tower','stalin','school','play'].includes(t.sov))continue;const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+2.4),o.p[1]+f[1]*(o.d/2+2.4)],kind:'door'})}
+    for(let k=0;k<n;k++)for(const f of[.2,.5,.8]){const sd=sides[k],L=len(k);nodes.push({p:[Q[k][0]+sd.d[0]*L*f+sd.n[0]*1.6,Q[k][1]+sd.d[1]*L*f+sd.n[1]*1.6],kind:'street'})}
+    const clear=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=2;d<L-1;d+=3){const t=d/L,p=[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+      if(toQuad(p,Q)>.05||items.some(o=>{if(o.type==='_park')return false;const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+1.2&&Math.abs(y)<o.d/2+1.2}))return false}return true};
+    const pairs=[];for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){if(nodes[i].kind==='street'&&nodes[j].kind==='street')continue;
+      const L=Math.hypot(nodes[i].p[0]-nodes[j].p[0],nodes[i].p[1]-nodes[j].p[1]);if(L<90&&L>3)pairs.push([L,i,j])}
+    pairs.sort((x,y)=>x[0]-y[0]);const root=nodes.map((_,i)=>i),find=i=>root[i]===i?i:(root[i]=find(root[i])),link=new Map();
+    const draw=(i,j)=>{const a2=nodes[i].p,b2=nodes[j].p,L=Math.hypot(b2[0]-a2[0],b2[1]-a2[1]),mid=lerpP(a2,b2),nx=-(b2[1]-a2[1])/L,ny=(b2[0]-a2[0])/L,off=(r()-.5)*Math.min(3,L*.08);
+      walk(local(a2),local([mid[0]+nx*off,mid[1]+ny*off]),local(b2),2.8)};
+    for(const[L,i,j]of pairs){if(!clear(nodes[i].p,nodes[j].p)){continue}const x=find(i),y=find(j),used=link.get(i)||0;
+      if(x!==y){root[x]=y;if(r()<Math.min(1,pathK)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+      else if(pathK>1&&L<48&&used<3&&r()<Math.min(1,(pathK-1)*1.1)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+  }
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*green):Math.min(.6,.07*green))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*green):Math.min(.6,.07*green))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+(o.type==='_park'?0:3)&&Math.abs(y)<o.d/2+(o.type==='_park'?0:3)}))continue;
     trees.push(p)}
-  return{items,paved,lawn,trees,Q};
+  const lotList=items.filter(o=>o.type==='_lot').map(o=>({p:o.p,rot:o.rot,w:o.w,d:o.d,Q:corners(o,0)}));
+  return{items:items.filter(o=>o.type[0]!=='_'),paved:paved.concat(lotList.map(l=>l.Q)),lawn,trees,Q,lots:lotList};
 }
 // a Soviet town drawn as a village: matching blocks standing well back from the road, some square to it,
 // some end on and some at a slant, with playgrounds behind

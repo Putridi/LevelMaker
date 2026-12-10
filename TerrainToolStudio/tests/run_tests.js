@@ -1980,6 +1980,29 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: car parks, gardens and footpaths in Soviet blocks'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, lots = () => features.details.filter(d => d.cityLot === o.id).length, tries = () => { let n = 0; for (const bl of cityGrid(o).blocks) { const pl = bl.kind !== 'park' && microPlan(o, bl); if (pl) n += pl.trees.length } return n; };
+      const paths = () => { let n = 0; for (const bl of cityGrid(o).blocks) { const pl = bl.kind !== 'park' && microPlan(o, bl); if (pl) n += pl.paved.length } return n; };
+      out.lots = lots(); out.carparks = features.buildings.filter(x => x.cityLot === o.id).length;
+      o.lots = 0; relayoutCity(o); out.none = lots();
+      o.lots = 1.5; relayoutCity(o); out.many = lots();
+      o.pathDensity = 0; o.gardens = 0; const p0 = paths(); o.pathDensity = 1.2; o.gardens = 1.5; const p1 = paths(); out.p0 = p0; out.p1 = p1;
+      const t0 = performance.now(); for (const bl of cityGrid(o).blocks) bl.kind !== 'park' && microPlan(o, bl); out.ms = Math.round(performance.now() - t0);
+      return out;
+    });
+    ok('car parks are made by the city and counted', r.lots > 0 && r.carparks === r.lots, r);
+    ok('car park slider 0 removes them all and more makes more', r.none === 0 && r.many > r.lots, r);
+    ok('footpaths and gardens add paved and lawn ground', r.p1 > r.p0 + 5, r);
+    ok('a whole city plans in a sensible time', r.ms < 4000, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {

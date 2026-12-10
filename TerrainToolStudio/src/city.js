@@ -43,7 +43,11 @@ function blockInner(b,extra){
   if(!convex(out)||out.some((p,k)=>{const q=out[(k+1)%4];return(q[0]-p[0])*S[k].d[0]+(q[1]-p[1])*S[k].d[1]<7}))return null;
   return{Q:out,sides:S};
 }
+// a car park the city's Soviet layout asked for: a real car park (bays, cars, lamps) that goes when the city is laid again
+function makeLot(c,block,L){if(typeof DET==='undefined'||!DET.addLot)return;const m=mapM(),a=DET.addLot(L.Q.map(q=>[q[0]/m,q[1]/m]),{parked:c.lotFill??.7,seed:block.seed%97+1});
+  if(a){a.cityLot=c.id;const b=features.buildings[features.buildings.length-1];if(b&&b.lot===a.id)b.cityLot=c.id}}
 function dropCity(c){
+  if(features.details){const gone=new Set(features.details.filter(d=>d.cityLot===c.id).map(d=>d.id));if(gone.size){features.details=features.details.filter(d=>!gone.has(d.id));features.buildings=features.buildings.filter(b=>!gone.has(b.lot))}}
   for(const p of features.paths.filter(p=>p.city===c.id))removeRows(p.id);
   features.paths=features.paths.filter(p=>p.city!==c.id);features.buildings=features.buildings.filter(b=>b.city!==c.id);
 }
@@ -168,9 +172,9 @@ function blockPanel(o,kit){
   if(!key)return[head('Fine-tune a block'),para('Click a block of this city (the area between streets) to give it its own rotation, row spacing, height and greenery.')];
   const T=()=>(o.tweaks||(o.tweaks={}))[key]||(o.tweaks[key]={}),G=k=>o.tweaks&&o.tweaks[key]&&o.tweaks[key][k];
   const prox={get layout(){return G('layout')||''},set layout(v){T().layout=v},get turn(){return G('turn')||0},set turn(v){T().turn=v},get mix(){return G('mix')??o.turnMix??0},set mix(v){T().mix=v},
-    get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
+    get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get lots(){return G('lots')??o.lots??.6},set lots(v){T().lots=v},get gardens(){return G('gardens')??o.gardens??.5},set gardens(v){T().gardens=v},get paths(){return G('paths')??o.pathDensity??1},set paths(v){T().paths=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
   return[head('Fine-tune this block'),para('Only the highlighted block changes. The rest follow the city settings above.'),choose('Block layout',[['','Same as the city'],...SOV_LAYOUTS],prox.layout,v=>prox.layout=v),
-    range('Turn the rows',-90,90,5,prox,'turn','°'),range('Mix of directions',0,1,.05,prox,'mix'),range('Row spacing (0 = automatic)',0,90,2,prox,'rowGap',' m'),range('Building height',.4,2.5,.05,prox,'heights','×'),range('Greenery',.2,2,.05,prox,'greenery','×'),
+    range('Turn the rows',-90,90,5,prox,'turn','°'),range('Mix of directions',0,1,.05,prox,'mix'),range('Row spacing (0 = automatic)',0,90,2,prox,'rowGap',' m'),range('Building height',.4,2.5,.05,prox,'heights','×'),range('Greenery',.2,2,.05,prox,'greenery','×'),range('Car parks',0,2,.05,prox,'lots'),range('Gardens',0,2,.05,prox,'gardens'),range('Footpaths',0,1.6,.05,prox,'paths'),
     el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))]}
 // the street-details area that belongs to a city (made on demand), or the defaults a new city will get
 function parkingOf(c){const area=()=>c.id&&features.details.find(d=>d.owner===c.id);
@@ -180,7 +184,7 @@ function cityPanel(kit,live,rows){
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
     head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
-    ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,c.turnMix??=0,[head('Soviet microdistrict'),choose('Block layout',SOV_LAYOUTS,c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Mix of directions',0,1,.05,c,'turnMix'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
+    ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,c.turnMix??=0,c.lots??=.6,c.lotSize??=1,c.lotFill??=.7,c.gardens??=.5,c.gardenSize??=1,c.pathDensity??=1,[head('Soviet microdistrict'),choose('Block layout',SOV_LAYOUTS,c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Mix of directions',0,1,.05,c,'turnMix'),range('Layout seed',0,99,1,c,'seed'),head('Car parks, gardens and paths'),range('Car parks',0,2,.05,c,'lots'),range('Car park size',.5,2.5,.05,c,'lotSize','×'),range('Cars in car parks',0,1,.05,c,'lotFill'),range('Gardens',0,2,.05,c,'gardens'),range('Garden size',.5,2.5,.05,c,'gardenSize','×'),range('Footpaths between buildings',0,1.6,.05,c,'pathDensity'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
     // cars parked along the kerbs are the city's street details (its "parked" setting), so this slider drives those
     ...((c.streetTrees??=1),[head('Street life'),range('Roadside parking',0,1,.05,parkingOf(c),'parked'),range('Street tree density',0,2.5,.1,c,'streetTrees','×')]),
     head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
