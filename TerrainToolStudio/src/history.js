@@ -11,11 +11,15 @@ const HIST=(()=>{
   addEventListener('keydown',e=>{const k=e.key;if(/^(Shift|Control|Alt|Meta)$/.test(k))return;
     const n={Delete:'Delete',Backspace:'Delete',Enter:'Finish'}[k]||(e.ctrlKey||e.metaKey?'Ctrl+'+k.toUpperCase():/^[a-z]$/i.test(k)?'Key '+k.toUpperCase():'');
     if(n&&!/^Ctrl\+[ZY]$/.test(n))last={t:Date.now(),name:n}},true);
-  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n}}},true);
+  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n,slider:e.target.type==='range'}}},true);
   function name(){const t=Date.now();return(t-last.t<1500&&last.name)||clean(toolName())||'Edit'}
   const stamp=()=>{const d=new Date();return d.toTimeString().slice(0,8)};
   // a label kept with each undo step: what was done and when
-  const label=()=>({label:name(),time:stamp()});
+  const WHAT={cities:'City',buildings:'Building',fields:'Farmland',forests:'Wood',bases:'Base',paths:'Road',rows:'Village part',walls:'Wall'};
+  // a slider moved just now: the step is named after the thing being tuned (the city block, the village part...) and the slider
+  const sliding=()=>Date.now()-last.t<1500&&!!last.slider;
+  function tuned(){try{if(!sel)return'';if(sel.block)return'Block '+sel.block;const w=WHAT[sel.type];return sel.o&&sel.o.site?'Site':w||''}catch(e){return''}}
+  const label=()=>{const n=name(),t=sliding()?tuned():'';return{label:t?t+': '+n:n,time:stamp(),slide:sliding()?(t||'?')+'|'+n:''}};
   function open(anchor,src){
     let m=document.getElementById('histMenu');if(m){m.parentNode.removeChild(m);return}
     m=document.createElement('div');m.id='histMenu';
@@ -33,5 +37,5 @@ const HIST=(()=>{
     m.style.left=Math.max(4,Math.min(r.left,innerWidth-m.offsetWidth-6))+'px';m.style.top=(r.bottom+m.offsetHeight+4>innerHeight?Math.max(4,r.top-m.offsetHeight-4):r.bottom+4)+'px';
     const close=()=>{m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',out,true)};
     const out=e=>{if(!m.contains(e.target)&&e.target!==anchor)close()};setTimeout(()=>addEventListener('pointerdown',out,true),0)}
-  return{name,label,open,setTool:f=>toolName=f};
+  return{name,label,sliding,open,setTool:f=>toolName=f};
 })();

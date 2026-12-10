@@ -17,7 +17,10 @@ def rep(old, new, count=1):
 rep('let undoStack=[],redoStack=[];\n', open('src/history.js', encoding='utf-8').read().replace('\r\n', '\n') +
     "HIST.setTool(()=>{const b=document.querySelector(`[data-t=\"${tool}\"]`);return b?(b.title&&b.title.length<40?b.title:b.textContent):tool});\n"
     'let undoStack=[],redoStack=[];\n')
-rep('function pushUndo(){undoStack.push(snapshot());', 'function pushUndo(){undoStack.push(Object.assign(snapshot(),HIST.label()));')
+rep('function pushUndo(){undoStack.push(snapshot());', 'function pushUndo(){const L=HIST.label(),top=undoStack[undoStack.length-1],now=Date.now(),g=L.slide?L.slide+"|"+(sel&&sel.block||"")+"|"+(sel&&sel.o&&sel.o.id||""):"";\n'
+    '  // the same slider on the same thing, moved again within a few seconds, stays one undo step (back to before the first move)\n'
+    '  if(g&&top&&top.grp===g&&now-top.at<10000&&!redoStack.length){top.at=now;return}\n'
+    '  undoStack.push(Object.assign(snapshot(),L,{grp:g,at:now}));')
 rep('function pushPlants(){strokeSeed++;undoStack.push({plants:foliage.plants.slice()});', 'function pushPlants(){strokeSeed++;undoStack.push({plants:foliage.plants.slice(),...HIST.label()});')
 rep('  if(s.plants){to.push({plants:foliage.plants.slice()});', '  if(s.plants){to.push({plants:foliage.plants.slice(),label:s.label,time:s.time});')
 rep('to.push(back);', 'back.label=s.label;back.time=s.time;to.push(back);')

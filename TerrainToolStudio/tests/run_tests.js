@@ -2183,6 +2183,25 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'undo: slider changes group into one named step'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(async () => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2 }); await new Promise(r => setTimeout(r, 1000));
+      sel = { type: 'cities', o }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 400)); window.__n0 = undoStack.length; });
+    const type = async (label, text) => { const h = await p.evaluateHandle((label) => [...document.querySelectorAll('#ffields input[type=range]')].find(x => x.previousElementSibling.textContent.startsWith(label)).nextElementSibling, label); await h.asElement().click(); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+    await type('Street width', '9'); await type('Street width', '10'); await type('Street width', '11');
+    const r = await p.evaluate(() => { const top = undoStack[undoStack.length - 1], out = { added: undoStack.length - window.__n0, label: top && top.label, street: features.cities[0].street };
+      undo(); out.after = features.cities[0].street; return out; });
+    ok('three moves of one slider are one undo step', r.added === 1, r);
+    ok('the step is named after the thing and the slider', /^City: Street width/.test(r.label), r);
+    ok('one undo goes back to before the first move', r.street === 11 && r.after === 8, r);
+    await p.evaluate(async () => { sel = { type: 'cities', o: features.cities[0] }; showFields(); await new Promise(r => setTimeout(r, 400)); });
+    await type('Block width', '120'); await type('Street width', '12');
+    const r2 = await p.evaluate(() => undoStack.slice(-2).map(s => s.label));
+    ok('different sliders stay separate steps', r2.length === 2 && r2[0] !== r2[1], r2);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {
