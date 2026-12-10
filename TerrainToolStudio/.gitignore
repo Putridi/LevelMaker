@@ -8,3 +8,4 @@
 /desktop/node_modules/
 /desktop/dist/
 __pycache__/
+/tests/mock_unreal/_saved/
