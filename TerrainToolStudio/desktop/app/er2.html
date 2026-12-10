@@ -2967,7 +2967,7 @@ function overlaps(a,b){
 }
 // splits the drawn area into fields; the first, longest cuts become the dirt roads
 function geometry(f){
-  const stamp=[mapM(),f.pts.join(';'),f.size,f.stretch,f.vary,f.wobble,f.roads,f.orchard,JSON.stringify(f.mix),f.seed,f.heading].join('|');
+  const stamp=[mapM(),f.pts.join(';'),f.size,f.stretch,f.vary,f.wobble,f.roads,f.orchard,JSON.stringify(f.mix),f.seed,f.heading,JSON.stringify(f.crops||[])].join('|');
   const hit=fieldCache.get(f.id);if(hit&&hit.stamp===stamp)return hit.g;
   const P=fieldOutline(f),r=rng(f.seed*7919+97),co=Math.cos(f.heading||0),si=Math.sin(f.heading||0);
   const turn=p=>[p[0]*co+p[1]*si,-p[0]*si+p[1]*co],back=p=>[p[0]*co-p[1]*si,p[0]*si+p[1]*co];
@@ -2991,6 +2991,7 @@ function geometry(f){
     const poly=[];for(let i=0;i<Q.length;i++){const b=bend(Q[i],Q[(i+1)%Q.length]);b.pop();poly.push(...b)}
     g.cells.push({poly,crop:crop(),shade:r()});
   }
+  for(const c of f.crops||[]){const q=[c.x*mapM(),c.y*mapM()],cell=g.cells.find(k=>inPoly(q,k.poly));if(cell)cell.crop=c.crop}
   fieldCache.set(f.id,{stamp,g});return g;
 }
 // every grid point inside a polygon given in metres
@@ -5769,6 +5770,9 @@ function placeSiteArea(pts){
 }
 // turn a placed site (buildings, roads and fences) about its middle by rad radians
 function zoneDraw(c,px,at){
+  if(sel&&sel.type==='forests'&&sel.o.tunes&&sel.o.tunes.length){const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
+    c.save();c.setLineDash([8*px,5*px]);c.lineWidth=2*px;c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5512';for(const z of sel.o.tunes){const q=at([z.x*m,z.y*m]);c.beginPath();c.arc(q[0],q[1],z.r*per,0,7);c.fill();c.stroke()}c.restore()}
+  if(sel&&sel.type==='fields'&&sel.at&&sel.side===undefined){const cell=geometry(sel.o).cells.find(k=>inPoly(sel.at,k.poly));if(cell){c.save();c.setLineDash([]);c.lineWidth=2.5*px;c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5530';c.beginPath();cell.poly.forEach((q,i)=>{const a=at(q);i?c.lineTo(a[0],a[1]):c.moveTo(a[0],a[1])});c.closePath();c.fill();c.stroke();c.restore()}}
   if(!(sel&&sel.type==='rows'&&sel.plot))return;
   const row=features.rows.find(r=>r.plots.includes(sel.plot)),road=row&&features.paths.find(p=>p.id===row.road),zs=road&&road.houses&&road.houses.zones;if(!zs||!zs.length)return;
   const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
@@ -6513,13 +6517,14 @@ function layBase(b){
         if(taken.some(o=>Math.abs(o[0]-x)<(o[2]+w)/2+gap&&Math.abs(o[1]-y)<(o[3]+d)/2+gap))continue;best=[x,y];score=s}
       if(best)place(type,...best,turn);return!!best};
     let missed=0;const some=(n,fn)=>{for(let k=0;k<n;k++)if(!fn(k))missed++};
-    some(b.hq,()=>fit('hq',[0,-hy]));
-    some(b.helipads,()=>fit('helipad',[hx,-hy],0,4));
-    some(b.bays,()=>fit('vehiclebay',[hx,hy],Math.PI/2,1.2));
-    some(b.mess,()=>fit('messtent',[-hx,-hy*.2]));
-    some(b.tents,()=>fit('tent',[-hx,-hy],0,2));
-    some(b.fuel,()=>fit('fuel',[-hx,hy],0,3));
-    some(b.stores,()=>fit('container',[hx,r()*hy-hy/2],r()<.3?Math.PI/2:0,1));
+    const where=(k,d)=>{const w=(b.where||{})[k],C={bl:[-hx,-hy],br:[hx,-hy],fl:[-hx,hy],fr:[hx,hy],mid:[0,0],back:[0,-hy],front:[0,hy],left:[-hx,0],right:[hx,0]};return w&&C[w]?C[w]:d};
+    some(b.hq,()=>fit('hq',where('hq',[0,-hy])));
+    some(b.helipads,()=>fit('helipad',where('helipads',[hx,-hy]),0,4));
+    some(b.bays,()=>fit('vehiclebay',where('bays',[hx,hy]),Math.PI/2,1.2));
+    some(b.mess,()=>fit('messtent',where('mess',[-hx,-hy*.2])));
+    some(b.tents,()=>fit('tent',where('tents',[-hx,-hy]),0,2));
+    some(b.fuel,()=>fit('fuel',where('fuel',[-hx,hy]),0,3));
+    some(b.stores,()=>fit('container',where('stores',[hx,r()*hy-hy/2]),r()<.3?Math.PI/2:0,1));
     $('fnote').textContent=missed?`${missed} items did not fit. Make the base bigger or ask for fewer.`:'Base laid out.';
   }
   if(b.road)baseRoad(b);
@@ -6618,15 +6623,16 @@ function forestTrees(){
   const thinBig=Math.sqrt(Math.max(1,big/WOOD_LIMIT)),thinSmall=Math.sqrt(Math.max(1,small/UNDER_LIMIT));
   features.forests.forEach((f,k)=>{
     const w=shapes[k],r=rng(f.seed*991+23),mix=Object.entries(FORESTS[f.preset].mix),total=mix.reduce((n,e)=>n+e[1],0);
-    const sow=(density,thin,pick,vary,road)=>{if(density<=0)return;const gap=Math.sqrt(10000/density)*thin;
+    const tunes=f.tunes||[],tune=(x,y,k)=>{for(const z of tunes)if(Math.hypot(x-z.x*m,y-z.y*m)<z.r&&z[k]!==undefined)return z[k];return 1};
+    const sow=(density,thin,pick,vary,road,key)=>{if(density<=0)return;const gap=Math.sqrt(10000/density)*thin;
       for(let y=w.box[1]-f.edge*2;y<w.box[3]+f.edge*2;y+=gap)for(let x=w.box[0]-f.edge*2;x<w.box[2]+f.edge*2;x+=gap){
         const px=x+r()*gap*.9,py=y+r()*gap*.9,chance=r(),which=r(),size=r(),turn=r()*360|0,t=pick(which);
-        if(!t||px<1||py<1||px>m-1||py>m-1||chance>w.at(px,py))continue;
+        if(!t||px<1||py<1||px>m-1||py>m-1||chance>w.at(px,py)*Math.min(1,tune(px,py,key)))continue;
         const i=cellAt(px,py);if(occ[i]||built[i]||onRoad(i)||road&&verge.has(Math.floor(px/VK)*100003+Math.floor(py/VK))||heightAtM(px,py)*mh<water)continue;
-        out.push([+(px/m).toFixed(6),+(py/m).toFixed(6),t.id,+((f.size||1)*(1-vary+size*vary*2)).toFixed(2),turn])}};
-    sow(f.density,thinBig,v=>{let n=v*total;for(const[key,share]of mix)if((n-=share)<=0)return has(key);return has(mix[0][0])},.3,true);
-    sow(f.under,thinSmall,()=>has('bush'),.4,true);
-    sow(f.grass,thinSmall,()=>has('grass'),.35,false);
+        out.push([+(px/m).toFixed(6),+(py/m).toFixed(6),t.id,+((f.size||1)*(1-vary+size*vary*2)*(tunes.length?tune(px,py,'size'):1)).toFixed(2),turn])}};
+    sow(f.density,thinBig,v=>{let n=v*total;for(const[key,share]of mix)if((n-=share)<=0)return has(key);return has(mix[0][0])},.3,true,'density');
+    sow(f.under,thinSmall,()=>has('bush'),.4,true,'under');
+    sow(f.grass,thinSmall,()=>has('grass'),.35,false,'grass');
   });
   cityTrees(out);villageTrees(out);
   return out;
@@ -6853,7 +6859,20 @@ function planPanel(kit,live,rows){
       choose('Perimeter',[['none','None'],...names(WALLS).filter(w=>!LINE_ONLY.has(w[0]))],b.wall,v=>{b.wall=v;if(v!=='none')b.height=WALLS[v].height}),range('Perimeter height',.6,4,.1,b,'height',' m'),tick('Watchtowers',b,'towers'),
       ...(b.kind==='checkpoint'?[range('Bunkers',0,2,1,b,'bunkers')]:[tick('Gate at the back too',b,'rear'),head('Inside'),range('Command posts',0,3,1,b,'hq'),range('Tents',0,40,1,b,'tents'),range('Mess tents',0,6,1,b,'mess'),range('Vehicle bays',0,16,1,b,'bays'),range('Helipads',0,4,1,b,'helipads'),range('Containers',0,40,1,b,'stores'),range('Fuel points',0,4,1,b,'fuel'),range('Gate bunkers',0,3,1,b,'bunkers')]),
       head('Ground'),choose('Surface',['Gravel','Dirt','Sand','Mud','Asphalt'].map(n=>[n,n]),b.ground,v=>b.ground=v),range('Blend into the land',0,40,1,b,'blend',' m'),range('Raise or sink',-5,8,.5,b,'raise',' m'),
-      tick('Road to the gate',b,'road'),range('Look for a road within',50,2000,50,b,'roadReach',' m'),range('Layout seed',0,99,1,b,'seed')]};
+      ...WHERE_KINDS.map(([k,n])=>choose('Pack '+n+' towards',WHERE_LIST,(b.where&&b.where[k])||'',v=>{(b.where||(b.where={}))[k]=v||undefined})),tick('Road to the gate',b,'road'),range('Look for a road within',50,2000,50,b,'roadReach',' m'),range('Layout seed',0,99,1,b,'seed')]};
+  const WHERE_KINDS=[['hq','the HQ'],['helipads','helipads'],['bays','vehicle bays'],['mess','mess tents'],['tents','tents'],['fuel','fuel'],['stores','containers']];
+  const WHERE_LIST=[['','As planned'],['bl','Back left'],['back','Back middle'],['br','Back right'],['left','Left side'],['mid','The middle'],['right','Right side'],['fl','Front left'],['front','Front (gate)'],['fr','Front right']];
+  // tuned circle in a wood (made on the first change); the multipliers only thin things out, 0 clears a glade
+  const woodTune=f=>{if(!sel||!sel.at)return[head('Tune a part of the wood'),para('Click inside the wood to tune the trees in a circle round the click: thin them out, clear a glade or change their size.')];
+    const m=mapM(),[X,Y]=sel.at,find=()=>(f.tunes||[]).find(z=>Math.hypot(z.x*m-X,z.y*m-Y)<Math.max(15,z.r*.6)),mk=(k,v)=>{let z=find();if(!z){z={x:+(X/m).toFixed(5),y:+(Y/m).toFixed(5),r:50};(f.tunes||(f.tunes=[])).push(z)}z[k]=v};
+    const P={};for(const[k,d]of[['r',50],['density',1],['under',1],['grass',1],['size',1]])Object.defineProperty(P,k,{get:()=>{const z=find();return z&&z[k]!==undefined?z[k]:d},set:v=>mk(k,v)});
+    return[head('Tune this part of the wood'),para('Applies inside the circle drawn round your click. The wood outside keeps its own settings.'),range('Circle radius',10,300,5,P,'r',' m'),range('Trees (0 = a glade)',0,1,.05,P,'density','×'),range('Bushes',0,1,.05,P,'under','×'),range('Long grass',0,1,.05,P,'grass','×'),range('Tree size',.4,1.6,.05,P,'size','×'),
+      ...(find()?[el('div',{className:'row'},button('Same as the rest of the wood',()=>apply(()=>{f.tunes=(f.tunes||[]).filter(z=>z!==find())})))]:[])]};
+  // what the parcel under the click grows
+  const parcelTune=f=>{if(!sel||!sel.at)return[];
+    const m=mapM(),g=geometry(f),P=sel.at,cell=g.cells.find(k=>inPoly(P,k.poly));if(!cell)return[];
+    const same=c=>inPoly([c.x*m,c.y*m],cell.poly),cur=(f.crops||[]).find(same);
+    return[head('Tune this parcel'),para('The parcel outlined in yellow on the map. Click another parcel to tune that one.'),choose('This parcel grows',[['','As the field planned'],...Object.entries(CROP_NAMES),['orchard','Orchard']],cur?cur.crop:'',v=>{f.crops=(f.crops||[]).filter(c=>!same(c));if(v)f.crops.push({x:+(P[0]/m).toFixed(5),y:+(P[1]/m).toFixed(5),crop:v})})]};
   const forestFields=f=>{const placed=features.forests.includes(f),note=para(placed?woodNote(f):''),grow=(text,min,max,step,k,unit)=>placed?growSlider(f,note,text,min,max,step,k,unit):range(text,min,max,step,f,k,unit);
     return[choose('Type',names(FORESTS),f.preset,v=>{Object.assign(f,forestType(v))}),grow('Trees per hectare',0,800,5,'density'),grow('Bushes per hectare',0,1500,10,'under'),grow('Long grass per hectare',0,1500,10,'grass'),grow('Tree size',.5,2,.05,'size','×'),...(placed?[note]:[]),
     range('Ragged edge',0,40,1,f,'edge',' m'),range('Stand back from buildings',0,60,1,Object.assign(f,{gap:f.gap??12}),'gap',' m'),range('Clearings',0,25,1,f,'clearings'),range('Clearing size',4,60,1,f,'clearing',' m'),range('Tracks through it',0,6,1,f,'tracks'),choose('Track kind',[['track','Dirt track'],['path','Footpath'],['road','Road']],f.track,v=>f.track=v),tick('Paint forest floor',f,'floor'),range('Layout seed',0,99,1,f,'seed')]};
@@ -6861,7 +6880,7 @@ function planPanel(kit,live,rows){
   const showMarks=()=>{const i=el('input',{type:'checkbox',checked:opt.mark.show});i.onchange=()=>{opt.mark.show=i.checked;layerStamp='';touch();schedule()};return el('label',{},el('span',{textContent:'Show markers and boundary'}),i)};
   if(live){
     if(sel.type==='bases')rows.push(head('Selected base'),...baseFields(o),para('Changing a base lays it out again. Drag it to move it, Q / E turns it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
-    else if(sel.type==='forests')rows.push(head('Selected woodland'),...forestFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
+    else if(sel.type==='forests')rows.push(head('Selected woodland'),...forestFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))),...woodTune(o));
     else if(sel.type==='markers')rows.push(head('Selected marker'),choose('Kind',names(MARKS),o.kind,v=>{o.kind=v;o.radius=MARKS[v].radius;o.name=markName(v)}),nameBox(o),choose('Zone shape',[['circle','Circle'],['box','Box (Q / E turns it)']],o.zone||'circle',v=>{o.zone=v;if(v==='box'){o.zw=o.zw||Math.max(10,o.radius*1.6);o.zd=o.zd||Math.max(10,o.radius*1.2)}}),
       ...(o.zone==='box'?[range('Zone width',4,400,2,o,'zw',' m'),range('Zone depth',4,400,2,o,'zd',' m')]:[range('Zone radius',0,200,5,o,'radius',' m')]),
       ...(o.kind==='objective'?[range('Capture order (0 = any)',0,20,1,(o.order??=0,o),'order'),para(objectiveHint())]:[]),...(o.kind==='vehicle'?[para('Q / E turns the way the vehicle faces.')]:[]),...list('Distances',routeList(o)));
@@ -7052,10 +7071,10 @@ function hitTest(u,v){
   for(const o of features.bases){const[lx,ly]=toLocal(o,X,Y);if(Math.abs(lx)<o.w/2+2&&Math.abs(ly)<o.d/2+2)return{type:'bases',o}}
   if(opt.mark.show)for(const o of features.areas){const P=forestOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'areas',o}}
   for(const o of features.details){if(o.owner)continue;const P=o.pts.map(q=>[q[0]*m,q[1]*m]);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'details',o}}
-  for(const o of features.forests)if(inPoly([X,Y],forestOutline(o)))return{type:'forests',o};
+  for(const o of features.forests)if(inPoly([X,Y],forestOutline(o)))return{type:'forests',o,at:[X,Y]};
   for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:cityBlockAt(o,X,Y)};
   for(const o of features.fields){const P=fieldOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'fields',o,side:k}}
-  for(const o of features.fields)if(inPoly([X,Y],fieldOutline(o)))return{type:'fields',o};
+  for(const o of features.fields)if(inPoly([X,Y],fieldOutline(o)))return{type:'fields',o,at:[X,Y]};
   return null;
 }
 const NEEDS={fsite:3,fdetail:3,fgarage:3,fcity:3,ffield:3,fforest:3,fbound:3};
@@ -7248,7 +7267,7 @@ function showFields(){
     else if(sel.type==='fields'){rows.push(head('Selected farmland'));
       if(sel.side!==undefined){const k=sel.side;rows.push(choose('This side only',[['','Same as the other sides'],['none','No wall'],...names(WALLS)],(o.sides&&o.sides[k])||'',v=>{const a=o.sides||(o.sides=[]);while(a.length<o.pts.length)a.push('');a[k]=v}))}
       else rows.push(el('p',{textContent:'Click one outside edge to wall or open just that side.'}));
-      rows.push(...fieldFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100)),button('Reset to preset',()=>apply(()=>{Object.assign(o,fieldType(o.preset));if(o.sides)o.sides.length=0}))))}
+      rows.push(...fieldFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100)),button('Reset to preset',()=>apply(()=>{Object.assign(o,fieldType(o.preset));if(o.sides)o.sides.length=0}))),...(sel.side===undefined?parcelTune(o):[]))}
     else if(sel.type==='paths'){const side=o.houses?o.houses.side:'none';
       rows.push(head('Selected '+PATHS[o.kind].label.toLowerCase()),choose('Kind',names(PATHS),o.kind,v=>Object.assign(o,PATHS[v],{kind:v})),...pathFields(o),head('Houses along it'),
         choose('Sides',sidesList,side,v=>o.houses={...(o.houses||opt.plots),side:v,circle:null}));

@@ -2231,6 +2231,40 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'areas: tune a wood, a field parcel and a base'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      H.fill(.3); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      // a wood: a glade at its middle
+      const f = addForest([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...opt.forest, density: 300, under: 0, grass: 0, clearings: 0, tracks: 0, seed: 3 }); await w(300);
+      const m = mapM(), cx = .5 * m, cy = .5 * m, inside = () => forestTrees().filter(t => Math.hypot(t[0] * m - cx, t[1] * m - cy) < 80).length;
+      out.trees0 = inside();
+      f.tunes = [{ x: .5, y: .5, r: 80, density: 0 }]; featVersion++; out.glade = inside();
+      f.tunes = [{ x: .5, y: .5, r: 80, density: .5 }]; featVersion++; out.thin = inside(); out.outside = forestTrees().length;
+      f.tunes = []; featVersion++; out.back = inside() === out.trees0;
+      // a field parcel
+      features = emptyFeatures(); featVersion++;
+      const fd = addField([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...opt.field, seed: 4, size: 60 }); await w(300);
+      const g = geometry(fd), cell = g.cells[Math.floor(g.cells.length / 2)], mid = cell.poly.reduce((a, q) => [a[0] + q[0] / cell.poly.length, a[1] + q[1] / cell.poly.length], [0, 0]);
+      out.cells = g.cells.length; out.crop0 = cell.crop;
+      fd.crops = [{ x: mid[0] / m, y: mid[1] / m, crop: out.crop0 === 'wheat' ? 'green' : 'wheat' }];
+      const c2 = geometry(fd).cells.find(k => inPoly(mid, k.poly)); out.crop1 = c2.crop;
+      // a base
+      features = emptyFeatures(); featVersion++;
+      const base = addBase(.5, .5); const where = k => features.buildings.filter(q => q.base === base.id && q.type === k).map(q => { const [lx, ly] = toLocal(base, q.u * m, q.v * m); return [lx, ly]; });
+      const tents0 = where('tent'); base.where = { tents: 'fr' }; relayoutBase(base); await w(200); const tents1 = where('tent');
+      const mean = a => a.reduce((s, q) => [s[0] + q[0] / a.length, s[1] + q[1] / a.length], [0, 0]);
+      out.tentsMoved = tents0.length > 0 && tents1.length > 0 && mean(tents1)[0] > mean(tents0)[0] + 5 && mean(tents1)[1] > mean(tents0)[1] + 5;
+      return out;
+    });
+    ok('a wood: a tuned circle clears a glade', r.trees0 > 20 && r.glade === 0 && r.outside > 20, r);
+    ok('a wood: thinning keeps part of the trees; clearing the tune restores them', r.thin > 0 && r.thin < r.trees0 && r.back, r);
+    ok('a field: one parcel grows another crop', r.cells > 3 && r.crop1 && r.crop1 !== r.crop0, r);
+    ok('a base: tents are packed from the chosen corner', r.tentsMoved, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {

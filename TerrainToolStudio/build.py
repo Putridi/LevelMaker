@@ -41,6 +41,7 @@ run('src/patch_batches.py')   # place the level in batches: foliage, buildings, 
 run('src/patch_tweaks.py')    # fine-tune a block of a Soviet city
 run('src/patch_sitepreview.py')  # live preview and facing arrow when turning a site
 run('src/patch_village.py')      # fine-tune villages: tuned parts, car parks, footpaths, gardens
+run('src/patch_areas.py')        # fine-tune woods, field parcels and base layouts
 run('src/patch_gamehide.py')   # no spline guide boxes in game view, fly or walk
 run('src/patch_fly.py')       # fly camera for the 3D view (hold the right mouse button and use WASD)
 run('src/build_share.py')     # Easy Red 2 edition
