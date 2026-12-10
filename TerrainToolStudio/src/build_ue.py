@@ -10,7 +10,12 @@ s=convert(s,[('OHD Terrain Tool (UE4)','Unreal Terrain Tool (UE4 / UE5 / Squad)'
   ('Unofficial community tool for Operation: Harsh Doorstop mapping.','Unofficial tool for Squad and other Unreal Engine projects. Not affiliated with Epic Games or Offworld.'),
   ('Paste file for UE4','Paste file for Unreal'),('Save UE4 landscape pack (.zip)','Save landscape pack (.zip)'),('UE4 mesh path','Unreal mesh path'),
   ('Unreal Engine 4 export','Unreal Engine export'),('UNREAL ENGINE 4 LANDSCAPE IMPORT SETTINGS','UNREAL ENGINE LANDSCAPE IMPORT SETTINGS (UE4, UE5, SQUAD SDK)'),
-  ('_UE4_${exportSize()}.zip','_Unreal_${exportSize()}.zip'),("indexedDB.open('ohdterrain',1)","indexedDB.open('ueterrain',1)")])
+  ('_UE4_${exportSize()}.zip','_Unreal_${exportSize()}.zip'),
+  ("for(const m of[504,1008,2016,4032])","for(const m of[504,1008,2016,4032,8128])"),
+  ('<option value="map" selected>1 m per quad</option><option>505</option><option>1009</option><option>2017</option><option>4033</option>','<option value="map" selected>1 m per quad (the map size)</option><option>505</option><option>1009</option><option>2017</option><option>4033</option><option>8129</option>'),
+  ("const exportSize=()=>[505,1009,2017,4033].includes(+$('res').value)?+$('res').value:[505,1009,2017,4033].reduce((a,b)=>Math.abs(b-1-mapM())<Math.abs(a-1-mapM())?b:a);","const exportSize=()=>{if($('res').value!=='map')return+$('res').value;const R=mapM()+1;return ueLayout(R)?R:[505,1009,2017,4033,8129].reduce((a,b)=>Math.abs(b-R)<Math.abs(a-R)?b:a)};"),
+  ('accept=".ohdterrain,.er2terrain,image/png,image/jpeg" hidden></div>','accept=".ohdterrain,.er2terrain,image/png,image/jpeg" hidden></div>\n<label><span>Make the map as big as the heightmap</span><input type="checkbox" id="fitMap" checked></label>\n<p>Tick it and loading a heightmap sets Map size to its width (1 m per point). Maps can be bigger than 4033: Unreal allows up to 8129 in one landscape here, and any size that fits its component grid (the OHD engine stops at 4033).</p>'),
+  ("im.onload=()=>{pushUndo();","im.onload=()=>{if($('fitMap')&&$('fitMap').checked)fitToImage(im.naturalWidth,im.naturalHeight);pushUndo();"),("indexedDB.open('ohdterrain',1)","indexedDB.open('ueterrain',1)")])
 for a,b in (('a UE4 landscape layer','an Unreal landscape layer'),('UE4 landscape','Unreal landscape'),('UE4 splines','Unreal splines'),('the UE4 editor','the Unreal editor')):
     s=s.replace(a,b)
 open('src/editions/Unreal-Terrain-Tool/Unreal Terrain Tool.html','w',encoding='utf-8',newline='\n').write(s)

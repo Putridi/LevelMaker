@@ -400,13 +400,15 @@ label b:empty{display:none}
 </details>
 
 <details open><summary>Unreal Engine export</summary>
-<label><span>Landscape size</span><select id="res"><option value="map" selected>1 m per quad</option><option>505</option><option>1009</option><option>2017</option><option>4033</option></select></label>
+<label><span>Landscape size</span><select id="res"><option value="map" selected>1 m per quad (the map size)</option><option>505</option><option>1009</option><option>2017</option><option>4033</option><option>8129</option></select></label>
 <p id="ueInfo"></p>
 <div class="row"><button class="main" id="uePack">Save landscape pack (.zip)</button></div>
 <div class="row"><button id="ueHeight">16-bit heightmap</button><button id="colorMap">Albedo map</button></div>
 <div class="row"><button id="ueCopy">Save import settings</button></div>
 <h3>Load a heightmap</h3>
 <div class="row"><button id="importImg">Load heightmap image…</button><input type="file" id="file" accept=".ohdterrain,.er2terrain,image/png,image/jpeg" hidden></div>
+<label><span>Make the map as big as the heightmap</span><input type="checkbox" id="fitMap" checked></label>
+<p>Tick it and loading a heightmap sets Map size to its width (1 m per point). Maps can be bigger than 4033: Unreal allows up to 8129 in one landscape here, and any size that fits its component grid (the OHD engine stops at 4033).</p>
 </details>
 </aside>
 <main>
@@ -422,7 +424,7 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
 let N=1024,H=new Float32Array(N*N);
-for(const m of[504,1008,2016,4032])$('mapSize').add(new Option(`${m+1} × ${m+1} (${(m/1000).toFixed(3)} km)`,m));
+for(const m of[504,1008,2016,4032,8128])$('mapSize').add(new Option(`${m+1} × ${m+1} (${(m/1000).toFixed(3)} km)`,m));
 $('mapSize').value=2016;
 const mapM=()=>+$('mapSize').value, maxH=()=>+$('maxH').value, cellM=()=>mapM()/(N-1);
 
@@ -1550,7 +1552,7 @@ addEventListener('keydown',e=>{
 });
 
 /* ---------- files ---------- */
-const exportSize=()=>[505,1009,2017,4033].includes(+$('res').value)?+$('res').value:[505,1009,2017,4033].reduce((a,b)=>Math.abs(b-1-mapM())<Math.abs(a-1-mapM())?b:a);
+const exportSize=()=>{if($('res').value!=='map')return+$('res').value;const R=mapM()+1;return ueLayout(R)?R:[505,1009,2017,4033,8129].reduce((a,b)=>Math.abs(b-R)<Math.abs(a-R)?b:a)};
 function exportPixels(R=exportSize()){
   const c=document.createElement('canvas');c.width=c.height=R;
   const g=c.getContext('2d'),o=g.createImageData(R,R),flip=$('orient').checked;
@@ -1578,7 +1580,7 @@ async function png16(R,rotate){
   return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',packed),chunk('IEND',new Uint8Array(0))],{type:'image/png'});
 }
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-function openImage(file){return new Promise((ok,fail)=>{const im=new Image();im.onerror=fail;im.onload=()=>{pushUndo();const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');
+function openImage(file){return new Promise((ok,fail)=>{const im=new Image();im.onerror=fail;im.onload=()=>{if($('fitMap')&&$('fitMap').checked)fitToImage(im.naturalWidth,im.naturalHeight);pushUndo();const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');
     g.drawImage(im,0,0,N,N);const d=g.getImageData(0,0,N,N).data;forget();for(let i=0;i<N*N;i++)H[i]=d[i*4]/255;URL.revokeObjectURL(im.src);
   if(!$('autoStep').checked){refresh();ok();return}
   busy(()=>{removeSteps();refresh();ok()})};im.src=URL.createObjectURL(file)})}
@@ -1955,10 +1957,14 @@ $('showPlants').onchange=schedule;$('plantScale').oninput=()=>{labels();schedule
 /* export */
 function inUse(){const ids=new Set(allPlants().map(p=>p[2]));return foliage.types.filter(t=>ids.has(t.id))}
 /* ---------- Unreal Engine export ---------- */
-const UE_SIZES={505:[63,'1x1','8 x 8'],1009:[63,'2x2','8 x 8'],2017:[63,'2x2','16 x 16'],4033:[63,'2x2','32 x 32']};
+const UE_SIZES={505:[63,'1x1','8 x 8'],1009:[63,'2x2','8 x 8'],2017:[63,'2x2','16 x 16'],4033:[63,'2x2','32 x 32'],8129:[127,'2x2','32 x 32']};
+// any other size Unreal accepts: resolution = quads x sections x components + 1 (up to 32 x 32 components)
+function ueLayout(R){if(UE_SIZES[R])return UE_SIZES[R];for(const q of[255,127,63,31,15,7])for(const s of[2,1]){const c=(R-1)/(q*s);if(Number.isInteger(c)&&c>=1&&c<=32)return[q,s+'x'+s,c+' x '+c]}return null}
+// Unreal edition: make the map as big as the heightmap that is being loaded (1 m per point)
+function fitToImage(w,h){const m=Math.max(w,h)-1;if(!(m>=64))return;if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m+1} × ${m+1} (${(m/1000).toFixed(3)} km, from the heightmap)`,m));$('mapSize').value=m;$('res').value='map';$('mapSize').dispatchEvent(new Event('input'));$('mapSize').dispatchEvent(new Event('change'))}
 const trim=v=>+v.toFixed(6);
 function ueSettings(){
-  const R=exportSize(),m=mapM(),[quads,sections,components]=UE_SIZES[R];
+  const R=exportSize(),m=mapM(),[quads,sections,components]=ueLayout(R)||[63,'2x2','?? (not a size Unreal accepts: pick the next one up in Landscape size)'];
   return{R,quads,sections,components,scaleXY:trim(m*100/(R-1)),scaleZ:trim(maxH()*100/512),loc:[-m*50,-m*50,maxH()*50]};
 }
 function settingsText(){
