@@ -360,6 +360,23 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'turn a site: preview and facing arrow'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 40; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id), out = { sa: bs[0].sa };
+      sel = { type: 'buildings', o: bs[0], i: features.buildings.indexOf(bs[0]) }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 300));
+      out.text = /now 40°/.test(document.body.textContent);
+      const inp = [...document.querySelectorAll('label')].find(l => /Turn the whole site/.test(l.textContent)).querySelector('input');
+      const before = bs[0].rot; inp.value = 90; inp.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 200));
+      out.previewing = typeof sitePreview !== 'undefined' && !!sitePreview && Math.abs(sitePreview.rad - Math.PI / 2) < .01; out.unchanged = bs[0].rot === before;
+      inp.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 1200));
+      out.after = Math.abs(((bs[0].sa * 57.2958) % 360) - 130) < 1; out.cleared = sitePreview === null; return out; });
+    ok('a placed site remembers which way it faces and says so', r.sa !== undefined && r.text, r);
+    ok('dragging the turn slider previews without changing the site', r.previewing && r.unchanged, r);
+    ok('letting go turns it, and the facing follows', r.after && r.cleared, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);

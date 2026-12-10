@@ -5576,7 +5576,7 @@ function placeSite(u,v,trial){
     if(filler&&r2()>dn)return null;   // Density thins out the repeated parts
     if(filler&&jit>0){lx+=(r2()-.5)*jit*6;ly+=(r2()-.5)*jit*6;turn+=(r2()-.5)*jit*.6}
     const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=60000)return null;
-    const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0,...more};
+    const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,sa:rot,tone:(r()*1000)|0,...more};
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
   const M=(type,lx,ly,turn,w,d,h)=>{const key=o.lib&&'lib:'+o.lib,L=key&&BUILD[key];return L?B(key,lx,ly,turn,L.w[0],L.d[0],L.h):B(type,lx,ly,turn,w,d,h)};
@@ -5627,9 +5627,24 @@ function placeSiteArea(pts){
   return id;
 }
 // turn a placed site (buildings, roads and fences) about its middle by rad radians
+let sitePreview=null;
+const siteFacing=bs=>((bs.find(b=>b.sa!==undefined)||{sa:0}).sa||0);
+// the selected site's heading arrow, and while the slider moves a dashed outline of where the parts will stand
+function siteDraw(c,px,trace,at){
+  const id=sitePreview?sitePreview.id:(sel&&sel.type==='buildings'&&sel.o&&sel.o.site);if(!id)return;
+  const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
+  const rad=sitePreview?sitePreview.rad:0,cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,co=Math.cos(rad),si=Math.sin(rad);
+  const T=q=>[cx+(q[0]-cx)*co-(q[1]-cy)*si,cy+(q[0]-cx)*si+(q[1]-cy)*co],ang=siteFacing(bs)+rad;
+  c.save();c.lineWidth=2*px;c.lineJoin='round';
+  if(sitePreview){c.setLineDash([6*px,4*px]);c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5522';for(const b of bs){trace(corners(b,0).map(T),true);c.fill();c.stroke()}
+    for(const w of features.walls)if(w.site===id){trace(w.pts.map(q=>T([q[0]*m,q[1]*m])),false);c.stroke()}}
+  const len=Math.max(25,Math.sqrt(Math.max(...bs.map(b=>(b.u*m-cx)**2+(b.v*m-cy)**2)))*.8),tip=[cx+Math.cos(ang)*len,cy+Math.sin(ang)*len],back=a=>[tip[0]-Math.cos(ang+a)*len*.22,tip[1]-Math.sin(ang+a)*len*.22];
+  c.setLineDash([]);c.strokeStyle=sitePreview?'#ffdd55':'#66ccff';c.fillStyle=c.strokeStyle;c.lineWidth=3*px;
+  trace([[cx,cy],tip],false);c.stroke();trace([tip,back(.45),back(-.45)],true);c.fill();
+  c.beginPath();c.arc(...at([cx,cy]),5*px,0,7);c.fill();c.restore()}
 function rotateSite(id,rad){const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
   const cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,c=Math.cos(rad),s=Math.sin(rad),T=q=>{const dx=q[0]*m-cx,dy=q[1]*m-cy;return[+clamp((cx+dx*c-dy*s)/m,.002,.998).toFixed(6),+clamp((cy+dx*s+dy*c)/m,.002,.998).toFixed(6)]};
-  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad}
+  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad;b.sa=(b.sa||0)+rad}
     for(const p of features.paths)if(p.site===id)p.pts=p.pts.map(T);for(const w of features.walls)if(w.site===id)w.pts=w.pts.map(T)})}
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
 function siteFields(range,choose,button,head,tick){
@@ -7096,7 +7111,7 @@ function showFields(){
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
-      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°');r.querySelector('input').onchange=e=>{const d=+e.target.value;e.target.value=0;if(d)rotateSite(o.site,d/57.2958)};return[head('This is part of a site'),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
+      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°'),inp=r.querySelector('input'),face=Math.round(((siteFacing(features.buildings.filter(b=>b.site===o.site))*57.2958)%360+360)%360);inp.dataset.own='1';inp.addEventListener('input',e=>{sitePreview={id:o.site,rad:+e.target.value/57.2958};schedule()});inp.onchange=e=>{const d=+e.target.value;e.target.value=0;sitePreview=null;if(d)rotateSite(o.site,d/57.2958);else schedule()};return[head('This is part of a site'),el('p',{textContent:`The blue arrow on the map shows the way the site faces: now ${face}° (0° is to the right, turning clockwise). Drag the slider to preview the turn with a dashed outline; it is applied when you let go.`}),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
       rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...siteTurn,...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
     if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));
@@ -7185,6 +7200,7 @@ function paintFeatures(c){
     if(sel&&sel.type==='rows'){trace(quadOf(sel.plot),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
     if(sel&&(sel.type==='buildings'||sel.type==='bases')){trace(corners(sel.o,.8),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
     if(sel&&sel.type==='cities'&&sel.block){const b=cityGrid(sel.o).blocks.find(b=>b.i+','+b.j===sel.block);if(b){c.setLineDash([]);trace(b.Q,true);c.fillStyle='#ffdd5533';c.fill();c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
+    siteDraw(c,px,trace,at);
     for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#9fd0ffaa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
     for(const f of features.details){const picked=sel&&sel.o===f;c.setLineDash([3*px,4*px]);trace(f.pts.map(q=>[q[0]*m,q[1]*m]),true);c.strokeStyle=picked?'#ffdd55':'#ffb347bb';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel'&&!f.owner)dots(f.pts,picked?sel.point:-1)}
     for(const f of features.forests){const picked=sel&&sel.o===f;c.setLineDash([6*px,4*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#b8f0a0aa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
