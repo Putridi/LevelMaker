@@ -2048,6 +2048,33 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: suburbs ring of small houses'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      const out = {};
+      for (const kind of ['european', 'soviet']) {
+        features = emptyFeatures(); featVersion++;
+        const o = addCity([[.15, .15], [.85, .15], [.85, .85], [.15, .85]], { ...defaultCity(), ...cityType(kind), seed: 7, core: .3, parks: 0, squares: 0, landmark: false });
+        await new Promise(r => setTimeout(r, 1500));
+        const area = () => { const bs = features.buildings.filter(x => x.city === o.id); return { n: bs.length, small: bs.filter(x => ['house', 'cottage', 'izba', 'shed'].includes(x.type)).length, h: bs.reduce((n, x) => n + x.h, 0) / (bs.length || 1), far: bs.filter(x => Math.hypot(x.u - .5, x.v - .5) > .33).length }; };
+        const a = area(); o.suburb = .4; relayoutCity(o); await new Promise(r => setTimeout(r, 800)); const b2 = area();
+        const d3 = cityGrid(o).blocks.filter(x => x.district === 3).length;
+        o.suburb = 0; relayoutCity(o); await new Promise(r => setTimeout(r, 800)); const c2 = area();
+        out[kind] = { a, b2, d3, c2 };
+      }
+      return out;
+    });
+    for (const k of ['european', 'soviet']) {
+      const x = r[k];
+      ok(k + ': suburbs make outer blocks district 3', x.d3 > 0, x);
+      ok(k + ': suburbs add small houses', x.b2.small > x.a.small, x);
+      ok(k + ': suburbs lower the average height', x.b2.h < x.a.h, x);
+      ok(k + ': turning suburbs off restores the city', x.c2.n === x.a.n, x);
+    }
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of any city type'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {

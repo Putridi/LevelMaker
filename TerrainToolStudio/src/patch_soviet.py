@@ -29,7 +29,7 @@ rep("for(const k of['label','districts','landmarks','gap','tree','surface'])dele
 # laying out a city
 rep("      const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};\n",
     "      const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};\n"
-    "    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}continue}\n")
+    "    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}if(block.district!==3)continue}\n")
 
 # ground: grass courtyards with driveways
 rep("    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'?grass:paved;\n      eachInside(inner.Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}})}}",
@@ -52,7 +52,7 @@ rep("function lay(path){\n  const cfg=path.houses;if(isDug(path)||!cfg||cfg.side
 rep("  if(v.layout==='plots'){\n    const near=", "  if(v.layout==='plots'||style.slabs){\n    const near=")
 
 # streets that curve, and blocks of uneven size
-rep("c.core,c.parks,c.squares,c.landmark,c.seed,", "c.core,c.parks,c.squares,c.landmark,c.bend,c.seed,")
+rep("c.core,c.suburb||0,c.parks,c.squares,c.landmark,c.seed,", "c.core,c.suburb||0,c.parks,c.squares,c.landmark,c.bend,c.seed,")
 rep("  const lines=(lo,hi,block)=>{", "  const micro=CITIES[c.preset].micro,sway=micro?(c.bend??.55)*42:0,phase=rng(c.seed*131+7),p1=phase()*6.28,p2=phase()*6.28;\n  const warp=(a,b)=>world(a+sway*Math.sin(b/150+p1),b+sway*Math.sin(a/165+p2));\n  const lines=(lo,hi,block)=>{")
 rep("pos.push(pos[k-1]+block*(1+(r()-.5)*(.1+c.jitter*.5))+", "pos.push(pos[k-1]+block*(1+(r()-.5)*(micro?.5:.1+c.jitter*.5))+")
 rep("const nodes=X.pos.map(a=>Y.pos.map(b=>world(a+(r()-.5)*wobble,b+(r()-.5)*wobble)));", "const nodes=X.pos.map(a=>Y.pos.map(b=>micro?warp(a,b):world(a+(r()-.5)*wobble,b+(r()-.5)*wobble)));")
@@ -72,7 +72,7 @@ rep("  let pos=0,neg=0,best=1e9;\n  for(let k=0;k<4;k++){const a=Q[k],b=Q[(k+1)%
 rep("const span=k=>Math.hypot(Q[(k+1)%4][0]-Q[k][0],Q[(k+1)%4][1]-Q[k][1]),across=Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);",
     "const span=k=>Math.hypot(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);")
 rep("for(const k of[0,2,1,3]){const s=sides[k]", "for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k]")
-rep("for(let k=0;k<4;k++){const a=line.Q[k],e=line.Q[(k+1)%4],", "for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],")
+rep("for(let k=0;k<4;k++){const a=line.Q[k],e=line.Q[(k+1)%4],", "for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],", 2)
 rep("for(const Q of quads){const k=cellOf((Q[0][0]+Q[2][0])/2,(Q[0][1]+Q[2][1])/2);(bins.get(k)||bins.set(k,[]).get(k)).push(Q)}",
     "for(const Q of quads){const xs=Q.map(p=>p[0]),ys=Q.map(p=>p[1]);for(let i=Math.floor(Math.min(...xs)/B);i<=Math.floor(Math.max(...xs)/B);i++)for(let j=Math.floor(Math.min(...ys)/B);j<=Math.floor(Math.max(...ys)/B);j++){const k=i*100003+j;(bins.get(k)||bins.set(k,[]).get(k)).push(Q)}}")
 rep("tick('Line up with the longest edge',c,'align'),", "(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Line up with the longest edge',c,'align'),")

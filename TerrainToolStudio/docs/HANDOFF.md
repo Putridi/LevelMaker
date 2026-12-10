@@ -624,3 +624,10 @@ A presets row (`Studio.presets`, the existing saveable-presets widget, so it als
 - **Farmland:** click inside a selected field; *Tune this parcel* chooses what that parcel grows. Stored in `field.crops=[{x,y,crop}]`, applied to the parcel cells in `geometry()` (cache stamp includes it). The parcel is outlined in yellow on the map. (`field.zones` is something else: village clusters.)
 - **Bases:** *Pack <the HQ / helipads / vehicle bays / mess tents / tents / fuel / containers> towards* chooses the corner or side each kind is packed from (`base.where[kind]`, read in `layBase`).
 - Selection: the click point is kept as `sel.at` (metres) for woods and fields. Test: 'areas: tune a wood, a field parcel and a base'. Not covered: the Village tool's *loose* layout; woods can only be thinned, not made denser than their own setting. Not hand-tested in the desktop app.
+
+## City suburbs (small houses on the outer ring)
+
+- City panel: **Suburbs (small houses)** slider (`c.suburb`, 0 = off, up to .6 of the radius). Blocks beyond `1-suburb` of the city radius become district 3 (`districtOf` in `city.js`, also used by `natural.js`). The block tuner's District menu has a matching "Suburb (small houses)" choice.
+- District 3 uses `SUBURB[preset]` (detached `house`/`cottage`/`casa`/`villa`/`izba`/`mudhouse`/`shed` mixes per city type), wider gaps (min 6 m), 80% fill, lower heights, and garden trees scattered between the houses (`cityTrees`).
+- Soviet cities: `microPlan` returns null for district 3 and the slab branch falls through, so suburb blocks get ordinary houses.
+- Off (default) leaves old cities and their rng stream unchanged. Test: 'city: suburbs ring of small houses'. Not checked: how it looks in 3D, Unreal.

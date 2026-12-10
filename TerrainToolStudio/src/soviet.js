@@ -83,6 +83,7 @@ function sovKit(b,t,colour,put){
 // what stands in one block, whatever its shape: buildings follow some of its streets loosely, others are
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
+  if(block.district===3)return null;
   const inner=blockInner(block,c.pave);if(!inner)return null;
   // this block's own settings (the city panel's Fine-tune a block) win over the city's
   const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0,

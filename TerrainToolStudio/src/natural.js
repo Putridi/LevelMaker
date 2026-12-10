@@ -64,7 +64,7 @@ function naturalGrid(c,key){
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))return;
     blocks.push({i:blocks.length,j:0,poly:true,Q,wide:q.E,mid,dist:Math.hypot(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0,big:q===park,tiny:narrowest(Q)<38||areaOf(Q)<2200})});
   const R=Math.max(1,...blocks.map(b=>b.dist));
-  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  for(const b of blocks){const t=b.dist/R;b.district=districtOf(c,t);b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.filter(b=>!b.big&&!b.tiny&&areaOf(b.Q)>want*.4).sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}

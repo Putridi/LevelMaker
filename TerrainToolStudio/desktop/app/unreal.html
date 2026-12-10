@@ -4638,9 +4638,13 @@ function pieces(){
 const CITY_LIMIT=30000;
 let gridCache=new Map();
 // blocks the user fine-tuned can be made a park, a square or a built-up block, and moved to another district
+// suburbs: the outer ring of a city, built with small detached houses instead of the preset's outskirts
+const SUBURB={european:{house:5,cottage:4,shed:.5},oldtown:{cottage:5,house:3,shed:1},italian:{casa:4,villa:3,cottage:2},american:{house:6,cottage:2,shed:.5},modern:{house:5,cottage:3},soviet:{izba:4,cottage:2,shed:2},mideast:{flat:2,mudhouse:4,cottage:2},industrial:{cottage:3,house:2,shed:2}};
+const suburbMix=k=>SUBURB[k]||{house:5,cottage:3};
+const districtOf=(c,t)=>c.suburb>0&&t>=1-c.suburb?3:t<c.core?0:t<(c.core+1.15)/2?1:2;
 function tweakBlocks(c,blocks){if(!c.tweaks)return;for(const b of blocks){const tw=c.tweaks[b.i+','+b.j];if(!tw)continue;if(tw.kind)b.kind=tw.kind;if(tw.district!==undefined&&tw.district!=='')b.district=+tw.district}}
 function cityGrid(c){
-  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');
+  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.suburb||0,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');
   const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;
   if(isNatural(c)){const made=naturalGrid(c,key);tweakBlocks(c,made.blocks);gridCache.set(c.id,made);return made}
   const P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*613+101),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
@@ -4662,7 +4666,7 @@ function cityGrid(c){
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))continue;
     const b={i,j,Q,mid,wide:[Y.wide[j],X.wide[i+1],Y.wide[j+1],X.wide[i]],dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0};blocks.push(b);at.set(i+','+j,b)}
   const R=Math.max(1,...blocks.map(b=>b.dist)),spec=CITIES[c.preset];
-  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  for(const b of blocks){const t=b.dist/R;b.district=districtOf(c,t);b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.slice().sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
@@ -4711,19 +4715,19 @@ function layCity(c){
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
-    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill,gap=spec.gap*(tw.gap??1);
+    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill*(block.district===3?.8:1),gap=(block.district===3?Math.max(spec.gap*2,6):spec.gap)*(tw.gap??1);
     const span=k=>hyp(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
     const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
       const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
-    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}continue}
-    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*(tw.heights??c.heights)*[1.12,.95,.82][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
+    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}if(block.district!==3)continue}
+    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*(tw.heights??c.heights)*[1.12,.95,.82,.7][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
     const facing=k=>Math.atan2(sides[k].n[0],-sides[k].n[1]);
     if(block.kind==='square'||block.kind==='landmark'){
       const type=block.kind==='landmark'?block.type:r()<.5?'fountain':'monument',t=BUILD[type],w=Math.min((t.w[0]+t.w[1])/2,span(0)-5),d=t.round?w:Math.min((t.d[0]+t.d[1])/2,(span(1)+span(3))/2-5);
       if(w>4&&d>4)put(type,block.mid[0],block.mid[1],facing(0),w,d,t.h);
       if(block.kind==='square'&&across>30)for(let k=0;k<8;k++){const a=k/8*6.283+.4,reach=across*.3;put('stall',block.mid[0]+Math.cos(a)*reach,block.mid[1]+Math.sin(a)*reach,a+1.57,3.6,2.8,2.5)}
       continue}
-    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
+    const mix=Object.entries(block.district===3?suburbMix(c.preset):spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
       while(at<len-4.5&&fails<40){
@@ -4806,6 +4810,9 @@ function cityTrees(out){
       if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
         const stp=8/Math.max(.5,Math.min(2,tf));
         for(let y=Math.min(...ys);y<Math.max(...ys);y+=stp)for(let x=Math.min(...xs);x<Math.max(...xs);x+=stp){const p=[x+r()*6,y+r()*6];if(tf<1&&r()>tf)continue;if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
+      else if(b.district===3&&b.kind==='built'&&tf>0){const inner=blockInner(b,2);if(inner){const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf)){const p=[x+r()*7,y+r()*7];if(r()<.6&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
+        if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(line)for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}}
       else if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(!line)continue;
         for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
     }
@@ -4824,7 +4831,7 @@ function blockPanel(o,kit){
   const prox={get layout(){return G('layout')||''},set layout(v){T().layout=v},get turn(){return G('turn')||0},set turn(v){T().turn=v},get mix(){return G('mix')??o.turnMix??0},set mix(v){T().mix=v},
     get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get lots(){return G('lots')??o.lots??.6},set lots(v){T().lots=v},get gardens(){return G('gardens')??o.gardens??.5},set gardens(v){T().gardens=v},get paths(){return G('paths')??o.pathDensity??1},set paths(v){T().paths=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
   const gen={get kind(){return G('kind')||''},set kind(v){T().kind=v||undefined},get district(){return G('district')??''},set district(v){T().district=v===''?undefined:+v},get fill(){return G('fill')??o.fill},set fill(v){T().fill=v},get gap(){return G('gap')??1},set gap(v){T().gap=v},get trees(){return G('trees')??1},set trees(v){T().trees=v},get lib(){return G('lib')??o.lib??0},set lib(v){T().lib=v}};
-  const common=[choose('This block is',[['','As the city planned it'],['built','Built-up'],['park','A park'],['square','A square']],gen.kind,v=>gen.kind=v),choose('District',[['','As the city planned it'],['0','Downtown'],['1','Middle'],['2','Outskirts']],String(gen.district),v=>gen.district=v)];
+  const common=[choose('This block is',[['','As the city planned it'],['built','Built-up'],['park','A park'],['square','A square']],gen.kind,v=>gen.kind=v),choose('District',[['','As the city planned it'],['0','Downtown'],['1','Middle'],['2','Outskirts'],['3','Suburb (small houses)']],String(gen.district),v=>gen.district=v)];
   // saved and built-in tunings that can be put on any block of any city
   const BLOCK_PRESETS={'Dense downtown':{district:0,fill:1,heights:1.5,gap:.6,trees:.5},'Quiet outskirts':{district:2,fill:.5,heights:.7,gap:1.6,trees:1.5},'Park':{kind:'park',trees:1.4},'Open square':{kind:'square'},
     ...(micro?{'Green courtyards':{greenery:1.6,gardens:1.5,paths:1.2,lots:.4},'Car parks and garages':{lots:1.7,gardens:.3,paths:.8},'Tall slabs in rows':{layout:'rows',heights:1.6,mix:0,turn:0}}:{})};
@@ -4842,7 +4849,7 @@ function cityPanel(kit,live,rows){
   const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Kerbs along streets',c,'kerb'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
-    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
+    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Suburbs (small houses)',0,.6,.02,c,'suburb'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
     ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,c.turnMix??=0,c.lots??=.6,c.lotSize??=1,c.lotFill??=.7,c.gardens??=.5,c.gardenSize??=1,c.pathDensity??=1,[head('Soviet microdistrict'),choose('Block layout',SOV_LAYOUTS,c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Mix of directions',0,1,.05,c,'turnMix'),range('Layout seed',0,99,1,c,'seed'),head('Car parks, gardens and paths'),range('Car parks',0,2,.05,c,'lots'),range('Car park size',.5,2.5,.05,c,'lotSize','×'),range('Cars in car parks',0,1,.05,c,'lotFill'),range('Gardens',0,2,.05,c,'gardens'),range('Garden size',.5,2.5,.05,c,'gardenSize','×'),range('Footpaths between buildings',0,1.6,.05,c,'pathDensity'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
     // cars parked along the kerbs are the city's street details (its "parked" setting), so this slider drives those
     ...((c.streetTrees??=1),[head('Street life'),range('Roadside parking',0,1,.05,parkingOf(c),'parked'),range('Street tree density',0,2.5,.1,c,'streetTrees','×')]),
@@ -5002,6 +5009,7 @@ function sovKit(b,t,colour,put){
 // what stands in one block, whatever its shape: buildings follow some of its streets loosely, others are
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
+  if(block.district===3)return null;
   const inner=blockInner(block,c.pave);if(!inner)return null;
   // this block's own settings (the city panel's Fine-tune a block) win over the city's
   const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0,
@@ -5266,7 +5274,7 @@ function naturalGrid(c,key){
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))return;
     blocks.push({i:blocks.length,j:0,poly:true,Q,wide:q.E,mid,dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0,big:q===park,tiny:narrowest(Q)<38||areaOf(Q)<2200})});
   const R=Math.max(1,...blocks.map(b=>b.dist));
-  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  for(const b of blocks){const t=b.dist/R;b.district=districtOf(c,t);b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.filter(b=>!b.big&&!b.tiny&&areaOf(b.Q)>want*.4).sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
