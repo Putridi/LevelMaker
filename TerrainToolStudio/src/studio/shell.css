@@ -194,3 +194,5 @@ label b:empty{display:none}
 #toolbar button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}
 #toolbar button.wizbtn:hover{background:#21364d}
 #problemPanel{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}
+
+#ue .sizeTag{position:absolute;left:10px;bottom:10px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33;z-index:3}

@@ -401,7 +401,7 @@ function placeSite(u,v,trial){
   const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
     if(filler&&r2()>dn)return null;   // Density thins out the repeated parts
     if(filler&&jit>0){lx+=(r2()-.5)*jit*6;ly+=(r2()-.5)*jit*6;turn+=(r2()-.5)*jit*.6}
-    const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=3000)return null;
+    const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=60000)return null;
     const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0,...more};
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
@@ -435,9 +435,21 @@ function placeSiteArea(pts){
   const n0=features.buildings.length,id=placeSite(u,v);
   // leave out what does not fit, and put the fence along the outline instead of the site's own
   features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
+  // a site only grows so big, so a large area is filled with more copies of it (a different layout seed each), as many as fit
+  let copies=0;
+  {const rot=o.angle/57.2958,c=Math.cos(rot),sn=Math.sin(rot),X=u*m,Y=v*m,mine=features.buildings.filter(b=>b.site===id);
+    if(mine.length){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const b of mine){const dx=b.u*m-X,dy=b.v*m-Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,h=Math.max(b.w,b.d)/2;x0=Math.min(x0,lx-h);x1=Math.max(x1,lx+h);y0=Math.min(y0,ly-h);y1=Math.max(y1,ly+h)}
+      const fw=x1-x0+10,fh=y1-y0+10,cx=(x0+x1)/2,cy=(y0+y1)/2,nx=Math.min(12,Math.ceil(best.L/fw)+1),ny=Math.min(12,Math.ceil(best.W/fh)+1),seed0=o.seed;
+      if(fw>20&&fh>20&&(best.L>fw*1.6||best.W>fh*1.6)){
+        const cells=[];for(let i=-nx;i<=nx;i++)for(let j=-ny;j<=ny;j++)if(i||j)cells.push([i,j,Math.hypot(i,j)]);cells.sort((a,b)=>a[2]-b[2]);
+        for(const[i,j]of cells){if(copies>=80)break;const lx=i*fw,ly=j*fh,qx=X+lx*c-ly*sn,qy=Y+lx*sn+ly*c;if(!inPoly([qx,qy],P))continue;
+          o.seed=(seed0+(copies+1)*17)%100;const uu=qx/m,vv=qy/m,t0=features.buildings.length;fenceKind=null;placeSite(uu,vv,true);const got=features.buildings.slice(t0);features.buildings.length=t0;
+          if(!got.length)continue;const main=got.filter(b=>!SITE_FILLER.has(b.type));if(!main.every(inside)||got.filter(mid).length/got.length<.9)continue;
+          const n2=features.buildings.length,id2=placeSite(uu,vv);features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
+        o.seed=seed0}}}
   if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
   Object.assign(o,keep);
-  $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
+  $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${copies?`, repeated ${copies} more time${copies>1?'s':''} to fill it`:''}${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
   return id;
 }
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
@@ -525,7 +537,7 @@ function addGarages(pts,o){
   let made=0;
   const add=(a,b,L,flip,slab)=>{
     const q=W(a,b),t=BUILD[slab?'garageslab':'garagerow'];
-    if(features.buildings.length>=3000)return false;
+    if(features.buildings.length>=60000)return false;
     features.buildings.push({type:slab?'garageslab':'garagerow',u:q[0]/m,v:q[1]/m,rot:ang+(flip?Math.PI:0),w:+L.toFixed(1),d:slab?+(pitch).toFixed(1):rowD,h:slab?.1:+(2.6+r()*.5*o.heightVar*2).toFixed(2),roof:t.roof,blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0});made++;return true};
   for(let b=b0+lane/2+rowD;b+rowD+lane/2<=b1+rowD;b+=pitch){
     // one block: two rows back to back, the lower row's doors face the lane below it

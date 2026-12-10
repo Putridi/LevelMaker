@@ -322,6 +322,32 @@ const suites = {
       await p.close();
     }
   },
+  // Create terrain window and the size readout
+  async 'terrain create window and size readout'(b) {
+    const p = await page(b, 'er2.html', { gl: false }); await p.waitForTimeout(1500);
+    await p.evaluate(() => Studio.content.createTerrain()); await p.waitForTimeout(300);
+    const r = await p.evaluate(async () => { const ins = [...document.querySelectorAll('.st-modal input,.st-modal select')];
+      ins[1].value = 9000; ins[1].dispatchEvent(new Event('input')); ins[2].value = 512; ins[2].dispatchEvent(new Event('input')); ins[4].value = 'hills'; ins[4].dispatchEvent(new Event('input'));
+      [...document.querySelectorAll('.st-modal button')].find(x => x.textContent === 'Create').click(); await new Promise(r => setTimeout(r, 1500));
+      let lo = 9, hi = -9; for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v }
+      return { N, m: mapM(), win: !!document.querySelector('.st-modal'), varied: hi - lo > .1, tag: document.querySelector('.sizeTag').textContent }; });
+    ok('Create terrain: size, resolution and shape are applied and the window closes', r.N === 512 && r.m === 9000 && !r.win && r.varied, r);
+    ok('the size readout shows the landscape size and metres per point', /9 km × 9 km/.test(r.tag) && /17\.6 m per point/.test(r.tag), r.tag);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  // big areas: a large drawn site is repeated to fill it, and a huge city is thinned evenly instead of stopping part way
+  async 'big areas fill up'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { H.fill(.3); opt.site.kind = 'power';
+      features = emptyFeatures(); placeSiteArea([[.45, .45], [.47, .45], [.47, .47], [.45, .47]]); const small = features.buildings.length;
+      features = emptyFeatures(); placeSiteArea([[.2, .3], [.8, .3], [.8, .7], [.2, .7]]); const big = features.buildings.length, note = $('fnote').textContent;
+      return { small, big, note, dens: !!$('layerDens') && !!$('layerClump') && !!$('layerVary') } });
+    ok('a large drawn site is repeated to fill the area', r.big > r.small * 4 && /repeated/.test(r.note), r);
+    ok('the foliage Spawn from layers section has density, clustering and size variation sliders', r.dens, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
   async 'maker wing doorways'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
@@ -426,6 +452,10 @@ const suites = {
     await p.evaluate(() => { H.fill(.3); VP.layout('3d'); });
     ok('the viewport bar has a Walk button beside Fly', await p.evaluate(() => !!document.getElementById('walkBtn') && !!document.getElementById('flyBtn')));
     await p.evaluate(() => FLY.walk());
+    const pl = await p.evaluate(() => ({ placing: FLY.state.placing, walking: FLY.state.walk, fig: figPlacing > 0 }));
+    ok('Walk first shows the person to place, and does not start walking yet', pl.placing && !pl.walking && pl.fig, pl);
+    const cb = await p.evaluate(() => { const r = glc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .7]; });
+    await p.mouse.move(cb[0], cb[1]); await p.mouse.click(cb[0], cb[1]); await p.waitForTimeout(300);
     const eye = () => p.evaluate(() => { const F = FLY.state; return { on: F.on, walk: F.walk, h: +((F.y - surfaceY(getH(F.x * (N - 1), F.z * (N - 1)))) * mapM()).toFixed(2), x: F.x, z: F.z }; });
     const a = await eye();
     ok('Walk puts the camera on the ground at 1.7 m eye height', a.on && a.walk && Math.abs(a.h - 1.7) < .05, a);

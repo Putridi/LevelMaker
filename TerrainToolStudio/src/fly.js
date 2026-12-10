@@ -30,10 +30,22 @@ const FLY=(()=>{
   function setFov(v){F.fov=Math.max(30,Math.min(110,v));apply()}
   function toggle(){F.on&&!F.walk?leave():(F.walk=false,F.on?apply():enter(),F.wbtn&&F.wbtn.classList.remove('on'))}
   // walk mode: stand on the ground at eye height at the spot being looked at, W A S D to walk (Shift to run), the right mouse button to look round
+  // walk mode: first a little person follows the cursor over the ground; a click puts you down there and you walk from that spot.
+  // W A S D to walk (Shift to run), the right mouse button to look round. Esc or pressing Walk again cancels the placing.
+  F.placing=false;
+  const walkHere=(x,z)=>{enter();F.walk=true;if(F.wbtn)F.wbtn.classList.add('on');if(F.btn)F.btn.classList.remove('on');
+    if(x!=null){F.x=x;F.z=z;F.y=ground()+1.7/mapM()}F.pitch=.08;const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Walk';apply()};
+  const stopPlacing=()=>{if(!F.placing)return;F.placing=false;figPlacing=0;const g=glc;g.removeEventListener('pointermove',placeMove,true);g.removeEventListener('pointerdown',placeDown,true);g.style.cursor='';if(F.wbtn)F.wbtn.classList.remove('on');const tag=$('v3').querySelector('.tag');if(tag&&!F.on)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()};
+  function placeMove(e){const q=pick(e);if(q){figPos.x=q[0]/(N-1);figPos.z=q[1]/(N-1);schedule()}}
+  function placeDown(e){if(e.button!==0)return;e.preventDefault();e.stopImmediatePropagation();const q=pick(e);if(!q)return;const x=q[0]/(N-1),z=q[1]/(N-1);stopPlacing();walkHere(x,z)}
   function walk(){if(F.on&&F.walk){F.walk=false;if(F.wbtn)F.wbtn.classList.remove('on');leave();return}
-    const wasOn=F.on;if(!wasOn)enter();F.walk=true;if(F.wbtn)F.wbtn.classList.add('on');if(F.btn)F.btn.classList.remove('on');
-    if(!wasOn){F.x=v3.x;F.z=v3.z;F.pitch=.08}else{const d=dir();F.pitch=Math.min(F.pitch,.3)}
-    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Walk';apply()}
+    if(F.placing){stopPlacing();return}
+    if(F.on)leave();
+    if(VP.state.layout==='top'||VP.state.layout==='front')VP.layout('3d');
+    if(v3.ortho){walkHere(null);F.x=v3.x;F.z=v3.z;apply();return}
+    F.placing=true;figPlacing=Math.max(1,Math.min(80,mapM()/160));figPos.x=v3.x;figPos.z=v3.z;if(F.wbtn)F.wbtn.classList.add('on');
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Click the ground to place yourself · Esc to cancel';
+    glc.addEventListener('pointermove',placeMove,true);glc.addEventListener('pointerdown',placeDown,true);glc.style.cursor='crosshair';schedule()}
   let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
     if(F.on){if(v3.ortho){leave(false)}else{const k=F.keys;if((F.rmb||F.walk)&&(k.w||k.s||k.a||k.d||(!F.walk&&(k.q||k.e)))){const d=dir(),fw=(k.w?1:0)-(k.s?1:0),sd=(k.d?1:0)-(k.a?1:0),up=(k.e?1:0)-(k.q?1:0);
       if(F.walk){F.shift=!!k.shift;const sp=(k.shift?9:4.5)*dt/mapM(),h=Math.hypot(d.f[0],d.f[2])||1,fx=d.f[0]/h,fz=d.f[2]/h;F.x+=(fx*fw+d.r[0]*sd)*sp;F.z+=(fz*fw+d.r[2]*sd)*sp}
@@ -48,6 +60,7 @@ const FLY=(()=>{
   addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
     if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
     if(e.altKey&&e.code==='KeyW'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();walk();return}
+    if(F.placing&&e.key==='Escape'){stopPlacing();return}
     if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
     if(k==='escape'&&!(typeof draft!=='undefined'&&draft)&&!VP.state.max){leave();return}
     if(k==='f'&&!e.repeat&&!e.altKey&&$('v3').style.display!=='none'){e.stopImmediatePropagation();home();return}
