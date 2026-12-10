@@ -501,7 +501,7 @@ function finishLive(){
 }
 featBox.addEventListener('input',e=>{
   const i=e.target;
-  if(i.type!=='range'||i.dataset.own||!i.onchange||!whileDragging||!sel||!i.closest('#ffields')||slowOnes.has(sel.o))return;
+  if(e.numEntry||i.type!=='range'||i.dataset.own||!i.onchange||!whileDragging||!sel||!i.closest('#ffields')||slowOnes.has(sel.o))return;
   if(!session||session.input!==i){finishLive();session={input:i,pushed:false,done:null,cost:0}}
   if(!timer)timer=setTimeout(()=>{if(!session)return;const picked=sel&&sel.o,cost=applyLive();session.cost=cost;
     // something too big to rebuild on the move waits until the slider is let go

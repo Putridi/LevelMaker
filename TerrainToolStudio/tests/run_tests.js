@@ -2160,6 +2160,29 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'sliders: type a number'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2 }); await new Promise(r => setTimeout(r, 1000));
+      sel = { type: 'cities', o }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 400));
+      const rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B');
+      const i = rs.find(x => /^Street width/.test(x.previousElementSibling && x.previousElementSibling.textContent)) || rs[0];
+      const b = i.nextElementSibling, out = { n: rs.length, editable: b.isContentEditable || b.contentEditable === 'plaintext-only', label: i.previousElementSibling.textContent, step: i.step, min: i.min, max: i.max, old: o[Object.keys(o).find(k => String(o[k]) === String(i.value))] };
+      return out;
+    });
+    ok('slider numbers are editable', r.n > 10 && r.editable, r);
+    // type 7.3 into the street width box and press Enter
+    const set = async (text) => { const h = await p.evaluateHandle(() => { const rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B'); return (rs.find(x => /^Street width/.test(x.previousElementSibling.textContent)) || rs[0]).nextElementSibling; }); await h.asElement().click(); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+    await set('7.3 m');
+    const a = await p.evaluate(() => { const c = features.cities[0], rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B'), i = rs.find(x => /^Street width/.test(x.previousElementSibling.textContent)) || rs[0]; return { street: c.street, val: i.value, text: i.nextElementSibling.textContent, max: i.max }; });
+    ok('typing a number sets it exactly, between the slider steps', Math.abs(a.street - 7.3) < 1e-6, a);
+    await set('9999');
+    const c2 = await p.evaluate(() => ({ street: features.cities[0].street }));
+    ok('a number past the end is pulled to the slider range', c2.street <= 20 && c2.street >= 19.9, c2);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {
