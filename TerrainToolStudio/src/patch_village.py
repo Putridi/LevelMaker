@@ -57,6 +57,22 @@ rep("function removeRows(road){\n  const ids=new Set(features.rows.filter(r=>r.r
 rep("features.forests.length||features.cities.length||woodCache.length)plantVersion++;", "features.forests.length||features.cities.length||hasGardens()||woodCache.length)plantVersion++;")
 rep("if(!features.forests.length&&!features.cities.length)return woodCache.length", "if(!features.forests.length&&!features.cities.length&&!hasGardens())return woodCache.length")
 
+# ---- the Village tool passes the extras on to the roads it makes, and has sliders for them ----
+rep("libSet:v.libSet,circle:[cu,cv,radius]}", "libSet:v.libSet,circle:[cu,cv,radius],lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0}")
+rep("libSet:v.libSet,circle:null}", "libSet:v.libSet,circle:null,lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0}")
+rep("range('Distance from road',0,15,.5,v,'setback',' m'),", "range('Distance from road',0,15,.5,v,'setback',' m'),...(v.lots??=0,v.gardens??=0,v.paths??=0,[range('Car parks',0,1,.05,v,'lots'),range('Garden planting',0,2,.05,v,'gardens'),range('Footpaths to the doors',0,1,.05,v,'paths')]),")
+
+# ---- the circle of a tuned part is drawn on the map while one of its plots is selected ----
+rep("    siteDraw(c,px,trace,at);\n", "    siteDraw(c,px,trace,at);zoneDraw(c,px,at);\n")
+rep("let sitePreview=null;", """function zoneDraw(c,px,at){
+  if(!(sel&&sel.type==='rows'&&sel.plot))return;
+  const row=features.rows.find(r=>r.plots.includes(sel.plot)),road=row&&features.paths.find(p=>p.id===row.road),zs=road&&road.houses&&road.houses.zones;if(!zs||!zs.length)return;
+  const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
+  c.save();c.setLineDash([8*px,5*px]);c.lineWidth=2*px;
+  for(const z of zs){const q=at([z.x*m,z.y*m]),here=Math.hypot(...[0,1].map(k=>(sel.plot.a[k]-z.x)*m))<z.r;c.strokeStyle=here?'#ffdd55':'#ffdd5588';c.fillStyle=here?'#ffdd5518':'#ffdd5510';c.beginPath();c.arc(q[0],q[1],z.r*per,0,7);c.fill();c.stroke()}
+  c.restore()}
+let sitePreview=null;""")
+
 # ---- tuning one part of a village ----
 rep("function removeRows(road){",
     """const hasGardens=()=>features.rows.some(r=>r.plots.some(p=>p.gd>0));

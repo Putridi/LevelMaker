@@ -2130,6 +2130,36 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'village: Soviet slab towns and the Village tool use the extras'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.15, .5], [.5, .5], [.85, .5]], id: 's1', houses: { ...defaultPlots(), style: 'soviet', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const out = {}, sig = () => features.buildings.map(b => [b.type, Math.round(b.u * 1e4), Math.round(b.v * 1e4)].join()).join('|');
+      out.n0 = features.buildings.length; out.slabs = STYLES.soviet.slabs === true; out.base = sig();
+      Object.assign(path.houses, { lots: 0, gardens: 0, paths: 0 }); relayout(path); out.same = sig() === out.base;
+      path.houses.paths = 1; relayout(path); out.walks = features.paths.filter(q => q.vil === 's1').length; out.sameHouses = sig() === out.base;
+      path.houses.paths = 0; path.houses.lots = 1; relayout(path); out.lots = features.details.filter(d => d.vil === 's1').length;
+      path.houses.lots = 0; path.houses.gardens = 1; relayout(path); out.gd = features.rows.flatMap(r => r.plots).filter(q => q.gd > 0).length;
+      path.houses.gardens = 0; relayout(path);
+      const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)], m = mapM(), q0 = quadOf(plot), cx = q0.reduce((n, q) => n + q[0], 0) / 4, cy = q0.reduce((n, q) => n + q[1], 0) / 4;
+      const near = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m - cx, b.v * m - cy) < 200).length; out.before = near();
+      const vz = villageZone(plot); vz.prox.r = 250; vz.prox.density = .1; out.after = near();
+      path.houses.zones = []; relayout(path); out.leftover = features.paths.filter(q => q.vil).length + features.details.filter(d => d.vil).length;
+      // the Village tool carries its sliders into the roads it makes
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.village, { place: 'circle', layout: 'plots', style: 'europe', seed: 7, streets: true, details: false, lots: 0, gardens: 1, paths: 1 }); village(.5, .5, 120);
+      out.vt = features.paths.filter(q => q.houses && q.houses.paths === 1 && q.houses.gardens === 1).length;
+      return out;
+    });
+    ok('a slab town is laid out as before when the extras are off', r.slabs && r.n0 > 3 && r.same, r);
+    ok('slab town: footpaths, car parks and gardens', r.walks > 2 && r.sameHouses && r.lots > 0 && r.gd > 1, r);
+    ok('slab town: a tuned part changes the buildings near it; nothing is left over', r.after < r.before && r.leftover === 0, r);
+    ok('the Village tool passes its extras to its roads', r.vt > 0, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {

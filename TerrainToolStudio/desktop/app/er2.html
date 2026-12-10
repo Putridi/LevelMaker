@@ -3637,7 +3637,7 @@ function village(cu,cv,radius){
   if(v.layout==='plots'||style.slabs){
     const near=features.paths.filter(p=>!isDug(p)&&(!p.houses||p.houses.side==='none')&&spline(p.pts,2).some(inside));
     let n=0,first=true;
-    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:[cu,cv,radius]};first=false;cull(p)}
+    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:[cu,cv,radius],lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0};first=false;cull(p)}
     for(const p of near)n+=lay(p);
     $('fnote').textContent=(n?`Added ${n} buildings on joined plots.`:'No room for plots there. Try flatter ground or a bigger radius.')+note;
     return;
@@ -3850,7 +3850,7 @@ function branchPoints(parent,b){
 // a whole village strung along the line that was drawn: main street, side streets and plots
 function villageAlong(pts){
   const v=opt.village,style=STYLES[v.style],r=rng(v.seed*7919+Math.round(pts[0][0]*1e4)),wall=v.walls;
-  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:null});
+  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:null,lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0});
   strip();
   const main={...opt[style.street],kind:style.street,pts,id:newId(),houses:houses(true)};features.paths.push(main);
   for(let k=0;k<v.branches;k++){
@@ -4885,11 +4885,16 @@ function laySlabs(path,cfg){
   const m=mapM(),S=spline(path.pts,.5),style=STYLES[cfg.style],streets=streetList(),kind=cfg.wall==='style'||!cfg.wall?'none':cfg.wall;
   const seed=cfg.seed*7919+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0),r=rng(seed),tone=r()*5|0,series=r()<.35?'panel9':'apartment';
   let added=0,hall=cfg.first?style.first:null;
+  // tuned parts of the town and the extras (car parks, footpaths, gardens), as for houses along a road
+  const zones=cfg.zones||[],walks=[],Zk=(i,k)=>{const q=S[Math.max(0,Math.min(S.length-1,i))],z=zones.find(z=>hyp(q[0]-z.x*m,q[1]-z.y*m)<z.r);return z&&z[k]!==undefined?z[k]:cfg[k]};
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.6,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
+  if((cfg.gardens||0)>0||zones.some(z=>z.gardens>0)){treeType('fruit');treeType('bush')}
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
     // puts one building beside the road from sample i, turned by phi and at least back metres in; answers how much road it used
     const place=(type,i,w,d,h,back,phi=0)=>{
+      if(Zk(i,'heights'))h=+(h*Zk(i,'heights')).toFixed(1);
       const along=w*Math.abs(Math.cos(phi))+d*Math.abs(Math.sin(phi)),deep=w*Math.abs(Math.sin(phi))+d*Math.abs(Math.cos(phi));
       let j=i+1;const A=station(i);while(j<S.length-1&&hyp(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
       const B=station(j),L=hyp(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
@@ -4899,20 +4904,28 @@ function laySlabs(path,cfg){
       const id=newId(),b={type,u:C[0]/m,v:C[1]/m,rot:Math.atan2(k[0],-k[1])+phi,w:+w.toFixed(1),d,h,roof:'flat',blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id,tone};
       const Q=corners(b,3);if(!plotFree(Q,streets,cfg.maxSlope))return 0;
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false});
+      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false,...(Zk(i,'gardens')>0?{gd:Zk(i,'gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
-      features.buildings.push(b);added++;return j-i};
+      features.buildings.push(b);added++;
+      if((Zk(i,'paths')||0)>0&&r2()<Math.min(1,Zk(i,'paths'))){const e=[C[0]-k[0]*deep/2,C[1]-k[1]*deep/2],from=[(A[0]+B[0])/2,(A[1]+B[1])/2];mk([from,e]);if(lastDoor&&hyp(lastDoor[0]-e[0],lastDoor[1]-e[1])<along+60)mk([lastDoor,e]);lastDoor=e}
+      return j-i};
     const T=BUILD[series],longest=(i,back,phi,sizes=[T.w[1],T.w[0],32])=>{for(const w of sizes){const used=place(series,i,w,T.d[0],T.h,back,phi);if(used)return{used,w}}return null};
     let i=6,turn=r()*3|0;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if((Zk(i,'lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Zk(i,'lots')*.12){
+        const A=station(i),Wd=22+r2()*14,dp=12+r2()*6,b0=8+r2()*6;let j=i+1;while(j<S.length-1&&hyp(station(j)[0]-A[0],station(j)[1]-A[1])<Wd)j++;
+        const B=station(j),pt=(P,d)=>[P[0]+P[2][0]*d,P[1]+P[2][1]*d],Q=[pt(A,b0),pt(B,b0),pt(B,b0+dp),pt(A,b0+dp)],uv=q=>[q[0]/m,q[1]/m];
+        if(j>i+3&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.6,seed:(path.id.length*7+i)%97+1});
+          if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+            row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j+4;continue}}}
       if(hall&&side===1){const t=BUILD[hall],used=place(hall,i,30,17,t.h,14);if(used){hall=null;i+=used+36;continue}}
       const pick=turn++%3,back=10+r()*16;let used=0;
       if(pick===0){// along the road, with a second block slanting away behind
         const f=longest(i,back,(r()-.5)*.18);
-        if(f){used=f.used;if(cfg.density>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
+        if(f){used=f.used;if(Zk(i,'density')>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
       }else if(pick===1){// two or three end on to the road
-        for(let n=0;n<(cfg.density>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
+        for(let n=0;n<(Zk(i,'density')>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
         used=Math.max(0,used-50)
       }else{// a slanting pair with a playground behind
         const lean=(r()<.5?-1:1)*(.4+r()*.25),f=longest(i,12+r()*6,lean,[T.w[0],32]);
@@ -4920,9 +4933,10 @@ function laySlabs(path,cfg){
           const e=BUILD[turn%2?'kindergarten':'playground'];place(turn%2?'kindergarten':'playground',i+Math.round(used/2),e.w[0],e.d[0],e.h,62+r()*12,(r()-.5)*.9)}
       }
       if(!used){i+=8;continue}
-      i+=used+Math.round((10+(1-cfg.density)*45+r()*8)/.5);
+      i+=used+Math.round((10+(1-Zk(i,'density'))*45+r()*8)/.5);
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }
 
@@ -5740,6 +5754,13 @@ function placeSiteArea(pts){
   return id;
 }
 // turn a placed site (buildings, roads and fences) about its middle by rad radians
+function zoneDraw(c,px,at){
+  if(!(sel&&sel.type==='rows'&&sel.plot))return;
+  const row=features.rows.find(r=>r.plots.includes(sel.plot)),road=row&&features.paths.find(p=>p.id===row.road),zs=road&&road.houses&&road.houses.zones;if(!zs||!zs.length)return;
+  const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
+  c.save();c.setLineDash([8*px,5*px]);c.lineWidth=2*px;
+  for(const z of zs){const q=at([z.x*m,z.y*m]),here=Math.hypot(...[0,1].map(k=>(sel.plot.a[k]-z.x)*m))<z.r;c.strokeStyle=here?'#ffdd55':'#ffdd5588';c.fillStyle=here?'#ffdd5518':'#ffdd5510';c.beginPath();c.arc(q[0],q[1],z.r*per,0,7);c.fill();c.stroke()}
+  c.restore()}
 let sitePreview=null;
 const siteFacing=bs=>((bs.find(b=>b.sa!==undefined)||{sa:0}).sa||0);
 // the selected site's heading arrow, and while the slider moves a dashed outline of where the parts will stand
@@ -7248,7 +7269,7 @@ function showFields(){
       el('div',{className:'row'},button('Run power to every village and site',()=>change(()=>{const n=powerNetwork();$('fnote').textContent=n?`Added ${n} power line${n===1?'':'s'} joining the settlements. Doing it again replaces them.`:'Needs at least two villages, towns, sites or bases.'}))))}
   else if(tool==='fwall'){const o=opt[opt.wallKind];rows.push(head('New walls and fences'),choose('Kind',names(WALLS),opt.wallKind,v=>opt.wallKind=v),range('Height',.6,16,.1,o,'height',' m'),el('div',{className:'row'},button('Finish line',finishDraft)))}
   else if(tool==='fhouse'){const h=opt.house;rows.push(head('New building'),choose('Type',names(BUILD),h.type,v=>{const b=BUILD[v];Object.assign(h,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),head('Wall or fence around it'),...yardFields(h))}
-  else if(tool==='fvillage'){const v=opt.village;vg(v);const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style';v.out=null;vg(v)}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),range('Distance from road',0,15,.5,v,'setback',' m'),
+  else if(tool==='fvillage'){const v=opt.village;vg(v);const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style';v.out=null;vg(v)}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),range('Distance from road',0,15,.5,v,'setback',' m'),...(v.lots??=0,v.gardens??=0,v.paths??=0,[range('Car parks',0,1,.05,v,'lots'),range('Garden planting',0,2,.05,v,'gardens'),range('Footpaths to the doors',0,1,.05,v,'paths')]),
     choose('Walls round buildings',[['style','Suit the style'],...yards],v.walls,x=>v.walls=x),range('Yard size, smallest',1,15,.5,v,'margin',' m'),range('Yard size, largest',1,25,.5,vg(v),'marginMax',' m'),range('Back garden, smallest',1,60,1,v,'gmin',' m'),range('Back garden, largest',1,80,1,v,'gmax',' m'),
     range('Outbuildings (share of houses)',0,1,.05,v,'out'),range('Most outbuildings per house',1,4,1,v,'outMax'),range('Wall height',.6,4,.1,v,'yardH',' m'),
     tick('Make streets if needed',v,'streets'),...(drawn?[]:[tick('Join up with roads in the circle',v,'join')]),tick('Buildings behind the street',v,'scatter'),range('Steepest building plot',3,35,1,v,'maxSlope','°'),range('Ground blend',0,20,.5,v,'blend',' m'),range('Damaged buildings',0,1,.05,v,'ruin'),(v.details??=true,tick('Add street details (cars, lamps, benches, bins)',v,'details')),range('Layout seed',0,99,1,v,'seed'));if(drawn)rows.push(tick('Surround it with fields',v,'fields'),range('Fields reach out',30,250,5,v,'fieldReach',' m'),el('p',{textContent:'Field settings are on the Fields tool.'}),el('div',{className:'row'},button('Build village',finishDraft)))}
@@ -7315,7 +7336,7 @@ function paintFeatures(c){
     if(sel&&sel.type==='rows'){trace(quadOf(sel.plot),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
     if(sel&&(sel.type==='buildings'||sel.type==='bases')){trace(corners(sel.o,.8),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
     if(sel&&sel.type==='cities'&&sel.block){const b=cityGrid(sel.o).blocks.find(b=>b.i+','+b.j===sel.block);if(b){c.setLineDash([]);trace(b.Q,true);c.fillStyle='#ffdd5533';c.fill();c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
-    siteDraw(c,px,trace,at);
+    siteDraw(c,px,trace,at);zoneDraw(c,px,at);
     for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#9fd0ffaa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
     for(const f of features.details){const picked=sel&&sel.o===f;c.setLineDash([3*px,4*px]);trace(f.pts.map(q=>[q[0]*m,q[1]*m]),true);c.strokeStyle=picked?'#ffdd55':'#ffb347bb';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel'&&!f.owner)dots(f.pts,picked?sel.point:-1)}
     for(const f of features.forests){const picked=sel&&sel.o===f;c.setLineDash([6*px,4*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#b8f0a0aa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}

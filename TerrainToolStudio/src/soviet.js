@@ -226,11 +226,16 @@ function laySlabs(path,cfg){
   const m=mapM(),S=spline(path.pts,.5),style=STYLES[cfg.style],streets=streetList(),kind=cfg.wall==='style'||!cfg.wall?'none':cfg.wall;
   const seed=cfg.seed*7919+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0),r=rng(seed),tone=r()*5|0,series=r()<.35?'panel9':'apartment';
   let added=0,hall=cfg.first?style.first:null;
+  // tuned parts of the town and the extras (car parks, footpaths, gardens), as for houses along a road
+  const zones=cfg.zones||[],walks=[],Zk=(i,k)=>{const q=S[Math.max(0,Math.min(S.length-1,i))],z=zones.find(z=>Math.hypot(q[0]-z.x*m,q[1]-z.y*m)<z.r);return z&&z[k]!==undefined?z[k]:cfg[k]};
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.6,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
+  if((cfg.gardens||0)>0||zones.some(z=>z.gardens>0)){treeType('fruit');treeType('bush')}
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
     // puts one building beside the road from sample i, turned by phi and at least back metres in; answers how much road it used
     const place=(type,i,w,d,h,back,phi=0)=>{
+      if(Zk(i,'heights'))h=+(h*Zk(i,'heights')).toFixed(1);
       const along=w*Math.abs(Math.cos(phi))+d*Math.abs(Math.sin(phi)),deep=w*Math.abs(Math.sin(phi))+d*Math.abs(Math.cos(phi));
       let j=i+1;const A=station(i);while(j<S.length-1&&Math.hypot(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
       const B=station(j),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
@@ -240,20 +245,28 @@ function laySlabs(path,cfg){
       const id=newId(),b={type,u:C[0]/m,v:C[1]/m,rot:Math.atan2(k[0],-k[1])+phi,w:+w.toFixed(1),d,h,roof:'flat',blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id,tone};
       const Q=corners(b,3);if(!plotFree(Q,streets,cfg.maxSlope))return 0;
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false});
+      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false,...(Zk(i,'gardens')>0?{gd:Zk(i,'gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
-      features.buildings.push(b);added++;return j-i};
+      features.buildings.push(b);added++;
+      if((Zk(i,'paths')||0)>0&&r2()<Math.min(1,Zk(i,'paths'))){const e=[C[0]-k[0]*deep/2,C[1]-k[1]*deep/2],from=[(A[0]+B[0])/2,(A[1]+B[1])/2];mk([from,e]);if(lastDoor&&Math.hypot(lastDoor[0]-e[0],lastDoor[1]-e[1])<along+60)mk([lastDoor,e]);lastDoor=e}
+      return j-i};
     const T=BUILD[series],longest=(i,back,phi,sizes=[T.w[1],T.w[0],32])=>{for(const w of sizes){const used=place(series,i,w,T.d[0],T.h,back,phi);if(used)return{used,w}}return null};
     let i=6,turn=r()*3|0;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&Math.hypot(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if((Zk(i,'lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Zk(i,'lots')*.12){
+        const A=station(i),Wd=22+r2()*14,dp=12+r2()*6,b0=8+r2()*6;let j=i+1;while(j<S.length-1&&Math.hypot(station(j)[0]-A[0],station(j)[1]-A[1])<Wd)j++;
+        const B=station(j),pt=(P,d)=>[P[0]+P[2][0]*d,P[1]+P[2][1]*d],Q=[pt(A,b0),pt(B,b0),pt(B,b0+dp),pt(A,b0+dp)],uv=q=>[q[0]/m,q[1]/m];
+        if(j>i+3&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.6,seed:(path.id.length*7+i)%97+1});
+          if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+            row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j+4;continue}}}
       if(hall&&side===1){const t=BUILD[hall],used=place(hall,i,30,17,t.h,14);if(used){hall=null;i+=used+36;continue}}
       const pick=turn++%3,back=10+r()*16;let used=0;
       if(pick===0){// along the road, with a second block slanting away behind
         const f=longest(i,back,(r()-.5)*.18);
-        if(f){used=f.used;if(cfg.density>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
+        if(f){used=f.used;if(Zk(i,'density')>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
       }else if(pick===1){// two or three end on to the road
-        for(let n=0;n<(cfg.density>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
+        for(let n=0;n<(Zk(i,'density')>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
         used=Math.max(0,used-50)
       }else{// a slanting pair with a playground behind
         const lean=(r()<.5?-1:1)*(.4+r()*.25),f=longest(i,12+r()*6,lean,[T.w[0],32]);
@@ -261,8 +274,9 @@ function laySlabs(path,cfg){
           const e=BUILD[turn%2?'kindergarten':'playground'];place(turn%2?'kindergarten':'playground',i+Math.round(used/2),e.w[0],e.d[0],e.h,62+r()*12,(r()-.5)*.9)}
       }
       if(!used){i+=8;continue}
-      i+=used+Math.round((10+(1-cfg.density)*45+r()*8)/.5);
+      i+=used+Math.round((10+(1-Zk(i,'density'))*45+r()*8)/.5);
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }
