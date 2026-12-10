@@ -8081,6 +8081,11 @@ function unrealLevel(meshes){
     const order=[...new Set(S.parts.filter(p=>!p.hullOnly).map(p=>p.slot||'atlas'))],it={...item,parts:S.parts,swap:S.names,slots:S.names.map(q=>order.indexOf(q))};
     for(const[row,c]of list)add(name,()=>it,[...row,S.paint(c.length===own.length?c:own)]);return true};
   const word=t=>t.replace(/[^A-Za-z0-9]+/g,'');
+  // pivot at the middle of the footprint: ctr = middle of a mesh's bounds, moved = the parts shifted by -c, off = where a copy's
+  // origin moves to (the shift c, scaled like the copy and turned by its yaw in degrees)
+  const ctr=parts=>{let x0=1e12,x1=-1e12,y0=1e12,y1=-1e12;for(const q of parts)for(const v of q.points){x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1])}return x0>x1?[0,0]:[(x0+x1)/2,(y0+y1)/2]};
+  const moved=(parts,c)=>parts.map(q=>({...q,points:q.points.map(v=>[v[0]-c[0],v[1]-c[1],v[2]])}));
+  const off=(c,sx,sy,yaw)=>{const a=yaw/57.29578,k=Math.cos(a),n=Math.sin(a),x=c[0]*sx,y=c[1]*sy;return[x*k-y*n,x*n+y*k]};
   // buildings: the middle-sized one of each type becomes its mesh, and the rest are that mesh resized
   const BLOCKOUT={};for(const t of['house','cottage','casa','villa','izba','izbalog','izbaboard','mudhouse','cabin'])BLOCKOUT[t]='house';for(const t of['shed','banya'])BLOCKOUT[t]='shed';for(const t of['garage','garagerow','garages'])BLOCKOUT[t]='garage';const TURN={};
   const types=new Map();
@@ -8091,18 +8096,19 @@ function unrealLevel(meshes){
   for(const[type,list]of types){if(!BUILD[type]||BUILD[type].site!=='container')continue;const hurt=list.filter(x=>x.b.ruin>0);boxes.push(...list.filter(x=>!(x.b.ruin>0)));if(hurt.length)types.set(type,hurt);else types.delete(type)}
   if(boxes.length){
     const low=q=>Math.min(...q.points.map(v=>v[2])),levels=g=>{const L=[];for(const q of g.parts){const i=Math.max(0,Math.round(low(q)/260));(L[i]||(L[i]=[])).push(q)}return[...L]};
-    const{g:g0,b:b0}=boxes[0],unit=levels(g0)[0]||[],u0=unit.length?Math.min(...unit.map(low)):0,list=[];
+    const{g:g0,b:b0}=boxes[0],unit=levels(g0)[0]||[],u0=unit.length?Math.min(...unit.map(low)):0,list=[],cu=ctr(unit);
     for(const{g,b}of boxes){const L=levels(g);
-      if(!unit.length||L.some(l=>!l||l.length!==unit.length)){add(g.name,()=>({kind:'building',group:'Buildings',size:[b.w*100,b.d*100,b.h*100],parts:g.parts}),[g.x,g.y,g.z,0,g.yaw,0,1,1,1]);continue}
+      if(!unit.length||L.some(l=>!l||l.length!==unit.length)){{const c1=ctr(g.parts),o=off(c1,1,1,g.yaw);add(g.name,()=>({kind:'building',group:'Buildings',size:[b.w*100,b.d*100,b.h*100],parts:moved(g.parts,c1)}),[g.x+o[0],g.y+o[1],g.z,0,g.yaw,0,1,1,1])}continue}
       for(const l of L)list.push([[g.x,g.y,g.z+Math.min(...l.map(low))-u0,0,g.yaw,0,b.w/b0.w,b.d/b0.d,1],l.map(q=>q.colour)])}
-    addAll('SM_TT_Container',()=>({kind:'building',group:'Buildings',size:[b0.w*100,b0.d*100,Math.max(1,...unit.flatMap(q=>q.points.map(v=>v[2]-u0)))],parts:unit}),list,Infinity)}
-  for(const[type,list]of types){list.sort((a,c)=>a.b.w*a.b.d-c.b.w*c.b.d);const pool=list.filter(x=>!x.b.ruin),pick=pool.length?pool:list;let{g:model,b:size}=pick[pick.length>>1];const full=libFull(type);if(full)size=full.size;
+    for(const r of list){const o=off(cu,r[0][6],r[0][7],r[0][4]);r[0][0]+=o[0];r[0][1]+=o[1]}
+    addAll('SM_TT_Container',()=>({kind:'building',group:'Buildings',size:[b0.w*100,b0.d*100,Math.max(1,...unit.flatMap(q=>q.points.map(v=>v[2]-u0)))],parts:moved(unit,cu)}),list,Infinity)}
+  for(const[type,list]of types){list.sort((a,c)=>a.b.w*a.b.d-c.b.w*c.b.d);const pool=list.filter(x=>!x.b.ruin),pick=pool.length?pool:list;let{g:model,b:size}=pick[pick.length>>1];const full=libFull(type);if(full)size=full.size;const c0=full?[0,0]:ctr(model.parts),mp=full?model.parts:moved(model.parts,c0);
     const shapeOf=parts=>{const lo=[1e12,1e12,1e12],hi=[-1e12,-1e12,-1e12];for(const q of parts.flatMap(r=>r.points))for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],q[a]);hi[a]=Math.max(hi[a],q[a])}return hi.map((x,a)=>x-lo[a])},base=shapeOf(model.parts);
     for(const{g,b}of list){const sc=[b.w/size.w,b.d/size.d,b.h/size.h];
       if(!full&&g!==model&&(b.ruin>0)){const key=g.parts.map(q=>q.faces.length+':'+q.points.map(v=>v.map(c=>c.toFixed(1)).join()).join(' ')).join(';');let S=same.get(key);if(!S)same.set(key,S=[]);S.push({g,b});continue}
-      add('SM_TT_Bld_'+word(type),()=>({kind:'building',group:'Buildings',size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})}),[g.x,g.y,g.z,0,g.yaw,0,sc[0],sc[1],sc[2]])}}
-  for(const list of same.values()){const{g,b}=list[0],own=x=>()=>({kind:'building',group:'Buildings',size:[x.b.w*100,x.b.d*100,x.b.h*100],parts:x.g.parts});
-    if(!addAll(g.name,own({g,b}),list.map(x=>[[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1],x.g.parts.map(q=>q.colour)])))for(const x of list)add(x.g.name,own(x),[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1])}
+      add('SM_TT_Bld_'+word(type),()=>({kind:'building',group:'Buildings',size:[size.w*100,size.d*100,size.h*100],parts:mp,...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})}),(o=>[g.x+o[0],g.y+o[1],g.z,0,g.yaw,0,sc[0],sc[1],sc[2]])(off(c0,sc[0],sc[1],g.yaw)))}}
+  for(const list of same.values()){const{g,b}=list[0],own=x=>()=>({kind:'building',group:'Buildings',size:[x.b.w*100,x.b.d*100,x.b.h*100],parts:moved(x.g.parts,ctr(x.g.parts))}),at=x=>{const o=off(ctr(x.g.parts),1,1,x.g.yaw);return[x.g.x+o[0],x.g.y+o[1],x.g.z,0,x.g.yaw,0,1,1,1]};
+    if(!addAll(g.name,own({g,b}),list.map(x=>[at(x),x.g.parts.map(q=>q.colour)])))for(const x of list)add(x.g.name,own(x),at(x))}
   // street details: one shared mesh for each kind, placed by the script
   DET.unreal(add,addAll);
   // everything else: unit blocks, boulders and fence sections
