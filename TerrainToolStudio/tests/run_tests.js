@@ -1026,7 +1026,7 @@ const suites = {
     ok('the level writes the shared colour atlas texture once, as a real PNG', png && png.b64 && Buffer.from(png.b64, 'base64').slice(1, 4).toString() === 'PNG', Object.keys(files).filter(k => /png/i.test(k)));
     ok('the level\'s own meshes all use the one atlas material, plus only their colour slots', own.length > 0 && own.every(i => { const t = files[`L/Meshes/${i.name}.fbx`], sw = i.swap || [], n = (t.match(/^ Material: /gm) || []).length, at = /"Material::M_TT_Atlas"/.test(t); return (at || sw.length) && sw.every(q => t.includes(`"Material::${q}"`)) && n === sw.length + (at ? 1 : 0); }), own.map(i => i.name));
     let r;
-    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\nassert src.rstrip().endswith('main()')\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src.rstrip()[:-len('main()')], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
+    try { execFileSync('python3', ['-c', `import unreal\nsrc = open(${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, encoding='utf-8').read()\ncut = src.index("if globals().get('TT_PLAN_ONLY')")\ng = {'__file__': ${JSON.stringify(path.join(dir, 'L', 'build_level.py'))}, '__name__': 'x'}\nexec(src[:cut], g)\ng['import_blocks']()\ng['setup_collision']()\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal') } }); r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     catch (e) { ok('build_level.py collision setup runs', false, String(e.stderr || e).slice(-800)); return; }
     const M = n2 => r.meshes.find(m => m.path.endsWith('/' + n2));
     ok('dams: complex as simple, the importer\'s own simple shapes removed', dams.every(i => M(i.name) && M(i.name).trace === 'complex_as_simple' && M(i.name).simple === 0), dams.map(i => M(i.name)));
@@ -1085,6 +1085,23 @@ const suites = {
     ok('build_level.py: says how many copies got their own colours', A.log.some(l => /Copies given their own colours[^:]*: \d+/.test(l)), A.log.filter(l => /finished/.test(l)));
     const ft = Object.entries(B.foliage).filter(([k]) => /FT_SM_TT_Det_/.test(k)), tinted = ft.filter(([, v]) => v.override.some(m => /^MI_TT_/.test(m || '')));
     ok('build_level.py as foliage: a foliage type per colouring, with the colours as override materials', tinted.length > 0 && tinted.every(([k, v]) => /_[0-9a-f]{6}$/.test(k) && v.count > 0) && ft.some(([k, v]) => !/_[0-9a-f]{6}$/.test(k) && !v.override.length), ft.slice(0, 4));
+    // a second map into the same project: what is already in the engine is not imported again
+    const lvPath = path.join(dir, 'L', 'level.json'), saved = path.join(dir, 'saved'), mesh = n2 => '/Game/TT/' + n2;
+    const run2 = (name, env) => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, name + '.json');
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(src)}, init_globals={'TT_QUIET': True}, run_name='__main__')\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal'), MOCK_SAVED: saved, ...env } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    let m1, m2, m3;
+    const blocks = lvl.library.filter(i => !i.ref).map(i => i.name), allPaths = blocks.map(mesh);
+    try { m1 = run2('map1', {}); m2 = run2('map2', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py reuses meshes already in the project', false, String(e.stderr || e).slice(-800)); return; }
+    ok('every mesh has a hash in level.json', lvl.library.filter(i => !i.ref).every(i => /^[0-9a-f]{8}$/.test(i.hash || '')), lvl.library.slice(0, 2));
+    ok('first map: every mesh is imported', m1.imported.some(q => q === mesh('SM_TT_Container')) && m1.imported.filter(q => !/_Col$/.test(q)).length >= blocks.length - 1, m1.imported.length);
+    ok('second map, same meshes already in the engine: nothing is imported again', m2.imported.length === 0, m2.imported.slice(0, 5));
+    ok('second map: everything is still placed', m2.placed.length === m1.placed.length && m2.log.some(l => /already in the project and are used as they are/.test(l)), [m2.placed.length, m1.placed.length]);
+    const lj = JSON.parse(fs.readFileSync(lvPath, 'utf8')), cont = lj.library.find(i => i.name === 'SM_TT_Container');
+    cont.hash = 'deadbeef'; fs.writeFileSync(lvPath, JSON.stringify(lj));
+    try { m3 = run2('map3', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py imports a mesh whose shape changed', false, String(e.stderr || e).slice(-800)); return; }
+    ok('same name, other shape (an earlier map): imported under a new name, the old mesh is left alone', m3.imported.filter(q => !/Atlas/.test(q)).length === 1 && m3.imported.includes(mesh('SM_TT_Container_deadbe')), m3.imported);
+    ok('that map places its containers with the new mesh', m3.placed.filter(a => /SM_TT_Container/.test(a.label)).length === m1.placed.filter(a => /SM_TT_Container/.test(a.label)).length && m3.meshes.some(q => q.path.endsWith('SM_TT_Container_deadbe')), m3.placed.filter(a => /Container/.test(a.label)).slice(0, 2));
   },
 
   async 'unreal gameplay script reads gameplay.json'(b) {
@@ -1335,7 +1352,7 @@ const suites = {
       const files = unrealScriptFiles(unrealMeshes(), '/Game/X', 'S'), f = files.find(x => /Bld_libT1\.fbx$/.test(x[0])), full = libFull('lib:T1');
       out.full = !!(f && full && f[1] === full.fbx); out.json = !files.find(x => /level\.json$/.test(x[0]))[1].includes('FBXHeader');
       out.panel = typeof libFields === 'function' && libFields((a) => a, (a) => a, {}).length >= 2;
-      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes([FOLDER");
+      out.colours = UNREAL_SCRIPT.includes('def colour_meshes') && UNREAL_SCRIPT.includes("colour_meshes(new_paths");
       return out;
     }, lib);
     ok('library buildings mix into villages and cities, and not when the share is 0', r.village[0] > 0 && r.city[0] > 0 && r.off === 0, r);

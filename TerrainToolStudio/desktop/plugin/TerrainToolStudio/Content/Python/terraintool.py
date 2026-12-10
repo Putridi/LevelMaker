@@ -708,3 +708,20 @@ def place_level_from_file(path):
     with open(path) as handle:
         choice = json.load(handle)
     return place_level(choice['dir'], choice.get('meshes'), choice.get('materials'), choice.get('skip_colours', False))
+
+
+def plan_level_from_file(path):
+    """Used by the Terrain Tool window before it imports: writes choice['plan'] listing only the meshes the project does not have yet."""
+    with open(path) as handle:
+        choice = json.load(handle)
+    import runpy
+    found = find_level_dir(choice['dir'])
+    if not found:
+        return False
+    init = {'TT_LEVEL_DIR': found, 'TT_QUIET': True, 'TT_PLAN_ONLY': True, 'TT_PLAN_FILE': choice['plan']}
+    if choice.get('meshes'):
+        init['TT_MESH_FOLDER'] = choice['meshes']
+    if choice.get('materials'):
+        init['TT_MATERIAL_FOLDER'] = choice['materials']
+    runpy.run_path(os.path.join(found, 'build_level.py'), init_globals=init, run_name='__main__')
+    return True

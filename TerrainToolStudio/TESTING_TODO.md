@@ -15,6 +15,12 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0y. Reusing meshes in a second map (needs the C++ plugin rebuilt)
+1. Export map 1 as an Unreal kit, "Import and place everything" in a project. Export map 2 with the same cars and containers and do the same into the same folders.
+2. Expect the status line to say how many meshes were reused, only new meshes in the Content Browser, and everything placed.
+3. Change a building's shape, export again: it should arrive as `<name>_<six letters>` and the old mesh stays.
+4. In the Details page, move "All vehicles" to 0 and check no cars, traffic or wrecks appear.
+
 ## 0z. Latest session (2026-12-09): Content Browser, one menu bar, import crash
 - [ ] Reinstall the newest exe. Run `BUILD_NATIVE.bat "F:\UE_5.8"` (or Help > Build the native Unreal plugin). Tell me if it prints compile errors.
 - [ ] Import assets tab in UE 5.8 (kit folder 'Swappable level'): does it finish without crashing? If it crashes, send the end of `Saved/Logs/<project>.log` (look for lines starting `TerrainToolStudio import:`) and the newest folder in `Saved/Crashes`.

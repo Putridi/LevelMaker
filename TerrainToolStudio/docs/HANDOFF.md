@@ -502,3 +502,14 @@ Unreal and Squad editions only (the OHD edition keeps its 4033 limit). Map size 
 
 ## Menu bar above the tabs (2026-12-10)
 The File / Edit / View ... menu titles are drawn by the tab host (`#mbar` in `src/studio/index.html`, above `#bar`), not inside each page. Each page still owns its items: it registers them with `Studio.menuSource`, tells the host its titles (`menus` message, sent after load and on `shown`), and when a title is opened the host sends `menu-get`; the page answers `menu-items` (rows with label, shortcut, description, icon) and runs the clicked row on `menu-run` (`menuRows` in `studio.js`). `html.hosted #menubar .menu{display:none}` hides the page's own copy; a page opened on its own (not in a tab) still shows its menus. The pages' `#menubar` row keeps the Content, Search and Preferences buttons. Checked by `tests/desktop_tests.js` (real Electron) and the studio suites; not seen on Windows.
+
+## Reusing meshes already in the Unreal project (several maps, one project)
+
+- `src/patch_reuse.py` (runs after `patch_swaps.py`) gives every library mesh a `hash` in `level.json` (FNV of its FBX text plus colours). The exported `build_level.py` keeps `Saved/TerrainToolStudio/imported_meshes.json` (`meshes`: asset path to hash, `pending`).
+- Rule: same name and same hash (or a legacy mesh with no record) is reused and not imported; same name with another hash is imported as `<name>_<hash6>` and the level uses that; missing is imported. Placement always carries on with whatever mesh is in the project.
+- Native window: `STerrainLevelPanel::OnGo` first calls `terraintool.plan_level_from_file` (the script run with `TT_PLAN_ONLY`), reads `Saved/TerrainToolPlan.json` (`import[]` with `file`, `folder`, `name`; `reused`) and imports only those, using `UAssetImportTask::DestinationName`. If the plan fails it imports everything as before. **The C++ part was never compiled** (no Unreal in the cloud session); the Python part is covered by the mock test "unreal level: one mesh per shape".
+- Caveats: an unregistered mesh with the same name is assumed identical; the shared atlas texture is imported once.
+
+## Vehicles master slider
+
+Street details gained `vehicles` (0 to 1, default 1) in `src/details.js`. It scales parked cars, moving traffic, wrecks and car-park bays together. The individual sliders still set the mix.
