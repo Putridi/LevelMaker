@@ -4713,7 +4713,7 @@ function layCity(c){
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
-    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill*(block.district===3?.93:1),gap=(block.district===3?Math.min(Math.max(spec.gap*2,4),5):spec.gap)*(tw.gap??1);
+    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill*(block.district===3?(spec.micro?.8:.93):1),gap=(block.district===3?(spec.micro?22:Math.min(Math.max(spec.gap*2,4),5)):spec.gap)*(tw.gap??1);
     const span=k=>hyp(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
     const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
       const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
@@ -4740,16 +4740,16 @@ function layCity(c){
         if(r()>fill*thin){at+=w+gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
         // suburbs: each house sits back a different distance and a little turned, with the odd empty plot
-        const sub=block.district===3,back=sub?r()*7:0,yaw=sub?(r()-.5)*.3:0;
+        const sub=block.district===3,back=sub?r()*(spec.micro?16:7):0,yaw=sub?(r()-.5)*(spec.micro?.55:.3):0;
         if(sub&&r()<.1){at+=w+gap;continue}
         if(put(type,x+s.n[0]*back,y+s.n[1]*back,facing(k)+yaw,w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
       }
     }
     // deep suburb blocks get a second row of houses behind the first, so big blocks do not stay empty
-    if(block.district===3&&across>60)for(let rowOff=20;rowOff<across/2-8;rowOff+=18)for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=8,fails=0;
+    if(block.district===3&&across>60)for(let rowOff=20;rowOff<across/2-8;rowOff+=spec.micro?36:18)for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=8,fails=0;
       while(at<len-14&&fails<20){const type=pick(),t=BUILD[type];const w=Math.min(lerp(...t.w,r()),len-at-8),d=lerp(...t.d,r());
         if(w<5||d<5){fails++;at+=2;continue}
-        if(r()<.25){at+=w+gap;continue}
+        if(r()<(spec.micro?.5:.25)){at+=w+gap;continue}
         const off=rowOff+r()*6,x=from[0]+s.d[0]*(at+w/2)+s.n[0]*(off+d/2),y=from[1]+s.d[1]*(at+w/2)+s.n[1]*(off+d/2);
         if(put(type,x,y,facing(k)+(r()-.5)*.35,w,d,tall(type,3)))at+=w+gap*(.7+r());else{at+=3;fails++}}}
     // big blocks get something in the middle
@@ -4823,7 +4823,7 @@ function cityTrees(out){
         const stp=8/Math.max(.5,Math.min(2,tf));
         for(let y=Math.min(...ys);y<Math.max(...ys);y+=stp)for(let x=Math.min(...xs);x<Math.max(...xs);x+=stp){const p=[x+r()*6,y+r()*6];if(tf<1&&r()>tf)continue;if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
       else if(b.district===3&&b.kind==='built'&&tf>0){const inner=blockInner(b,2);if(inner){const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
-        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf)){const p=[x+r()*7,y+r()*7];if(r()<.6&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf)){const p=[x+r()*7,y+r()*7];if(r()<(CITIES[c.preset].micro?.18:.6)&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
         if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(line)for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}}
       else if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(!line)continue;
         for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
