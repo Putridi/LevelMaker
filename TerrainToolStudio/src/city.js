@@ -104,6 +104,13 @@ function layCity(c){
         if(put(type,x+s.n[0]*back,y+s.n[1]*back,facing(k)+yaw,w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
       }
     }
+    // deep suburb blocks get a second row of houses behind the first, so big blocks do not stay empty
+    if(block.district===3&&across>60)for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=8,fails=0;
+      while(at<len-14&&fails<20){const type=pick(),t=BUILD[type];const w=Math.min(lerp(...t.w,r()),len-at-8),d=lerp(...t.d,r());
+        if(w<5||d<5){fails++;at+=2;continue}
+        if(r()<.25){at+=w+gap;continue}
+        const off=22+r()*6,x=from[0]+s.d[0]*(at+w/2)+s.n[0]*(off+d/2),y=from[1]+s.d[1]*(at+w/2)+s.n[1]*(off+d/2);
+        if(put(type,x,y,facing(k)+(r()-.5)*.35,w,d,tall(type,3)))at+=w+gap*(.7+r());else{at+=3;fails++}}}
     // big blocks get something in the middle
     if(across>70&&block.district<2){const type=pick(),t=BUILD[type];put(type,block.mid[0],block.mid[1],facing(0),Math.min(t.w[0],across*.3),Math.min(t.d[0],across*.3),tall(type,block.district))}
   }
@@ -154,7 +161,7 @@ function shapeCities(){
 // pavement and park grass
 function cityGround(){
   for(const c of features.cities){const paved=surfaceIndex(c.ground),grass=surfaceIndex('Orchard grass');
-    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'?grass:paved;
+    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inner)continue;const surface=b.kind==='park'||b.district===3?grass:paved;
       eachInside(inner.Q,i=>{built[i]=1;if(soft[i]||surfW[i]<.6){surfW[i]=.93;surfM[i]=surface;soft[i]=1}})}}
 }
 function cityTreeTypes(c){if(c.parks>0||c.trees){treeType(CITIES[c.preset].tree);treeType('bush')}}
