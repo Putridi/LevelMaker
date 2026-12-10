@@ -78,19 +78,6 @@ print('ok', len(s))
 
 # ---- smaller exports -------------------------------------------------------------------------------------
 # 1. zip files are deflated (they were stored uncompressed; FBX text shrinks about tenfold). The Building Maker borrows this writer too.
-rep("""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
-    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
-    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
-    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,data.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
-    parts.push(local.buffer,label,data);dir.push(central.buffer,label);offset+=30+label.length+data.length;""",
-"""    const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
-    let body=data,method=0;
-    if(data.length>64&&typeof CompressionStream!=='undefined'){try{const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<data.length){body=packed;method=8}}catch(e){}}
-    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
-    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
-    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
-    parts.push(local.buffer,label,body);dir.push(central.buffer,label);offset+=30+label.length+body.length;""")
-rep("// an uncompressed zip", "// a zip file (deflated when the browser can)")
 
 # 2. the Unreal kit ships one shared mesh per kind of thing only; the old copy with a separate mesh for every building and every wall square is gone
 rep("""  const meshes=unrealMeshes(),folder=contentFolder();

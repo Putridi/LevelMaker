@@ -256,7 +256,7 @@ label b:empty{display:none}
 <details open><summary>Map</summary>
 <label><span>Map size</span><select id="mapSize"></select></label>
 <label><span>Editing detail</span><select id="detail"><option value="512">512 (fast)</option><option value="1024" selected>1024</option><option value="2048">2048 (fine, slower)</option></select></label>
-<label><span>White = height</span><input type="range" id="maxH" min="20" max="1000" step="10" value="200"><b></b></label>
+<label><span>White = height</span><input type="range" id="maxH" min="20" max="9000" step="10" value="200"><b></b></label>
 <p id="scaleInfo"></p>
 </details>
 
@@ -7243,13 +7243,15 @@ $('fkeep').onchange=()=>{opt.keep=$('fkeep').checked};
 
 /* --- block-out for game engines --- */
 function crc32(d){let c=0xffffffff;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(c^0xffffffff)>>>0}
-// a zip file (deflated when the browser can)
+// a zip: big files that are not already compressed (the raw layer maps are mostly zeros) are deflated, so a pack of
+// 8129 x 8129 layers is megabytes instead of hundreds of them
 async function zip(files){
   const parts=[],dir=[];let offset=0;
   for(const[name,content]of files){
     const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
     let body=data,method=0;
-    if(data.length>64&&typeof CompressionStream!=='undefined'){try{const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<data.length){body=packed;method=8}}catch(e){}}
+    if(data.length>=8192&&typeof CompressionStream!=='undefined'&&!/\.(png|jpe?g|zip|gz)$/i.test(name)){
+      try{const c=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(c.length<data.length*.95){body=c;method=8}}catch(e){}}
     const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
     local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
     central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
@@ -9479,8 +9481,8 @@ const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==1){boostTag.prev=v.va
 const labelBoost=()=>{const b=+$('vert').value||1;boostTag.textContent=b===1?'Height: true':'Height x'+(+b.toFixed(1));boostTag.classList.toggle('on',b!==1)};
 // size readout: how big the landscape is and how coarse the points are, in both views; click to type a different size
 const fmtM=m=>m>=1000?(m/1000).toFixed(m%1000?2:0).replace(/\.?0+$/,'')+' km':Math.round(m)+' m';
-const sizeTags=['v2','v3'].map(id=>{const e=$(id);if(!e)return null;const t=btn('',()=>{const v=prompt('Map size in metres (each side). Now '+mapM()+' m.\n\nThis sets how big the heightmap is in the world: a 15 km map is 15000.',mapM());const m=Math.round(+v);if(!(m>=100))return;
-  if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));$('mapSize').value=m;for(const ev of['input','change'])$('mapSize').dispatchEvent(new Event(ev));schedule()},{className:'sizeTag',title:'The size of the whole landscape. Click to change it, for example after importing a heightmap that covers 15 km.'});e.append(t);return t}).filter(Boolean);
+const sizeTags=['v2','v3'].map(id=>{const e=$(id);if(!e)return null;const t=btn('',()=>{const v=prompt('Map size in metres (each side). Now '+mapM()+' m.\n\nThis sets how big the heightmap is in the world: a 15 km map is 15000.',mapM());const m=Math.round(+v);if(!(m>=100))return;const hv=prompt('How high is pure white in the heightmap, in metres?\n\nNow '+maxH()+' m. This sets how tall the land is: a landscape that looks flat usually needs a bigger number here (the highest peak minus the lowest valley).',maxH()),hh=Math.round(+hv);if(hh>=20){$('maxH').value=Math.min(9000,hh);for(const ev of['input','change'])$('maxH').dispatchEvent(new Event(ev))}
+  if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));$('mapSize').value=m;for(const ev of['input','change'])$('mapSize').dispatchEvent(new Event(ev));schedule()},{className:'sizeTag',title:'The size and height of the whole landscape. Click to change them, for example after importing a heightmap that covers 15 km: the landscape looks flat until the height of white matches the real mountains.'});e.append(t);return t}).filter(Boolean);
 const labelSize=()=>{const m=mapM(),txt=`${fmtM(m)} × ${fmtM(m)} · ${cellM().toFixed(cellM()<10?2:1)} m per point · max ${maxH()} m`;for(const t of sizeTags)if(t.textContent!==txt)t.textContent=txt};
 for(const id of['mapSize','maxH','detail'])$(id).addEventListener('input',labelSize),$(id).addEventListener('change',labelSize);setInterval(labelSize,700);labelSize();
 for(let m=7000;m<=16000;m+=1000)if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));
@@ -9764,7 +9766,7 @@ function createTerrain(){
   const num=(v,min,max,step)=>make('input',{type:'number',value:v,min,max,step});
   const name=make('input',{type:'text',value:'My terrain'});
   const size=num(2000,100,16000,100),res=sel([[256,'256 × 256 (very fast)'],[512,'512 × 512 (fast)'],[1024,'1024 × 1024'],[2048,'2048 × 2048 (fine, slower)'],[4096,'4096 × 4096 (very fine, heavy)']],1024);
-  const maxh=num(200,20,3000,10),water=make('input',{type:'range',min:0,max:1,step:.01,value:0}),base=make('input',{type:'range',min:0,max:1,step:.01,value:.3});
+  const maxh=num(200,20,9000,10),water=make('input',{type:'range',min:0,max:1,step:.01,value:0}),base=make('input',{type:'range',min:0,max:1,step:.01,value:.3});
   const pre=make('select');for(const o of $('preset').options)pre.add(new Option(o.textContent,o.value));pre.value='flat';
   const seed=num(+$('seed').value||1944,0,999999,1),scale=num(+$('scale').value,1,10,.5),amp=make('input',{type:'range',min:.05,max:1,step:.05,value:+$('amp').value}),rough=make('input',{type:'range',min:.25,max:.65,step:.01,value:+$('rough').value});
   const info=make('p',{className:'ct-info'}),show=()=>{const m=+size.value||0,n=+res.value;info.textContent=`${m} × ${m} m, ${n} × ${n} points: one point every ${(m/(n-1)).toFixed(2)} m. Highest ground ${+maxh.value} m.`;
