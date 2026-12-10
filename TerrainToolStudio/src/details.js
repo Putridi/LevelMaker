@@ -423,7 +423,7 @@ function lay(out){
           if(r()<.35+a.parked*.65){const yaw=dir(k,side)+(T.chaos&&r()<T.chaos?(r()-.5)*.7:(r()-.5)*.04),[x,y]=pos(k,off+(r()-.5)*.2,side);put(asset,(r()*4)|0,x,y,yaw,wide?1:0)}
           s+=L+gap*(.4+r()*1.2)}}}
       // moving traffic in the lanes, keeping to the right
-      if(a.traffic>0&&(road||track)){const r=rr(10),two=R.half*2>=5.5,lanes=two?[1,-1]:[r()<.5?1:-1],off=two?Math.min(1.9,R.half/2):0,mean=lerp2(260,10,a.traffic)*(road?1:2.5);
+      if(a.traffic>0&&(road||track)){const r=rr(10),two=R.half*2>=5.5,lanes=two?[1,-1]:[r()<.5?1:-1],off=two?Math.min(1.9,R.half/2):0,mean=lerp2(260,0,a.traffic)*(road?1:2.5);
         for(const lane of lanes){let s=r()*40,k=0;while(true){while(k<N-1&&R.s[k]<s)k++;if(k>=N-1)break;
           let L=5;if(inside[k]&&!R.jn[k]){const asset=pickW(r,r()<(road?.22:.1)?T.big:T.cars);L=build(th,asset,0,lv,wear).box.len;const[x,y]=pos(k,off,lane);put(asset,(r()*4)|0,x,y,dir(k,lane),1)}
           s+=L+5+mean*-Math.log(1-r()*.98)}}}
@@ -510,7 +510,7 @@ function controls(o,apply){
   return[choose('Theme',[['auto','Match what is there'],...Object.entries(THEMES).map(([k,t])=>[k,t.label])],o.theme||'auto',v=>o.theme=v),
     choose('Detail level',[['1','Low: simple shapes'],['2','Medium'],['3','High: mirrors, plates, slats']],String(o.level||2),v=>o.level=+v),
     range('Wear and dirt',0,1,.05,'wear'),
-    head('Traffic'),range('Parked cars',0,1,.05,'parked'),range('Moving traffic',0,1,.05,'traffic'),range('Wrecks',0,1,.05,'wrecks'),
+    head('Traffic'),range('Parked cars',0,1,.05,'parked'),range('Traffic: 0 none, 1 very busy',0,1,.05,'traffic'),range('Wrecks',0,1,.05,'wrecks'),
     head('Street furniture'),range('Street lamps',0,1,.05,'lamps'),...(T.bench?[range('Benches',0,1,.05,'benches')]:[]),range('Bins',0,1,.05,'bins'),...(T.stop?[range('Bus stops',0,1,.05,'stops')]:[]),
     range(T.hydrant?'Signs, bollards and hydrants':T.post==='mailbox'?'Signs and mailboxes':'Signs and bollards',0,1,.05,'signs'),
     head('Life and clutter'),...(T.pole?[range('Utility poles and wires',0,1,.05,'poles')]:[]),...(clutter.length?[range('Clutter: '+clutter.join(', '),0,1,.05,'clutter')]:[]),...(T.stall?[range('Market stalls',0,1,.05,'stalls')]:[]),
