@@ -36,6 +36,7 @@ run('src/patch_materials.py') # terrain level meshes share the one colour atlas 
 run('src/patch_pluginhooks.py') # the Unreal plugin can pass its own folders to build_level.py
 run('src/patch_swaps.py')     # things that differ only in colour share one mesh; each copy sets its own colours
 run('src/patch_reuse.py')     # meshes already in the Unreal project are reused, not imported again
+run('src/patch_palette.py')   # the Unreal level uses one shared palette of 10 colours
 run('src/patch_fly.py')       # fly camera for the 3D view (hold the right mouse button and use WASD)
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition

@@ -7548,6 +7548,7 @@ function atlasCanvas(){const S=ATLAS_G*ATLAS_PX,c=document.createElement('canvas
   for(let i=0;i<4096;i++){g.fillStyle='rgb('+(i%16)*17+','+((i>>4)%16)*17+','+(i>>8)*17+')';g.fillRect((i%ATLAS_G)*ATLAS_PX,Math.floor(i/ATLAS_G)*ATLAS_PX,ATLAS_PX,ATLAS_PX)}return c}
 function atlasPNGBytes(){const d=atlasCanvas().toDataURL('image/png'),b=atob(d.slice(d.indexOf(',')+1)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function fbx(name,parts,extras,opts){
+  if(typeof LEVEL_PAL!=='undefined'&&LEVEL_PAL){parts=snapParts(parts);if(opts&&opts.groups)opts={...opts,groups:opts.groups.map(g=>({...g,parts:snapParts(g.parts)}))}}
   const objects=[],links=[];let id=1000;const AT=FBX_ATLAS,KEY=p=>p.slot||(AT?'atlas':p.colour);   // the material of a part: its colour slot, else the atlas or its flat colour
   // small files: a corner shared by several faces is written once, and normals and UVs are tables with an index per corner
   // (collision meshes, UCX_, carry no UVs: the engine only reads their points)
@@ -7753,9 +7754,19 @@ const unitPart=(shape,colour,sx,sy,sz,x=0,z=0)=>{const t=solid(shape);return{fac
 // One mesh for copies that differ only in colour. ways: the colour of each part, one list per look; the first is the
 // mesh's own. A part whose colour changes between looks gets a material slot M_TT_rrggbb_S<k> (its own colour), and
 // parts that always change together share one. paint(look) gives the colour of each slot (rrggbb) for a copy's row.
+// the ten colours every part of a level is rounded to (off-white plaster, sand, light and dark grey, brick, timber,
+// terracotta, ochre, blue-grey, green); set LEVEL_PAL to null to leave colours alone
+const LEVEL_COLOURS=['#e8e2d2','#cdbd9c','#a8a49c','#4a4a4a','#a8523a','#6b4a35','#c4743a','#d6b84a','#6f93b5','#4f7a4a'];
+let LEVEL_PAL=LEVEL_COLOURS;const snapMemo=new Map();
+function snapColour(c){if(!LEVEL_PAL||typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))return c;let r=snapMemo.get(c);if(r)return r;
+  const n=parseInt(c.slice(1),16),R=n>>16,G=n>>8&255,B=n&255;let best=1e9;
+  for(const p of LEVEL_PAL){const m=parseInt(p.slice(1),16),dr=R-(m>>16),dg=G-(m>>8&255),db=B-(m&255),rm=(R+(m>>16))/2,d=(2+rm/256)*dr*dr+4*dg*dg+(2+(255-rm)/256)*db*db;if(d<best){best=d;r=p}}
+  snapMemo.set(c,r);return r}
+const snapParts=ps=>LEVEL_PAL?ps.map(p=>{const q=snapColour(p.colour);return q===p.colour?p:{...p,colour:q}}):ps;
 function swapSlots(parts,ways){
+  if(LEVEL_PAL)ways=ways.map(w=>w.map(snapColour));
   const one=ways[0],key=new Map(),of=parts.map((p,i)=>{if(ways.every(c=>c[i]===one[i]))return -1;const v=ways.map(c=>c[i]).join();if(!key.has(v))key.set(v,{k:key.size,i});return key.get(v).k});
-  const first=[...key.values()].map(q=>q.i),hex=c=>String(c).slice(1,7).toLowerCase(),names=first.map((i,k)=>`M_TT_${hex(one[i])}_S${k}`);
+  const first=[...key.values()].map(q=>q.i),hex=c=>String(snapColour(c)).slice(1,7).toLowerCase(),names=first.map((i,k)=>`M_TT_${hex(one[i])}_S${k}`);
   return{names,parts:parts.map((p,i)=>of[i]<0?p:{...p,slot:names[of[i]]}),paint:c=>first.map(i=>hex(c[i]))};
 }
 function unrealLevel(meshes){

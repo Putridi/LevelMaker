@@ -49,6 +49,9 @@ Pushed to `terrain-tool-studio-gr120u`. Last full test run: 614 passed, 0 failed
 9. **3D height boost slider** now runs 0 (flat), 5 (true, default), 10 (six times taller). `vboost()` in the page, `labelBoost` in `shell.js`. Projects saved with the old 1 to 6 range read lower now: set the slider back to 5.
 10. **CI break and fix**: the new `zip()` made `src/patch_sites.py`'s old zip patch match nothing, so the build failed. The patch was removed (the source already holds the deflating writer). Never silence build output (`>/dev/null`); check the exit status.
 
+### Added later the same day: ten-colour palette for level exports
+The Unreal level and landscape pack had hundreds of near-identical materials (`M_TT_rrggbb_S<k>`, `MI_TT_rrggbb`). `src/patch_palette.py` (runs after `patch_reuse.py`) rounds every part colour to the nearest of 10 shared colours (`LEVEL_COLOURS`) in `fbx()`, `swapSlots()` and the per-copy paint, so a map needs about ten materials. `LEVEL_PAL=null` turns it off; the Building Maker page does not have it (it has its own palette options). The palette is fixed, not adaptive, so colours such as red cars become the nearest brick or terracotta. A slider or a "number of colours" choice in the export panel is not built yet. Test: "level export uses a palette of ten colours". Not checked in real Unreal: the user should re-export and count materials in the Content Browser.
+
 ### Not verified on the PC
 Real 16 km export size and Unreal memory use; fly-mode white blocks on a re-run city; speed with 30000+ buildings; the C++ plugin (never compiled here); the Walk placing feel; the Create terrain window defaults.
 

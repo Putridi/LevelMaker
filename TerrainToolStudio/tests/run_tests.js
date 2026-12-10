@@ -1892,6 +1892,21 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'level export uses a palette of ten colours'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      features = emptyFeatures(); featVersion++;
+      for (const [i, st] of ['europe', 'soviet', 'usa'].entries()) { Object.assign(opt.village, { style: st, place: 'circle', layout: 'loose', seed: 3 + i, streets: true, details: true }); village(.25 + i * .25, .5, 110); }
+      addCity([[.1, .1], [.4, .1], [.4, .3], [.1, .3]], { ...defaultCity() });
+      await new Promise(r => setTimeout(r, 500));
+      const hex = new Set(), n = { fbx: 0 };
+      for (const [name, t] of unrealScriptFiles(unrealMeshes(), '/Game/TT', 'L')) { if (typeof t !== 'string' || !/\.fbx$/.test(name)) continue; n.fbx++; for (const m of t.matchAll(/Material::M_TT_([0-9a-f]{6})/g)) hex.add(m[1]); }
+      return { n: n.fbx, hex: [...hex], pal: LEVEL_COLOURS.map(c => c.slice(1)) };
+    });
+    ok('level export: every material colour is one of the ten palette colours', r.n > 3 && r.hex.length > 0 && r.hex.length <= 10 && r.hex.every(h => r.pal.includes(h)), r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {

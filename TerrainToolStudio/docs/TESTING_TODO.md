@@ -13,5 +13,6 @@ Not covered, needs real Unreal on a PC: plugin install, landscape import with th
 - Foliage: density, clustering and size variation sliders under Spawn from layers.
 - Big map (10 km or more): draw a large city and a large site area; check they fill and the speed is acceptable; fly mode shows no white blocks.
 - Turn a placed site (selected panel) and check the whole site rotates.
+- Re-export the level and count materials in the Content Browser: about 10 `M_TT_...` colour materials plus the atlas and master, not hundreds. Check the colours still look right (everything is rounded to ten shared colours).
 - Export a big landscape pack: size should be far below the old 450 MB; import it into Unreal and check memory.
 

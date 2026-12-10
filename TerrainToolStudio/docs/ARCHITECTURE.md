@@ -118,3 +118,4 @@ Every terrain edit rebuilds the whole map (`refresh`). Three changes keep that f
 - Exports: `zip()` deflates; `landscapePack()` in `ohd_export.js` writes `.r16` only up to 2017.
 - Walk mode: `F.placing` shows the figure on the cursor (`figPlacing`, `renderFigure`); a click starts walking.
 - Building Maker: `makeBuilding.joins` records wing doorways; `rooms()` forces the neighbouring corridor to meet them.
+- Level export colours: `patch_palette.py` snaps colours to `LEVEL_COLOURS` (10) in `fbx()` and `swapSlots()`. `fbx` guards with `typeof LEVEL_PAL` because the Building Maker page shares the function without the palette.
