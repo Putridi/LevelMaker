@@ -322,6 +322,71 @@ const suites = {
       await p.close();
     }
   },
+  // Create terrain window and the size readout
+  async 'terrain create window and size readout'(b) {
+    const p = await page(b, 'er2.html', { gl: false }); await p.waitForTimeout(1500);
+    await p.evaluate(() => Studio.content.createTerrain()); await p.waitForTimeout(300);
+    const r = await p.evaluate(async () => { const ins = [...document.querySelectorAll('.st-modal input,.st-modal select')];
+      ins[1].value = 9000; ins[1].dispatchEvent(new Event('input')); ins[2].value = 512; ins[2].dispatchEvent(new Event('input')); ins[4].value = 'hills'; ins[4].dispatchEvent(new Event('input'));
+      [...document.querySelectorAll('.st-modal button')].find(x => x.textContent === 'Create').click(); await new Promise(r => setTimeout(r, 1500));
+      let lo = 9, hi = -9; for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v }
+      return { N, m: mapM(), win: !!document.querySelector('.st-modal'), varied: hi - lo > .1, tag: document.querySelector('.sizeTag').textContent }; });
+    ok('Create terrain: size, resolution and shape are applied and the window closes', r.N === 512 && r.m === 9000 && !r.win && r.varied, r);
+    ok('the size readout shows the landscape size and metres per point', /9 km × 9 km/.test(r.tag) && /17\.6 m per point/.test(r.tag), r.tag);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  // big areas: a large drawn site is repeated to fill it, and a huge city is thinned evenly instead of stopping part way
+  async 'big areas fill up'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { H.fill(.3); opt.site.kind = 'power';
+      features = emptyFeatures(); placeSiteArea([[.45, .45], [.47, .45], [.47, .47], [.45, .47]]); const small = features.buildings.length;
+      features = emptyFeatures(); placeSiteArea([[.2, .3], [.8, .3], [.8, .7], [.2, .7]]); const big = features.buildings.length, note = $('fnote').textContent;
+      return { small, big, note, dens: !!$('layerDens') && !!$('layerClump') && !!$('layerVary') } });
+    ok('a large drawn site is repeated to fill the area', r.big > r.small * 4 && /repeated/.test(r.note), r);
+    ok('the foliage Spawn from layers section has density, clustering and size variation sliders', r.dens, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  // a big city on hilly ground follows the land instead of lying on one plane (which cut tall cliffs round its edge)
+  async 'big city on hills'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { $('mapSize').add(new Option('x', 8000)); $('mapSize').value = 8000; $('maxH').value = 400;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = .4 + .35 * Math.sin(x / 60) * Math.cos(y / 75);
+      features = emptyFeatures(); addCity([[.25, .25], [.75, .25], [.75, .75], [.25, .75]], { ...defaultCity(), ...cityType('soviet'), seed: 5, flatten: 1 }); shapeCities();
+      let mx = 0; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const g = Math.abs(H[y * N + x + 1] - H[y * N + x]) * maxH() / cellM(); if (g > mx) mx = g }
+      return { mx: +mx.toFixed(2), n: features.buildings.length } });
+    ok('no cliff round a big city on hills (steepest ground under 1:1)', r.mx < 1 && r.n > 100, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  // a placed site can be turned afterwards
+  async 'turn a placed site'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 0; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id), first = { u: bs[0].u, v: bs[0].v, rot: bs[0].rot }, w0 = features.walls.filter(w => w.site === id).map(w => w.pts[0].slice());
+      rotateSite(id, Math.PI); await new Promise(r => setTimeout(r, 1200));
+      const b0 = features.buildings.filter(b => b.site === id)[0], w1 = features.walls.filter(w => w.site === id).map(w => w.pts[0]);
+      sel = { type: 'buildings', o: b0, i: features.buildings.indexOf(b0) }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 200));
+      return { rot: +(b0.rot - first.rot).toFixed(3), moved: Math.hypot(b0.u - first.u, b0.v - first.v) > 1e-4 || bs.length === 1, wallsMoved: w0.length ? Math.hypot(w1[0][0] - w0[0][0], w1[0][1] - w0[0][1]) > 1e-5 : true, panel: /Turn the whole site/.test(document.body.textContent) } });
+    ok('turning a site turns its buildings and fences', Math.abs(r.rot - 3.142) < .01 && r.wallsMoved, r);
+    ok('a selected site building shows Turn the whole site', r.panel, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  // the landscape pack is compressed, so a big map does not make a pack hundreds of megabytes bigger than the heightmap
+  async 'landscape pack is compressed'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = .4 + .3 * Math.sin(x / 40) * Math.cos(y / 50);
+      $('res').value = '1009'; const blob = await landscapePack(), buf = new Uint8Array(await blob.arrayBuffer()); const dv = new DataView(buf.buffer);
+      // walk the central directory: methods and sizes
+      let e = buf.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--; const n = dv.getUint16(e + 10, true); let o = dv.getUint32(e + 16, true), deflated = 0, raw = 0, packed = 0;
+      for (let i = 0; i < n; i++) { const method = dv.getUint16(o + 10, true), cs = dv.getUint32(o + 20, true), us = dv.getUint32(o + 24, true), nl = dv.getUint16(o + 28, true), el = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true); if (method === 8) deflated++; raw += us; packed += cs; o += 46 + nl + el + cl }
+      return { files: n, deflated, raw, packed, size: buf.length } });
+    ok('big files in the pack are deflated', r.deflated >= 5 && r.packed < r.raw * .7, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
   async 'maker wing doorways'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
@@ -426,6 +491,10 @@ const suites = {
     await p.evaluate(() => { H.fill(.3); VP.layout('3d'); });
     ok('the viewport bar has a Walk button beside Fly', await p.evaluate(() => !!document.getElementById('walkBtn') && !!document.getElementById('flyBtn')));
     await p.evaluate(() => FLY.walk());
+    const pl = await p.evaluate(() => ({ placing: FLY.state.placing, walking: FLY.state.walk, fig: figPlacing > 0 }));
+    ok('Walk first shows the person to place, and does not start walking yet', pl.placing && !pl.walking && pl.fig, pl);
+    const cb = await p.evaluate(() => { const r = glc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .7]; });
+    await p.mouse.move(cb[0], cb[1]); await p.mouse.click(cb[0], cb[1]); await p.waitForTimeout(300);
     const eye = () => p.evaluate(() => { const F = FLY.state; return { on: F.on, walk: F.walk, h: +((F.y - surfaceY(getH(F.x * (N - 1), F.z * (N - 1)))) * mapM()).toFixed(2), x: F.x, z: F.z }; });
     const a = await eye();
     ok('Walk puts the camera on the ground at 1.7 m eye height', a.on && a.walk && Math.abs(a.h - 1.7) < .05, a);

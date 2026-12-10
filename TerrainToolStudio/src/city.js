@@ -1,7 +1,7 @@
 /* --- cities: a grid of streets over a drawn area, with blocks of buildings between them --- */
 // The streets and buildings are ordinary features carrying the city's id. The block plan itself is
 // worked out from the city's settings alone, so it comes out the same every time.
-const CITY_LIMIT=2600;
+const CITY_LIMIT=30000;
 let gridCache=new Map();
 function cityGrid(c){
   const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.seed].join('|');
@@ -60,6 +60,9 @@ function layCity(c){
     for(const q of box.concat([[b.u*m,b.v*m]]))if(heightAtM(...q)*maxH()<water-2*(c.flatten>0))return false;
     for(const s of others)for(const q of s.line){if(Math.abs(q[0]-b.u*m)>reach+s.half||Math.abs(q[1]-b.v*m)>reach+s.half)continue;const[lx,ly]=toLocal(b,...q);if(Math.hypot(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<s.half+1)return false}
     return true};
+  // a huge city is thinned evenly instead of being filled block by block until the limit runs out (which left the rest empty)
+  let est=0;for(const block of g.blocks){if(block.kind==='park'||block.kind==='square'||block.kind==='landmark')continue;const q=block.Q;if(!q||q.length<3)continue;for(let k=0;k<q.length;k++)est+=Math.hypot(q[(k+1)%q.length][0]-q[k][0],q[(k+1)%q.length][1]-q[k][1])/14}
+  const thin=est*c.fill>CITY_LIMIT*.9?CITY_LIMIT*.9/(est*c.fill):1;
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
@@ -82,7 +85,7 @@ function layCity(c){
         let w=lerp(...t.w,r()),d=Math.min(lerp(...t.d,r()),most);w=Math.min(w,len-at);
         if(t.round)w=d=Math.min(w,d);
         if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
-        if(r()>c.fill){at+=w+spec.gap;continue}
+        if(r()>c.fill*thin){at+=w+spec.gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
         if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,spec.gap*1.5):spec.gap*(.5+r()));else{at+=2;fails++}
       }
@@ -91,7 +94,7 @@ function layCity(c){
     if(across>70&&block.district<2){const type=pick(),t=BUILD[type];put(type,block.mid[0],block.mid[1],facing(0),Math.min(t.w[0],across*.3),Math.min(t.d[0],across*.3),tall(type,block.district))}
   }
   if(c.join)joinCity(c);
-  $('fnote').textContent=`City laid out: ${g.blocks.length} blocks, ${added.toLocaleString()} buildings.`+(full?` Stopped at ${CITY_LIMIT}: draw a smaller area or make a second city.`:'')+(g.blocks.length?'':' The area is too small for this block size.');
+  $('fnote').textContent=`City laid out: ${g.blocks.length} blocks, ${added.toLocaleString()} buildings.`+(thin<1?` The area is very large, so buildings were thinned to ${Math.round(thin*100)}% everywhere to stay under ${CITY_LIMIT.toLocaleString()}. Split it into two cities for full density.`:'')+(full?` Stopped at ${CITY_LIMIT.toLocaleString()}: draw a smaller area or make a second city.`:'')+(g.blocks.length?'':' The area is too small for this block size.');
 }
 // one road from the edge of the city to the nearest road outside it
 function joinCity(c){
@@ -113,9 +116,16 @@ function shapeCities(){
     const P=g.P,[cx,cy]=g.centre,pts=g.blocks.flatMap(b=>[b.mid,...b.Q]),h=pts.map(p=>heightAtM(...p)*mh),mean=h.reduce((a,b)=>a+b,0)/h.length;
     let xx=0,xy=0,yy=0,xh=0,yh=0;pts.forEach((p,i)=>{const x=p[0]-cx,y=p[1]-cy,z=h[i]-mean;xx+=x*x;xy+=x*y;yy+=y*y;xh+=x*z;yh+=y*z});
     const det=xx*yy-xy*xy||1;let sx=(xh*yy-yh*xy)/det,sy=(yh*xx-xh*xy)/det;const steep=Math.hypot(sx,sy);if(steep>.045){sx*=.045/steep;sy*=.045/steep}
-    const lo=Math.min(...pts.map(p=>mean+sx*(p[0]-cx)+sy*(p[1]-cy))),lift=Math.max(0,dry-lo),plane=(x,y)=>mean+lift+sx*(x-cx)+sy*(y-cy);
+    let flat=(x,y)=>mean+sx*(x-cx)+sy*(y-cy),reachCap=110;
+    // a big city on hilly ground cannot lie on one plane: that cuts cliffs hundreds of metres high round its edge. It follows the land instead,
+    // smoothed over a few hundred metres so streets stay gentle.
+    {const bx0=Math.min(...pts.map(p=>p[0])),bx1=Math.max(...pts.map(p=>p[0])),by0=Math.min(...pts.map(p=>p[1])),by1=Math.max(...pts.map(p=>p[1]));
+      if(Math.max(bx1-bx0,by1-by0)>1200){const S=Math.max(200,Math.min(400,(bx1-bx0+by1-by0)/40)),gx0=bx0-S,gy0=by0-S,nx=Math.ceil((bx1-bx0+2*S)/S)+1,ny=Math.ceil((by1-by0+2*S)/S)+1,G=new Float32Array(nx*ny);
+        for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let t=0;for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)t+=heightAtM(Math.max(0,gx0+i*S+a*S/2),Math.max(0,gy0+j*S+b*S/2))*mh;G[j*nx+i]=t/25}
+        reachCap=260;flat=(x,y)=>{const u=clamp((x-gx0)/S,0,nx-1.001),v=clamp((y-gy0)/S,0,ny-1.001),i=u|0,j=v|0,fu=u-i,fv=v-j;return lerp(lerp(G[j*nx+i],G[j*nx+i+1],fu),lerp(G[(j+1)*nx+i],G[(j+1)*nx+i+1],fu),fv)}}}
+    const lo=Math.min(...pts.map(p=>flat(p[0],p[1]))),lift=Math.max(0,dry-lo),plane=(x,y)=>flat(x,y)+lift;
     let off=0;pts.forEach((p,i)=>off=Math.max(off,Math.abs(h[i]-plane(...p))));
-    const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),110),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
+    const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),reachCap),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
     const all=quads.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),x0=Math.max(0,Math.floor((Math.min(...xs)-reach-spill)/cell)),x1=Math.min(N-1,Math.ceil((Math.max(...xs)+reach+spill)/cell)),y0=Math.max(0,Math.floor((Math.min(...ys)-reach-spill)/cell)),y1=Math.min(N-1,Math.ceil((Math.max(...ys)+reach+spill)/cell));
     // distance to the nearest block, looked up through a coarse grid
     const B=Math.max(40,reach+spill),bins=new Map(),cellOf=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B);

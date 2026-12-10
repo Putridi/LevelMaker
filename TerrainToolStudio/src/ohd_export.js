@@ -36,7 +36,7 @@ Unreal can move the actor by half the map size when it imports; if it differs, t
 }
 function showSettings(){
   const s=ueSettings();
-  $('ueInfo').textContent=`Resolution ${s.R} · ${s.quads}x${s.quads} quads, ${s.sections} sections, ${s.components} components · Scale X/Y ${s.scaleXY}, Z ${s.scaleZ} · Location ${s.loc.join(', ')}`;
+  $('ueInfo').textContent=`Resolution ${s.R} · ${s.quads}x${s.quads} quads, ${s.sections} sections, ${s.components} components · Scale X/Y ${s.scaleXY}, Z ${s.scaleZ} · Location ${s.loc.join(', ')}`+(s.R>4033?` · Very large: ${(s.R*s.R/1e6).toFixed(0)} million points. Unreal needs a lot of memory for this; 4033 uses a quarter of it, and you can scale the landscape up in Unreal (Scale X/Y) to keep the same world size.`:'');
 }
 const usedMaterials=()=>[...new Set([paint.base,...paint.rules.filter(r=>r.on).map(r=>r.mat),...featureMats()])];
 function layerName(i){
@@ -276,7 +276,7 @@ function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='
   for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
   out.push(['foliage_instances.json',JSON.stringify({folder:contentFolder(),types:[...by.values()]})]);return out}
 async function landscapePack(){
-  const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
+  const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],...(R<=2017?[[`heightmap_${R}.r16`,r16(R)]]:[])];   // the raw copy doubles a huge pack; the PNG imports the same
   {const wm=weightMaps(R);for(const[name,pixels]of wm){files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);files.push([`layers/${name}.r8`,new Blob([pixels])])}files.push(['layers/layers.json',JSON.stringify({size:R,layers:wm.filter(w=>!w[2]).map(w=>w[0]),colors:wm.filter(w=>!w[2]).map(w=>w[3]||''),independent:wm.filter(w=>w[2]).map(w=>w[0])})])}
   files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());files.push(['content_folder.txt',contentFolder()]);if(/^(ohd|squad)$/.test((window.STUDIO&&STUDIO.key)||'')||/harsh|doorstop|ohd|squad/i.test(document.title))files.push(['sdk.txt','This export was made in an SDK edition: its assets must be inside the mod folder.']);
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}

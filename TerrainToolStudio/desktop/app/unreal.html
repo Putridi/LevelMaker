@@ -239,6 +239,8 @@ label b:empty{display:none}
 #toolbar button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}
 #toolbar button.wizbtn:hover{background:#21364d}
 #problemPanel{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}
+
+#ue .sizeTag{position:absolute;left:10px;bottom:10px;padding:3px 9px;font-weight:600;background:#000a;border:1px solid #ffffff33;z-index:3}
 </style>
 </head>
 <body>
@@ -254,7 +256,7 @@ label b:empty{display:none}
 <details open><summary>Map</summary>
 <label><span>Map size</span><select id="mapSize"></select></label>
 <label><span>Editing detail</span><select id="detail"><option value="512">512 (fast)</option><option value="1024" selected>1024</option><option value="2048">2048 (fine, slower)</option></select></label>
-<label><span>White = height</span><input type="range" id="maxH" min="20" max="1000" step="10" value="200"><b></b></label>
+<label><span>White = height</span><input type="range" id="maxH" min="20" max="9000" step="10" value="200"><b></b></label>
 <p id="scaleInfo"></p>
 </details>
 
@@ -373,6 +375,9 @@ label b:empty{display:none}
 <h3>Spawn by texture layer</h3>
 <p>Open a layer and set how many of each plant grow on it. 0 means none.</p>
 <div id="layerBox"></div>
+<label><span>Density (all plants)</span><input type="range" id="layerDens" min="0" max="200" step="5" value="100"><b></b></label>
+<label><span>Clustering</span><input type="range" id="layerClump" min="0" max="100" step="5" value="0"><b></b></label>
+<label><span>Size variation</span><input type="range" id="layerVary" min="0" max="300" step="10" value="100"><b></b></label>
 <label><span>Replace existing plants</span><input type="checkbox" id="layerReplace" checked></label>
 <div class="row"><button class="main" id="layerSpawn">Spawn from layers</button></div>
 <div class="row"><button id="layerDefaults">Suggested set</button><button id="layerNone">Clear layers</button></div>
@@ -1411,10 +1416,22 @@ const FLY=(()=>{
   function setFov(v){F.fov=Math.max(30,Math.min(110,v));apply()}
   function toggle(){F.on&&!F.walk?leave():(F.walk=false,F.on?apply():enter(),F.wbtn&&F.wbtn.classList.remove('on'))}
   // walk mode: stand on the ground at eye height at the spot being looked at, W A S D to walk (Shift to run), the right mouse button to look round
+  // walk mode: first a little person follows the cursor over the ground; a click puts you down there and you walk from that spot.
+  // W A S D to walk (Shift to run), the right mouse button to look round. Esc or pressing Walk again cancels the placing.
+  F.placing=false;
+  const walkHere=(x,z)=>{enter();F.walk=true;if(F.wbtn)F.wbtn.classList.add('on');if(F.btn)F.btn.classList.remove('on');
+    if(x!=null){F.x=x;F.z=z;F.y=ground()+1.7/mapM()}F.pitch=.08;const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Walk';apply()};
+  const stopPlacing=()=>{if(!F.placing)return;F.placing=false;figPlacing=0;const g=glc;g.removeEventListener('pointermove',placeMove,true);g.removeEventListener('pointerdown',placeDown,true);g.style.cursor='';if(F.wbtn)F.wbtn.classList.remove('on');const tag=$('v3').querySelector('.tag');if(tag&&!F.on)tag.textContent=v3.ortho?tag.textContent:'Perspective';schedule()};
+  function placeMove(e){const q=pick(e);if(q){figPos.x=q[0]/(N-1);figPos.z=q[1]/(N-1);schedule()}}
+  function placeDown(e){if(e.button!==0)return;e.preventDefault();e.stopImmediatePropagation();const q=pick(e);if(!q)return;const x=q[0]/(N-1),z=q[1]/(N-1);stopPlacing();walkHere(x,z)}
   function walk(){if(F.on&&F.walk){F.walk=false;if(F.wbtn)F.wbtn.classList.remove('on');leave();return}
-    const wasOn=F.on;if(!wasOn)enter();F.walk=true;if(F.wbtn)F.wbtn.classList.add('on');if(F.btn)F.btn.classList.remove('on');
-    if(!wasOn){F.x=v3.x;F.z=v3.z;F.pitch=.08}else{const d=dir();F.pitch=Math.min(F.pitch,.3)}
-    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Walk';apply()}
+    if(F.placing){stopPlacing();return}
+    if(F.on)leave();
+    if(VP.state.layout==='top'||VP.state.layout==='front')VP.layout('3d');
+    if(v3.ortho){walkHere(null);F.x=v3.x;F.z=v3.z;apply();return}
+    F.placing=true;figPlacing=Math.max(1,Math.min(80,mapM()/160));figPos.x=v3.x;figPos.z=v3.z;if(F.wbtn)F.wbtn.classList.add('on');
+    const tag=$('v3').querySelector('.tag');if(tag)tag.textContent='Click the ground to place yourself · Esc to cancel';
+    glc.addEventListener('pointermove',placeMove,true);glc.addEventListener('pointerdown',placeDown,true);glc.style.cursor='crosshair';schedule()}
   let last=0;(function tick(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
     if(F.on){if(v3.ortho){leave(false)}else{const k=F.keys;if((F.rmb||F.walk)&&(k.w||k.s||k.a||k.d||(!F.walk&&(k.q||k.e)))){const d=dir(),fw=(k.w?1:0)-(k.s?1:0),sd=(k.d?1:0)-(k.a?1:0),up=(k.e?1:0)-(k.q?1:0);
       if(F.walk){F.shift=!!k.shift;const sp=(k.shift?9:4.5)*dt/mapM(),h=Math.hypot(d.f[0],d.f[2])||1,fx=d.f[0]/h,fz=d.f[2]/h;F.x+=(fx*fw+d.r[0]*sd)*sp;F.z+=(fz*fw+d.r[2]*sd)*sp}
@@ -1429,6 +1446,7 @@ const FLY=(()=>{
   addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||'')&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
     if(e.altKey&&e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggle();return}
     if(e.altKey&&e.code==='KeyW'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();walk();return}
+    if(F.placing&&e.key==='Escape'){stopPlacing();return}
     if(!F.on||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();
     if(k==='escape'&&!(typeof draft!=='undefined'&&draft)&&!VP.state.max){leave();return}
     if(k==='f'&&!e.repeat&&!e.altKey&&$('v3').style.display!=='none'){e.stopImmediatePropagation();home();return}
@@ -1529,7 +1547,7 @@ function labels(){
   set('maxH',maxH()+' m');set('scale',$('scale').value);set('amp',Math.round($('amp').value*100)+'%');set('rough',$('rough').value);
   set('radius',Math.round(radiusM())+' m');set('str',Math.round($('str').value*100)+'%');set('soft',Math.round($('soft').value*100)+'%');
   set('target',Math.round($('target').value*maxH())+' m');set('step',($('step').value*maxH()).toFixed(1)+' m');
-  set('plantScale','×'+$('plantScale').value);set('pden',$('pden').value+'%');set('eden',$('eden').value+'%');for(const id of['pfade','pspace','psize','pvary'])set(id,$(id).value+'%');set('pback',+$('pback').value?$('pback').value+' m':'off');densityNote();
+  set('plantScale','×'+$('plantScale').value);set('layerDens',$('layerDens').value+'%');set('layerClump',+$('layerClump').value?$('layerClump').value+'%':'even');set('layerVary',$('layerVary').value+'%');set('pden',$('pden').value+'%');set('eden',$('eden').value+'%');for(const id of['pfade','pspace','psize','pvary'])set(id,$(id).value+'%');set('pback',+$('pback').value?$('pback').value+' m':'off');densityNote();
   set('smoothAmt',$('smoothAmt').value);set('ftie',$('ftie').value+'%');
   set('water',Math.round($('water').value*maxH())+' m');set('vert','×'+$('vert').value);
   $('scaleInfo').textContent=`Editing at ${cellM().toFixed(2)} m per point. 16-bit height steps are ${(maxH()/65535*100).toFixed(1)} cm.`;
@@ -1658,7 +1676,7 @@ $('show').onchange=()=>{solo=null;buildPanel();paintAll()};
 
 const fileName=()=>($('pname').value.trim()||'terrain').replace(/[^\w \-]+/g,'_');
 /* ---------- foliage ---------- */
-const MAXPLANTS=150000,PLANTING=['plant','unplant','single','hedge'];
+const MAXPLANTS=400000,PLANTING=['plant','unplant','single','hedge'];
 const SHAPES=[['leaf','Broadleaf tree'],['pine','Conifer'],['bush','Bush'],['tuft','Grass / reeds']];
 function plantType(id,name,shape,color,o){return Object.assign({id,name,shape,color,use:false,erid:'',open:false,height:10,width:7,vary:.3,density:100,spacing:5,hMin:0,hMax:1,sMin:0,sMax:30,dry:1,blocked:[3,4,5,6,8],cover:.6,patch:160},o)}
 const defaultTypes=()=>[
@@ -1868,7 +1886,7 @@ function treeTriangles(kind,light){
 }
 
 /* 3D view: one small model per shape, drawn once per plant; the shader sets each on the terrain */
-let renderPlants=()=>{};let renderFigure=()=>{};const figPos={x:.5,z:.5};
+let renderPlants=()=>{};let renderFigure=()=>{};const figPos={x:.5,z:.5};let figPlacing=0;
 if(gl){
   const compile=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
   const pr=gl.createProgram();
@@ -1903,10 +1921,10 @@ precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in f
     return new Float32Array(o)})();
   const fvao=gl.createVertexArray();gl.bindVertexArray(fvao);const fvb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fvb);gl.bufferData(gl.ARRAY_BUFFER,figTris,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
   const fib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fib);gl.bufferData(gl.ARRAY_BUFFER,32,gl.DYNAMIC_DRAW);for(const[loc,size,off]of[[1,4,0],[2,4,16]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,off);gl.vertexAttribDivisor(loc,1)}gl.bindVertexArray(null);
-  renderFigure=()=>{if(!$('showFig').checked)return;
+  renderFigure=()=>{if(!$('showFig').checked&&!figPlacing)return;
     gl.bindBuffer(gl.ARRAY_BUFFER,fib);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array([figPos.x,figPos.z,1,1,1,.55,.12,0.6]));
     gl.useProgram(pr);gl.uniform1i(U.hm,0);gl.uniform1f(U.yaw,v3.yaw);gl.uniform1f(U.pitch,v3.pitch);gl.uniform1f(U.zoom,v3.zoom);gl.uniform1f(U.vs,vscale());gl.uniform1f(U.wl,+$('water').value);
-    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,+$('figMul').value);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
+    gl.uniform1f(U.aspect,glc.width/glc.height);gl.uniform1f(U.n,N);gl.uniform1f(U.mapm,mapM());gl.uniform1f(U.disp,figPlacing||+$('figMul').value);gl.uniform2f(U.pan,v3.x,v3.z);VP.uniforms(pr);
     gl.bindVertexArray(fvao);gl.drawArraysInstanced(gl.TRIANGLES,0,figTris.length/4,1);gl.bindVertexArray(null)};
   let built=-1;
   renderPlants=()=>{
@@ -2004,7 +2022,7 @@ Unreal can move the actor by half the map size when it imports; if it differs, t
 }
 function showSettings(){
   const s=ueSettings();
-  $('ueInfo').textContent=`Resolution ${s.R} · ${s.quads}x${s.quads} quads, ${s.sections} sections, ${s.components} components · Scale X/Y ${s.scaleXY}, Z ${s.scaleZ} · Location ${s.loc.join(', ')}`;
+  $('ueInfo').textContent=`Resolution ${s.R} · ${s.quads}x${s.quads} quads, ${s.sections} sections, ${s.components} components · Scale X/Y ${s.scaleXY}, Z ${s.scaleZ} · Location ${s.loc.join(', ')}`+(s.R>4033?` · Very large: ${(s.R*s.R/1e6).toFixed(0)} million points. Unreal needs a lot of memory for this; 4033 uses a quarter of it, and you can scale the landscape up in Unreal (Scale X/Y) to keep the same world size.`:'');
 }
 const usedMaterials=()=>[...new Set([paint.base,...paint.rules.filter(r=>r.on).map(r=>r.mat),...featureMats()])];
 function layerName(i){
@@ -2244,7 +2262,7 @@ function foliageKit(){const out=[];if(!allPlants().length||typeof treeMeshes!=='
   for(const m of meshes)if(by.has(m.name))out.push([`foliage_meshes/${m.name}.fbx`,fbx(m.name,m.parts)]);
   out.push(['foliage_instances.json',JSON.stringify({folder:contentFolder(),types:[...by.values()]})]);return out}
 async function landscapePack(){
-  const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],[`heightmap_${R}.r16`,r16(R)]];
+  const R=exportSize(),files=[['import_settings.txt',settingsText()],[`heightmap_${R}.png`,await png16(R,false)],...(R<=2017?[[`heightmap_${R}.r16`,r16(R)]]:[])];   // the raw copy doubles a huge pack; the PNG imports the same
   {const wm=weightMaps(R);for(const[name,pixels]of wm){files.push([`layers/${name}.png`,await gray8Png(R,pixels)]);files.push([`layers/${name}.r8`,new Blob([pixels])])}files.push(['layers/layers.json',JSON.stringify({size:R,layers:wm.filter(w=>!w[2]).map(w=>w[0]),colors:wm.filter(w=>!w[2]).map(w=>w[3]||''),independent:wm.filter(w=>w[2]).map(w=>w[0])})])}
   files.push(['albedo.png',await albedoBlob()]);files.push(['unreal_paint.py',uePaintPy()]);files.push(...foliageKit());files.push(['content_folder.txt',contentFolder()]);if(/^(ohd|squad)$/.test((window.STUDIO&&STUDIO.key)||'')||/harsh|doorstop|ohd|squad/i.test(document.title))files.push(['sdk.txt','This export was made in an SDK edition: its assets must be inside the mod folder.']);
   if(allPlants().length){files.push(['foliage.csv',plantCSV()]);const t=plantT3D();if(t.count)files.push(['foliage_paste.t3d.txt',t.text]);const mf=plantMatFbx();if(mf)files.push(['foliage_materials.fbx',mf])}
@@ -2273,7 +2291,7 @@ $('t3d').onclick=()=>{
 for(const id of['res','mapSize','maxH','pname'])$(id).addEventListener('input',showSettings);
 
 /* ---------- projects ---------- */
-const SETTINGS=['ftie','pname','ueFolder','mapSize','maxH','water','colors','preset','seed','scale','amp','rough','vert','res','show','radius','str','pden','eden','pfade','pspace','psize','pvary','pback','soft','target','step','plantScale','smoothAmt'],CHECKS=['layerReplace','fclear','grid','obey','eraseSel','clumps','showPlants','autoStep'];
+const SETTINGS=['ftie','pname','ueFolder','mapSize','maxH','water','colors','preset','seed','scale','amp','rough','vert','res','show','radius','str','pden','eden','pfade','pspace','psize','pvary','pback','soft','target','step','plantScale','smoothAmt','layerDens','layerClump','layerVary'],CHECKS=['layerReplace','fclear','grid','obey','eraseSel','clumps','showPlants','autoStep'];
 function projectBlob(){const meta={app:'ohdterrain',version:4,edition:'unreal',n:N,paint,foliage,features,opt};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)+'\n',baseCopy()])}
 async function openProject(file){
   const buf=await file.arrayBuffer(),bytes=new Uint8Array(buf),cut=bytes.indexOf(10),meta=JSON.parse(new TextDecoder().decode(bytes.subarray(0,cut)));
@@ -4527,7 +4545,7 @@ function pieces(){
 /* --- cities: a grid of streets over a drawn area, with blocks of buildings between them --- */
 // The streets and buildings are ordinary features carrying the city's id. The block plan itself is
 // worked out from the city's settings alone, so it comes out the same every time.
-const CITY_LIMIT=2600;
+const CITY_LIMIT=30000;
 let gridCache=new Map();
 function cityGrid(c){
   const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed].join('|');
@@ -4590,6 +4608,9 @@ function layCity(c){
     for(const q of box.concat([[b.u*m,b.v*m]]))if(heightAtM(...q)*maxH()<water-2*(c.flatten>0))return false;
     for(const s of others)for(const q of s.line){if(Math.abs(q[0]-b.u*m)>reach+s.half||Math.abs(q[1]-b.v*m)>reach+s.half)continue;const[lx,ly]=toLocal(b,...q);if(hyp(Math.max(0,Math.abs(lx)-b.w/2),Math.max(0,Math.abs(ly)-b.d/2))<s.half+1)return false}
     return true};
+  // a huge city is thinned evenly instead of being filled block by block until the limit runs out (which left the rest empty)
+  let est=0;for(const block of g.blocks){if(block.kind==='park'||block.kind==='square'||block.kind==='landmark')continue;const q=block.Q;if(!q||q.length<3)continue;for(let k=0;k<q.length;k++)est+=hyp(q[(k+1)%q.length][0]-q[k][0],q[(k+1)%q.length][1]-q[k][1])/14}
+  const thin=est*c.fill>CITY_LIMIT*.9?CITY_LIMIT*.9/(est*c.fill):1;
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
@@ -4613,7 +4634,7 @@ function layCity(c){
         let w=lerp(...t.w,r()),d=Math.min(lerp(...t.d,r()),most);w=Math.min(w,len-at);
         if(t.round)w=d=Math.min(w,d);
         if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
-        if(r()>c.fill){at+=w+spec.gap;continue}
+        if(r()>c.fill*thin){at+=w+spec.gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
         if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,spec.gap*1.5):spec.gap*(.5+r()));else{at+=2;fails++}
       }
@@ -4622,7 +4643,7 @@ function layCity(c){
     if(across>70&&block.district<2){const type=pick(),t=BUILD[type];put(type,block.mid[0],block.mid[1],facing(0),Math.min(t.w[0],across*.3),Math.min(t.d[0],across*.3),tall(type,block.district))}
   }
   if(c.join)joinCity(c);
-  $('fnote').textContent=`City laid out: ${g.blocks.length} blocks, ${added.toLocaleString()} buildings.`+(full?` Stopped at ${CITY_LIMIT}: draw a smaller area or make a second city.`:'')+(g.blocks.length?'':' The area is too small for this block size.');
+  $('fnote').textContent=`City laid out: ${g.blocks.length} blocks, ${added.toLocaleString()} buildings.`+(thin<1?` The area is very large, so buildings were thinned to ${Math.round(thin*100)}% everywhere to stay under ${CITY_LIMIT.toLocaleString()}. Split it into two cities for full density.`:'')+(full?` Stopped at ${CITY_LIMIT.toLocaleString()}: draw a smaller area or make a second city.`:'')+(g.blocks.length?'':' The area is too small for this block size.');
 }
 // one road from the edge of the city to the nearest road outside it
 function joinCity(c){
@@ -4644,9 +4665,16 @@ function shapeCities(){
     const P=g.P,[cx,cy]=g.centre,pts=g.blocks.flatMap(b=>[b.mid,...b.Q]),h=pts.map(p=>heightAtM(...p)*mh),mean=h.reduce((a,b)=>a+b,0)/h.length;
     let xx=0,xy=0,yy=0,xh=0,yh=0;pts.forEach((p,i)=>{const x=p[0]-cx,y=p[1]-cy,z=h[i]-mean;xx+=x*x;xy+=x*y;yy+=y*y;xh+=x*z;yh+=y*z});
     const det=xx*yy-xy*xy||1;let sx=(xh*yy-yh*xy)/det,sy=(yh*xx-xh*xy)/det;const steep=hyp(sx,sy);if(steep>.045){sx*=.045/steep;sy*=.045/steep}
-    const lo=Math.min(...pts.map(p=>mean+sx*(p[0]-cx)+sy*(p[1]-cy))),lift=Math.max(0,dry-lo),plane=(x,y)=>mean+lift+sx*(x-cx)+sy*(y-cy);
+    let flat=(x,y)=>mean+sx*(x-cx)+sy*(y-cy),reachCap=110;
+    // a big city on hilly ground cannot lie on one plane: that cuts cliffs hundreds of metres high round its edge. It follows the land instead,
+    // smoothed over a few hundred metres so streets stay gentle.
+    {const bx0=Math.min(...pts.map(p=>p[0])),bx1=Math.max(...pts.map(p=>p[0])),by0=Math.min(...pts.map(p=>p[1])),by1=Math.max(...pts.map(p=>p[1]));
+      if(Math.max(bx1-bx0,by1-by0)>1200){const S=Math.max(200,Math.min(400,(bx1-bx0+by1-by0)/40)),gx0=bx0-S,gy0=by0-S,nx=Math.ceil((bx1-bx0+2*S)/S)+1,ny=Math.ceil((by1-by0+2*S)/S)+1,G=new Float32Array(nx*ny);
+        for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let t=0;for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)t+=heightAtM(Math.max(0,gx0+i*S+a*S/2),Math.max(0,gy0+j*S+b*S/2))*mh;G[j*nx+i]=t/25}
+        reachCap=260;flat=(x,y)=>{const u=clamp((x-gx0)/S,0,nx-1.001),v=clamp((y-gy0)/S,0,ny-1.001),i=u|0,j=v|0,fu=u-i,fv=v-j;return lerp(lerp(G[j*nx+i],G[j*nx+i+1],fu),lerp(G[(j+1)*nx+i],G[(j+1)*nx+i+1],fu),fv)}}}
+    const lo=Math.min(...pts.map(p=>flat(p[0],p[1]))),lift=Math.max(0,dry-lo),plane=(x,y)=>flat(x,y)+lift;
     let off=0;pts.forEach((p,i)=>off=Math.max(off,Math.abs(h[i]-plane(...p))));
-    const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),110),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
+    const reach=clamp(off*1.6+c.blend,Math.max(c.blend,cell*3),reachCap),quads=g.blocks.map(b=>b.Q),spill=Math.max(c.street,c.avenue)/2+4;
     const all=quads.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),x0=Math.max(0,Math.floor((Math.min(...xs)-reach-spill)/cell)),x1=Math.min(N-1,Math.ceil((Math.max(...xs)+reach+spill)/cell)),y0=Math.max(0,Math.floor((Math.min(...ys)-reach-spill)/cell)),y1=Math.min(N-1,Math.ceil((Math.max(...ys)+reach+spill)/cell));
     // distance to the nearest block, looked up through a coarse grid
     const B=Math.max(40,reach+spill),bins=new Map(),cellOf=(x,y)=>Math.floor(x/B)*100003+Math.floor(y/B);
@@ -5725,7 +5753,7 @@ function placeSite(u,v,trial){
   const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
     if(filler&&r2()>dn)return null;   // Density thins out the repeated parts
     if(filler&&jit>0){lx+=(r2()-.5)*jit*6;ly+=(r2()-.5)*jit*6;turn+=(r2()-.5)*jit*.6}
-    const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=3000)return null;
+    const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=60000)return null;
     const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0,...more};
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
@@ -5759,11 +5787,28 @@ function placeSiteArea(pts){
   const n0=features.buildings.length,id=placeSite(u,v);
   // leave out what does not fit, and put the fence along the outline instead of the site's own
   features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
+  // a site only grows so big, so a large area is filled with more copies of it (a different layout seed each), as many as fit
+  let copies=0;
+  {const rot=o.angle/57.2958,c=Math.cos(rot),sn=Math.sin(rot),X=u*m,Y=v*m,mine=features.buildings.filter(b=>b.site===id);
+    if(mine.length){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const b of mine){const dx=b.u*m-X,dy=b.v*m-Y,lx=dx*c+dy*sn,ly=-dx*sn+dy*c,h=Math.max(b.w,b.d)/2;x0=Math.min(x0,lx-h);x1=Math.max(x1,lx+h);y0=Math.min(y0,ly-h);y1=Math.max(y1,ly+h)}
+      const fw=x1-x0+10,fh=y1-y0+10,cx=(x0+x1)/2,cy=(y0+y1)/2,nx=Math.min(12,Math.ceil(best.L/fw)+1),ny=Math.min(12,Math.ceil(best.W/fh)+1),seed0=o.seed;
+      if(fw>20&&fh>20&&(best.L>fw*1.6||best.W>fh*1.6)){
+        const cells=[];for(let i=-nx;i<=nx;i++)for(let j=-ny;j<=ny;j++)if(i||j)cells.push([i,j,hyp(i,j)]);cells.sort((a,b)=>a[2]-b[2]);
+        for(const[i,j]of cells){if(copies>=80)break;const lx=i*fw,ly=j*fh,qx=X+lx*c-ly*sn,qy=Y+lx*sn+ly*c;if(!inPoly([qx,qy],P))continue;
+          o.seed=(seed0+(copies+1)*17)%100;const uu=qx/m,vv=qy/m,t0=features.buildings.length;fenceKind=null;placeSite(uu,vv,true);const got=features.buildings.slice(t0);features.buildings.length=t0;
+          if(!got.length)continue;const main=got.filter(b=>!SITE_FILLER.has(b.type));if(!main.every(inside)||got.filter(mid).length/got.length<.9)continue;
+          const n2=features.buildings.length,id2=placeSite(uu,vv);features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
+        o.seed=seed0}}}
   if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
   Object.assign(o,keep);
-  $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
+  $('fnote').textContent=`${SITES[o.kind].label}: made at size ${size.toFixed(1)} to fit the area${copies?`, repeated ${copies} more time${copies>1?'s':''} to fill it`:''}${size<=.6?' (the smallest; draw a bigger area for the whole site)':''}.`;
   return id;
 }
+// turn a placed site (buildings, roads and fences) about its middle by rad radians
+function rotateSite(id,rad){const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
+  const cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,c=Math.cos(rad),s=Math.sin(rad),T=q=>{const dx=q[0]*m-cx,dy=q[1]*m-cy;return[+clamp((cx+dx*c-dy*s)/m,.002,.998).toFixed(6),+clamp((cy+dx*s+dy*c)/m,.002,.998).toFixed(6)]};
+  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad}
+    for(const p of features.paths)if(p.site===id)p.pts=p.pts.map(T);for(const w of features.walls)if(w.site===id)w.pts=w.pts.map(T)})}
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
 function siteFields(range,choose,button,head,tick){
   const o=opt.site;
@@ -5849,7 +5894,7 @@ function addGarages(pts,o){
   let made=0;
   const add=(a,b,L,flip,slab)=>{
     const q=W(a,b),t=BUILD[slab?'garageslab':'garagerow'];
-    if(features.buildings.length>=3000)return false;
+    if(features.buildings.length>=60000)return false;
     features.buildings.push({type:slab?'garageslab':'garagerow',u:q[0]/m,v:q[1]/m,rot:ang+(flip?Math.PI:0),w:+L.toFixed(1),d:slab?+(pitch).toFixed(1):rowD,h:slab?.1:+(2.6+r()*.5*o.heightVar*2).toFixed(2),roof:t.roof,blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0});made++;return true};
   for(let b=b0+lane/2+rowD;b+rowD+lane/2<=b1+rowD;b+=pitch){
     // one block: two rows back to back, the lower row's doors face the lane below it
@@ -7229,7 +7274,8 @@ function showFields(){
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
-      rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
+      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°');r.querySelector('input').onchange=e=>{const d=+e.target.value;e.target.value=0;if(d)rotateSite(o.site,d/57.2958)};return[head('This is part of a site'),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
+      rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...siteTurn,...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
     if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));
     if(sel.type==='buildings'&&sel.o.site)rows.push(el('div',{className:'row'},button('Remove the whole site',()=>removeSite(sel.o.site))));
@@ -7441,13 +7487,15 @@ $('fkeep').onchange=()=>{opt.keep=$('fkeep').checked};
 
 /* --- block-out for game engines --- */
 function crc32(d){let c=0xffffffff;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(c^0xffffffff)>>>0}
-// a zip file (deflated when the browser can)
+// a zip: big files that are not already compressed (the raw layer maps are mostly zeros) are deflated, so a pack of
+// 8129 x 8129 layers is megabytes instead of hundreds of them
 async function zip(files){
   const parts=[],dir=[];let offset=0;
   for(const[name,content]of files){
     const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
     let body=data,method=0;
-    if(data.length>64&&typeof CompressionStream!=='undefined'){try{const packed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(packed.length<data.length){body=packed;method=8}}catch(e){}}
+    if(data.length>=8192&&typeof CompressionStream!=='undefined'&&!/\.(png|jpe?g|zip|gz)$/i.test(name)){
+      try{const c=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(c.length<data.length*.95){body=c;method=8}}catch(e){}}
     const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
     local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
     central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
@@ -7949,16 +7997,18 @@ function spawnLayers(){
     const W=new Float32Array(paint.materials.length),here=(u,v,by)=>{const x=clamp(Math.round(u*(N-1)),0,N-1),y=clamp(Math.round(v*(N-1)),0,N-1);weightsAt(x,y,H[y*N+x],slopeAt(x,y)[2],W);let top=0;for(let i=1;i<W.length;i++)if(W[i]>W[top])top=i;return by[top]||0};
     // sample the map first, so that if the plant limit would be passed every type is thinned alike
     const r=rng((+$('seed').value|0)+515);let total=0;
-    for(const w of wanted){let sum=0;for(let k=0;k<1500;k++)sum+=here(r(),r(),w.by);total+=sum/1500*m*m/10000}
+    const dens=+$('layerDens').value/100,clump=+$('layerClump').value/100,vary=+$('layerVary').value/100,cn=noiseMaker((+$('seed').value|0)+77),csc=m/80,w2=(u,v)=>{if(!clump)return 1;const f=fbm(cn,u*csc,v*csc,.5,3);return 1-clump+clump*2*sstep(.38,.62,f)},setC={vary,size:1,back:0};
+    if(dens<=0)return alert('Density is 0, so nothing would grow.');
+    for(const w of wanted){let sum=0;for(let k=0;k<1500;k++)sum+=here(r(),r(),w.by);total+=sum/1500*m*m/10000*dens}
     const keep=Math.min(1,(MAXPLANTS-foliage.plants.length)/Math.max(1,total));
     let added=0;
     for(const{t,by,most}of wanted){
       // the texture decides where it grows; the type's own height, slope and water limits still apply
-      const free={...t,blocked:[]},step=Math.sqrt(10000/most),n=Math.ceil(m/step),cells=n*n,jump=cells%7919?7919:1;
+      const most2=most*dens*(1+clump),free={...t,blocked:[]},step=Math.sqrt(10000/most2),n=Math.ceil(m/step),cells=n*n,jump=cells%7919?7919:1;
       for(let k=0,c=0;k<cells&&foliage.plants.length<MAXPLANTS;k++,c=(c+jump)%cells){
         const u=((c%n)+Math.random())*step/m,v=((c/n|0)+Math.random())*step/m;
-        if(u>1||v>1||Math.random()*most>=here(u,v,by)*keep)continue;
-        if(tryPlant(free,u,v))added++}
+        if(u>1||v>1||Math.random()*most2>=here(u,v,by)*dens*w2(u,v)*keep)continue;
+        if(tryPlant(free,u,v,1,setC))added++}
     }
     obeyBox.checked=was;plantsChanged();
     $('plantNote').textContent=`Spawned ${added.toLocaleString()} plants from the texture layers.`+(keep<1?` Thinned to ${Math.round(keep*100)}% to stay under the limit.`:'');
@@ -9217,8 +9267,8 @@ const MODES={
   export:['Export','Get your map out of the tool',[cat(exportName,exportNodes),cat('Buildings and engine files',[fileRow,...engine,make('h3',{textContent:'Which one for Unreal?'}),
     ...($('fue')?[make('p',{textContent:'Paste file for Unreal: made of the engine’s own cube. Nothing to import, just copy and paste, but every piece is a separate block.'})]:[]),
     make('p',{textContent:'Unreal kit: shared meshes that are easy to swap. First import the FBX files in its Meshes folder into the content folder above, then paste the paste_ files. Use a different content folder for each map.'})]),cat('Plant files',plantOut),cat('Overview map picture',overview)]]};
-const importCard=()=>{const b=btn('',()=>$('importImg').click(),{className:'main importbig'});b.innerHTML=svg('heightmap');b.append(make('span',{textContent:'Import heightmap image…'}));
-  return cat('Import a heightmap',[b,make('p',{textContent:'Load a PNG or JPG height image, or drag the file onto the window.'})])};
+const importCard=()=>{const nb=btn('',()=>createTerrain(),{className:'main importbig'});nb.innerHTML=svg('plus');nb.append(make('span',{textContent:'Create terrain…'}));const b=btn('',()=>$('importImg').click(),{className:'importbig'});b.innerHTML=svg('heightmap');b.append(make('span',{textContent:'Import heightmap image…'}));
+  return cat('New terrain',[nb,b,make('p',{textContent:'Create a blank or generated terrain at the size and resolution you choose, or load a PNG or JPG height image, or drag the file onto the window.'})])};
 for(const k of['world','sculpt'])MODES[k][2].unshift(importCard());
 const ORDER=Object.keys(MODES);
 
@@ -9363,7 +9413,7 @@ const TOUR=[['#modes','Modes','The editor works in modes, like Unreal: World, La
 
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
-  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
+  menu('File',()=>[['Create terrain…',createTerrain,'',null,'Choose the size, resolution, height and starting shape, then create it.','plus'],[...item('New map (same size)','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
   menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
@@ -9673,6 +9723,13 @@ label3d();
 // the 3D view can exaggerate heights; say so on screen, because exports and Unreal always use the true heights
 const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==1){boostTag.prev=v.value;v.value=1}else v.value=boostTag.prev||2;v.dispatchEvent(new Event('input'));v.dispatchEvent(new Event('change'));schedule()},{id:'boostTag',title:'The 3D view exaggerates heights by this much. Unreal and every export use the true heights, so set it to 1 to see the terrain as it will look there. Click to switch between true height and your boost.'});$('v3').append(boostTag);
 const labelBoost=()=>{const b=+$('vert').value||1;boostTag.textContent=b===1?'Height: true':'Height x'+(+b.toFixed(1));boostTag.classList.toggle('on',b!==1)};
+// size readout: how big the landscape is and how coarse the points are, in both views; click to type a different size
+const fmtM=m=>m>=1000?(m/1000).toFixed(m%1000?2:0).replace(/\.?0+$/,'')+' km':Math.round(m)+' m';
+const sizeTags=['v2','v3'].map(id=>{const e=$(id);if(!e)return null;const t=btn('',()=>{const v=prompt('Map size in metres (each side). Now '+mapM()+' m.\n\nThis sets how big the heightmap is in the world: a 15 km map is 15000.',mapM());const m=Math.round(+v);if(!(m>=100))return;const hv=prompt('How high is pure white in the heightmap, in metres?\n\nNow '+maxH()+' m. This sets how tall the land is: a landscape that looks flat usually needs a bigger number here (the highest peak minus the lowest valley).',maxH()),hh=Math.round(+hv);if(hh>=20){$('maxH').value=Math.min(9000,hh);for(const ev of['input','change'])$('maxH').dispatchEvent(new Event(ev))}
+  if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));$('mapSize').value=m;for(const ev of['input','change'])$('mapSize').dispatchEvent(new Event(ev));schedule()},{className:'sizeTag',title:'The size and height of the whole landscape. Click to change them, for example after importing a heightmap that covers 15 km: the landscape looks flat until the height of white matches the real mountains.'});e.append(t);return t}).filter(Boolean);
+const labelSize=()=>{const m=mapM(),txt=`${fmtM(m)} × ${fmtM(m)} · ${cellM().toFixed(cellM()<10?2:1)} m per point · max ${maxH()} m`;for(const t of sizeTags)if(t.textContent!==txt)t.textContent=txt};
+for(const id of['mapSize','maxH','detail'])$(id).addEventListener('input',labelSize),$(id).addEventListener('change',labelSize);setInterval(labelSize,700);labelSize();
+for(let m=7000;m<=16000;m+=1000)if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));
 $('vert').addEventListener('input',labelBoost);$('vert').addEventListener('change',labelBoost);labelBoost();
 function draw3dLines(){
   if(!glc.clientWidth)return;
@@ -9944,6 +10001,33 @@ function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terr
 function captureDownload(trigger){return new Promise(ok=>{const real=download;const t=setTimeout(()=>{download=real;ok(null)},20000);download=(b,n)=>{download=real;clearTimeout(t);ok({blob:b,name:n})};try{trigger()}catch(e){download=real;clearTimeout(t);ok(null)}})}
 async function blobThumb(blob){try{const bm=await createImageBitmap(blob),o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/bm.width,120/bm.height);g.drawImage(bm,(192-bm.width*k)/2,(120-bm.height*k)/2,bm.width*k,bm.height*k);return o.toDataURL('image/jpeg',.7)}catch(e){return''}}
 function presetBlob(){const meta={app:'studio-map-preset',v:1,paint,foliage};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)],{type:'application/json'})}
+
+// Create terrain: a window for the size, resolution, height and starting shape, then a fresh map
+function createTerrain(){
+  if(!replaceOk())return;
+  const row=(label,ctl,note)=>make('label',{className:'ct-row'},make('span',{textContent:label}),ctl,note?make('small',{textContent:note}):null);
+  const sel=(opts,val)=>{const e=make('select');for(const[v,t]of opts)e.add(new Option(t,v));e.value=val;return e};
+  const num=(v,min,max,step)=>make('input',{type:'number',value:v,min,max,step});
+  const name=make('input',{type:'text',value:'My terrain'});
+  const size=num(2000,100,16000,100),res=sel([[256,'256 × 256 (very fast)'],[512,'512 × 512 (fast)'],[1024,'1024 × 1024'],[2048,'2048 × 2048 (fine, slower)'],[4096,'4096 × 4096 (very fine, heavy)']],1024);
+  const maxh=num(200,20,9000,10),water=make('input',{type:'range',min:0,max:1,step:.01,value:0}),base=make('input',{type:'range',min:0,max:1,step:.01,value:.3});
+  const pre=make('select');for(const o of $('preset').options)pre.add(new Option(o.textContent,o.value));pre.value='flat';
+  const seed=num(+$('seed').value||1944,0,999999,1),scale=num(+$('scale').value,1,10,.5),amp=make('input',{type:'range',min:.05,max:1,step:.05,value:+$('amp').value}),rough=make('input',{type:'range',min:.25,max:.65,step:.01,value:+$('rough').value});
+  const info=make('p',{className:'ct-info'}),show=()=>{const m=+size.value||0,n=+res.value;info.textContent=`${m} × ${m} m, ${n} × ${n} points: one point every ${(m/(n-1)).toFixed(2)} m. Highest ground ${+maxh.value} m.`;
+    const flat=pre.value==='flat';for(const e of[seed,scale,amp,rough])e.closest('label').style.display=flat?'none':'';base.closest('label').style.display=flat?'':'none'};
+  const body=make('div',{className:'ct'},row('Name',name),row('Map size (metres)',size,'Each side. Unreal landscapes are usually 1 km to 8 km.'),row('Resolution',res,'More points means finer sculpting but slower editing and bigger exports.'),
+    row('Highest ground (metres)',maxh,'The height of pure white in a heightmap.'),row('Start as',pre),row('Flat ground height',base),row('Seed',seed),row('Feature count',scale),row('Relief',amp),row('Roughness',rough),row('Water level',water,'0 is no water.'),info);
+  for(const e of body.querySelectorAll('input,select'))e.addEventListener('input',show);show();
+  const css=document.getElementById('ctCss')||document.head.appendChild(make('style',{id:'ctCss',textContent:'.ct{display:grid;gap:8px;min-width:340px}.ct-row{display:grid;grid-template-columns:150px 1fr;gap:2px 10px;align-items:center}.ct-row small{grid-column:2;opacity:.65}.ct-row input[type=text],.ct-row input[type=number],.ct-row select{width:100%}.ct-info{margin:4px 0 0;opacity:.8}'}));
+  Studio.modal('Create terrain',body,[['Cancel',null],['Create',()=>{
+    const m=Math.round(+size.value),n=+res.value;if(!(m>=100)){alert('Choose a map size of at least 100 m.');return false}
+    if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));
+    if(![...$('detail').options].some(o=>+o.value===n))$('detail').add(new Option(String(n),n));
+    $('mapSize').value=m;$('maxH').value=Math.max(20,+maxh.value||200);$('water').value=water.value;$('preset').value=pre.value;$('seed').value=seed.value;$('scale').value=scale.value;$('amp').value=amp.value;$('rough').value=rough.value;$('target').value=base.value;$('detail').value=n;
+    unsaved=false;
+    if(N!==n)allocate(n);
+    $('newProj').onclick();$('pname').value=name.value||'My terrain';labels();return true},true]],{sticky:true})}
+
 async function saveMapAsset(kind){
   const label={heightmap:'heightmap',albedo:'colour map',preset:'map preset'}[kind],F=Studio.content.folderNames?Studio.content.folderNames(kind):[];
   const name=await askText(`Name this ${label} in the content browser`,($('pname').value||'My terrain')+({heightmap:' heightmap',albedo:' colour map',preset:' preset'}[kind]));if(!name)return;
@@ -9953,7 +10037,7 @@ async function saveMapAsset(kind){
   else{const got=await captureDownload(()=>($(kind==='heightmap'?'ueHeight':'colorMap')||$('export')).onclick());if(!got)return alert('The picture could not be made. Try a smaller PNG size.');blob=got.blob;thumb=await blobThumb(blob)}
   try{await Studio.content.saveAsset({kind,name,folder,blob,thumb,edition:S.key});status(`Saved the ${label} "${name}" to the content browser${folder?' in '+folder:''}.`)}
   catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
-Studio.content.saveMap=saveMapAsset;
+Studio.content.saveMap=saveMapAsset;Studio.content.createTerrain=createTerrain;
 Studio.content.openAsset=async e=>{
   if(e.kind==='albedo')return Studio.say('A colour map is kept for exporting and sharing. Right-click it and choose Save to a file.');
   if(e.edition&&e.edition!==S.key&&e.kind==='preset')return Studio.say('That preset was saved by another game edition.');

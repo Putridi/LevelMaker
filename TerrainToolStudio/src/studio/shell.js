@@ -115,8 +115,8 @@ const MODES={
   export:['Export','Get your map out of the tool',[cat(exportName,exportNodes),cat('Buildings and engine files',[fileRow,...engine,make('h3',{textContent:'Which one for Unreal?'}),
     ...($('fue')?[make('p',{textContent:'Paste file for Unreal: made of the engine’s own cube. Nothing to import, just copy and paste, but every piece is a separate block.'})]:[]),
     make('p',{textContent:'Unreal kit: shared meshes that are easy to swap. First import the FBX files in its Meshes folder into the content folder above, then paste the paste_ files. Use a different content folder for each map.'})]),cat('Plant files',plantOut),cat('Overview map picture',overview)]]};
-const importCard=()=>{const b=btn('',()=>$('importImg').click(),{className:'main importbig'});b.innerHTML=svg('heightmap');b.append(make('span',{textContent:'Import heightmap image…'}));
-  return cat('Import a heightmap',[b,make('p',{textContent:'Load a PNG or JPG height image, or drag the file onto the window.'})])};
+const importCard=()=>{const nb=btn('',()=>createTerrain(),{className:'main importbig'});nb.innerHTML=svg('plus');nb.append(make('span',{textContent:'Create terrain…'}));const b=btn('',()=>$('importImg').click(),{className:'importbig'});b.innerHTML=svg('heightmap');b.append(make('span',{textContent:'Import heightmap image…'}));
+  return cat('New terrain',[nb,b,make('p',{textContent:'Create a blank or generated terrain at the size and resolution you choose, or load a PNG or JPG height image, or drag the file onto the window.'})])};
 for(const k of['world','sculpt'])MODES[k][2].unshift(importCard());
 const ORDER=Object.keys(MODES);
 
@@ -261,7 +261,7 @@ const TOUR=[['#modes','Modes','The editor works in modes, like Unreal: World, La
 
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
-  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
+  menu('File',()=>[['Create terrain…',createTerrain,'',null,'Choose the size, resolution, height and starting shape, then create it.','plus'],[...item('New map (same size)','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
   menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
@@ -571,6 +571,13 @@ label3d();
 // the 3D view can exaggerate heights; say so on screen, because exports and Unreal always use the true heights
 const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==1){boostTag.prev=v.value;v.value=1}else v.value=boostTag.prev||2;v.dispatchEvent(new Event('input'));v.dispatchEvent(new Event('change'));schedule()},{id:'boostTag',title:'The 3D view exaggerates heights by this much. Unreal and every export use the true heights, so set it to 1 to see the terrain as it will look there. Click to switch between true height and your boost.'});$('v3').append(boostTag);
 const labelBoost=()=>{const b=+$('vert').value||1;boostTag.textContent=b===1?'Height: true':'Height x'+(+b.toFixed(1));boostTag.classList.toggle('on',b!==1)};
+// size readout: how big the landscape is and how coarse the points are, in both views; click to type a different size
+const fmtM=m=>m>=1000?(m/1000).toFixed(m%1000?2:0).replace(/\.?0+$/,'')+' km':Math.round(m)+' m';
+const sizeTags=['v2','v3'].map(id=>{const e=$(id);if(!e)return null;const t=btn('',()=>{const v=prompt('Map size in metres (each side). Now '+mapM()+' m.\n\nThis sets how big the heightmap is in the world: a 15 km map is 15000.',mapM());const m=Math.round(+v);if(!(m>=100))return;const hv=prompt('How high is pure white in the heightmap, in metres?\n\nNow '+maxH()+' m. This sets how tall the land is: a landscape that looks flat usually needs a bigger number here (the highest peak minus the lowest valley).',maxH()),hh=Math.round(+hv);if(hh>=20){$('maxH').value=Math.min(9000,hh);for(const ev of['input','change'])$('maxH').dispatchEvent(new Event(ev))}
+  if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));$('mapSize').value=m;for(const ev of['input','change'])$('mapSize').dispatchEvent(new Event(ev));schedule()},{className:'sizeTag',title:'The size and height of the whole landscape. Click to change them, for example after importing a heightmap that covers 15 km: the landscape looks flat until the height of white matches the real mountains.'});e.append(t);return t}).filter(Boolean);
+const labelSize=()=>{const m=mapM(),txt=`${fmtM(m)} × ${fmtM(m)} · ${cellM().toFixed(cellM()<10?2:1)} m per point · max ${maxH()} m`;for(const t of sizeTags)if(t.textContent!==txt)t.textContent=txt};
+for(const id of['mapSize','maxH','detail'])$(id).addEventListener('input',labelSize),$(id).addEventListener('change',labelSize);setInterval(labelSize,700);labelSize();
+for(let m=7000;m<=16000;m+=1000)if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));
 $('vert').addEventListener('input',labelBoost);$('vert').addEventListener('change',labelBoost);labelBoost();
 function draw3dLines(){
   if(!glc.clientWidth)return;
@@ -842,6 +849,33 @@ function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terr
 function captureDownload(trigger){return new Promise(ok=>{const real=download;const t=setTimeout(()=>{download=real;ok(null)},20000);download=(b,n)=>{download=real;clearTimeout(t);ok({blob:b,name:n})};try{trigger()}catch(e){download=real;clearTimeout(t);ok(null)}})}
 async function blobThumb(blob){try{const bm=await createImageBitmap(blob),o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/bm.width,120/bm.height);g.drawImage(bm,(192-bm.width*k)/2,(120-bm.height*k)/2,bm.width*k,bm.height*k);return o.toDataURL('image/jpeg',.7)}catch(e){return''}}
 function presetBlob(){const meta={app:'studio-map-preset',v:1,paint,foliage};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)],{type:'application/json'})}
+
+// Create terrain: a window for the size, resolution, height and starting shape, then a fresh map
+function createTerrain(){
+  if(!replaceOk())return;
+  const row=(label,ctl,note)=>make('label',{className:'ct-row'},make('span',{textContent:label}),ctl,note?make('small',{textContent:note}):null);
+  const sel=(opts,val)=>{const e=make('select');for(const[v,t]of opts)e.add(new Option(t,v));e.value=val;return e};
+  const num=(v,min,max,step)=>make('input',{type:'number',value:v,min,max,step});
+  const name=make('input',{type:'text',value:'My terrain'});
+  const size=num(2000,100,16000,100),res=sel([[256,'256 × 256 (very fast)'],[512,'512 × 512 (fast)'],[1024,'1024 × 1024'],[2048,'2048 × 2048 (fine, slower)'],[4096,'4096 × 4096 (very fine, heavy)']],1024);
+  const maxh=num(200,20,9000,10),water=make('input',{type:'range',min:0,max:1,step:.01,value:0}),base=make('input',{type:'range',min:0,max:1,step:.01,value:.3});
+  const pre=make('select');for(const o of $('preset').options)pre.add(new Option(o.textContent,o.value));pre.value='flat';
+  const seed=num(+$('seed').value||1944,0,999999,1),scale=num(+$('scale').value,1,10,.5),amp=make('input',{type:'range',min:.05,max:1,step:.05,value:+$('amp').value}),rough=make('input',{type:'range',min:.25,max:.65,step:.01,value:+$('rough').value});
+  const info=make('p',{className:'ct-info'}),show=()=>{const m=+size.value||0,n=+res.value;info.textContent=`${m} × ${m} m, ${n} × ${n} points: one point every ${(m/(n-1)).toFixed(2)} m. Highest ground ${+maxh.value} m.`;
+    const flat=pre.value==='flat';for(const e of[seed,scale,amp,rough])e.closest('label').style.display=flat?'none':'';base.closest('label').style.display=flat?'':'none'};
+  const body=make('div',{className:'ct'},row('Name',name),row('Map size (metres)',size,'Each side. Unreal landscapes are usually 1 km to 8 km.'),row('Resolution',res,'More points means finer sculpting but slower editing and bigger exports.'),
+    row('Highest ground (metres)',maxh,'The height of pure white in a heightmap.'),row('Start as',pre),row('Flat ground height',base),row('Seed',seed),row('Feature count',scale),row('Relief',amp),row('Roughness',rough),row('Water level',water,'0 is no water.'),info);
+  for(const e of body.querySelectorAll('input,select'))e.addEventListener('input',show);show();
+  const css=document.getElementById('ctCss')||document.head.appendChild(make('style',{id:'ctCss',textContent:'.ct{display:grid;gap:8px;min-width:340px}.ct-row{display:grid;grid-template-columns:150px 1fr;gap:2px 10px;align-items:center}.ct-row small{grid-column:2;opacity:.65}.ct-row input[type=text],.ct-row input[type=number],.ct-row select{width:100%}.ct-info{margin:4px 0 0;opacity:.8}'}));
+  Studio.modal('Create terrain',body,[['Cancel',null],['Create',()=>{
+    const m=Math.round(+size.value),n=+res.value;if(!(m>=100)){alert('Choose a map size of at least 100 m.');return false}
+    if(![...$('mapSize').options].some(o=>+o.value===m))$('mapSize').add(new Option(`${m} × ${m} m`,m));
+    if(![...$('detail').options].some(o=>+o.value===n))$('detail').add(new Option(String(n),n));
+    $('mapSize').value=m;$('maxH').value=Math.max(20,+maxh.value||200);$('water').value=water.value;$('preset').value=pre.value;$('seed').value=seed.value;$('scale').value=scale.value;$('amp').value=amp.value;$('rough').value=rough.value;$('target').value=base.value;$('detail').value=n;
+    unsaved=false;
+    if(N!==n)allocate(n);
+    $('newProj').onclick();$('pname').value=name.value||'My terrain';labels();return true},true]],{sticky:true})}
+
 async function saveMapAsset(kind){
   const label={heightmap:'heightmap',albedo:'colour map',preset:'map preset'}[kind],F=Studio.content.folderNames?Studio.content.folderNames(kind):[];
   const name=await askText(`Name this ${label} in the content browser`,($('pname').value||'My terrain')+({heightmap:' heightmap',albedo:' colour map',preset:' preset'}[kind]));if(!name)return;
@@ -851,7 +885,7 @@ async function saveMapAsset(kind){
   else{const got=await captureDownload(()=>($(kind==='heightmap'?'ueHeight':'colorMap')||$('export')).onclick());if(!got)return alert('The picture could not be made. Try a smaller PNG size.');blob=got.blob;thumb=await blobThumb(blob)}
   try{await Studio.content.saveAsset({kind,name,folder,blob,thumb,edition:S.key});status(`Saved the ${label} "${name}" to the content browser${folder?' in '+folder:''}.`)}
   catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
-Studio.content.saveMap=saveMapAsset;
+Studio.content.saveMap=saveMapAsset;Studio.content.createTerrain=createTerrain;
 Studio.content.openAsset=async e=>{
   if(e.kind==='albedo')return Studio.say('A colour map is kept for exporting and sharing. Right-click it and choose Save to a file.');
   if(e.edition&&e.edition!==S.key&&e.kind==='preset')return Studio.say('That preset was saved by another game edition.');
