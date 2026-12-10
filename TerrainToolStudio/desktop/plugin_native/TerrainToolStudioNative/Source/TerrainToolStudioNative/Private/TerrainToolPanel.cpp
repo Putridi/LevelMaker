@@ -1318,18 +1318,27 @@ public:
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)[SAssignNew(MatBox, SEditableTextBox).Text(FText::FromString(MatDest)).OnTextCommitted_Lambda([this](const FText& T, ETextCommit::Type) { SetFolder(MatDest, MatBox, TEXT("LevelMatFolder"), T.ToString()); })]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("L3", "Import and place"), LOCTEXT("L3T", "Imports every mesh and its materials, then puts every building, wall, rock, bridge, street detail and plant on the landscape at the same spot as in Terrain Studio. Import the landscape first with the Location and Scale from import_settings.txt, or nothing will line up. Running it again replaces its own work."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("L3", "Import and place: all at once, or in three batches in this order"), LOCTEXT("L3T", "Imports every mesh and its materials, then puts every building, wall, rock, bridge, street detail and plant on the landscape at the same spot as in Terrain Studio. Import the landscape first with the Location and Scale from import_settings.txt, or nothing will line up. Running it again replaces its own work."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 				[
 					FTerrainToolStyle::MakeButton("Check", LOCTEXT("LGo", "Import and place everything"), LOCTEXT("LGoT", "Imports the meshes and materials into the folders above and places everything in the open level. Plants go in as paintable foliage."), true, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnGo))
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("LBatchT", "Big map and the PC struggles? Do it in batches, in this order. Each batch imports only its own meshes and places only its own things, and running it again replaces only that batch."))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("LBatchT", "Big map and the editor struggles? Press 1, wait until it says Done, then 2, then 3. Each batch imports only its own meshes and places only its own things; running one again replaces only that batch."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB1", "1 Foliage"), LOCTEXT("LB1T", "Plants and rocks only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("foliage")); }))]
-					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(2, 0, 2, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB2", "2 Buildings"), LOCTEXT("LB2T", "Buildings only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("buildings")); }))]
-					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 0, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB3", "3 Details"), LOCTEXT("LB3T", "Walls, blocks, bridges, street details and markers."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("details")); }))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB1", "1  Foliage"), LOCTEXT("LB1T", "First: plants and rocks only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("foliage")); }))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(LOCTEXT("LArrow1", ">"))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 4, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB2", "2  Buildings"), LOCTEXT("LB2T", "Second: buildings only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("buildings")); }))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(LOCTEXT("LArrow2", ">"))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 0, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB3", "3  Details"), LOCTEXT("LB3T", "Third: walls, blocks, bridges, street details and markers."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("details")); }))]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).Text_Lambda([this]()
+					{
+						return FText::FromString(FString::Printf(TEXT("Batches done: 1 Foliage %s    2 Buildings %s    3 Details %s"), BatchDone[0] ? TEXT("[done]") : TEXT("[ ]"), BatchDone[1] ? TEXT("[done]") : TEXT("[ ]"), BatchDone[2] ? TEXT("[done]") : TEXT("[ ]")));
+					})
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
@@ -1341,6 +1350,7 @@ public:
 
 private:
 	FString LevelDir, MeshDest, MatDest, Status;
+	bool BatchDone[3] = { false, false, false };   // which of the three batches ran in this window
 	TSharedPtr<SEditableTextBox> DirBox, MeshBox, MatBox;
 
 	static FString ReadFolder(const TCHAR* Key, const TCHAR* Default)
@@ -1515,7 +1525,29 @@ private:
 			Status = TEXT("Import failed: ") + Err;
 			return FReply::Handled();
 		}
-		Status = FString::Printf(TEXT("Done%s. %s Placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), InStages.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s batch)"), *InStages), *ImportStatus);
+		FString Order;
+		const int32 Which = InStages == TEXT("foliage") ? 0 : InStages == TEXT("buildings") ? 1 : InStages == TEXT("details") ? 2 : -1;
+		if (Which >= 0)
+		{
+			BatchDone[Which] = true;
+			for (int32 Before = 0; Before < Which; ++Before)
+			{
+				if (!BatchDone[Before])
+				{
+					Order = TEXT(" Tip: the order is 1 Foliage, 2 Buildings, 3 Details; batch ") + FString::FromInt(Before + 1) + TEXT(" has not been done yet.");
+					break;
+				}
+			}
+			if (Order.IsEmpty() && Which < 2)
+			{
+				Order = FString::Printf(TEXT(" Next: batch %d."), Which + 2);
+			}
+		}
+		else
+		{
+			BatchDone[0] = BatchDone[1] = BatchDone[2] = true;
+		}
+		Status = FString::Printf(TEXT("Done%s. %s Placed in the open level. Details are in the Output Log (LogPython). Save All to keep it.%s"), InStages.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s batch)"), *InStages), *ImportStatus, *Order);
 		return FReply::Handled();
 	}
 };
