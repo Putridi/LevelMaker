@@ -348,6 +348,18 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  // a big city on hilly ground follows the land instead of lying on one plane (which cut tall cliffs round its edge)
+  async 'big city on hills'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { $('mapSize').add(new Option('x', 8000)); $('mapSize').value = 8000; $('maxH').value = 400;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = .4 + .35 * Math.sin(x / 60) * Math.cos(y / 75);
+      features = emptyFeatures(); addCity([[.25, .25], [.75, .25], [.75, .75], [.25, .75]], { ...defaultCity(), ...cityType('soviet'), seed: 5, flatten: 1 }); shapeCities();
+      let mx = 0; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const g = Math.abs(H[y * N + x + 1] - H[y * N + x]) * maxH() / cellM(); if (g > mx) mx = g }
+      return { mx: +mx.toFixed(2), n: features.buildings.length } });
+    ok('no cliff round a big city on hills (steepest ground under 1:1)', r.mx < 1 && r.n > 100, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
   async 'maker wing doorways'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
