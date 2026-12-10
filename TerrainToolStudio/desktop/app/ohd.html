@@ -3752,7 +3752,7 @@ function refresh(was){
     for(let i=0;i<H.length;i++)D[i]=H[i]-sculpted[i];
     deformed=true;
   }
-  featVersion++;if(features.fields.length||treeCache.length||features.forests.length||features.cities.length||woodCache.length)plantVersion++;featureInfo();
+  featVersion++;if(features.fields.length||treeCache.length||features.forests.length||features.cities.length||hasGardens()||woodCache.length)plantVersion++;featureInfo();
   if(was&&was.h.length===H.length)repaintChanged(was);else paintAll();
 }
 
@@ -3950,7 +3950,35 @@ function removePlots(row,test){
   row.plots=row.plots.filter(p=>!gone.has(p.id));features.buildings=features.buildings.filter(b=>!(b.row===row.id&&gone.has(b.plot)));
 }
 function handMoved(b){if(b&&b.row){delete b.row;delete b.plot;b.hand=true}}
+function villageTrees(out){
+  if(!hasGardens())return;
+  const m=mapM(),water=+$('water').value*maxH()+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]),tree=has('fruit'),bush=has('bush'),start=out.length;
+  for(const row of features.rows)for(const p of row.plots){
+    if(!(p.gd>0))continue;
+    const q=quadOf(p),mine=features.buildings.filter(b=>b.plot===p.id),area=Math.abs((q[2][0]-q[0][0])*(q[3][1]-q[1][1])-(q[3][0]-q[0][0])*(q[2][1]-q[1][1]))/2*2,n=Math.min(14,Math.round(area/120*p.gd)),r=rng(p.id.split('').reduce((a,c)=>a*31+c.charCodeAt(0)|0,7));
+    for(let k=0;k<n&&out.length-start<9000;k++){
+      const s=r(),t=.5+r()*.45,x=lerp(lerp(q[0][0],q[1][0],s),lerp(q[3][0],q[2][0],s),t),y=lerp(lerp(q[0][1],q[1][1],s),lerp(q[3][1],q[2][1],s),t),pick=r()<.6?tree:bush,size=pick===tree?.8+r()*.4:.9+r()*.4,turn=r()*360|0;
+      if(!pick||x<1||y<1||x>m-1||y>m-1||heightAtM(x,y)*maxH()<water||mine.some(b=>{const[lx,ly]=toLocal(b,x,y);return Math.abs(lx)<b.w/2+1.2&&Math.abs(ly)<b.d/2+1.2}))continue;
+      out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),pick.id,+size.toFixed(2),turn])}
+  }
+}
+const hasGardens=()=>features.rows.some(r=>r.plots.some(p=>p.gd>0));
+const ZONE_KEYS=['density','variety','big','out','garage','front','heights','gardens','lots','paths'];
+// the tuned area round a plot (made on first change), with the road's own settings behind it
+function villageZone(plot){
+  const row=features.rows.find(r=>r.plots.includes(plot)),road=row&&features.paths.find(p=>p.id===row.road),cfg=road&&road.houses;if(!cfg)return null;
+  const m=mapM(),qd=quadOf(plot),cx=qd.reduce((n,q)=>n+q[0],0)/4,cy=qd.reduce((n,q)=>n+q[1],0)/4;
+  const find=()=>(cfg.zones||[]).find(z=>Math.hypot(z.x*m-cx,z.y*m-cy)<Math.max(15,z.r*.5));
+  const reselect=()=>{for(const r of features.rows)for(const p of r.plots)if(toQuad([cx,cy],quadOf(p))===0){sel={type:'rows',o:r,plot:p};return}};
+  const dflt={heights:1,gardens:0,lots:0,paths:0};
+  const set=(k,v)=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}z[k]=v;relayout(road);reselect()};
+  const get=k=>{const z=find();return z&&z[k]!==undefined?z[k]:cfg[k]??dflt[k]};
+  const prox={};for(const k of[...ZONE_KEYS,'r'])Object.defineProperty(prox,k,{get:()=>k==='r'?(find()||{r:60}).r:get(k),set:v=>set(k,v)});
+  return{prox,cfg,road,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
+}
 function removeRows(road){
+  features.paths=features.paths.filter(p=>p.vil!==road);
+  if(features.details){const gone=new Set(features.details.filter(d=>d.vil===road).map(d=>d.id));if(gone.size){features.details=features.details.filter(d=>!gone.has(d.id));features.buildings=features.buildings.filter(b=>!gone.has(b.lot))}}
   const ids=new Set(features.rows.filter(r=>r.road===road).map(r=>r.id));
   features.rows=features.rows.filter(r=>!ids.has(r.id));features.buildings=features.buildings.filter(b=>!ids.has(b.row));
 }
@@ -3970,22 +3998,32 @@ function lay(path){
   const end=L[L.length-1],style=STYLES[cfg.style],kind=cfg.wall==='style'?style.wall:cfg.wall,streets=streetList();
   const mix=Object.entries(style.mix).filter(([t])=>t!=='shed'),total=mix.reduce((n,e)=>n+e[1],0);
   let first=cfg.first?style.first:null,added=0;
+  const walks=[],zones=cfg.zones||[],gardensOn=(cfg.gardens||0)>0||zones.some(z=>z.gardens>0);
+  if(gardensOn){treeType('fruit');treeType('bush')}
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.3,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
     const r=rng(cfg.seed*7919+(side+3)*131+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0));
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const pickType=libMix(cfg,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // pavement point and the direction away from the road, at sample i
     const station=i=>{const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+cfg.pave;return{n,p:[S[i][0]+n[0]*off,S[i][1]+n[1]*off]}};
     let i=2;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      const Zn=zones.find(z=>Math.hypot(S[i][0]-z.x*m,S[i][1]-z.y*m)<z.r),Z=k=>Zn&&Zn[k]!==undefined?Zn[k]:cfg[k];
+      if((Z('lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Z('lots')*.06){
+         const A=station(i);let j=i+1;const Wd=16+r2()*12,dp=9+r2()*5;for(;j<S.length-1&&Math.hypot(station(j).p[0]-A.p[0],station(j).p[1]-A.p[1])<Wd;j++);
+         const B=station(j),Q=[A.p,B.p,[B.p[0]+B.n[0]*dp,B.p[1]+B.n[1]*dp],[A.p[0]+A.n[0]*dp,A.p[1]+A.n[1]*dp]],uv=q=>[q[0]/m,q[1]/m];
+         if(j>i+2&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.5,seed:(path.id.length*7+i)%97+1});
+           if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+             row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j;continue}}}
       const type=first||pickType(),t=BUILD[type],pick=a=>+lerp(a[0],a[1],r()).toFixed(1);
-      const big=r()<cfg.big,tight=style.tight,tower=t.tower?5.5:0;
+      const big=r()<Z('big'),tight=style.tight,tower=t.tower?5.5:0;
       let w=pick(t.w);const dd=pick(t.d),d=t.round?w:dd;
       const gw=+(3.6+r()*1.8).toFixed(1),gd=+(5.5+r()*1.5).toFixed(1);
-      let garage=!tight&&!t.tower&&r()<cfg.garage*(big?1.5:.7);
-      const sideRoom=(tight?.2+r()*.8:1.5+r()*5*cfg.variety)+(big?3+r()*10*cfg.variety:0),front=(tight?.4:cfg.front*(1+(r()-.5)*1.6*cfg.variety));
-      const back=cfg.gmin!=null?gardenOf(cfg,big,r()):big?10+r()*(6+16*cfg.variety):3+r()*(2+7*cfg.variety),shuffle=r(),gs=r()<.5?-1:1,wantsOut=r()<cfg.out*(big?1.4:.5),gapDraw=r(),gapSize=3+r()*9;
+      let garage=!tight&&!t.tower&&r()<Z('garage')*(big?1.5:.7);
+      const sideRoom=(tight?.2+r()*.8:1.5+r()*5*Z('variety'))+(big?3+r()*10*Z('variety'):0),front=(tight?.4:Z('front')*(1+(r()-.5)*1.6*Z('variety')));
+      const back=cfg.gmin!=null?gardenOf(cfg,big,r()):big?10+r()*(6+16*Z('variety')):3+r()*(2+7*Z('variety')),shuffle=r(),gs=r()<.5?-1:1,wantsOut=r()<Z('out')*(big?1.4:.5),gapDraw=r(),gapSize=3+r()*9;
       const A=station(i);let plot=null,W=0,B=null,j=i,depth=0;
       // try the full plot, then without the garage, then shallower
       for(const[useGarage,scale]of[[garage,1],[false,1],[false,.6],[false,.3],[false,.05]]){
@@ -4004,7 +4042,7 @@ function lay(path){
       const make=(bt,x,y,bw,bd,h,roof)=>({type:bt,u:(M[0]+ex[0]*x+k[0]*y)/m,v:(M[1]+ex[1]*x+k[1]*y)/m,rot,w:bw,d:bd,h,roof,blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id});
       const inside=b=>corners(b,0).every(q=>toQuad(q,plot)<.05);
       const slack=Math.max(0,W-w-tower-(garage?gw+.8:0)-.6),x=garage?-gs*(gw+.8)/2+(shuffle-.5)*slack*.6:(shuffle-.5)*slack*.8+tower/2;
-      const house=make(type,x,front+d/2,w,d,t.h,t.roof);
+      const house=make(type,x,front+d/2,w,d,Z('heights')?+(t.h*Z('heights')).toFixed(1):t.h,t.roof);
       if(!inside(house)){i+=4;continue}
       const own=[house],gates=[];
       const gate=(at,wide)=>{const q=[M[0]+ex[0]*at,M[1]+ex[1]*at],c=((q[0]-A.p[0])*tx+(q[1]-A.p[1])*ty)/W,h=wide/2/W;gates.push([c-h,c+h])};
@@ -4016,13 +4054,16 @@ function lay(path){
           const o=make(ob,gs*-1*(q?room-ow/2:Math.max(0,room-ow/2)),depth-od/2-1,ow,od,ob==='shed'?2.4:Math.min(3,BUILD[ob].h),BUILD[ob].roof);room-=ow+1.2;
           if(inside(o)&&!own.some(b=>overlap(corners(o,.6),corners(b,.4))))own.push(o)}}
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(plot[0]),b:uv(plot[1]),c:uv(plot[2]),d:uv(plot[3]),kind,height:cfg.height,gates,open:false});
+      row.plots.push({id,a:uv(plot[0]),b:uv(plot[1]),c:uv(plot[2]),d:uv(plot[3]),kind,height:cfg.height,gates,open:false,...(Z('gardens')>0?{gd:Z('gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
       features.buildings.push(...own);added+=own.length;first=null;
+      if((Z('paths')||0)>0&&r2()<Math.min(1,Z('paths'))){const d0=[M[0]+ex[0]*x,M[1]+ex[1]*x],a0=[d0[0]+k[0]*.3,d0[1]+k[1]*.3],a1=[d0[0]+k[0]*Math.max(front,.8),d0[1]+k[1]*Math.max(front,.8)];
+        mk([a0,a1]);if(lastDoor&&Math.hypot(lastDoor[0]-a1[0],lastDoor[1]-a1[1])<W+18)mk([lastDoor,[(lastDoor[0]+a1[0])/2,(lastDoor[1]+a1[1])/2],a1]);lastDoor=a1}
       i=j;
-      if(gapDraw>cfg.density)i+=Math.round(gapSize/.5);   // now and then an empty lot
+      if(gapDraw>Z('density'))i+=Math.round(gapSize/.5);   // now and then an empty lot
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }
 function relayout(path){
@@ -6774,7 +6815,7 @@ function addForest(pts,settings){const f={...settings,id:newId(),pts};features.f
 let woodCache=[],woodKey='';
 const WOOD_LIMIT=45000,UNDER_LIMIT=30000;
 function forestTrees(){
-  if(!features.forests.length&&!features.cities.length)return woodCache.length?(woodKey='',woodCache=[]):woodCache;
+  if(!features.forests.length&&!features.cities.length&&!hasGardens())return woodCache.length?(woodKey='',woodCache=[]):woodCache;
   const stamp=[featVersion,mapM(),N,maxH()].join();if(stamp===woodKey)return woodCache;
   woodKey=stamp;const out=woodCache=[],m=mapM(),mh=maxH(),water=+$('water').value*mh+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]);
   const shapes=features.forests.map(woodShape),tracks=features.paths.filter(p=>!isDug(p)).map(p=>({S:spline(p.pts,2),half:p.width/2}));
@@ -6795,7 +6836,7 @@ function forestTrees(){
     sow(f.under,thinSmall,()=>has('bush'),.4,true);
     sow(f.grass,thinSmall,()=>has('grass'),.35,false);
   });
-  cityTrees(out);
+  cityTrees(out);villageTrees(out);
   return out;
 }
 
@@ -7387,7 +7428,7 @@ function showFields(){
   const gardens=c=>{if(c.gmin==null)c.gmin=3;if(c.gmax==null)c.gmax=26;if(c.outMax==null)c.outMax=1;return c};
   const plotFields=c=>[choose('Village style',names(STYLES),c.style,v=>Object.assign(c,stylePlots(v),{style:v,wall:'style'})),choose('Plot walls',[['style','Suit the style'],...yards],c.wall,v=>c.wall=v),range('Wall height',.6,4,.1,c,'height',' m'),
     range('Pavement width',0,8,.5,c,'pave',' m'),range('Front garden',0,12,.5,c,'front',' m'),range('Size variety',0,1,.05,c,'variety'),range('Big gardens',0,1,.05,c,'big'),range('Back garden, smallest',1,60,1,gardens(c),'gmin',' m'),range('Back garden, largest',1,80,1,c,'gmax',' m'),
-    range('Outbuildings (share of plots)',0,1,.05,c,'out'),range('Most outbuildings per plot',1,4,1,c,'outMax'),range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),range('Plots filled',.3,1,.05,c,'density'),range('Steepest plot',3,35,1,c,'maxSlope','°'),range('Layout seed',0,99,1,c,'seed')];
+    range('Outbuildings (share of plots)',0,1,.05,c,'out'),range('Most outbuildings per plot',1,4,1,c,'outMax'),range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),range('Plots filled',.3,1,.05,c,'density'),range('Steepest plot',3,35,1,c,'maxSlope','°'),...(c.lots??=0,c.gardens??=0,c.paths??=0,[range('Car parks',0,1,.05,c,'lots'),range('Garden planting',0,2,.05,c,'gardens'),range('Footpaths to the doors',0,1,.05,c,'paths')]),range('Layout seed',0,99,1,c,'seed')];
   const bridgeFields=b=>[choose('Style',names(BRIDGES),b.style,v=>{const t=BRIDGES[v];Object.assign(b,{style:v,width:t.width,arch:t.arch,thick:t.thick,rail:t.rail,piers:t.piers})}),range('Width',1.5,16,.5,b,'width',' m'),range('Raise deck',0,12,.5,b,'lift',' m'),range('Arch rise',0,6,.1,b,'arch',' m'),range('Deck thickness',.2,2,.05,b,'thick',' m'),
     choose('Sides',[['solid','Parapet walls'],['rails','Posts and rail'],['none','Open']],b.rail,v=>b.rail=v),range('Pier spacing (0 = none)',0,60,1,b,'piers',' m')];
   const trenchFields=(t,system)=>[choose('Shape',[['square','Square bays'],['zigzag','Zigzag'],['straight','Follow the line']],t.pattern,v=>t.pattern=v),range('Width',.8,5,.1,t,'width',' m'),range('Depth',.6,3.5,.1,t,'depth',' m'),range('Spoil bank',0,1.5,.1,t,'spoil',' m'),range('Bay length',4,30,1,t,'bay',' m'),range('Bay offset',0,6,.5,t,'kink',' m'),
@@ -7419,9 +7460,11 @@ function showFields(){
     else if(sel.type==='paths'){const side=o.houses?o.houses.side:'none';
       rows.push(head('Selected '+PATHS[o.kind].label.toLowerCase()),choose('Kind',names(PATHS),o.kind,v=>Object.assign(o,PATHS[v],{kind:v})),...pathFields(o),head('Houses along it'),
         choose('Sides',sidesList,side,v=>o.houses={...(o.houses||opt.plots),side:v,circle:null}));
-      if(side!=='none')rows.push(...plotFields(o.houses),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.houses.seed=(o.houses.seed+1)%100))))}
+      if(side!=='none')rows.push(...plotFields(o.houses),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.houses.seed=(o.houses.seed+1)%100))),...((o.houses.zones||[]).length?[el('p',{textContent:`${o.houses.zones.length} tuned part${o.houses.zones.length>1?'s':''} of this road. Select a plot there to change one.`}),el('div',{className:'row'},button('Clear tuned parts',()=>apply(()=>{o.houses.zones=[]})))]:[el('p',{textContent:'Select a plot to tune the houses round it separately.'})]))}
     else if(sel.type==='rows'){const p=sel.plot,depth={m:Math.round(plotDepth(p))},d=range('Garden depth',5,60,1,depth,'m',' m');d.querySelector('input').onchange=e=>change(()=>setDepth(p,+e.target.value));
-      rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d)}
+      rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d,...(()=>{const vz=villageZone(p);if(!vz)return[];const P=vz.prox,run=(t,mn,mx,st,k,u)=>{const r=range(t,mn,mx,st,P,k,u);const i=r.querySelector('input');i.dataset.own='1';i.onchange=()=>change(()=>{P[k]=+i.value});return r};
+      return[head('Tune this part of the village'),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),
+        ...(vz.has()?[el('div',{className:'row'},button('Same as the rest of the road',()=>change(()=>vz.clear())))]:[])]})())}
     else if(sel.type==='bridges'){rows.push(head('Selected bridge'),...bridgeFields(o))}
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}

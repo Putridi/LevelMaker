@@ -2099,6 +2099,37 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'village: tuned parts, car parks, footpaths and gardens'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.2, .5], [.5, .5], [.8, .5]], id: 'v1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const out = {}, sig = () => features.buildings.map(b => [b.type, Math.round(b.u * 1e4), Math.round(b.v * 1e4)].join()).join('|');
+      out.base = sig(); out.n0 = features.buildings.length;
+      path.houses.lots = 0; path.houses.gardens = 0; path.houses.paths = 0; relayout(path); out.same = sig() === out.base;
+      path.houses.paths = 1; relayout(path); out.walks = features.paths.filter(q => q.vil === 'v1').length; out.sameHouses = sig() === out.base;
+      path.houses.lots = 1; relayout(path); out.lots = features.details.filter(d => d.vil === 'v1').length; out.lotBuildings = features.buildings.filter(b => b.vil === 'v1').length;
+      path.houses.lots = 0; path.houses.paths = 0; path.houses.gardens = 1; relayout(path); out.gd = features.rows.flatMap(r => r.plots).filter(q => q.gd > 0).length; out.trees = typeof villageTrees === 'function';
+      // tune one part: no houses inside a circle
+      path.houses.gardens = 0; const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)];
+      const m0 = mapM(), q0 = quadOf(plot), cx = q0.reduce((n, q) => n + q[0], 0) / 4, cy = q0.reduce((n, q) => n + q[1], 0) / 4, near = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m0 - cx, b.v * m0 - cy) < 60).length; out.before = near();
+      const vz = villageZone(plot); vz.prox.density = .3; out.after = near(); out.zones = path.houses.zones.length;
+      const m = mapM(), z = path.houses.zones[0], inZ = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m - z.x * m, b.v * m - z.y * m) < z.r).length;
+      out.inZone = inZ(); vz.prox.r = 20; relayout(path); out.smallZone = inZ();
+      path.houses.zones = []; relayout(path); out.cleared = sig() === out.base;
+      relayout(path); out.leftover = features.paths.filter(q => q.vil).length + features.details.filter(d => d.vil).length;
+      return out;
+    });
+    ok('extras off: the village layout is unchanged', r.same && r.n0 > 6, r);
+    ok('footpaths add paths to the doors without moving the houses', r.walks > 3 && r.sameHouses, r);
+    ok('car parks appear along the road', r.lots > 0 && r.lotBuildings > 0, r);
+    ok('gardens are marked on the plots', r.gd > 3 && r.trees, r);
+    ok('a tuned part is stored and changes the houses near it', r.zones === 1 && r.after < r.before, r);
+    ok('clearing the tuned part restores the layout; nothing is left over', r.cleared && r.leftover === 0, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {
