@@ -1142,6 +1142,10 @@ const GZ=(()=>{
     const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=hyp(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
       if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
       c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
+    // the snap grid, as faint lines across the map round the selection while the Move gizmo and grid snap are on
+    if(st.mode==='move'&&st.gridOn&&f.view==='2d'&&o&&o.u!==undefined){const m=mapM(),sp=st.grid*f.s;
+      if(sp>=5){const W=c.canvas.width,H=c.canvas.height,ox=f.O[0]-o.u*m*f.s,oy=f.O[1]-o.v*m*f.s,k0=Math.ceil(-ox/sp),k1=Math.floor((W-ox)/sp),j0=Math.ceil(-oy/sp),j1=Math.floor((H-oy)/sp);
+        c.save();c.lineWidth=px;c.strokeStyle='#ffffff30';c.beginPath();for(let k=k0;k<=k1&&k-k0<400;k++){c.moveTo(ox+k*sp,0);c.lineTo(ox+k*sp,H)}for(let j=j0;j<=j1&&j-j0<400;j++){c.moveTo(0,oy+j*sp);c.lineTo(W,oy+j*sp)}c.stroke();c.restore()}}
     c.lineCap='round';
     if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
       if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}

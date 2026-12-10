@@ -4303,6 +4303,13 @@ function draw(canvas,item,view){
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
   if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
+  // the snap grid, drawn on the floor round the selection while the Move tool and Grid snap are on
+  if(isBig&&gOn&&tool==='move'&&!PHY.on&&item.sel&&item.sel.size){const ix=[...item.sel];let cx=0,cy=0;for(const i of ix){cx+=item.pieces[i].x;cy+=item.pieces[i].y}cx/=ix.length;cy/=ix.length;
+    const st=gStep(),n=12,x0=Math.round(cx/st)*st,y0=Math.round(cy/st)*st,a0=scr(C,[x0,y0,0]),a1=scr(C,[x0+st,y0,0]);
+    if(a0&&a1&&Math.hypot(a0[0]-a1[0],a0[1]-a1[1])>6*dpr){g.save();g.lineWidth=dpr;
+      for(let k=-n;k<=n;k++){g.strokeStyle=`rgba(255,255,255,${.4*(1-Math.abs(k)/(n+1))})`;
+        for(const[p,q]of[[[x0+k*st,y0-n*st],[x0+k*st,y0+n*st]],[[x0-n*st,y0+k*st],[x0+n*st,y0+k*st]]]){const P=scr(C,[p[0],p[1],0]),Q=scr(C,[q[0],q[1],0]);if(P&&Q){g.beginPath();g.moveTo(...P);g.lineTo(...Q);g.stroke()}}}
+      g.restore()}}
   if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')&&!PHY.on){const gz=gizmoGeom(item,C);item.gz=gz;if(gz){g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
     else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}

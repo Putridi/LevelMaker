@@ -586,3 +586,6 @@ The 3D view stands a white or yellow box on every spline point and on a line bei
 
 ## Gizmo snap increments
 Three switches with increment lists sit at the bottom right of the viewport (`snapBar` in `src/gizmo.js`): position grid (0.5 to 250 m, default off), rotation (1 to 90 deg, default on at 5), scale (0.1 to 5 m, default on at 0.5). They are saved in `studioGizmo`. Shift while dragging goes free. With the grid on, a dragged building no longer snaps to roads or other buildings (the grid wins); axis drags move in grid steps and free drags land on grid points. Tests: 'gizmo snap increments', 'gizmo snaps to the chosen grid and rotation step'.
+
+## Snap grid lines
+The terrain 2D map draws the snap grid as faint lines (absolute metres) across the map while the Move gizmo and the position grid are on and something is selected (`draw` in `src/gizmo.js`; not drawn in the 3D view). The Building Maker already had Grid and Angle snap with size lists in its viewport toolbar (`#gsnap/#gsize/#asnap/#asize`, `studioMakerTb`); it now also draws the grid on the floor round the selection while Move and Grid are on (`draw` in `src/studio/maker.html`). The Maker has no scale gizmo, so no scale snap there.
