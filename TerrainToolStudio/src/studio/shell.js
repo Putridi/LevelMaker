@@ -176,7 +176,7 @@ const menu=(title,items,extra='')=>{if(!/▾/.test(title))Studio.menuSource(titl
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
-    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));if(it[5])b.prepend(Studio.iconNode(it[5]));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));b.prepend(it[5]?Studio.iconNode(it[5]):make('span',{className:'ic'}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};

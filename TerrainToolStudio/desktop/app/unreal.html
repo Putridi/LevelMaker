@@ -8852,6 +8852,16 @@ function wizard(title,steps,o={}){
 /* ---------------- the look ---------------- */
 const css=`
 svg.si{width:15px;height:15px;flex:none;vertical-align:-3px}
+/* drop-down menus: icon column, label, shortcut, and a description under the label, the same in every tool */
+#menubar .drop,#toolbar .drop{width:max-content;min-width:250px;max-width:440px}
+#menubar .drop button,#toolbar .drop button{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:center;justify-content:normal;text-align:left;padding:6px 10px;min-height:28px;white-space:normal;flex:none;height:auto}
+#menubar .drop button>svg,#menubar .drop button>.ic,#toolbar .drop button>svg,#toolbar .drop button>.ic{grid-column:1;grid-row:1;width:16px;height:16px;margin:0;opacity:.85;display:block}
+#menubar .drop button .t,#toolbar .drop button .t{grid-column:2;grid-row:1;flex:none;padding:0;white-space:normal;line-height:1.3}
+#menubar .drop button kbd,#toolbar .drop button kbd{grid-column:3;grid-row:1;justify-self:end;white-space:nowrap;padding-left:14px}
+#menubar .drop button kbd:empty,#toolbar .drop button kbd:empty{display:none}
+#menubar .drop button .d,#toolbar .drop button .d{grid-column:2/4;grid-row:2;margin:1px 0 0;flex:none}
+#menubar .drop .dhead{padding:8px 10px 3px}
+
 button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-still *,.st-still *::before,.st-still *::after{transition:none!important;animation:none!important}
 .st-notips .st-empty-tip{display:none}
@@ -9407,7 +9417,7 @@ const menu=(title,items,extra='')=>{if(!/▾/.test(title))Studio.menuSource(titl
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
-    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));if(it[5])b.prepend(Studio.iconNode(it[5]));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));b.prepend(it[5]?Studio.iconNode(it[5]):make('span',{className:'ic'}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};

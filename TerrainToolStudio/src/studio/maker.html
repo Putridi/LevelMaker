@@ -165,7 +165,7 @@ html.hosted #menubar .menu{display:none}
 .mbsearch+#doc{margin-left:14px}
 #menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:8px;border-radius:3px;display:flex}#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
 @media(max-width:1100px){#menubar .mbsearch{width:34px}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
-.drop button .t{flex:1}.drop button>svg.si{margin-right:-12px;opacity:.85}.drop button:not(:has(>svg)) .t{padding-left:23px}
+.drop button .d{color:var(--dim);font-size:11.5px;line-height:1.35}.drop button:hover .d{color:#e6f1ff}
 #toolbar>button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}#toolbar>button.wizbtn:hover{background:#21364d}
 #vtb button{display:inline-flex;align-items:center;white-space:nowrap}#vtb button.st-ib>svg.si:first-child{margin-right:5px}
 #vtb button.ico{font-size:0;padding:3px 6px}#vtb button.ico>svg.si:first-child{margin:0}
@@ -2851,7 +2851,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   const menu=(title,items)=>{Studio.menuSource(title,items);const m=make('div','menu'),head=make('button','',title),drop=make('div','drop');head.type='button';m.append(head,drop);
     const fill=()=>{drop.textContent='';let pend=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
       if(it.head){pend=make('div','dhead',it.head);continue}if(pend){drop.append(pend);pend=null}shown++;
-      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));if(ic)b.prepend(Studio.iconNode(ic));if(desc)b.title=desc;b.onclick=()=>{close();fn()};drop.append(b)}};
+      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));b.prepend(ic?Studio.iconNode(ic):make('span','ic'));if(desc)b.append(make('small','d',desc));b.title=desc||'';b.onclick=()=>{close();fn()};drop.append(b)}};
     head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
     head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')){close();fill();m.classList.add('open')}};
     return m};
