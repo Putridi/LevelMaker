@@ -54,7 +54,7 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 <details open><summary>Map</summary>
 <label><span>Map size</span><select id="mapSize"></select></label>
 <label><span>Editing detail</span><select id="detail"><option value="512">512 (fast)</option><option value="1024" selected>1024</option><option value="2048">2048 (fine, slower)</option></select></label>
-<label><span>White = height</span><input type="range" id="maxH" min="20" max="1000" step="10" value="200"><b></b></label>
+<label><span>White = height</span><input type="range" id="maxH" min="20" max="9000" step="10" value="200"><b></b></label>
 <p id="scaleInfo"></p>
 </details>
 
@@ -3317,15 +3317,19 @@ addEventListener('keydown',featureKey);
 
 /* --- block-out for game engines --- */
 function crc32(d){let c=0xffffffff;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return(c^0xffffffff)>>>0}
-// an uncompressed zip
+// a zip: big files that are not already compressed (the raw layer maps are mostly zeros) are deflated, so a pack of
+// 8129 x 8129 layers is megabytes instead of hundreds of them
 async function zip(files){
   const parts=[],dir=[];let offset=0;
   for(const[name,content]of files){
     const data=new Uint8Array(await new Blob([content]).arrayBuffer()),label=new TextEncoder().encode(name),crc=crc32(data);
+    let body=data,method=0;
+    if(data.length>=8192&&typeof CompressionStream!=='undefined'&&!/\.(png|jpe?g|zip|gz)$/i.test(name)){
+      try{const c=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(c.length<data.length*.95){body=c;method=8}}catch(e){}}
     const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
-    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
-    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,data.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
-    parts.push(local.buffer,label,data);dir.push(central.buffer,label);offset+=30+label.length+data.length;
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(8,method,true);local.setUint16(12,33,true);local.setUint32(14,crc,true);local.setUint32(18,body.length,true);local.setUint32(22,data.length,true);local.setUint16(26,label.length,true);
+    central.setUint32(0,0x02014b50,true);central.setUint16(4,20,true);central.setUint16(6,20,true);central.setUint16(10,method,true);central.setUint16(14,33,true);central.setUint32(16,crc,true);central.setUint32(20,body.length,true);central.setUint32(24,data.length,true);central.setUint16(28,label.length,true);central.setUint32(42,offset,true);
+    parts.push(local.buffer,label,body);dir.push(central.buffer,label);offset+=30+label.length+body.length;
   }
   const size=dir.reduce((n,d)=>n+d.byteLength,0),end=new DataView(new ArrayBuffer(22));
   end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,size,true);end.setUint32(16,offset,true);

@@ -374,6 +374,19 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  // the landscape pack is compressed, so a big map does not make a pack hundreds of megabytes bigger than the heightmap
+  async 'landscape pack is compressed'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = .4 + .3 * Math.sin(x / 40) * Math.cos(y / 50);
+      $('res').value = '1009'; const blob = await landscapePack(), buf = new Uint8Array(await blob.arrayBuffer()); const dv = new DataView(buf.buffer);
+      // walk the central directory: methods and sizes
+      let e = buf.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--; const n = dv.getUint16(e + 10, true); let o = dv.getUint32(e + 16, true), deflated = 0, raw = 0, packed = 0;
+      for (let i = 0; i < n; i++) { const method = dv.getUint16(o + 10, true), cs = dv.getUint32(o + 20, true), us = dv.getUint32(o + 24, true), nl = dv.getUint16(o + 28, true), el = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true); if (method === 8) deflated++; raw += us; packed += cs; o += 46 + nl + el + cl }
+      return { files: n, deflated, raw, packed, size: buf.length } });
+    ok('big files in the pack are deflated', r.deflated >= 5 && r.packed < r.raw * .7, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
   async 'maker wing doorways'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
