@@ -646,3 +646,6 @@ A presets row (`Studio.presets`, the existing saveable-presets widget, so it als
 - To check on the user's PC: re-export, delete old meshes once, import, confirm no `_hash6` copies and colours present. If grey persists, get the Output Log lines `Terrain tool` / `TerrainToolStudio import`.
 - CI: pushes close together can finish out of order and an older run can overwrite `studio-latest`; check the installed version is the newest run number.
 - Open: optional 'one mesh per type' switch if the house count is still high; per-block suburb sliders; tasks #77, #78, #84.
+
+## Block-out building meshes (2026-12-10)
+`src/patch_blockout.py` (after `patch_swaps.py`): every small house type (`house cottage casa villa izba izbalog izbaboard mudhouse cabin`) shares ONE `SM_TT_Bld_house` mesh and `shed banya garage` share `SM_TT_Bld_shed`; other types keep one mesh each. Shape/size no longer matters (the shared mesh is stretched); only ruins (`b.ruin>0`) still get their own mesh. Two suburb cities export 25 building meshes, no `B00xx`. Cost: all houses share one colour scheme (atlas material). Test 'level export uses a palette' no longer demands swap colours. Not tested in Unreal.

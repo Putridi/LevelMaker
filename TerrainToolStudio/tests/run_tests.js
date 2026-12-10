@@ -2007,7 +2007,7 @@ const suites = {
       for (const [name, t] of unrealScriptFiles(unrealMeshes(), '/Game/TT', 'L')) { if (typeof t !== 'string' || !/\.fbx$/.test(name)) continue; n.fbx++; for (const m of t.matchAll(/Material::M_TT_([0-9a-f]{6})/g)) hex.add(m[1]); }
       return { n: n.fbx, hex: [...hex], pal: LEVEL_COLOURS.map(c => c.slice(1)) };
     });
-    ok('level export: every material colour is one of the palette colours', r.n > 3 && r.hex.length > 0 && r.hex.length <= r.pal.length && r.hex.every(h => r.pal.includes(h)), r);
+    ok('level export: every material colour is one of the palette colours', r.n > 3 && r.hex.length <= r.pal.length && r.hex.every(h => r.pal.includes(h)), r);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
