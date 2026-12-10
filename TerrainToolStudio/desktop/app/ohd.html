@@ -8080,8 +8080,9 @@ function unrealLevel(meshes){
     for(const[row,c]of list)add(name,()=>it,[...row,S.paint(c.length===own.length?c:own)]);return true};
   const word=t=>t.replace(/[^A-Za-z0-9]+/g,'');
   // buildings: the middle-sized one of each type becomes its mesh, and the rest are that mesh resized
+  const BLOCKOUT={};for(const t of['house','cottage','casa','villa','izba','izbalog','izbaboard','mudhouse','cabin'])BLOCKOUT[t]='house';for(const t of['shed','banya','garage'])BLOCKOUT[t]='shed';
   const types=new Map();
-  for(const g of meshes){if(g.group!=='Buildings')continue;const b=features.buildings[+g.name.match(/_B(\d+)_/)[1]];(types.get(b.type)||types.set(b.type,[]).get(b.type)).push({g,b})}
+  for(const g of meshes){if(g.group!=='Buildings')continue;const b=features.buildings[+g.name.match(/_B(\d+)_/)[1]];const fam=BLOCKOUT[b.type]||b.type;(types.get(fam)||types.set(fam,[]).get(fam)).push({g,b})}
   // shipping containers: one container mesh placed once for every level of every stack, each with its own colour
   // (damaged stacks keep a mesh of their own below)
   const boxes=[],same=new Map();
@@ -8096,7 +8097,7 @@ function unrealLevel(meshes){
   for(const[type,list]of types){list.sort((a,c)=>a.b.w*a.b.d-c.b.w*c.b.d);const pool=list.filter(x=>!x.b.ruin),pick=pool.length?pool:list;let{g:model,b:size}=pick[pick.length>>1];const full=libFull(type);if(full)size=full.size;
     const shapeOf=parts=>{const lo=[1e12,1e12,1e12],hi=[-1e12,-1e12,-1e12];for(const q of parts.flatMap(r=>r.points))for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],q[a]);hi[a]=Math.max(hi[a],q[a])}return hi.map((x,a)=>x-lo[a])},base=shapeOf(model.parts);
     for(const{g,b}of list){const sc=[b.w/size.w,b.d/size.d,b.h/size.h];
-      if(!full&&g!==model&&(b.ruin>0||g.parts.length!==model.parts.length||shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(150,.4*v)))){const key=g.parts.map(q=>q.faces.length+':'+q.points.map(v=>v.map(c=>c.toFixed(1)).join()).join(' ')).join(';');let S=same.get(key);if(!S)same.set(key,S=[]);S.push({g,b});continue}
+      if(!full&&g!==model&&(b.ruin>0)){const key=g.parts.map(q=>q.faces.length+':'+q.points.map(v=>v.map(c=>c.toFixed(1)).join()).join(' ')).join(';');let S=same.get(key);if(!S)same.set(key,S=[]);S.push({g,b});continue}
       add('SM_TT_Bld_'+word(type),()=>({kind:'building',group:'Buildings',size:[size.w*100,size.d*100,size.h*100],parts:model.parts,...(full?{fbx:full.fbx,...(full.col?{col:full.col,collision:'mesh'}:{})}:{})}),[g.x,g.y,g.z,0,g.yaw,0,sc[0],sc[1],sc[2]])}}
   for(const list of same.values()){const{g,b}=list[0],own=x=>()=>({kind:'building',group:'Buildings',size:[x.b.w*100,x.b.d*100,x.b.h*100],parts:x.g.parts});
     if(!addAll(g.name,own({g,b}),list.map(x=>[[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1],x.g.parts.map(q=>q.colour)])))for(const x of list)add(x.g.name,own(x),[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1])}
