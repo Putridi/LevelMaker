@@ -1937,6 +1937,25 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: roadside parking and street tree sliders'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      DET.add(o.pts, opt.detail, { theme: 'auto', owner: o.id }); await new Promise(r => setTimeout(r, 1500));
+      const cars = () => pieces().length, trees = () => { const t = []; cityTrees(t); return t.length; };
+      const out = {}; const park = parkingOf(o);
+      park.parked = 0; featVersion++; out.p0 = cars(); park.parked = 1; featVersion++; out.p1 = cars();
+      o.streetTrees = 0; featVersion++; out.t0 = trees(); o.streetTrees = 2.5; featVersion++; out.t25 = trees();
+      out.area = features.details.find(d => d.owner === o.id).parked;
+      return out;
+    });
+    ok('roadside parking slider: more cars along the kerbs at 1 than at 0', r.p1 > r.p0 * 1.5 && r.area === 1, r);
+    ok('street tree density slider: more trees along the streets at 2.5 than at 0', r.t25 > r.t0 + 100, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {
