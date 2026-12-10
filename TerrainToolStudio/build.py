@@ -36,6 +36,7 @@ run('src/patch_materials.py') # terrain level meshes share the one colour atlas 
 run('src/patch_pluginhooks.py') # the Unreal plugin can pass its own folders to build_level.py
 run('src/patch_swaps.py')     # things that differ only in colour share one mesh; each copy sets its own colours
 run('src/patch_blockout.py')   # few shared building meshes in the Unreal level
+run('src/patch_pivot.py')      # building meshes have their pivot at the middle of the footprint
 run('src/patch_reuse.py')     # meshes already in the Unreal project are reused, not imported again
 run('src/patch_palette.py')   # the Unreal level uses one shared palette of 10 colours
 run('src/patch_batches.py')   # place the level in batches: foliage, buildings, details
