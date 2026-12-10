@@ -2014,13 +2014,6 @@ function makeBuilding(P,seed){
   // hollow shell: real walls with openings cut for every window and door, floors with a stairwell, rooms and doorways
   if(shell){
     const t=.3,wallcol=wall,dways=[];makeBuilding.doorways=dways;
-    // doorways between wings that touch
-    for(const v of vols)for(let side=0;side<4;side++){const horiz=side<2,sg=side%2===0?1:-1;
-      for(const o of vols){if(o===v)continue;
-        const near=horiz?Math.abs((v.y+sg*v.d/2)-(o.y-sg*o.d/2))<.35:Math.abs((v.x+sg*v.w/2)-(o.x-sg*o.w/2))<.35;if(!near)continue;
-        const a=horiz?Math.max(v.x-v.w/2,o.x-o.w/2):Math.max(v.y-v.d/2,o.y-o.d/2),b=horiz?Math.min(v.x+v.w/2,o.x+o.w/2):Math.min(v.y+v.d/2,o.y+o.d/2);if(b-a<1.8)continue;
-        const sideIdx=horiz?(sg>0?0:1):(sg>0?2:3);const base=horiz?v.x:v.y;if(ops.some(p=>p.v===v&&p.side===sideIdx&&p.z0<.5&&p.w<1.7&&!p.isWin&&p.u+base>a+.3&&p.u+base<b-.3))continue;
-        const mid=(a+b)/2-(horiz?v.x:v.y);for(let f=0;f<Math.min(v.floors,o.floors);f++)ops.push({v,side:sideIdx,u:mid,w:1.3,z0:v.z0+f*storey,z1:v.z0+f*storey+2.1,isWin:false})}}
     // stair cores: a switchback stair in its own enclosed core that opens off the entrance hall, so every flight arrives on a landing with floor beyond it
     const tread=.27,sn=Math.ceil(storey/.18),sn1=Math.ceil(sn/2),sn2=sn-sn1,riser=storey/sn,cores=[],sections=[];
     {const X0=front.x-front.w/2+t,X1=front.x+front.w/2-t,Y0=front.y-front.d/2+t,Y1=front.y+front.d/2-t,secs=P.style==='soviet'?sovN:1;
@@ -2043,6 +2036,21 @@ function makeBuilding(P,seed){
           const sa=side<0?[ulo+.12,ulo+.12+strip]:[uhi-.12-strip,uhi-.12],sb=side<0?[sa[1]+.12,sa[1]+.12+strip]:[sa[0]-.12-strip,sa[0]-.12];
           hall={v,ax:O.ax,e,outer,bd,s0:landOuter?outer:bd,dirS:landOuter?-e:e,Lh,run,tread,riser,sn,strips:[sa,two?sb:sa],ulo,uhi,alo,ahi,X0,X1,Y0,Y1,rest:O.L-Lh>.01,dpos:side<0?uhi-.7:ulo+.7};break}}}
     const hallXY=(s,u)=>hall.ax==='y'?[u,hall.s0+hall.dirS*s]:[hall.s0+hall.dirS*s,u];
+    // doorways between wings that touch
+    const joins=[];makeBuilding.joins=joins;
+    for(const v of vols)for(let side=0;side<4;side++){const horiz=side<2,sg=side%2===0?1:-1;
+      for(const o of vols){if(o===v)continue;
+        const near=horiz?Math.abs((v.y+sg*v.d/2)-(o.y-sg*o.d/2))<.35:Math.abs((v.x+sg*v.w/2)-(o.x-sg*o.w/2))<.35;if(!near)continue;
+        const a=horiz?Math.max(v.x-v.w/2,o.x-o.w/2):Math.max(v.y-v.d/2,o.y-o.d/2),b=horiz?Math.min(v.x+v.w/2,o.x+o.w/2):Math.min(v.y+v.d/2,o.y+o.d/2);if(b-a<1.8)continue;
+        const sideIdx=horiz?(sg>0?0:1):(sg>0?2:3);const base=horiz?v.x:v.y;if(ops.some(p=>p.v===v&&p.side===sideIdx&&p.z0<.5&&p.w<1.7&&!p.isWin&&p.u+base>a+.3&&p.u+base<b-.3))continue;
+        // the doorway goes through each wing's corridor: a wing's corridor runs toward the join, so the opening is centred on it
+        // (snapped clear of the wing's side walls) instead of landing in the middle of a room
+        let pos=(a+b)/2;for(const q of(vols.indexOf(v)<vols.indexOf(o)?[v,o]:[o,v])){if(q===front||(hall&&q===hall.v))continue;
+          const lo=(horiz?q.x-q.w/2:q.y-q.d/2)+t,hi=(horiz?q.x+q.w/2:q.y+q.d/2)-t;let c0=Math.max(lo,Math.min(hi-1.25,pos-.625));
+          if(c0-lo<2.2)c0=lo;else if(hi-(c0+1.25)<2.2)c0=hi-1.25;pos=c0+.625}
+        if(pos<a+.65||pos>b-.65)pos=(a+b)/2;
+        const face=horiz?v.y+sg*(v.d/2-t):v.x+sg*(v.w/2-t);if(!(hall&&hall.v===v)&&!joins.some(h=>h.v===v&&h.side===sideIdx&&Math.abs(h.pos-pos)<.01))joins.push({v,side:sideIdx,face,pos,n:horiz?'y':'x'});
+        const mid=pos-(horiz?v.x:v.y);for(let f=0;f<Math.min(v.floors,o.floors);f++)ops.push({v,side:sideIdx,u:mid,w:1.3,z0:v.z0+f*storey,z1:v.z0+f*storey+2.1,isWin:false})}}
     // a wall perpendicular to an axis, with doorways: alongY walls sit at x=pos and run in y from a0 to a1
     const pwall=(zb,alongY,pos,a0,a1,doors,th)=>{th=th||.15;for(const d of doors)dways.push({x:alongY?pos:d.c,y:alongY?d.c:pos,z:zb,alongY,w:d.w});const seg=(a,b,z0,z1)=>{if(b-a<.04||z1-z0<.04)return;put('box',alongY?pos:(a+b)/2,alongY?(a+b)/2:pos,z0,alongY?th:b-a,alongY?b-a:th,z1-z0,'#c9c3b2',{kind:'wall',collide:true})};
       let c=a0;for(const d of doors.slice().sort((p,q)=>p.c-q.c)){const a=Math.max(c,d.c-d.w/2),b=Math.min(a1,d.c+d.w/2);seg(c,a,zb,zb+storey);seg(a,b,zb+2.1,zb+storey);c=Math.max(c,b)}seg(c,a1,zb,zb+storey)};
@@ -2080,8 +2088,15 @@ function makeBuilding(P,seed){
           if(ob&&p>ob.along[0]-.35&&p<ob.along[1]+.35&&c+.5>ob.across[0]&&c-.5<ob.across[1]){const lo=ob.across[0]-B0,hi=B1-ob.across[1];c=lo>=hi?(B0+ob.across[0])/2:(ob.across[1]+B1)/2}
           cross(p,B0,B1,[{c,w:.95}])});return}
       // one-sided: the corridor runs along the front (+Y, where the doors are) or, across the building, along the side nearest the middle
-      let front=ax==='x'?true:(x0+x1)/2<0;const cw=1.25,double=dep>=8.2;
-      let c0=double?B0+(dep-cw)/2:(front?B1-cw:B0);
+      let front=ax==='x'?true:(x0+x1)/2<0;const cw=1.25;let double=dep>=8.2;
+      // a doorway into the next wing: its corridor meets it. A join at the end of the corridor centres the corridor on it;
+      // a join along a long wall puts the corridor against that wall.
+      let forced=null;for(const h of joins){const hn=h.n,fa=hn==='x'?[x0,x1]:[y0,y1],al=hn==='x'?[y0,y1]:[x0,x1];
+        if(!fa.some(e=>Math.abs(e-h.face)<.06)||h.pos<al[0]-.01||h.pos>al[1]+.01)continue;
+        if(hn===ax){forced=Math.max(B0,Math.min(B1-cw,h.pos-cw/2));break}
+        const hiSide=Math.abs(h.face-(ax==='x'?y1:x1))<.06;front=hiSide;double=false;forced=null;break}
+      if(forced!=null){const f2=forced;double=true;var forcedC0=(f2-B0<2.2)?B0:(B1-(f2+cw)<2.2)?B1-cw:f2}
+      let c0=forcedC0!=null?forcedC0:double?B0+(dep-cw)/2:(front?B1-cw:B0);
       if(ob&&hitsOb(c0,c0+cw)){const up=ob.across[1]+.02,dn=ob.across[0]-cw-.02;
         if(double){c0=up+cw<=B1-2.2?up:dn>=B0+2.2?dn:c0}
         // one-sided: the corridor runs right beside the stairs; with no room for it the space stays an open stair hall

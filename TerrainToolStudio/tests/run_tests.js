@@ -322,6 +322,24 @@ const suites = {
       await p.close();
     }
   },
+  // L, T and U buildings: the doorway between two wings goes through a corridor, not into the middle of a room
+  async 'maker wing doorways'(b) {
+    const p = await page(b, 'maker.html', { gl: false }); await p.waitForTimeout(800);
+    const r = await p.evaluate(() => { let n = 0; const bad = [];
+      for (const sh of ['L', 'T', 'U']) for (const k of ['european', 'american', 'british', 'italian']) for (const seed of [3, 5, 9, 12]) {
+        const P = read(); P.style = k; P.shape = sh; P.interior = 1; P.floors = [2, 3]; P.width = [18, 26]; P.depth = [14, 20];
+        const bd = makeBuilding(P, seed), parts = bd.pieces.filter(q => q.kind === 'wall' && q.colour === '#c9c3b2' && q.z < .5);
+        for (const j of makeBuilding.joins) { n++;
+          // the metre either side of the doorway, as wide as the opening: no partition may stand in it
+          const sg = (j.side % 2 === 0) ? -1 : 1, hz = j.n === 'y';
+          for (const dir of [1, -1]) { const c = hz ? [j.pos, j.face + dir * .55] : [j.face + dir * .55, j.pos], hw = hz ? [.55, .45] : [.45, .55];
+            for (const q of parts) { const lx = q.len / 2, ly = q.depth / 2;
+              if (Math.abs(q.x - c[0]) < lx + hw[0] && Math.abs(q.y - c[1]) < ly + hw[1]) bad.push({ sh, k, seed, side: j.side, at: [+c[0].toFixed(1), +c[1].toFixed(1)] }) } } } }
+      return { n, bad: bad.slice(0, 4), nb: bad.length } });
+    ok('wing buildings with interiors build for every shape, style and seed', r.n > 20, r);
+    ok('the doorway between wings opens into a corridor: no partition stands in front of it', r.nb === 0, r);
+    await p.close();
+  },
   // modular kit builder: drag parts from the content browser into the viewport, group, save prefabs, export pieces
   async 'maker modular kit builder'(b) {
     const p = await page(b, 'maker.html', { gl: false }); await p.evaluate(seed);

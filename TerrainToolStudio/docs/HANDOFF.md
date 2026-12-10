@@ -524,3 +524,5 @@ Street details gained `vehicles` (0 to 1, default 1) in `src/details.js`. It sca
 - Walk mode (Alt+W, Walk button next to Fly) is part of `src/fly.js`. Game view's badge moved to the bottom right of the 3D pane.
 - Tests: "content browser: folders, right-click, move, copy, heightmaps and presets", "terrain walk mode", and the updated "maker modular kit builder".
 
+
+- Wing doorways (Building Maker, L/T/U shapes): `makeBuilding` records each doorway between touching volumes in `makeBuilding.joins` (`{v,side,face,pos,n}`), computed after the stair hall is chosen. A wing's corridor is centred on the doorway (snapped clear of the side walls); `rooms()` forces the neighbouring volume's corridor to meet it (end of corridor: centred on `pos`; long wall: corridor against that wall). Volumes with the stair hall or the entrance (`front`) keep the old placement. Test: `maker wing doorways` (not run for Soviet or Industrial).
