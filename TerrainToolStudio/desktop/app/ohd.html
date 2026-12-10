@@ -8080,9 +8080,9 @@ function unrealLevel(meshes){
     for(const[row,c]of list)add(name,()=>it,[...row,S.paint(c.length===own.length?c:own)]);return true};
   const word=t=>t.replace(/[^A-Za-z0-9]+/g,'');
   // buildings: the middle-sized one of each type becomes its mesh, and the rest are that mesh resized
-  const BLOCKOUT={};for(const t of['house','cottage','casa','villa','izba','izbalog','izbaboard','mudhouse','cabin'])BLOCKOUT[t]='house';for(const t of['shed','banya','garage'])BLOCKOUT[t]='shed';
+  const BLOCKOUT={};for(const t of['house','cottage','casa','villa','izba','izbalog','izbaboard','mudhouse','cabin'])BLOCKOUT[t]='house';for(const t of['shed','banya'])BLOCKOUT[t]='shed';for(const t of['garage','garagerow','garages'])BLOCKOUT[t]='garage';const TURN={};
   const types=new Map();
-  for(const g of meshes){if(g.group!=='Buildings')continue;const b=features.buildings[+g.name.match(/_B(\d+)_/)[1]];const fam=BLOCKOUT[b.type]||b.type;(types.get(fam)||types.set(fam,[]).get(fam)).push({g,b})}
+  for(const g of meshes){if(g.group!=='Buildings')continue;const b=features.buildings[+g.name.match(/_B(\d+)_/)[1]];let fam=BLOCKOUT[b.type]||b.type;if(BLOCKOUT[b.type]&&!(b.ruin>0)){TURN[fam]=(TURN[fam]||0)+1;fam+='#'+(TURN[fam]%3)}(types.get(fam)||types.set(fam,[]).get(fam)).push({g,b})}
   // shipping containers: one container mesh placed once for every level of every stack, each with its own colour
   // (damaged stacks keep a mesh of their own below)
   const boxes=[],same=new Map();
