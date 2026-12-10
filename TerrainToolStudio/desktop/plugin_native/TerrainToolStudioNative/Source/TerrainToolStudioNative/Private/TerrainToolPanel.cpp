@@ -1256,7 +1256,7 @@ public:
 						"IMPORT ASSETS TAB\n"
 						"1. Browse to the exported 'Swappable level' folder (the one with level.json).\n"
 						"2. Pick the Content Browser folder for the meshes and one for the materials.\n"
-						"3. Import and place everything: imports all meshes and materials, then places every building, wall, rock, bridge, street detail and plant where it is in Terrain Studio. Import the landscape first with the exact Location and Scale from import_settings.txt.\n\n"
+						"3. Import and place: press 1 Foliage, 2 Buildings, 3 Details in that order (each takes only its own part of the same level folder), or the all-in-one button on a small map. Imports the meshes and materials, then places every building, wall, rock, bridge, street detail and plant where it is in Terrain Studio. Import the landscape first with the exact Location and Scale from import_settings.txt.\n\n"
 						"Hover over the (?) marks for hints. Progress and errors are in the Output Log (filter on LogPython). Save the level afterwards.\n\n"
 						"The full step-by-step guide is in Terrain Tool Studio: Help > Unreal / SDK setup guide."))
 				]
@@ -1318,12 +1318,8 @@ public:
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)[SAssignNew(MatBox, SEditableTextBox).Text(FText::FromString(MatDest)).OnTextCommitted_Lambda([this](const FText& T, ETextCommit::Type) { SetFolder(MatDest, MatBox, TEXT("LevelMatFolder"), T.ToString()); })]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("L3", "Import and place: all at once, or in three batches in this order"), LOCTEXT("L3T", "Imports every mesh and its materials, then puts every building, wall, rock, bridge, street detail and plant on the landscape at the same spot as in Terrain Studio. Import the landscape first with the Location and Scale from import_settings.txt, or nothing will line up. Running it again replaces its own work."))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-				[
-					FTerrainToolStyle::MakeButton("Check", LOCTEXT("LGo", "Import and place everything"), LOCTEXT("LGoT", "Imports the meshes and materials into the folders above and places everything in the open level. Plants go in as paintable foliage."), true, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnGo))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("LBatchT", "Big map and the editor struggles? Press 1, wait until it says Done, then 2, then 3. Each batch imports only its own meshes and places only its own things; running one again replaces only that batch."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FTerrainToolStyle::MakeStep(3, LOCTEXT("L3", "Import and place, one batch at a time"), LOCTEXT("L3T", "Every button below reads the same exported level folder from step 1: it holds the data for foliage, buildings and details together, and each button takes only its own part, imports those meshes and places them at the same spot as in Terrain Studio. Import the landscape first with the Location and Scale from import_settings.txt, or nothing will line up. Running it again replaces its own work."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("LBatchT", "Recommended: press 1, wait until it says Done, then press 2, then 3. Each one imports and places only its own part, so the editor stays responsive on a big map. Running one again replaces only that part."))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
 					SNew(SHorizontalBox)
@@ -1339,6 +1335,10 @@ public:
 					{
 						return FText::FromString(FString::Printf(TEXT("Batches done: 1 Foliage %s    2 Buildings %s    3 Details %s"), BatchDone[0] ? TEXT("[done]") : TEXT("[ ]"), BatchDone[1] ? TEXT("[done]") : TEXT("[ ]"), BatchDone[2] ? TEXT("[done]") : TEXT("[ ]")));
 					})
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					FTerrainToolStyle::MakeButton("Check", LOCTEXT("LGo", "Small map only: import and place all three in one go"), LOCTEXT("LGoT", "Does batches 1, 2 and 3 together. Fine for a small map; on a big map use the three numbered buttons above instead. Imports the meshes and materials into the folders above and places everything in the open level. Plants go in as paintable foliage."), true, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnGo))
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
