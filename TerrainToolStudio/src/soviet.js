@@ -84,12 +84,14 @@ function sovKit(b,t,colour,put){
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
   const inner=blockInner(block,c.pave);if(!inner)return null;
+  // this block's own settings (the city panel's Fine-tune a block) win over the city's
+  const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0;
   const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>Math.hypot(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
   const byLength=[...Q.keys()].sort((x,y)=>len(y)-len(x)),main=sides[byLength[0]],a=main.d,b=main.n;
   const[ul,uh]=reachAlong(Q,a),[vl,vh]=reachAlong(Q,b),W=uh-ul,D=vh-vl,cu=(ul+uh)/2,cv=(vl+vh)/2,O=[a[0]*cu+b[0]*cv,a[1]*cu+b[1]*cv],hx=W/2,hy=D/2;
   const world=(u,v)=>[O[0]+a[0]*u+b[0]*v,O[1]+a[1]*u+b[1]*v],dir=(u,v)=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v],local=p=>[(p[0]-O[0])*a[0]+(p[1]-O[1])*a[1],(p[0]-O[0])*b[0]+(p[1]-O[1])*b[1]];
   const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
-  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*c.heights))*step).toFixed(1);
+  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*hgt))*step).toFixed(1);
   // a building at a world position whose front looks along f; refused if it leaves the block or crowds another
   const stand=(type,p,f,w,d,h,gap=7,margin=3)=>{
     const o={type,u:p[0]/m,v:p[1]/m,rot:Math.atan2(-f[0],f[1]),w,d,h:h??BUILD[type].h,tone,p};
@@ -130,7 +132,7 @@ function microPlan(c,block){
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
     // the city's Block layout choice (Mixed leaves it to the block)
-    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[c.layout];if(chosen!==undefined)style=chosen;
+    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[lay];if(chosen!==undefined)style=chosen;
     // a service lane or two wandering in from the streets
     walk(doorstep(byLength[0]),middle(),doorstep(byLength[1+(r()*(n-1)|0)]),5);walk(doorstep(byLength[r()*n|0]),middle(),middle(),3);
     if(style===0){
@@ -144,9 +146,11 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=c.layout==='rows'?(r()-.5)*.05:c.layout==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=c.rowGap>0?c.rowGap:(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
+      const t0=lay==='rows'?(r()-.5)*.05:lay==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),t=t0+(tw.turn||0)/57.2958,e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=gapSet>0?gapSet:(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
+      // a share of the slabs (Mix of directions) stand square across the rest or at 45 degrees, as in a real estate
+      const spin=g=>{if(!(mix>0)||!(r()<mix))return g;const a=[1.5708,.7854,-.7854][r()*3|0],co=Math.cos(a),si=Math.sin(a);return[g[0]*co-g[1]*si,g[0]*si+g[1]*co]};
       for(let row=-span;row<=span;row++){let x=-Math.hypot(hx,hy)+r()*40;while(x<Math.hypot(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
-        const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
+        const f=spin(q),got=r()<.8?slab(type,world(u,v),dir(f[0],f[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
     }else if(style===3){
       // towers standing in parkland
@@ -177,7 +181,7 @@ function microPlan(c,block){
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*(c.greenery??1)):Math.min(.6,.07*(c.greenery??1)))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*green):Math.min(.6,.07*green))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
     trees.push(p)}
   return{items,paved,lawn,trees,Q};
 }

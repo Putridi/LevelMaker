@@ -1956,6 +1956,30 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: fine-tune a block of a Soviet city'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, sig = () => features.buildings.map(x => [x.type, Math.round(x.x), Math.round(x.y), Math.round((x.rot || x.angle || 0) * 100)].join()).join('|');
+      const g = cityGrid(o).blocks.filter(b => b.draw !== false); const b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      const c = b0.mid || [0, 0]; out.key = cityBlockAt(o, c[0], c[1]);
+      const before = sig();
+      o.tweaks = { [key]: { layout: 'rows', turn: 90 } }; relayoutCity(o);
+      out.turned = sig() !== before;
+      o.tweaks = {}; o.turnMix = 0; relayoutCity(o); const base = sig();
+      o.turnMix = 1; relayoutCity(o); out.mixed = sig() !== base;
+      out.keyed = typeof out.key === 'string';
+      return out;
+    });
+    ok('fine-tune: a block can be picked by its map position', r.keyed, r);
+    ok('fine-tune: turning one block changes the plan', r.turned, r);
+    ok('fine-tune: mix of directions changes the plan', r.mixed, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {
