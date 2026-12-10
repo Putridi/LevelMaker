@@ -48,6 +48,7 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 body{display:block;background:var(--bg);color:var(--text);font:12px "Segoe UI",system-ui,sans-serif;user-select:none}
 input,textarea{user-select:text}
 #ue{display:flex;flex-direction:column;height:100vh}
+html.hosted #menubar .menu{display:none}
 #menubar{display:flex;align-items:center;gap:2px;height:30px;flex:none;background:var(--deep);padding:0 8px;border-bottom:1px solid #000}
 #menubar .logo{width:18px;height:18px;margin-right:6px;color:var(--hi2)}
 .menu{position:relative}
@@ -8347,8 +8348,24 @@ const plainOpen=window.open;
 window.open=function(u,...r){if(typeof u==='string'&&/^[\w./-]+\.html([?#].*)?$/.test(u)&&(hosted||desk)){go(u);return null}return plainOpen.call(window,u,...r)};
 let lastState='';
 function tell(){if(!hosted)return;const t=hooks.title?hooks.title():document.title,d=!!(hooks.dirty&&hooks.dirty()),s=t+'|'+d;if(s===lastState)return;lastState=s;host.post({t:'state',title:t,dirty:d,page:hooks.page})}
+// the tab host draws the menu titles above the tabs and asks this page for the items of the one that is opened
+const menuFns=[];
+const menuKey=(title,text,key)=>(prefs.keys||{})['m:'+title+'/'+String(text).replace(/^[✓\s]+/,'').replace(/…$/,'').trim()]||key||'';
+function menuRows(title){menuFns.length=0;const rows=[],m=MENUS.find(x=>x[0]===title);if(!m)return rows;let pend=null,shown=0;
+  for(const it of(typeof m[1]==='function'?m[1]():m[1])){if(!it){if(shown)rows.push({sep:1});continue}
+    if(it.head){pend={head:it.head};continue}
+    const[text,fn,key,id,desc,ic]=it;if(id&&!document.getElementById(id))continue;
+    if(pend){rows.push(pend);pend=null}shown++;menuFns.push(fn);
+    rows.push({i:menuFns.length-1,text,key:menuKey(title,text,key),desc:desc||'',svg:ic?icon(ic):''})}
+  return rows}
+function sendMenus(){if(hosted)host.post({t:'menus',titles:MENUS.map(m=>m[0])})}
+if(hosted){document.documentElement.classList.add('hosted');addEventListener('load',()=>{setTimeout(sendMenus,700);setTimeout(sendMenus,2500)});
+  document.addEventListener('pointerdown',()=>host.post({t:'menu-close'}),true)}
 addEventListener('message',async e=>{
   const m=e.data;if(!m||!m.studio||e.source!==parent)return;
+  if(m.t==='menu-get'){let rows=[];try{rows=menuRows(m.title)}catch(err){}host.post({t:'menu-items',title:m.title,rows});return}
+  if(m.t==='menu-run'){const f=menuFns[m.i];if(f)try{f()}catch(err){}return}
+  if(m.t==='shown')sendMenus();
   if(m.t==='shown'){document.documentElement.classList.remove('st-hidden');dispatchEvent(new Event('resize'));hooks.shown&&hooks.shown()}
   else if(m.t==='hidden'){document.documentElement.classList.add('st-hidden');hooks.hidden&&hooks.hidden()}
   else if(m.t==='openRecent'){try{const r=await recent.load(m.id);if(hooks.openFile)await hooks.openFile(r.file,r.path,r.entry)}catch(err){say(err.message||String(err))}}

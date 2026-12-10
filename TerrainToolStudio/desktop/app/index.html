@@ -10,6 +10,15 @@ html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:#151515;color:#c8c8c8;font:13px "Segoe UI",system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit}
 /* the tab strip, as in an engine editor with several documents open */
+#mbar{display:flex;align-items:center;gap:2px;height:28px;flex:none;background:#0b0b0b;padding:0 8px;border-bottom:1px solid #1d1d1d;user-select:none}
+#mbar[hidden]{display:none}
+#mbar button{background:none;border:0;padding:3px 10px;border-radius:3px;color:#c8c8c8;cursor:pointer}
+#mbar button:hover,#mbar button.open{background:#2a2a2a;color:#fff}
+#mdrop{position:fixed;z-index:500;min-width:260px;max-width:460px;max-height:80vh;overflow:auto;background:#1c1c1c;border:1px solid #444;border-radius:4px;padding:4px;box-shadow:0 8px 24px #000a}
+#mdrop button{display:flex;flex-wrap:wrap;width:100%;justify-content:space-between;gap:0 20px;background:none;border:0;text-align:left;padding:6px 10px;border-radius:3px;color:#c8c8c8;cursor:pointer}
+#mdrop button:hover{background:#0b5cad;color:#fff}#mdrop button svg{width:14px;height:14px;margin-right:8px;vertical-align:-2px}
+#mdrop kbd{color:#888;font:11px "Segoe UI",sans-serif}#mdrop button:hover kbd{color:#fff}#mdrop small{flex-basis:100%;color:#888;font-size:11px;white-space:normal}#mdrop button:hover small{color:#dbe9f7}
+#mdrop hr{border:0;border-top:1px solid #333;margin:4px 2px}#mdrop .dhead{padding:8px 10px 3px;color:#26a0ff;font:600 11px 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.04em}
 #bar{display:flex;align-items:flex-end;gap:2px;height:34px;flex:none;background:#0b0b0b;padding:0 8px;border-bottom:1px solid #000;user-select:none}
 #bar .logo{width:18px;height:18px;margin:0 8px 8px 2px;color:#26a0ff;flex:none}#bar .logo svg{width:18px;height:18px}
 #tabs{display:flex;gap:2px;min-width:0;overflow:hidden;align-items:flex-end}
@@ -77,6 +86,7 @@ footer button{background:none;border:0;color:#26a0ff;cursor:pointer;padding:0}
 </style>
 </head>
 <body>
+<div id="mbar" hidden></div>
 <div id="bar"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg></span><div id="tabs"></div><button id="newTab" type="button" title="Start screen (Ctrl+Shift+H)"></button><span class="space"></span><button id="hSearch" class="mbsearch" type="button" title="Search commands, settings and help (Ctrl+K)"></button><button id="hPrefs" class="mbicon" type="button" title="Preferences (Ctrl+,)"></button></div>
 <div id="views">
 <section id="home"><div class="hwrap">
@@ -402,8 +412,24 @@ const plainOpen=window.open;
 window.open=function(u,...r){if(typeof u==='string'&&/^[\w./-]+\.html([?#].*)?$/.test(u)&&(hosted||desk)){go(u);return null}return plainOpen.call(window,u,...r)};
 let lastState='';
 function tell(){if(!hosted)return;const t=hooks.title?hooks.title():document.title,d=!!(hooks.dirty&&hooks.dirty()),s=t+'|'+d;if(s===lastState)return;lastState=s;host.post({t:'state',title:t,dirty:d,page:hooks.page})}
+// the tab host draws the menu titles above the tabs and asks this page for the items of the one that is opened
+const menuFns=[];
+const menuKey=(title,text,key)=>(prefs.keys||{})['m:'+title+'/'+String(text).replace(/^[✓\s]+/,'').replace(/…$/,'').trim()]||key||'';
+function menuRows(title){menuFns.length=0;const rows=[],m=MENUS.find(x=>x[0]===title);if(!m)return rows;let pend=null,shown=0;
+  for(const it of(typeof m[1]==='function'?m[1]():m[1])){if(!it){if(shown)rows.push({sep:1});continue}
+    if(it.head){pend={head:it.head};continue}
+    const[text,fn,key,id,desc,ic]=it;if(id&&!document.getElementById(id))continue;
+    if(pend){rows.push(pend);pend=null}shown++;menuFns.push(fn);
+    rows.push({i:menuFns.length-1,text,key:menuKey(title,text,key),desc:desc||'',svg:ic?icon(ic):''})}
+  return rows}
+function sendMenus(){if(hosted)host.post({t:'menus',titles:MENUS.map(m=>m[0])})}
+if(hosted){document.documentElement.classList.add('hosted');addEventListener('load',()=>{setTimeout(sendMenus,700);setTimeout(sendMenus,2500)});
+  document.addEventListener('pointerdown',()=>host.post({t:'menu-close'}),true)}
 addEventListener('message',async e=>{
   const m=e.data;if(!m||!m.studio||e.source!==parent)return;
+  if(m.t==='menu-get'){let rows=[];try{rows=menuRows(m.title)}catch(err){}host.post({t:'menu-items',title:m.title,rows});return}
+  if(m.t==='menu-run'){const f=menuFns[m.i];if(f)try{f()}catch(err){}return}
+  if(m.t==='shown')sendMenus();
   if(m.t==='shown'){document.documentElement.classList.remove('st-hidden');dispatchEvent(new Event('resize'));hooks.shown&&hooks.shown()}
   else if(m.t==='hidden'){document.documentElement.classList.add('st-hidden');hooks.hidden&&hooks.hidden()}
   else if(m.t==='openRecent'){try{const r=await recent.load(m.id);if(hooks.openFile)await hooks.openFile(r.file,r.path,r.entry)}catch(err){say(err.message||String(err))}}
@@ -852,7 +878,7 @@ function show(t){active=t;
   $('home').classList.toggle('on',!t);
   for(const x of tabs){const on=x===t;if(on)frameOf(x);if(x.frame){x.frame.classList.toggle('on',on);if(x.ready&&x.shown!==on){x.shown=on;try{x.frame.contentWindow.postMessage({studio:1,t:on?'shown':'hidden'},'*')}catch(e){}}}}
   if(!t)drawHome();else setTimeout(()=>{try{t.frame.focus()}catch(e){}},0);
-  document.title=(t?t.title+' - ':'')+'Terrain Tool Studio';drawTabs();saveTabs();session()}
+  document.title=(t?t.title+' - ':'')+'Terrain Tool Studio';drawMenus();drawTabs();saveTabs();session()}
 function drawTabs(){
   strip.textContent='';
   const h=make('div','tab home'+(active?'':' on'),I('home')+'<span class="t">Start</span>');h.title='Start screen: recent projects, tools and templates (Ctrl+Shift+H)';h.onclick=()=>show(null);strip.append(h);
@@ -879,7 +905,26 @@ addEventListener('message',async e=>{
     case'key':key(m.key);break;
     case'grab':t.grab=!!m.on;break;
     case'recent':if(!active)drawRecent();break;
-    case'closed':if(t.onClosed)t.onClosed();break}});
+    case'closed':if(t.onClosed)t.onClosed();break;
+    case'menus':t.menus=m.titles||[];if(t===active)drawMenus();break;
+    case'menu-close':closeMenu();break;
+    case'menu-items':if(t===active&&m.title===openMenu)showDrop(m.rows||[]);break}});
+/* ----- the menu bar above the tabs: titles here, items come from the tab in front ----- */
+let openMenu=null,openBtn=null;
+function closeMenu(){openMenu=null;const d=$('mdrop');if(d)d.remove();for(const b of $('mbar').querySelectorAll('button.open'))b.classList.remove('open')}
+function drawMenus(){const bar=$('mbar');closeMenu();bar.textContent='';const titles=active&&active.menus||[];bar.hidden=!titles.length;
+  for(const ti of titles){const b=make('button','',esc(ti));b.type='button';
+    const go=()=>{closeMenu();openMenu=ti;openBtn=b;b.classList.add('open');post(active,{t:'menu-get',title:ti})};
+    b.onclick=e=>{e.stopPropagation();if(openMenu===ti)closeMenu();else go()};
+    b.onpointerenter=()=>{if(openMenu&&openMenu!==ti)go()};bar.append(b)}}
+function showDrop(rows){const d=$('mdrop');if(d)d.remove();if(!openBtn)return;const box=make('div');box.id='mdrop';
+  for(const r of rows){if(r.sep){box.append(make('hr'));continue}if(r.head){box.append(make('div','dhead',esc(r.head)));continue}
+    const b=make('button','',(r.svg||'')+'<span class="t">'+esc(r.text)+'</span><kbd>'+esc(r.key||'')+'</kbd>'+(r.desc?'<small>'+esc(r.desc)+'</small>':''));b.type='button';
+    b.onclick=()=>{const ti=openMenu;closeMenu();post(active,{t:'menu-run',title:ti,i:r.i})};box.append(b)}
+  const rc=openBtn.getBoundingClientRect();box.style.left=rc.left+'px';box.style.top=rc.bottom+'px';document.body.append(box);
+  const r2=box.getBoundingClientRect();if(r2.right>innerWidth)box.style.left=Math.max(0,innerWidth-r2.width-4)+'px'}
+addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('#mbar,#mdrop'))closeMenu()});
+addEventListener('blur',closeMenu);addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
 function key(k){if(k==='Ctrl+Tab')cycle(1);else if(k==='Ctrl+Shift+Tab')cycle(-1);else if(k==='Ctrl+W'){if(active&&!active.grab)closeTab(active)}else if(k==='Ctrl+Shift+H')show(null)}
 addEventListener('keydown',e=>{const k=Studio.combo(e);if(['Ctrl+Tab','Ctrl+Shift+Tab','Ctrl+W','Ctrl+Shift+H'].includes(k)){e.preventDefault();key(k)}});
 

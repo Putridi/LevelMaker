@@ -86,6 +86,15 @@ app.whenReady().then(async () => {
   ok(await app.evaluate(({ Menu }) => !!Menu.getApplicationMenu() && Menu.getApplicationMenu().items.some(i => i.label === 'File')), 'the native menu is still installed (its shortcuts keep working)');
   const bar = await mk.evaluate(() => [...document.querySelectorAll('.st-menubar button, #menubar button, .menubar button')].map(b => b.textContent.trim()));
   ok(bar.includes('Install') && bar.indexOf('Install') < bar.indexOf('Help'), 'the menu bar has an Install menu before Help: ' + bar.join(' | '));
+  // the menu bar sits above the tabs, in the host, and its items come from the tab in front
+  await page.evaluate(() => { studioHost.show(studioHost.tabs.find(t => t.key === 'maker')) });
+  ok(await until(() => page.evaluate(() => { const b = [...document.querySelectorAll('#mbar button')].map(x => x.textContent); return b.includes('File') && b.includes('Install') && b.includes('Help') })), 'menu titles are drawn above the tabs');
+  ok(await page.evaluate(() => document.getElementById('mbar').getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top + 1), 'the menu bar is above the tab strip');
+  await page.evaluate(() => [...document.querySelectorAll('#mbar button')].find(x => x.textContent === 'Install').click());
+  ok(await until(() => page.evaluate(() => /Uninstall plugins/.test((document.getElementById('mdrop') || {}).textContent || ''))), 'opening Install above the tabs lists its items');
+  await page.evaluate(() => document.getElementById('mdrop').querySelector('button').dispatchEvent(new Event('pointerdown')));
+  await page.keyboard.press('Escape');
+  ok(await until(() => page.evaluate(() => !document.getElementById('mdrop'))), 'Escape closes the menu');
   const dm = await mk.evaluate(() => Studio.desktopMenu().filter(Boolean).map(x => x[0]));
   ok(dm.some(l => /About/.test(l)) && dm.some(l => /Uninstall plugins/.test(l)) && dm.some(l => /native Unreal plugin/.test(l)), 'the in-page Help menu carries the desktop items: ' + dm.join(' | '));
   await page.evaluate(() => { studioHost.show(studioHost.tabs.find(t => t.key === 'maker')) });
