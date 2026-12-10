@@ -409,6 +409,38 @@ const suites = {
     ok('game view, fly camera and walk mode show none', r.game === 0 && r.fly === 0 && r.walk === 0, r);
     await p.close();
   },
+  async 'gizmo snap increments'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { const box = document.querySelector('.vp-snap'); return { box: !!box, groups: box ? box.querySelectorAll('select').length : 0, state: Object.keys(GZ.state).filter(k => ['gridOn', 'grid', 'rotOn', 'rot', 'sclOn', 'scl'].includes(k)).length }; });
+    ok('the viewport has grid, rotation and scale snap controls', r.box && r.groups === 3 && r.state === 6, r);
+    // choosing an increment switches it on and is remembered
+    const s = await p.evaluate(() => { const sels = document.querySelectorAll('.vp-snap select'); sels[1].value = '15'; sels[1].dispatchEvent(new Event('change')); sels[0].value = '10'; sels[0].dispatchEvent(new Event('change')); return { rot: GZ.state.rot, rotOn: GZ.state.rotOn, grid: GZ.state.grid, gridOn: GZ.state.gridOn, saved: JSON.parse(localStorage.getItem('studioGizmo')).rot }; });
+    ok('picking an increment sets and saves it', s.rot === 15 && s.grid === 10 && s.gridOn && s.rotOn && s.saved === 15, s);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'gizmo snaps to the chosen grid and rotation step'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { H.fill(.3); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++;
+      sel = { type: 'buildings', o: features.buildings[0], i: 0 }; setTool('fsel'); showFields(); VP.layout('top'); Object.assign(GZ.state, { gridOn: true, grid: 10, rotOn: true, rot: 30 }); schedule(); });
+    await p.waitForTimeout(500);
+    const centre = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    const drag = async (mode, to) => { await p.keyboard.press(mode); let hit = null;
+      for (let r = 6; r < 120 && !hit; r += 6) for (let a = 0; a < 360 && !hit; a += 15) { const x = centre[0] + Math.cos(a / 57.3) * r, y = centre[1] + Math.sin(a / 57.3) * r; await p.mouse.move(x, y); if (await p.evaluate(() => map.style.cursor === 'pointer')) hit = [x, y]; }
+      if (!hit) return false; const t = to(hit); await p.mouse.down(); await p.mouse.move(t[0], t[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(400); return true; };
+    const moved = await drag('w', h => [h[0] + 37, h[1] + 23]);
+    const pos = await p.evaluate(() => { const m = mapM(), o = sel.o; return [o.u * m, o.v * m]; });
+    const onGrid = [0, 1].every(k => Math.abs(pos[k] / 10 - Math.round(pos[k] / 10)) < 1e-3);
+    ok('dragging with the grid on lands on multiples of the grid step', moved && onGrid, { pos });
+    await p.evaluate(() => { sel.o.rot = 0; }); await p.keyboard.press('e');
+    const c2 = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    centre[0] = c2[0]; centre[1] = c2[1];
+    const turned = await drag('e', h => [centre[0] - (h[1] - centre[1]) * .6 - (h[0] - centre[0]) * .4, centre[1] + (h[0] - centre[0]) * .6 - (h[1] - centre[1]) * .4]);
+    const deg = await p.evaluate(() => sel.o.rot * 57.2958);
+    ok('turning with a 30 degree step gives a multiple of 30', turned && Math.abs(deg / 30 - Math.round(deg / 30)) < .02 && Math.abs(deg) > 1, { deg });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);

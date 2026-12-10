@@ -583,3 +583,6 @@ With a site part selected, the move and rotate handles (W/E, 2D and 3D) carry th
 
 ## No guide boxes in game view, fly or walk
 The 3D view stands a white or yellow box on every spline point and on a line being drawn (`marks` in `renderPieces`). `src/patch_gamehide.py` stops building them in game view, in the fly camera and in walk mode (`window.GUIDEBOXES` is the count, read by the test). The flat 'Lines' overlay still draws in the fly camera (hide it with the Lines button or G); it is hidden in walk mode too (`draw3dLines` in `src/studio/shell.js`).
+
+## Gizmo snap increments
+Three switches with increment lists sit at the bottom right of the viewport (`snapBar` in `src/gizmo.js`): position grid (0.5 to 250 m, default off), rotation (1 to 90 deg, default on at 5), scale (0.1 to 5 m, default on at 0.5). They are saved in `studioGizmo`. Shift while dragging goes free. With the grid on, a dragged building no longer snaps to roads or other buildings (the grid wins); axis drags move in grid steps and free drags land on grid points. Tests: 'gizmo snap increments', 'gizmo snaps to the chosen grid and rotation step'.
