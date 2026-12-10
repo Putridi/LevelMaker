@@ -2048,6 +2048,57 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'city: fine-tune a block of any city type'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('european'), seed: 5, core: .3, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, g = cityGrid(o).blocks, b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      const inBlock = () => features.buildings.filter(x => x.city === o.id && toQuad([x.u * mapM(), x.v * mapM()], b0.Q) <= 0.2);
+      const all = () => features.buildings.filter(x => x.city === o.id).length;
+      out.base = inBlock().length; out.baseAll = all(); out.baseH = inBlock().reduce((n, x) => n + x.h, 0) / (out.base || 1);
+      o.tweaks = { [key]: { kind: 'park' } }; relayoutCity(o); out.parkN = inBlock().length; out.parkAll = all();
+      o.tweaks = { [key]: { heights: 2 } }; relayoutCity(o); out.tallH = inBlock().reduce((n, x) => n + x.h, 0) / (inBlock().length || 1);
+      o.tweaks = { [key]: { fill: .15 } }; relayoutCity(o); out.sparse = inBlock().length;
+      o.tweaks = {}; relayoutCity(o); out.again = all();
+      sel = { type: 'cities', o, block: key }; return out;
+    });
+    ok('any city: a block turned into a park has no buildings', r.base > 0 && r.parkN === 0, r);
+    ok('any city: the rest of the city is unchanged', r.parkAll > 0 && r.parkAll >= r.baseAll - r.base - 2 && r.again === r.baseAll, r);
+    ok('any city: a taller block has taller buildings', r.tallH > r.baseH * 1.3, r);
+    ok('any city: built-up thins out one block', r.sparse < r.base, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'site: tune a placed site with sliders'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      H.fill(.3);
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.site, { kind: 'dock', size: 1, density: 1, jitter: 0, damage: 0, seed: 7, angle: 30, roads: true, fences: true, lib: '' });
+      placeSite(.5, .5);
+      const id = lastSite, out = {}, mine = () => features.buildings.filter(b => b.site === id);
+      out.n0 = mine().length; out.def = !!features.siteSet[id];
+      const c0 = () => { const q = mine(); return [q.reduce((n, b) => n + b.u, 0) / q.length, q.reduce((n, b) => n + b.v, 0) / q.length]; };
+      // move the whole site by hand, then tune it: it must stay where it was moved to
+      for (const b of mine()) b.u += .05; const before = siteDef(id);
+      out.shift = Math.abs(before.u - .55) < .01;
+      const w = () => new Promise(r => setTimeout(r, 500)); regenSite(id, { density: .2 }); await w(); out.n1 = mine().length;
+      regenSite(id, { damage: 1 }); await w(); out.rootKept = mine().some(b => b.siteRoot);
+      regenSite(id, { density: 1, damage: 0, seed: 11 }); await w(); out.n2 = mine().length; out.ids = features.buildings.filter(b => b.site && b.site !== id).length;
+      const a = siteDef(id); out.stay = Math.abs(a.u - .55) < .01 && Math.abs(a.v - .5) < .01;
+      out.sel = sel && sel.o && sel.o.site === id;
+      return out;
+    });
+    ok('a placed site remembers its settings', r.def && r.n0 > 0, r);
+    ok('moving the site does not lose its place', r.shift, r);
+    ok('lower density thins the site out', r.n1 < r.n0, r);
+    ok('tuning rebuilds the site in the same place and keeps the id', r.stay && r.ids === 0 && r.n2 > 0 && r.sel, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {

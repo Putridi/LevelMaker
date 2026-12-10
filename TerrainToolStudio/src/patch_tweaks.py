@@ -15,7 +15,7 @@ def rep(old, new, count=1):
 
 
 rep("for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o};",
-    "for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:CITIES[o.preset].micro?cityBlockAt(o,X,Y):null};")
+    "for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:cityBlockAt(o,X,Y)};")
 rep("    for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);",
     "    if(sel&&sel.type==='cities'&&sel.block){const b=cityGrid(sel.o).blocks.find(b=>b.i+','+b.j===sel.block);if(b){c.setLineDash([]);trace(b.Q,true);c.fillStyle='#ffdd5533';c.fill();c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}\n"
     "    for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);")

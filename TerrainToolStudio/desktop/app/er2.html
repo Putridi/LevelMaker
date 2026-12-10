@@ -4340,10 +4340,12 @@ function pieces(){
 // worked out from the city's settings alone, so it comes out the same every time.
 const CITY_LIMIT=30000;
 let gridCache=new Map();
+// blocks the user fine-tuned can be made a park, a square or a built-up block, and moved to another district
+function tweakBlocks(c,blocks){if(!c.tweaks)return;for(const b of blocks){const tw=c.tweaks[b.i+','+b.j];if(!tw)continue;if(tw.kind)b.kind=tw.kind;if(tw.district!==undefined&&tw.district!=='')b.district=+tw.district}}
 function cityGrid(c){
-  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed].join('|');
+  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');
   const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;
-  if(isNatural(c)){const made=naturalGrid(c,key);gridCache.set(c.id,made);return made}
+  if(isNatural(c)){const made=naturalGrid(c,key);tweakBlocks(c,made.blocks);gridCache.set(c.id,made);return made}
   const P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*613+101),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
   let angle=c.turn/57.2958;
   if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;angle+=0;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});angle+=c._edge;delete c._edge}
@@ -4367,6 +4369,7 @@ function cityGrid(c){
   const inner=blocks.slice().sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
+  tweakBlocks(c,blocks);
   // streets run along every side of a block that is built
   const streets=[],run=(count,length,node,beside,wide,curve)=>{for(let l=0;l<count;l++){let line=[];const flush=()=>{if(line.length>1)streets.push({pts:line,width:wide[l]});line=[]};
     for(let k=0;k+1<length;k++){if(beside(l,k)){const a=node(l,k),b=node(l,k+1);if(!line.length)line.push(a);for(const t of micro?[.25,.5,.75,1]:[.12,.5,.88,1])line.push(micro?curve(l,k,t):[lerp(a[0],b[0],t),lerp(a[1],b[1],t)])}else flush()}flush()}};
@@ -4411,19 +4414,19 @@ function layCity(c){
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
-    const{Q,sides}=inner,r=rng(block.seed),placed=[];
+    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill,gap=spec.gap*(tw.gap??1);
     const span=k=>hyp(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
     const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
       const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
     if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}continue}
-    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*c.heights*[1.12,.95,.82][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
+    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*(tw.heights??c.heights)*[1.12,.95,.82][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
     const facing=k=>Math.atan2(sides[k].n[0],-sides[k].n[1]);
     if(block.kind==='square'||block.kind==='landmark'){
       const type=block.kind==='landmark'?block.type:r()<.5?'fountain':'monument',t=BUILD[type],w=Math.min((t.w[0]+t.w[1])/2,span(0)-5),d=t.round?w:Math.min((t.d[0]+t.d[1])/2,(span(1)+span(3))/2-5);
       if(w>4&&d>4)put(type,block.mid[0],block.mid[1],facing(0),w,d,t.h);
       if(block.kind==='square'&&across>30)for(let k=0;k<8;k++){const a=k/8*6.283+.4,reach=across*.3;put('stall',block.mid[0]+Math.cos(a)*reach,block.mid[1]+Math.sin(a)*reach,a+1.57,3.6,2.8,2.5)}
       continue}
-    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
+    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
       while(at<len-4.5&&fails<40){
@@ -4431,9 +4434,9 @@ function layCity(c){
         let w=lerp(...t.w,r()),d=Math.min(lerp(...t.d,r()),most);w=Math.min(w,len-at);
         if(t.round)w=d=Math.min(w,d);
         if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
-        if(r()>c.fill*thin){at+=w+spec.gap;continue}
+        if(r()>fill*thin){at+=w+gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
-        if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,spec.gap*1.5):spec.gap*(.5+r()));else{at+=2;fails++}
+        if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
       }
     }
     // big blocks get something in the middle
@@ -4501,10 +4504,12 @@ function cityTrees(out){
   for(const c of features.cities){const tree=has(CITIES[c.preset].tree),bush=has('bush'),r=rng(c.seed*71+13);
     const add=(x,y,t,size)=>{const chance=r(),turn=r()*360|0;if(!t||out.length-start>=14000||x<1||y<1||x>m-1||y>m-1)return;const i=cellAt(x,y);if(occ[i]||onRoad(i)||heightAtM(x,y)*maxH()<water)return;out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),t.id,+(size*(.8+chance*.4)).toFixed(2),turn])};
     for(const b of cityGrid(c).blocks){
+      const tw=(c.tweaks&&c.tweaks[b.i+','+b.j])||{},tf=tw.trees??1;
       if(CITIES[c.preset].micro&&b.kind!=='park'){const plan=microPlan(c,b);if(plan)for(const p of plan.trees)add(...p,tree,.6)}
       if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
-        for(let y=Math.min(...ys);y<Math.max(...ys);y+=8)for(let x=Math.min(...xs);x<Math.max(...xs);x+=8){const p=[x+r()*6,y+r()*6];if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
-      else if(c.trees&&(c.streetTrees??1)>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/(c.streetTrees??1);if(!line)continue;
+        const stp=8/Math.max(.5,Math.min(2,tf));
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=stp)for(let x=Math.min(...xs);x<Math.max(...xs);x+=stp){const p=[x+r()*6,y+r()*6];if(tf<1&&r()>tf)continue;if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
+      else if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(!line)continue;
         for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
     }
   }
@@ -4515,13 +4520,18 @@ function cityBlockAt(c,X,Y){const b=cityGrid(c).blocks.find(b=>toQuad([X,Y],b.Q)
 // Fine-tune a block: the block clicked in the selected city gets its own layout, rotation, spacing, height and greenery
 function blockPanel(o,kit){
   const{range,choose,button,head,apply}=kit,para=t=>el('p',{textContent:t});
-  if(!CITIES[o.preset].micro)return[];
+  const micro=!!CITIES[o.preset].micro;
   const key=sel&&sel.block;
-  if(!key)return[head('Fine-tune a block'),para('Click a block of this city (the area between streets) to give it its own rotation, row spacing, height and greenery.')];
+  if(!key)return[head('Fine-tune a block'),para('Click a block of this city (the area between streets) to give it its own look: what it is, height, density, trees'+(micro?', rotation and car parks':'')+'.')];
   const T=()=>(o.tweaks||(o.tweaks={}))[key]||(o.tweaks[key]={}),G=k=>o.tweaks&&o.tweaks[key]&&o.tweaks[key][k];
   const prox={get layout(){return G('layout')||''},set layout(v){T().layout=v},get turn(){return G('turn')||0},set turn(v){T().turn=v},get mix(){return G('mix')??o.turnMix??0},set mix(v){T().mix=v},
     get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get lots(){return G('lots')??o.lots??.6},set lots(v){T().lots=v},get gardens(){return G('gardens')??o.gardens??.5},set gardens(v){T().gardens=v},get paths(){return G('paths')??o.pathDensity??1},set paths(v){T().paths=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
-  return[head('Fine-tune this block'),para('Only the highlighted block changes. The rest follow the city settings above.'),choose('Block layout',[['','Same as the city'],...SOV_LAYOUTS],prox.layout,v=>prox.layout=v),
+  const gen={get kind(){return G('kind')||''},set kind(v){T().kind=v||undefined},get district(){return G('district')??''},set district(v){T().district=v===''?undefined:+v},get fill(){return G('fill')??o.fill},set fill(v){T().fill=v},get gap(){return G('gap')??1},set gap(v){T().gap=v},get trees(){return G('trees')??1},set trees(v){T().trees=v},get lib(){return G('lib')??o.lib??0},set lib(v){T().lib=v}};
+  const common=[choose('This block is',[['','As the city planned it'],['built','Built-up'],['park','A park'],['square','A square']],gen.kind,v=>gen.kind=v),choose('District',[['','As the city planned it'],['0','Downtown'],['1','Middle'],['2','Outskirts']],String(gen.district),v=>gen.district=v)];
+  const start=[head('Fine-tune this block'),para('Only the highlighted block changes. The rest follow the city settings above.'),...common];
+  if(!micro)return[...start,range('Building height',.4,2.5,.05,prox,'heights','×'),range('Built-up',0,1,.05,gen,'fill'),range('Building spacing',.3,3,.05,gen,'gap','×'),range('Trees',0,2,.05,gen,'trees','×'),range('Library buildings mixed in',0,1,.05,gen,'lib'),
+    el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))];
+  return[...start,choose('Block layout',[['','Same as the city'],...SOV_LAYOUTS],prox.layout,v=>prox.layout=v),
     range('Turn the rows',-90,90,5,prox,'turn','°'),range('Mix of directions',0,1,.05,prox,'mix'),range('Row spacing (0 = automatic)',0,90,2,prox,'rowGap',' m'),range('Building height',.4,2.5,.05,prox,'heights','×'),range('Greenery',.2,2,.05,prox,'greenery','×'),range('Car parks',0,2,.05,prox,'lots'),range('Gardens',0,2,.05,prox,'gardens'),range('Footpaths',0,1.6,.05,prox,'paths'),
     el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))]}
 // the street-details area that belongs to a city (made on demand), or the defaults a new city will get
@@ -5604,9 +5614,9 @@ function levelPad(S,x0,x1,y0,y1,ease){
     if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
-function placeSite(u,v,trial){
+function placeSite(u,v,trial,keepId){
   const o=opt.site,site=SITES[o.kind];if(!site)return;
-  const m=mapM(),id=newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
+  const m=mapM(),id=keepId||newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
   const W=(lx,ly)=>[X+lx*c-ly*sn,Y+lx*sn+ly*c],ok=q=>q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6;
   const dn=o.density??1,jit=o.jitter??0,r2=rng(o.seed*31+5);
   const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
@@ -5624,8 +5634,33 @@ function placeSite(u,v,trial){
   site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id,depth:o.kind==='quarry'?+(o.depth||0):0,trial});
   if(trial)return id;
   ruinFrom(n0,o.damage,o.seed);
+  // what a site was made from, so it can be tuned and built again; the first part left standing says where the site is now
+  const root=features.buildings.find((b,i)=>i>=n0&&b.site===id);
+  if(root){root.siteRoot=true;const dx=root.u*m-X,dy=root.v*m-Y;
+    (features.siteSet||(features.siteSet={}))[id]={kind:o.kind,size:o.size,density:o.density??1,jitter:o.jitter??0,damage:o.damage??0,seed:o.seed,roads:o.roads!==false,fences:o.fences!==false,lib:o.lib||'',depth:+(o.depth||0),u,v,angle:o.angle,root:{lx:dx*c+dy*sn,ly:-dx*sn+dy*c,turn:(root.rot||0)-rot}}}
   lastSite=id;return id;
 }
+// a site's settings and where it stands now (from its root part, so moving or turning it by any means is followed)
+function siteDef(id){const d=features.siteSet&&features.siteSet[id];if(!d)return null;
+  const m=mapM(),root=features.buildings.find(b=>b.site===id&&b.siteRoot);if(!root)return d;
+  const rot=(root.rot||0)-d.root.turn,c=Math.cos(rot),sn=Math.sin(rot);
+  return{...d,u:(root.u*m-(d.root.lx*c-d.root.ly*sn))/m,v:(root.v*m-(d.root.lx*sn+d.root.ly*c))/m,angle:((rot*57.2958)%360+360)%360}}
+// build a placed site again with changed settings, in the same place and under the same id
+function regenSite(id,patch){const d=siteDef(id);if(!d||d.area)return;
+  const keep={...opt.site};
+  change(()=>{Object.assign(features.siteSet[id],patch);const nd={...siteDef(id),...patch};
+    features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);
+    Object.assign(opt.site,nd);placeSite(nd.u,nd.v,false,id);
+    const b=features.buildings.find(b=>b.site===id&&b.siteRoot)||features.buildings.find(b=>b.site===id);sel=b?{type:'buildings',o:b,i:features.buildings.indexOf(b)}:null});
+  Object.assign(opt.site,keep)}
+// sliders for a placed site that was made by the Site tool
+function siteTuneFields(range,button,head,tick,id){const d=siteDef(id);if(!d)return[];
+  if(d.area)return[head('Tune this site'),el('p',{textContent:'This site was drawn as an area. To change its density or damage, remove it and draw it again with new settings.'})];
+  const P=new Proxy({},{get:(_,k)=>d[k],set:(_,k,v)=>{regenSite(id,{[k]:v});return true}});
+  return[head('Tune this site'),el('p',{textContent:'Moving a slider builds the whole site again in the same place. Parts you moved or changed by hand are reset.'}),
+    range('Size',.6,1.8,.1,P,'size'),range('Density of repeated parts',.1,1,.05,P,'density'),range('Position jitter',0,1,.05,P,'jitter'),range('Damaged / destroyed',0,1,.05,P,'damage'),range('Layout seed',0,99,1,P,'seed'),
+    ...(d.kind==='quarry'?[range('Quarry depth (0 = automatic)',0,80,1,P,'depth',' m')]:[]),tick('Roads and tracks',P,'roads'),tick('Fences and walls',P,'fences'),
+    el('div',{className:'row'},button('New random layout',()=>regenSite(id,{seed:(d.seed+1+Math.floor(Math.random()*40))%100})))]}
 let fenceKind=null;
 // A site drawn as an area: the site is turned to the area's longest side, made as big as fits inside it,
 // parts outside the outline are left out and the fence follows the outline.
@@ -5643,7 +5678,7 @@ function placeSiteArea(pts){
     if(!got.length)return 0;const main=got.filter(b=>!SITE_FILLER.has(b.type));return(main.every(inside)?1:0)*(got.filter(mid).length/got.length)};
   let size=.6;for(let sz=1.8;sz>=.6-1e-9;sz-=.1){if(tryAt(+sz.toFixed(1))>=.9){size=+sz.toFixed(1);break}}
   o.size=size;fenceKind=null;const nt=features.buildings.length;placeSite(u,v,true);const fk=fenceKind;features.buildings.length=nt;
-  const n0=features.buildings.length,id=placeSite(u,v);
+  const n0=features.buildings.length,id=placeSite(u,v);if(features.siteSet&&features.siteSet[id])features.siteSet[id].area=true;
   // leave out what does not fit, and put the fence along the outline instead of the site's own
   features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
   // a site only grows so big, so a large area is filled with more copies of it (a different layout seed each), as many as fit
@@ -5656,7 +5691,7 @@ function placeSiteArea(pts){
         for(const[i,j]of cells){if(copies>=80)break;const lx=i*fw,ly=j*fh,qx=X+lx*c-ly*sn,qy=Y+lx*sn+ly*c;if(!inPoly([qx,qy],P))continue;
           o.seed=(seed0+(copies+1)*17)%100;const uu=qx/m,vv=qy/m,t0=features.buildings.length;fenceKind=null;placeSite(uu,vv,true);const got=features.buildings.slice(t0);features.buildings.length=t0;
           if(!got.length)continue;const main=got.filter(b=>!SITE_FILLER.has(b.type));if(!main.every(inside)||got.filter(mid).length/got.length<.9)continue;
-          const n2=features.buildings.length,id2=placeSite(uu,vv);features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
+          const n2=features.buildings.length,id2=placeSite(uu,vv);if(features.siteSet&&features.siteSet[id2])features.siteSet[id2].area=true;features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
         o.seed=seed0}}}
   if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
   Object.assign(o,keep);
@@ -6942,7 +6977,7 @@ function hitTest(u,v){
   if(opt.mark.show)for(const o of features.areas){const P=forestOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'areas',o}}
   for(const o of features.details){if(o.owner)continue;const P=o.pts.map(q=>[q[0]*m,q[1]*m]);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'details',o}}
   for(const o of features.forests)if(inPoly([X,Y],forestOutline(o)))return{type:'forests',o};
-  for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:CITIES[o.preset].micro?cityBlockAt(o,X,Y):null};
+  for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:cityBlockAt(o,X,Y)};
   for(const o of features.fields){const P=fieldOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'fields',o,side:k}}
   for(const o of features.fields)if(inPoly([X,Y],fieldOutline(o)))return{type:'fields',o};
   return null;
@@ -7148,7 +7183,7 @@ function showFields(){
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
-      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°'),inp=r.querySelector('input'),face=Math.round(((siteFacing(features.buildings.filter(b=>b.site===o.site))*57.2958)%360+360)%360);inp.dataset.own='1';inp.addEventListener('input',e=>{sitePreview={id:o.site,rad:+e.target.value/57.2958};schedule()});inp.onchange=e=>{const d=+e.target.value;e.target.value=0;sitePreview=null;if(d)rotateSite(o.site,d/57.2958);else schedule()};return[head('This is part of a site'),el('label',{},el('span',{textContent:'Move and turn handles work on the whole site'}),(()=>{const k=el('input',{type:'checkbox'});k.checked=GZ.state.site!==false;k.onchange=()=>{GZ.state.site=k.checked;GZ.save()};return k})()),el('p',{textContent:`The blue arrow on the map shows the way the site faces: now ${face}° (0° is to the right, turning clockwise). Drag the slider to preview the turn with a dashed outline; it is applied when you let go.`}),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
+      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°'),inp=r.querySelector('input'),face=Math.round(((siteFacing(features.buildings.filter(b=>b.site===o.site))*57.2958)%360+360)%360);inp.dataset.own='1';inp.addEventListener('input',e=>{sitePreview={id:o.site,rad:+e.target.value/57.2958};schedule()});inp.onchange=e=>{const d=+e.target.value;e.target.value=0;sitePreview=null;if(d)rotateSite(o.site,d/57.2958);else schedule()};return[head('This is part of a site'),el('label',{},el('span',{textContent:'Move and turn handles work on the whole site'}),(()=>{const k=el('input',{type:'checkbox'});k.checked=GZ.state.site!==false;k.onchange=()=>{GZ.state.site=k.checked;GZ.save()};return k})()),el('p',{textContent:`The blue arrow on the map shows the way the site faces: now ${face}° (0° is to the right, turning clockwise). Drag the slider to preview the turn with a dashed outline; it is applied when you let go.`}),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI))),...siteTuneFields(range,button,head,tick,o.site)]})():[];
       rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...siteTurn,...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
     if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));

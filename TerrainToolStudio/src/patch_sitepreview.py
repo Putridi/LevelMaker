@@ -38,6 +38,7 @@ rep("const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-
     "inp.dataset.own='1';inp.addEventListener('input',e=>{sitePreview={id:o.site,rad:+e.target.value/57.2958};schedule()});"
     "inp.onchange=e=>{const d=+e.target.value;e.target.value=0;sitePreview=null;if(d)rotateSite(o.site,d/57.2958);else schedule()};"
     "return[head('This is part of a site'),el('label',{},el('span',{textContent:'Move and turn handles work on the whole site'}),(()=>{const k=el('input',{type:'checkbox'});k.checked=GZ.state.site!==false;k.onchange=()=>{GZ.state.site=k.checked;GZ.save()};return k})()),el('p',{textContent:`The blue arrow on the map shows the way the site faces: now ${face}° (0° is to the right, turning clockwise). Drag the slider to preview the turn with a dashed outline; it is applied when you let go.`}),r,")
+rep("button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];","button('Turn round',()=>rotateSite(o.site,Math.PI))),...siteTuneFields(range,button,head,tick,o.site)]})():[];")
 rep("    for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);",
     "    siteDraw(c,px,trace,at);\n    for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);")
 open(path, 'w', encoding='utf-8', newline='').write(s.replace('\n', '\r\n') if crlf else s)

@@ -393,9 +393,9 @@ function levelPad(S,x0,x1,y0,y1,ease){
     if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
-function placeSite(u,v,trial){
+function placeSite(u,v,trial,keepId){
   const o=opt.site,site=SITES[o.kind];if(!site)return;
-  const m=mapM(),id=newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
+  const m=mapM(),id=keepId||newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
   const W=(lx,ly)=>[X+lx*c-ly*sn,Y+lx*sn+ly*c],ok=q=>q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6;
   const dn=o.density??1,jit=o.jitter??0,r2=rng(o.seed*31+5);
   const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
@@ -413,8 +413,33 @@ function placeSite(u,v,trial){
   site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id,depth:o.kind==='quarry'?+(o.depth||0):0,trial});
   if(trial)return id;
   ruinFrom(n0,o.damage,o.seed);
+  // what a site was made from, so it can be tuned and built again; the first part left standing says where the site is now
+  const root=features.buildings.find((b,i)=>i>=n0&&b.site===id);
+  if(root){root.siteRoot=true;const dx=root.u*m-X,dy=root.v*m-Y;
+    (features.siteSet||(features.siteSet={}))[id]={kind:o.kind,size:o.size,density:o.density??1,jitter:o.jitter??0,damage:o.damage??0,seed:o.seed,roads:o.roads!==false,fences:o.fences!==false,lib:o.lib||'',depth:+(o.depth||0),u,v,angle:o.angle,root:{lx:dx*c+dy*sn,ly:-dx*sn+dy*c,turn:(root.rot||0)-rot}}}
   lastSite=id;return id;
 }
+// a site's settings and where it stands now (from its root part, so moving or turning it by any means is followed)
+function siteDef(id){const d=features.siteSet&&features.siteSet[id];if(!d)return null;
+  const m=mapM(),root=features.buildings.find(b=>b.site===id&&b.siteRoot);if(!root)return d;
+  const rot=(root.rot||0)-d.root.turn,c=Math.cos(rot),sn=Math.sin(rot);
+  return{...d,u:(root.u*m-(d.root.lx*c-d.root.ly*sn))/m,v:(root.v*m-(d.root.lx*sn+d.root.ly*c))/m,angle:((rot*57.2958)%360+360)%360}}
+// build a placed site again with changed settings, in the same place and under the same id
+function regenSite(id,patch){const d=siteDef(id);if(!d||d.area)return;
+  const keep={...opt.site};
+  change(()=>{Object.assign(features.siteSet[id],patch);const nd={...siteDef(id),...patch};
+    features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);
+    Object.assign(opt.site,nd);placeSite(nd.u,nd.v,false,id);
+    const b=features.buildings.find(b=>b.site===id&&b.siteRoot)||features.buildings.find(b=>b.site===id);sel=b?{type:'buildings',o:b,i:features.buildings.indexOf(b)}:null});
+  Object.assign(opt.site,keep)}
+// sliders for a placed site that was made by the Site tool
+function siteTuneFields(range,button,head,tick,id){const d=siteDef(id);if(!d)return[];
+  if(d.area)return[head('Tune this site'),el('p',{textContent:'This site was drawn as an area. To change its density or damage, remove it and draw it again with new settings.'})];
+  const P=new Proxy({},{get:(_,k)=>d[k],set:(_,k,v)=>{regenSite(id,{[k]:v});return true}});
+  return[head('Tune this site'),el('p',{textContent:'Moving a slider builds the whole site again in the same place. Parts you moved or changed by hand are reset.'}),
+    range('Size',.6,1.8,.1,P,'size'),range('Density of repeated parts',.1,1,.05,P,'density'),range('Position jitter',0,1,.05,P,'jitter'),range('Damaged / destroyed',0,1,.05,P,'damage'),range('Layout seed',0,99,1,P,'seed'),
+    ...(d.kind==='quarry'?[range('Quarry depth (0 = automatic)',0,80,1,P,'depth',' m')]:[]),tick('Roads and tracks',P,'roads'),tick('Fences and walls',P,'fences'),
+    el('div',{className:'row'},button('New random layout',()=>regenSite(id,{seed:(d.seed+1+Math.floor(Math.random()*40))%100})))]}
 let fenceKind=null;
 // A site drawn as an area: the site is turned to the area's longest side, made as big as fits inside it,
 // parts outside the outline are left out and the fence follows the outline.
@@ -432,7 +457,7 @@ function placeSiteArea(pts){
     if(!got.length)return 0;const main=got.filter(b=>!SITE_FILLER.has(b.type));return(main.every(inside)?1:0)*(got.filter(mid).length/got.length)};
   let size=.6;for(let sz=1.8;sz>=.6-1e-9;sz-=.1){if(tryAt(+sz.toFixed(1))>=.9){size=+sz.toFixed(1);break}}
   o.size=size;fenceKind=null;const nt=features.buildings.length;placeSite(u,v,true);const fk=fenceKind;features.buildings.length=nt;
-  const n0=features.buildings.length,id=placeSite(u,v);
+  const n0=features.buildings.length,id=placeSite(u,v);if(features.siteSet&&features.siteSet[id])features.siteSet[id].area=true;
   // leave out what does not fit, and put the fence along the outline instead of the site's own
   features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
   // a site only grows so big, so a large area is filled with more copies of it (a different layout seed each), as many as fit
@@ -445,7 +470,7 @@ function placeSiteArea(pts){
         for(const[i,j]of cells){if(copies>=80)break;const lx=i*fw,ly=j*fh,qx=X+lx*c-ly*sn,qy=Y+lx*sn+ly*c;if(!inPoly([qx,qy],P))continue;
           o.seed=(seed0+(copies+1)*17)%100;const uu=qx/m,vv=qy/m,t0=features.buildings.length;fenceKind=null;placeSite(uu,vv,true);const got=features.buildings.slice(t0);features.buildings.length=t0;
           if(!got.length)continue;const main=got.filter(b=>!SITE_FILLER.has(b.type));if(!main.every(inside)||got.filter(mid).length/got.length<.9)continue;
-          const n2=features.buildings.length,id2=placeSite(uu,vv);features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
+          const n2=features.buildings.length,id2=placeSite(uu,vv);if(features.siteSet&&features.siteSet[id2])features.siteSet[id2].area=true;features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
         o.seed=seed0}}}
   if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
   Object.assign(o,keep);

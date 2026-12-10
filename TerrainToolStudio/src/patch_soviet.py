@@ -42,8 +42,8 @@ rep("    for(const b of cityGrid(c).blocks){const inner=blockInner(b,0);if(!inne
     "      for(const q of plan.lawn)cover(q,grass)}}")
 
 # planting
-rep("    for(const b of cityGrid(c).blocks){\n      if(b.kind==='park'){",
-    "    for(const b of cityGrid(c).blocks){\n      if(CITIES[c.preset].micro&&b.kind!=='park'){const plan=microPlan(c,b);if(plan)for(const p of plan.trees)add(...p,tree,.6)}\n      if(b.kind==='park'){")
+rep("    for(const b of cityGrid(c).blocks){\n      const tw=(c.tweaks&&c.tweaks[b.i+','+b.j])||{},tf=tw.trees??1;\n      if(b.kind==='park'){",
+    "    for(const b of cityGrid(c).blocks){\n      const tw=(c.tweaks&&c.tweaks[b.i+','+b.j])||{},tf=tw.trees??1;\n      if(CITIES[c.preset].micro&&b.kind!=='park'){const plan=microPlan(c,b);if(plan)for(const p of plan.trees)add(...p,tree,.6)}\n      if(b.kind==='park'){")
 
 # villages in the Soviet town style
 rep("soviet:{label:'Soviet town (apartment blocks)',mix:{apartment:7,highrise:1,block:1},", "soviet:{label:'Soviet town (apartment blocks)',slabs:true,mix:{apartment:7,highrise:1,block:1},")
@@ -52,7 +52,7 @@ rep("function lay(path){\n  const cfg=path.houses;if(isDug(path)||!cfg||cfg.side
 rep("  if(v.layout==='plots'){\n    const near=", "  if(v.layout==='plots'||style.slabs){\n    const near=")
 
 # streets that curve, and blocks of uneven size
-rep("c.core,c.parks,c.squares,c.landmark,c.seed].join('|');", "c.core,c.parks,c.squares,c.landmark,c.bend,c.seed].join('|');")
+rep("c.core,c.parks,c.squares,c.landmark,c.seed,", "c.core,c.parks,c.squares,c.landmark,c.bend,c.seed,")
 rep("  const lines=(lo,hi,block)=>{", "  const micro=CITIES[c.preset].micro,sway=micro?(c.bend??.55)*42:0,phase=rng(c.seed*131+7),p1=phase()*6.28,p2=phase()*6.28;\n  const warp=(a,b)=>world(a+sway*Math.sin(b/150+p1),b+sway*Math.sin(a/165+p2));\n  const lines=(lo,hi,block)=>{")
 rep("pos.push(pos[k-1]+block*(1+(r()-.5)*(.1+c.jitter*.5))+", "pos.push(pos[k-1]+block*(1+(r()-.5)*(micro?.5:.1+c.jitter*.5))+")
 rep("const nodes=X.pos.map(a=>Y.pos.map(b=>world(a+(r()-.5)*wobble,b+(r()-.5)*wobble)));", "const nodes=X.pos.map(a=>Y.pos.map(b=>micro?warp(a,b):world(a+(r()-.5)*wobble,b+(r()-.5)*wobble)));")
@@ -64,8 +64,8 @@ rep("range('Crooked streets',0,.6,.02,c,'jitter'),", "range('Crooked streets',0,
 
 # natural street plans, for any city type
 rep('/* --- military bases --- */', open(S + '/natural.js', encoding='utf-8').read().replace('\r\n', '\n') + '\n/* --- military bases --- */')
-rep("c.landmark,c.bend,c.seed].join('|');\n  const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;\n",
-    "c.landmark,c.bend,c.natural,c.seed].join('|');\n  const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;\n  if(isNatural(c)){const made=naturalGrid(c,key);gridCache.set(c.id,made);return made}\n")
+rep("c.landmark,c.bend,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');\n  const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;\n",
+    "c.landmark,c.bend,c.natural,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');\n  const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;\n  if(isNatural(c)){const made=naturalGrid(c,key);tweakBlocks(c,made.blocks);gridCache.set(c.id,made);return made}\n")
 rep("function blockInner(b,extra){\n", "function blockInner(b,extra){\n  if(b.poly)return polyInner(b,extra);\n")
 rep("function convex(Q){let s=0;for(let k=0;k<4;k++){const a=Q[k],b=Q[(k+1)%4],c=Q[(k+2)%4],", "function convex(Q){let s=0;for(let k=0;k<Q.length;k++){const a=Q[k],b=Q[(k+1)%Q.length],c=Q[(k+2)%Q.length],")
 rep("  let pos=0,neg=0,best=1e9;\n  for(let k=0;k<4;k++){const a=Q[k],b=Q[(k+1)%4],", "  let pos=0,neg=0,best=1e9;\n  for(let k=0;k<Q.length;k++){const a=Q[k],b=Q[(k+1)%Q.length],")
