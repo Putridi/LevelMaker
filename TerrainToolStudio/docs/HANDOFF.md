@@ -632,3 +632,4 @@ A presets row (`Studio.presets`, the existing saveable-presets widget, so it als
 - Soviet cities: `microPlan` returns null for district 3 and the slab branch falls through, so suburb blocks get ordinary houses.
 - Each suburb house gets a random setback (0-7 m), a small turn (±8°) and the odd empty plot, so rows look loose.
 - Off (default) leaves old cities and their rng stream unchanged. Test: 'city: suburbs ring of small houses'. Not checked: how it looks in 3D, Unreal.
+- Soviet suburbs follow a reference of a real estate: dense timber houses (`izba`, `izbalog`, `izbaboard`, `banya`, `shed`, single `garage`) in rows every ~18 m, gap 4–5 m, and a garage cooperative (four back-to-back `garagerow` rows round a lane) in ~45% of deep suburb blocks of micro presets. Suburb blocks are grass, not pavement. Not done: garage clusters on the fringes of the slab districts themselves.
