@@ -630,4 +630,5 @@ A presets row (`Studio.presets`, the existing saveable-presets widget, so it als
 - City panel: **Suburbs (small houses)** slider (`c.suburb`, 0 = off, up to .6 of the radius). Blocks beyond `1-suburb` of the city radius become district 3 (`districtOf` in `city.js`, also used by `natural.js`). The block tuner's District menu has a matching "Suburb (small houses)" choice.
 - District 3 uses `SUBURB[preset]` (detached `house`/`cottage`/`casa`/`villa`/`izba`/`mudhouse`/`shed` mixes per city type), wider gaps (min 6 m), 80% fill, lower heights, and garden trees scattered between the houses (`cityTrees`).
 - Soviet cities: `microPlan` returns null for district 3 and the slab branch falls through, so suburb blocks get ordinary houses.
+- Each suburb house gets a random setback (0-7 m), a small turn (±8°) and the odd empty plot, so rows look loose.
 - Off (default) leaves old cities and their rng stream unchanged. Test: 'city: suburbs ring of small houses'. Not checked: how it looks in 3D, Unreal.

@@ -4492,7 +4492,10 @@ function layCity(c){
         if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
         if(r()>fill*thin){at+=w+gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
-        if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
+        // suburbs: each house sits back a different distance and a little turned, with the odd empty plot
+        const sub=block.district===3,back=sub?r()*7:0,yaw=sub?(r()-.5)*.3:0;
+        if(sub&&r()<.1){at+=w+gap;continue}
+        if(put(type,x+s.n[0]*back,y+s.n[1]*back,facing(k)+yaw,w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
       }
     }
     // big blocks get something in the middle
