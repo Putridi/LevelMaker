@@ -84,8 +84,10 @@ app.whenReady().then(async () => {
   // one menu bar: the native one is hidden (the tools draw their own), but its menu is still installed for the shortcuts
   ok(await app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows()[0].isMenuBarVisible()), 'the native File / Edit / View bar is hidden');
   ok(await app.evaluate(({ Menu }) => !!Menu.getApplicationMenu() && Menu.getApplicationMenu().items.some(i => i.label === 'File')), 'the native menu is still installed (its shortcuts keep working)');
+  const bar = await mk.evaluate(() => [...document.querySelectorAll('.st-menubar button, #menubar button, .menubar button')].map(b => b.textContent.trim()));
+  ok(bar.includes('Install') && bar.indexOf('Install') < bar.indexOf('Help'), 'the menu bar has an Install menu before Help: ' + bar.join(' | '));
   const dm = await mk.evaluate(() => Studio.desktopMenu().filter(Boolean).map(x => x[0]));
-  ok(dm.some(l => /About/.test(l)) && dm.some(l => /Remove the Unreal plugins/.test(l)) && dm.some(l => /native Unreal plugin/.test(l)), 'the in-page Help menu carries the desktop items: ' + dm.join(' | '));
+  ok(dm.some(l => /About/.test(l)) && dm.some(l => /Uninstall plugins/.test(l)) && dm.some(l => /native Unreal plugin/.test(l)), 'the in-page Help menu carries the desktop items: ' + dm.join(' | '));
   await page.evaluate(() => { studioHost.show(studioHost.tabs.find(t => t.key === 'maker')) });
   await wait(300);
 

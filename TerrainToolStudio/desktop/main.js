@@ -110,12 +110,84 @@ async function installPlugin() {
     dialog.showMessageBox(win, { type: 'error', title: 'Could not install', message: String(e.message || e), detail: 'You may need to run this program as administrator for folders under Program Files.' });
   }
 }
+// copies the Python plugin into a Plugins folder (engine folders mark it installed and on by default); returns where it went
+function copyPythonPlugin(target) {
+  const src = pluginSource();
+  if (!src) throw new Error('The Unreal plugin files were not found in this install.');
+  const inEngine = /[\\/]engine[\\/]plugins([\\/]|$)/i.test(target);
+  const dest = path.join(target, 'TerrainToolStudio');
+  fs.mkdirSync(target, { recursive: true });
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.cpSync(src, dest, { recursive: true });
+  if (inEngine) {
+    const up = path.join(dest, 'TerrainToolStudio.uplugin');
+    const j = JSON.parse(fs.readFileSync(up, 'utf8'));
+    j.EnabledByDefault = true; j.Installed = true;
+    fs.writeFileSync(up, JSON.stringify(j, null, '\t'));
+  }
+  recordPlugin(dest);
+  return dest;
+}
+// both plugins in one go: the Python one is copied at once, the native (C++) one is built in a console window (Windows)
+async function installBoth() {
+  const st = loadSettings();
+  const isEngine = d => d && fs.existsSync(path.join(d, 'Engine', 'Build', 'BatchFiles', 'RunUAT.bat'));
+  let engine = st.engineDir;
+  if (!isEngine(engine)) {
+    const e = await dialog.showOpenDialog(win, { title: 'Choose your Unreal Engine folder (the one that contains the Engine folder)', properties: ['openDirectory'], defaultPath: engine || undefined });
+    if (e.canceled || !e.filePaths[0]) return;
+    engine = e.filePaths[0];
+    if (!isEngine(engine)) return dialog.showMessageBox(win, { type: 'error', message: 'That is not an engine folder.', detail: 'It must contain Engine\\Build\\BatchFiles\\RunUAT.bat. For a launcher install this is for example C:\\Program Files\\Epic Games\\UE_5.4' });
+  }
+  const where = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Into the engine (all projects)', 'Into one project...', 'Cancel'], defaultId: 0, cancelId: 2, title: 'Install both Unreal plugins',
+    message: 'Install the Python and the native (C++) plugin?',
+    detail: 'The Python plugin is copied now. The native plugin is built for ' + path.basename(engine) + ' in a console window (a few minutes, needs Visual Studio; close Unreal first).\n\nInto the engine: every project on it gets both. Into one project: only that project.' });
+  if (where === 2) return;
+  let project = '';
+  if (where === 1) {
+    const pr = await dialog.showOpenDialog(win, { title: 'Choose your Unreal project (the .uproject file)', properties: ['openFile'], filters: [{ name: 'Unreal project', extensions: ['uproject'] }], defaultPath: st.projectFile || undefined });
+    if (pr.canceled || !pr.filePaths[0]) return;
+    project = pr.filePaths[0];
+  }
+  saveSettings(project ? { engineDir: engine, projectFile: project, pluginAsked: true } : { engineDir: engine, pluginAsked: true });
+  const lines = [];
+  try {
+    const dest = copyPythonPlugin(project ? path.join(path.dirname(project), 'Plugins') : path.join(engine, 'Engine', 'Plugins', 'Marketplace'));
+    lines.push('Python plugin copied to ' + dest);
+  } catch (e) { lines.push('Python plugin NOT installed: ' + String(e.message || e) + ' (folders under Program Files may need the program run as administrator)'); }
+  const nsrc = process.platform === 'win32' && nativeSource();
+  if (nsrc) { buildNative(nsrc, engine, project); lines.push('Native plugin: the build window is open; it says INSTALLED when it is done.'); }
+  else lines.push(process.platform === 'win32' ? 'Native plugin NOT built: its files were not found in this install.' : 'Native plugin: built on Windows only.');
+  saveSettings({ pluginVersion: app.getVersion() });
+  dialog.showMessageBox(win, { type: 'info', title: 'Unreal plugins', message: 'Installing both Unreal plugins', detail: lines.join('\n') + '\n\nRestart the Unreal editor afterwards. If the Tools menu shows the entries twice, remove the Python-only copy from Edit > Plugins.' });
+}
+// first start: offer both plugins. Later versions of the program refresh the Python copies on their own and offer the native rebuild.
 function askPluginOnce() {
-  if (loadSettings().pluginAsked) return;
-  saveSettings({ pluginAsked: true });
-  const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Choose folder...', 'Not now'], defaultId: 0, cancelId: 1, title: 'Unreal plugin',
-    message: 'Install the Unreal plugin?', detail: 'It adds Tools menu commands in the Unreal editor that paint your landscape from an export and import its FBX files. Choose your SDK or engine folder (or a project folder). You can do this later from the Studio menu.' });
-  if (r === 0) installPlugin();
+  const st = loadSettings();
+  if (!st.pluginAsked) {
+    saveSettings({ pluginAsked: true });
+    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Install both...', 'Not now'], defaultId: 0, cancelId: 1, title: 'Unreal plugins',
+      message: 'Install the Unreal plugins (Python and native)?', detail: 'They add the Terrain Tool button and Tools menu commands in the Unreal editor: paint your landscape from an export and import its meshes. You can do this later from the Install menu.' });
+    if (r === 0) installBoth();
+    return;
+  }
+  if (st.pluginVersion && st.pluginVersion !== app.getVersion() && (st.pluginInstalls || []).length) {
+    let n = 0;
+    for (const d of st.pluginInstalls) {
+      if (path.basename(d) !== 'TerrainToolStudio' || !fs.existsSync(d)) continue;
+      try { copyPythonPlugin(path.dirname(d)); n++; } catch (e) {}
+    }
+    saveSettings({ pluginVersion: app.getVersion() });
+    const nat = process.platform === 'win32' && nativeSource() && (st.pluginInstalls || []).some(d => path.basename(d) === 'TerrainToolStudioNative');
+    if (nat && st.engineDir) {
+      const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Rebuild the native plugin', 'Later'], defaultId: 0, cancelId: 1, title: 'New version',
+        message: 'The program was updated' + (n ? ' and the Python plugin was refreshed.' : '.'), detail: 'Rebuild the native Unreal plugin too, so Unreal gets the latest fixes? (A console window shows the progress. Close Unreal first.)' });
+      if (r === 0) {
+        const proj = st.projectFile && st.pluginInstalls.some(d => path.basename(d) === 'TerrainToolStudioNative' && !/[\\/]engine[\\/]/i.test(d)) ? st.projectFile : '';
+        buildNative(nativeSource(), st.engineDir, proj);
+      }
+    }
+  }
 }
 
 // ----- native Unreal plugin: build it for the user's engine and install it into their project in one go (Windows) -----
@@ -149,6 +221,9 @@ async function installNative() {
     message: 'Build the plugin for ' + path.basename(engine) + ' and install it ' + (project ? 'into ' + path.basename(project) : 'into the engine for all projects') + '?',
     detail: 'A console window opens and shows the progress (a few minutes). Close Unreal first. When it says INSTALLED, open ' + (project ? 'your project' : 'any project') + ': the Terrain Tool button is in the toolbar and the commands are under Tools.\n\nThe plugin includes the Python commands, so you do not need the Python-only plugin as well.\n\nNeeds Visual Studio with the C++ game development workload. If it fails, the window lists the error lines.' });
   if (go !== 0) return;
+  buildNative(src, engine, project);
+}
+function buildNative(src, engine, project) {
   recordPlugin(project ? path.join(path.dirname(project), 'Plugins', 'TerrainToolStudioNative') : path.join(engine, 'Engine', 'Plugins', 'Marketplace', 'TerrainToolStudioNative'));
   const args = project ? [engine, project] : [engine, '', 'engine'];
   // paths hold spaces ("Terrain Tool Studio", "Program Files"), so the command line is quoted by hand: with /k, cmd drops the outer pair of quotes
@@ -220,6 +295,7 @@ ipcMain.handle('studio-update', (e, manual) => checkUpdates(manual));
 ipcMain.handle('studio-plugin-info', () => ({ python: !!pluginSource(), native: !!nativeSource(), folder: loadSettings().pluginDir || '' }));
 ipcMain.on('studio-install-plugin', () => installPlugin());
 ipcMain.on('studio-install-native', () => installNative());
+ipcMain.on('studio-install-both', () => installBoth());
 ipcMain.on('studio-remove-plugins', () => removePluginsDialog());
 ipcMain.on('studio-about', () => aboutDialog());
 
@@ -325,7 +401,7 @@ function create() {
 // the Unreal plugin removal and the About box: from the menu (kept on a Mac) and from the pages' own Help menu
 function removePluginsDialog() {
   const l = loadSettings().pluginInstalls || [];
-  if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Remove the Unreal plugins', message: 'Delete the Terrain Tool Studio plugins from Unreal?', detail: (l.length ? l.join('\n') : 'The folders used last time.') + '\n\nClose the Unreal editor first.' }) !== 0) return;
+  if (dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Uninstall plugins', message: 'Delete the Terrain Tool Studio plugins from Unreal?', detail: (l.length ? l.join('\n') : 'The folders used last time.') + '\n\nClose the Unreal editor first.' }) !== 0) return;
   const r = removeAllPlugins();
   dialog.showMessageBox(win, { type: r.failed.length ? 'warning' : 'info', message: r.removed.length ? 'Removed ' + r.removed.length + ' plugin folder(s).' : 'No installed plugin was found.', detail: r.failed.length ? 'Could not delete (close Unreal, or run as administrator for Program Files):\n' + r.failed.join('\n') : r.removed.join('\n') });
 }
@@ -345,7 +421,7 @@ function menu() {
       { label: 'Save', accelerator: 'CmdOrCtrl+S', click: cmd('save') },
       { label: 'Save as...', accelerator: 'CmdOrCtrl+Shift+S', click: cmd('saveAs') },
       { type: 'separator' },
-      { label: 'Get it into the game (guided export)...', click: cmd('wizard') },
+      { label: 'Export to the game (guided)...', click: cmd('wizard') },
       { type: 'separator' },
       { label: 'Close tab', accelerator: 'CmdOrCtrl+W', click: cmd('closeTab') },
       { label: 'Next tab', accelerator: 'Ctrl+Tab', click: cmd('nextTab') },
@@ -356,9 +432,10 @@ function menu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [{ label: 'Search commands and settings...', accelerator: 'CmdOrCtrl+K', click: cmd('palette') }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools', visible: false }] },
     { label: 'Unreal', submenu: [
-      { label: 'Install Unreal plugin...', click: () => installPlugin() },
-      { label: 'Remove the Unreal plugins we installed...', click: () => removePluginsDialog() },
-      { label: 'Install native Unreal plugin (builds it; engine or one project)...', click: () => installNative() },
+      { label: 'Install Unreal plugins (Python and C++)...', click: () => installBoth() },
+      { label: 'Install Unreal plugin (Python only)...', click: () => installPlugin() },
+      { label: 'Uninstall plugins...', click: () => removePluginsDialog() },
+      { label: 'Build the native Unreal plugin (engine or one project)...', click: () => installNative() },
       { label: 'Unreal / SDK setup guide', click: cmd('go', 'setup.html') } ] },
     { role: 'windowMenu' },
     { label: 'Help', submenu: [

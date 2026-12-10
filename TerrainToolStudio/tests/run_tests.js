@@ -476,7 +476,7 @@ const suites = {
     const tile = mk.locator('.st-cb .tile', { hasText: 'Test Barn' }).first();
     await tile.click({ button: 'right' });
     const menu = await mk.evaluate(() => [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent));
-    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Open in the Building Maker to edit', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place in the middle of the view'), menu);
+    ok('right-clicking a tile gives Open to edit, Rename, Duplicate, Save to a file and Delete', ['Edit in the Building Maker', 'Rename…', 'Duplicate', 'Save to a file…', 'Delete…'].every(t => menu.includes(t)) && !menu.includes('Place at the centre of the view'), menu);
     await mk.locator('.st-cbm button', { hasText: 'Duplicate' }).click(); await mk.waitForTimeout(300);
     const dup = await mk.evaluate(async () => ({ lib: Object.keys(JSON.parse(localStorage.getItem('studioBuildLib'))), rec: !!(await blRec('Test Barn copy')) }));
     ok('Duplicate adds "Test Barn copy" with its own full mesh record', dup.lib.includes('Test Barn copy') && dup.rec, dup);
@@ -495,7 +495,7 @@ const suites = {
     const place = await un.evaluate(async () => { features = emptyFeatures(); featVersion++; syncLib(); const n0 = features.buildings.length; Studio.emit('content:place', 'Test Barn'); await new Promise(r => setTimeout(r, 400)); return { added: features.buildings.length - n0, type: features.buildings.slice(-1)[0] && features.buildings.slice(-1)[0].type }; });
     ok('a terrain tool places it from the Content Browser (double-click) as a library building', place.added === 1 && place.type === 'lib:Test Barn', place);
     const tmenu = await un.evaluate(() => { const t = [...document.querySelectorAll('.st-cb .tile')].find(x => /Test Barn/.test(x.textContent)); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return [...document.querySelectorAll('.st-cbm button')].map(x => x.textContent); });
-    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place in the middle of the view') && tmenu.includes('Open in the Building Maker to edit'), tmenu);
+    ok('in a terrain tool the tile menu also offers Place and Open in the Building Maker', tmenu.includes('Place at the centre of the view') && tmenu.includes('Edit in the Building Maker'), tmenu);
     await un.evaluate(() => { localStorage.removeItem('studioMakerOpen'); });
     await mk.evaluate(() => { items.splice(items.findIndex(x => x.asset === 'Test Barn'), 1); OPENED = OPENED.filter(o => o.asset !== 'Test Barn'); selected = 0; gallery(); });
     await un.evaluate(() => Studio.content.edit('Test Barn'));   // sets the request, then (in a plain browser) goes to the Maker page

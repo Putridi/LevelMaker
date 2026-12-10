@@ -49,8 +49,17 @@ def add_entries(menu, section):
         menu.add_menu_entry(section, entry)
 
 
+class _MenuDone(Exception):
+    pass
+
+
 try:
+    import sys
     import terraintool  # noqa: F401  (makes sure the module loads before any menu click)
+    # the Python plugin and the native plugin both carry this file: add the menu only once
+    if getattr(sys, '_terrain_tool_menu_done', False):
+        raise _MenuDone()
+    sys._terrain_tool_menu_done = True
     menus = unreal.ToolMenus.get()
     tools = menus.find_menu('LevelEditor.MainMenu.Tools')
     if tools is not None:
@@ -94,5 +103,7 @@ try:
             unreal.log_warning('Terrain Tool Studio: toolbar %s not used (%s)' % (bar, bar_error))
     menus.refresh_all_widgets()
     unreal.log('Terrain Tool Studio: menu added under Tools > Load from an export. Toolbar: %s' % (toolbar_done or 'not added'))
+except _MenuDone:
+    unreal.log('Terrain Tool Studio: menu already added by the other plugin copy.')
 except Exception as e:
     unreal.log_warning('Terrain Tool Studio: could not add the menu (%s). In the Output Log Cmd box use: py import terraintool; terraintool.place_foliage()' % e)

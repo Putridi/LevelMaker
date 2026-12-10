@@ -265,7 +265,8 @@ menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('butto
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
   menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
-  menu('Export',()=>[['Get it into '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
+  menu('Export',()=>[['Export to '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
+  (Studio.desk&&Studio.desk.installBoth)&&menu('Install',[['Install Unreal plugins (Python and C++)…',()=>Studio.desk.installBoth(),'',null,'Copies the Python plugin and builds the native C++ plugin, into your engine or one project, in one go.','download'],null,['Install the Python plugin only…',()=>Studio.desk.installPlugin(),'',null,'Copies just the Python plugin.'],['Build the native plugin only…',()=>Studio.desk.installNative(),'',null,'Builds just the C++ plugin (needs Visual Studio).'],['Uninstall plugins…',()=>Studio.desk.removePlugins()]]),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()],...Studio.desktopMenu()]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 // the search box and preferences, at the right of the menu bar as in an engine editor
@@ -276,7 +277,7 @@ menubar.append(contentBtn,searchBtn,prefsBtn);
 
 const exportMenu=menu('Export ▾',exportItems,'right');
 const importButton=iconButton('heightmap','Import heightmap',press('importImg'),'Import a heightmap image (PNG or JPG)');importButton.id='importTop';
-const wizardBtn=make('button',{type:'button',className:'wizbtn',title:'Get it into '+GAME+': checks your map, exports the right files and shows the import steps',onclick:()=>exportWizard()});wizardBtn.innerHTML=Studio.icon('wand')+'<span>Get it into '+GAME+'</span>';
+const wizardBtn=make('button',{type:'button',className:'wizbtn',title:'Export to '+GAME+': checks your map, exports the right files and shows the import steps',onclick:()=>exportWizard()});wizardBtn.innerHTML=Studio.icon('wand')+'<span>Get it into '+GAME+'</span>';
 toolbar.append(iconButton('save','Save',press('saveProj'),'Save (Ctrl+S)',true),iconButton('open','Open',press('loadBtn'),'Open a project',true),importButton,make('span',{className:'gap'}),
   iconButton('undo','',()=>undo(),'Undo (Ctrl+Z)'),iconButton('redo','',()=>redo(),'Redo (Ctrl+Y)'),make('span',{className:'gap'}),modes,make('span',{className:'space'}),viewpick,exportMenu,wizardBtn,make('button',{type:'button',className:'helpbtn',textContent:'?',title:'Help for the panels, the controls and the guides',onclick:()=>openHelp(mode)}));
 const heading=()=>{docName.textContent=$('pname').value||'Untitled';document.title=docName.textContent+' - '+S.label+' - Terrain Tool Studio'};
@@ -931,7 +932,7 @@ async function useTemplate(key){
   busy(()=>{buildScenario(key);undoStack=[];touch();relist()});
   toastMsg('Made a new map from the '+SCENARIOS[key].label+' preset. Save it to keep it as a file.')}
 
-/* ----- Get it into your game: checks, export, then the import steps ----- */
+/* ----- Export to your game: checks, export, then the import steps ----- */
 function exportWizard(){
   close();const T=[];
   if(S.key==='er2')T.push(['er2','Easy Red 2','The in-game map editor: the heightmap, plus pictures to plan with.','map']);
@@ -946,7 +947,7 @@ function exportWizard(){
   const OUTS=()=>unreal()?[['uePack','Landscape pack (heightmap, colours, paint layers, plants, notes)',true],['fue','Paste file for buildings, walls and block-out plants',pieces().length>0],['fkit','Unreal kit (shared building meshes you can swap later)',false]]
     :[['exportGame','Heightmap for the ER2 editor',true],['png16','16-bit PNG for ER2 (experimental, more height steps)',false],['ovSave','Overview map with grid squares (to plan by)',hasFeatures()],['colorMap','Albedo colour picture',false]];
   const picked=new Set();
-  Studio.wizard('Get it into '+GAME,[
+  Studio.wizard('Export to '+GAME,[
     {title:'Where it goes',draw(box){
       box.append(make('h3',{textContent:'Where is this map going?'}),P('Pick the game or engine. The next steps check the map for it, export the right files, then list the import steps.'));
       const grid=make('div',{className:'st-wz-choice'});
@@ -1011,7 +1012,7 @@ function exportWizard(){
       steps.forEach(([title,html,act],i)=>{const li=make('li',{className:done.includes(i)?'done':''}),t=make('div',{className:'t'});t.innerHTML='<b>'+title+'.</b> '+html;
         const c=make('input',{type:'checkbox',checked:done.includes(i)});c.onchange=()=>{const d=new Set(data.done[data.target]||[]);c.checked?d.add(i):d.delete(i);data.done[data.target]=[...d];keep();li.classList.toggle('done',c.checked)};
         li.append(t);if(act){const b=make('button',{type:'button',textContent:act[0]});b.onclick=act[1];li.append(b)}li.append(make('label',{},c,'Done'));ol.append(li)});
-      box.append(ol,make('p',{className:'st-pf-note',textContent:'Your ticks are kept, so you can close this and come back with Export > Get it into '+GAME+'. The Unreal / SDK setup guide (Help menu) has the details and a troubleshooting table.'}))}}])}
+      box.append(ol,make('p',{className:'st-pf-note',textContent:'Your ticks are kept, so you can close this and come back with Export > Export to '+GAME+'. The Unreal / SDK setup guide (Help menu) has the details and a troubleshooting table.'}))}}])}
 
 /* ----- search (Ctrl+K), icons, and the link to the start screen and tabs ----- */
 const where=t=>{const pg=t.closest('.page');const cat=t.closest('details.cat');const c=cat?cat.querySelector('summary').textContent.trim():'';
@@ -1032,7 +1033,7 @@ Studio.init({page:S.key,busy:$('busy'),sheet:()=>[['Mouse and keys',CONTROLS]],
   save:()=>save(false),saveAs:()=>save(true),open:()=>$('loadBtn').click(),wizard:exportWizard,undo:()=>undo(),redo:()=>redo(),shown:()=>schedule(),
   commands:[...ORDER.map((k,i)=>({id:'mode:'+k,label:MODES[k][0]+' mode',group:'Modes',keys:'Shift+'+(i+1),svg:svg(k),run:()=>showMode(k,true)})),
     ...[...frame.querySelectorAll('button[data-t]')].filter((b,i,a)=>a.findIndex(x=>x.dataset.t===b.dataset.t)===i).map(b=>({id:'tool:'+b.dataset.t,label:TITLE[b.dataset.t]||b.textContent.trim(),group:'Tools · '+(MODES[toolMode(b.dataset.t)]||['Build'])[0],svg:svg(b.dataset.t),desc:hints[b.dataset.t]||'',run:()=>setTool(b.dataset.t)})),
-    {id:'wizard',label:'Get it into '+GAME+' (guided export)',group:'Export',icon:'wand',run:exportWizard},
+    {id:'wizard',label:'Export to '+GAME+' (guided)',group:'Export',icon:'wand',run:exportWizard},
     {id:'problems',label:'Show the Problems panel',group:'Window',icon:'warn',run:()=>{dock.show('problems');probs.run()}}]});
 setTimeout(()=>Studio.tour(TOUR,'terrain'),1500);
 })();

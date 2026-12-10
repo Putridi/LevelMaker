@@ -155,9 +155,10 @@ const PAGES=[['er2.html','Easy Red 2 terrain tool','map'],['ohd.html','Operation
 // the desktop program's own commands (Unreal plugins, updates, About), for the Help menu of every page; empty in a browser.
 // The program's native menu bar is hidden on Windows and Linux, so these live here
 function desktopMenu(){if(!desk)return[];const out=[null];
+  if(desk.installBoth)out.push(['Install Unreal plugins (Python and C++)…',()=>desk.installBoth(),'',null,'Copies the Python plugin and builds the native C++ plugin in one go.','download']);
   if(desk.installPlugin)out.push(['Install the Unreal plugin…',()=>desk.installPlugin(),'',null,'Copies the Python plugin into your Unreal engine or project, so colours, paint layers and plants come in for you.','download']);
   if(desk.installNative)out.push(['Build the native Unreal plugin…',()=>desk.installNative(),'',null,'Builds the C++ plugin (needs Visual Studio) into the engine or one project.']);
-  if(desk.removePlugins)out.push(['Remove the Unreal plugins we installed…',()=>desk.removePlugins()]);
+  if(desk.removePlugins)out.push(['Uninstall plugins…',()=>desk.removePlugins()]);
   if(desk.checkUpdates)out.push(null,['Check for updates…',async()=>{say('Checking for updates…');try{const r=await desk.checkUpdates(true);say(r&&r.text)}catch(e){say('Could not check: '+(e.message||e))}},'',null,'','download']);
   if(desk.about)out.push(['About Terrain Tool Studio',()=>desk.about(),'',null,'','info']);
   return out}
@@ -638,7 +639,7 @@ const content=(()=>{
     return[]}
   function assets(path){
     if(path==='Content/Buildings')return buildings().map(b=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\n${hooks&&hooks.page==='maker'?'Double-click opens it here to edit.':'Drag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.'}\nRight-click for more.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),del:()=>remove(b.name),save:()=>exportFile([b.name]),
-      menu:[...(hooks&&hooks.page==='maker'?[]:[['Place in the middle of the view',()=>emit('content:place',b.name)]]),['Open in the Building Maker to edit',()=>edit(b.name)],null,['Rename…',()=>rename(b.name)],['Duplicate',()=>duplicate(b.name)],['Save to a file…',()=>exportFile([b.name])],null,['Delete…',()=>remove(b.name)]]}));
+      menu:[...(hooks&&hooks.page==='maker'?[]:[['Place at the centre of the view',()=>emit('content:place',b.name)]]),['Edit in the Building Maker',()=>edit(b.name)],null,['Rename…',()=>rename(b.name)],['Duplicate',()=>duplicate(b.name)],['Save to a file…',()=>exportFile([b.name])],null,['Delete…',()=>remove(b.name)]]}));
     if(path==='Content/Terrains')return terrains().map(e=>({name:e.name,sub:(e.edition||'terrain')+(e.folder?' · '+e.folder:''),thumb:e.thumb,tip:(e.folder?e.folder+' / ':'')+e.name+'  ('+(e.edition||'')+')\nDouble-click to open it in the terrain tool.',act:()=>{if(content.openTerrain)content.openTerrain(e.id);else say('Open this terrain from its terrain tool.')}}));
     if(path.startsWith('Engine/')){const f=engineFolders().find(x=>x.folder===path.slice(7));return f?f.items:[]}
     return[]}
