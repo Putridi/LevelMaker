@@ -589,3 +589,9 @@ Three switches with increment lists sit at the bottom right of the viewport (`sn
 
 ## Snap grid lines
 The terrain 2D map draws the snap grid as faint lines (absolute metres) across the map while the Move gizmo and the position grid are on and something is selected (`draw` in `src/gizmo.js`; not drawn in the 3D view). The Building Maker already had Grid and Angle snap with size lists in its viewport toolbar (`#gsnap/#gsize/#asnap/#asize`, `studioMakerTb`); it now also draws the grid on the floor round the selection while Move and Grid are on (`draw` in `src/studio/maker.html`). The Maker has no scale gizmo, so no scale snap there.
+
+## Grid and snap polish
+- 2D map: snap grid lines are clipped to the map rectangle (`gizmo.js` `draw`).
+- Status bar: `#snapStat` shows "Snap  grid 10 m · turn 15° · scale 0.5 m" (off steps marked "(off)"), kept in step by `snapSync`.
+- Hotkey: `[` / `]` step the increment for the current gizmo tool (move = grid, rotate = turn, scale = scale) via `GZ.cycle(±1)`. It only acts while a movable object is selected (`target()`), so `[` / `]` still change the brush radius in the sculpt tools.
+- Test: 'snap step: status bar and bracket keys'. Not hand-tested in the desktop app.

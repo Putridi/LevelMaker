@@ -67,8 +67,8 @@ const GZ=(()=>{
       c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
     // the snap grid, as faint lines across the map round the selection while the Move gizmo and grid snap are on
     if(st.mode==='move'&&st.gridOn&&f.view==='2d'&&o&&o.u!==undefined){const m=mapM(),sp=st.grid*f.s;
-      if(sp>=5){const W=c.canvas.width,H=c.canvas.height,ox=f.O[0]-o.u*m*f.s,oy=f.O[1]-o.v*m*f.s,k0=Math.ceil(-ox/sp),k1=Math.floor((W-ox)/sp),j0=Math.ceil(-oy/sp),j1=Math.floor((H-oy)/sp);
-        c.save();c.lineWidth=px;c.strokeStyle='#ffffff30';c.beginPath();for(let k=k0;k<=k1&&k-k0<400;k++){c.moveTo(ox+k*sp,0);c.lineTo(ox+k*sp,H)}for(let j=j0;j<=j1&&j-j0<400;j++){c.moveTo(0,oy+j*sp);c.lineTo(W,oy+j*sp)}c.stroke();c.restore()}}
+      if(sp>=5){const W=c.canvas.width,H=c.canvas.height,ox=f.O[0]-o.u*m*f.s,oy=f.O[1]-o.v*m*f.s,n=Math.floor(m/st.grid),k0=Math.max(0,Math.ceil(-ox/sp)),k1=Math.min(n,Math.floor((W-ox)/sp)),j0=Math.max(0,Math.ceil(-oy/sp)),j1=Math.min(n,Math.floor((H-oy)/sp)),ex=ox+m*f.s,ey=oy+m*f.s;
+        c.save();c.lineWidth=px;c.strokeStyle='#ffffff30';c.beginPath();for(let k=k0;k<=k1&&k-k0<400;k++){c.moveTo(ox+k*sp,Math.max(0,oy));c.lineTo(ox+k*sp,Math.min(H,ey))}for(let j=j0;j<=j1&&j-j0<400;j++){c.moveTo(Math.max(0,ox),oy+j*sp);c.lineTo(Math.min(W,ex),oy+j*sp)}c.stroke();c.restore()}}
     c.lineCap='round';
     if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
       if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}
@@ -123,6 +123,13 @@ const GZ=(()=>{
   // the increments chosen at the top of the viewport (Shift while dragging goes free)
   const gridStep=e=>st.gridOn&&!e.shiftKey?st.grid:0,rotStep=e=>st.rotOn&&!e.shiftKey?st.rot:0,sclStep=e=>st.sclOn&&!e.shiftKey?st.scl:0;
   const stepTo=(v,step)=>step?Math.round(v/step)*step:v;
+  const LISTS={grid:[.5,1,2,5,10,25,50,100,250],rot:[1,5,10,15,30,45,90],scl:[.1,.25,.5,1,5]},UNIT={grid:' m',rot:'°',scl:' m'},NAME={grid:'Grid',rot:'Rotation',scl:'Scale'},ON={grid:'gridOn',rot:'rotOn',scl:'sclOn'};
+  let snapSync=()=>{};
+  // the snap step in the status bar, e.g. "Snap  grid 10 m · turn 15° · scale 0.5 m"; off ones are struck out
+  const snapText=()=>['grid','rot','scl'].map(k=>`${k==='rot'?'turn':k==='scl'?'scale':k} ${st[k]}${UNIT[k]}${st[ON[k]]?'':' (off)'}`).join('  ·  ');
+  // [ and ] step the increment of whatever the gizmo is doing now: move = grid, rotate = angle, scale = scale step
+  function cycle(dir){const k={move:'grid',rotate:'rot',scale:'scl'}[st.mode];if(!k)return;const L=LISTS[k];let i=L.indexOf(st[k]);if(i<0)i=L.findIndex(v=>v>=st[k]);
+    i=Math.max(0,Math.min(L.length-1,i+dir));st[k]=L[i];st[ON[k]]=true;save();snapSync();tip=`${NAME[k]} snap ${L[i]}${UNIT[k]}`;schedule();clearTimeout(cycle.t);cycle.t=setTimeout(()=>{tip='';schedule()},1500)}
   function move(e){
     if(!drag)return;e.preventDefault();e.stopPropagation();const o=drag.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
     if(st.mode==='move'){
@@ -171,6 +178,7 @@ const GZ=(()=>{
       else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
       return}
     if(!FEATURE_TOOLS.includes(tool))return;
+    if((e.key==='['||e.key===']')&&!e.ctrlKey&&target()){e.preventDefault();e.stopImmediatePropagation();cycle(e.key===']'?1:-1);return}
     const go={w:()=>setMode('move'),e:()=>setMode('rotate'),r:()=>setMode('scale'),q:()=>setMode('select'),
       ' ':()=>setMode({move:'rotate',rotate:'scale',scale:'move',select:'move'}[st.mode]),
       end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
@@ -181,13 +189,14 @@ const GZ=(()=>{
     const bar=document.getElementById('vpBar');if(!bar)return setTimeout(snapBar,300);if(document.querySelector('.vp-snap'))return;
     const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
     const ICON={grid:'<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2zM2 6h12M2 10h12M6 2v12M10 2v12"/></svg>',rot:'<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.8-3.8M13 2.5v3h-3"/></svg>',scl:'<svg viewBox="0 0 16 16"><path d="M2.5 13.5v-4h4M2.5 13.5l5-5M13.5 2.5v4h-4M13.5 2.5l-5 5"/></svg>'};
-    const group=(key,on,val,list,unit,title)=>{const b=el('button',{type:'button',title:`${title} on or off (hold Shift while dragging for no snapping)`});b.innerHTML=ICON[key];
+    const syncs=[],stat=el('span',{id:'snapStat',title:'Snap steps for the gizmo. [ and ] change the one for the current tool; Shift while dragging goes free.'});
+    const group=(key,on,val,list,unit,title)=>{list=LISTS[key];const b=el('button',{type:'button',title:`${title} on or off (hold Shift while dragging for no snapping)`});b.innerHTML=ICON[key];
       const sel=el('select',{title:`${title} increment`});for(const v of list)sel.add(new Option(v+unit,v));
       const sync=()=>{b.classList.toggle('on',!!st[on]);sel.value=String(st[val]);if(sel.value!==String(st[val])){sel.add(new Option(st[val]+unit,st[val]));sel.value=String(st[val])}};
-      b.onclick=()=>{st[on]=!st[on];save();sync();schedule()};sel.onchange=()=>{st[val]=+sel.value;st[on]=true;save();sync();sel.blur();schedule()};sync();return el('span',{className:'vp-snapgrp'},b,sel)};
+      const both=()=>{sync();stat.textContent='Snap  '+snapText()};b.onclick=()=>{st[on]=!st[on];save();both();schedule()};sel.onchange=()=>{st[val]=+sel.value;st[on]=true;save();both();sel.blur();schedule()};syncs.push(both);both();return el('span',{className:'vp-snapgrp'},b,sel)};
     const box=el('span',{className:'vp-snap'},group('grid','gridOn','grid',[.5,1,2,5,10,25,50,100,250],' m','Position grid snap'),group('rot','rotOn','rot',[1,5,10,15,30,45,90],'°','Rotation snap'),group('scl','sclOn','scl',[.1,.25,.5,1,5],' m','Scale snap'));
-    (bar.parentNode||document.body).append(box);
-    const css=el('style',{textContent:'.vp-snap{position:absolute;bottom:44px;right:8px;z-index:6;display:flex;gap:6px;font:12px system-ui,sans-serif}.vp-snapgrp{display:flex}.vp-snap button,.vp-snap select{height:22px;background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;font:inherit;cursor:pointer;display:inline-flex;align-items:center;padding:3px 6px}.vp-snap button{border-radius:4px 0 0 4px}.vp-snap select{border-radius:0 4px 4px 0;margin-left:-1px;padding:3px 2px;width:64px!important;min-width:0}.vp-snap button:hover,.vp-snap select:hover{border-color:#5a8fd6;color:#fff}.vp-snap button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}.vp-snap svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}'});document.head.append(css)}
+    (bar.parentNode||document.body).append(box);snapSync=()=>syncs.forEach(f=>f());const sb=document.getElementById('statusbar');if(sb)sb.append(stat);else document.body.append(stat);
+    const css=el('style',{textContent:'.vp-snap{position:absolute;bottom:44px;right:8px;z-index:6;display:flex;gap:6px;font:12px system-ui,sans-serif}.vp-snapgrp{display:flex}.vp-snap button,.vp-snap select{height:22px;background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;font:inherit;cursor:pointer;display:inline-flex;align-items:center;padding:3px 6px}.vp-snap button{border-radius:4px 0 0 4px}.vp-snap select{border-radius:0 4px 4px 0;margin-left:-1px;padding:3px 2px;width:64px!important;min-width:0}.vp-snap button:hover,.vp-snap select:hover{border-color:#5a8fd6;color:#fff}.vp-snap button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}#snapStat{margin-left:auto;padding:0 12px;color:#9fb0c0;white-space:nowrap;font-size:12px}.vp-snap svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}'});document.head.append(css)}
   setTimeout(snapBar,0);
-  return{draw2d,draw3d,state:st,save,setMode,target,game:()=>GAMEVIEW,setGame};
+  return{draw2d,draw3d,state:st,save,cycle,setMode,target,game:()=>GAMEVIEW,setGame};
 })();

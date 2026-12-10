@@ -441,6 +441,17 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'snap step: status bar and bracket keys'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++;
+      sel = { type: 'buildings', o: features.buildings[0], i: 0 }; setTool('fsel'); Object.assign(GZ.state, { mode: 'move', grid: 10, gridOn: true, rot: 15, rotOn: true }); schedule(); GZ.cycle(1); GZ.cycle(-1); GZ.cycle(-1); GZ.cycle(1);
+      const out = { text: document.getElementById('snapStat').textContent };
+      GZ.cycle(1); out.up = GZ.state.grid; GZ.cycle(-1); GZ.cycle(-1); out.down = GZ.state.grid; GZ.state.mode = 'rotate'; GZ.cycle(1); out.rot = GZ.state.rot; out.after = document.getElementById('snapStat').textContent; return out; });
+    ok('the status bar shows the snap steps', /grid 10 m/.test(r.text) && /turn 15°/.test(r.text), r);
+    ok('cycling steps the increment of the current tool and updates the status bar', r.up === 25 && r.down === 5 && r.rot === 30 && /turn 30°/.test(r.after), r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
