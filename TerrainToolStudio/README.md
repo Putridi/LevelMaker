@@ -41,3 +41,11 @@ The GitHub workflow `.github/workflows/release-studio.yml` builds all three inst
 | `unity/` | Unity editor scripts for importing exported maps |
 
 `python build.py` regenerates everything that is not committed (the editor pages and `desktop/app`).
+
+## Terrain editor basics
+- **File > Create terrain...** makes a new landscape (size, resolution, height); **Import heightmap image...** loads one. After importing, click the size label at the bottom left of the viewport and set the real map size and the height of white, or the land will look wrong.
+- The **3D height boost** slider: 0 flat, 5 true height (what Unreal gets), 10 six times taller.
+- Exports are compressed zips; very large maps (over 2017) skip the `.r16` file to keep the size down.
+
+## Product page
+`website/index.html` is a single offline page (no external files) that explains the tool. Open it in any browser.

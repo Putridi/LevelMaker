@@ -1594,6 +1594,7 @@ function atlasCanvas(){const S=ATLAS_G*ATLAS_PX,c=document.createElement('canvas
   for(let i=0;i<4096;i++){g.fillStyle='rgb('+(i%16)*17+','+((i>>4)%16)*17+','+(i>>8)*17+')';g.fillRect((i%ATLAS_G)*ATLAS_PX,Math.floor(i/ATLAS_G)*ATLAS_PX,ATLAS_PX,ATLAS_PX)}return c}
 function atlasPNGBytes(){const d=atlasCanvas().toDataURL('image/png'),b=atob(d.slice(d.indexOf(',')+1)),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function fbx(name,parts,extras,opts){
+  if(typeof LEVEL_PAL!=='undefined'&&LEVEL_PAL){parts=snapParts(parts);if(opts&&opts.groups)opts={...opts,groups:opts.groups.map(g=>({...g,parts:snapParts(g.parts)}))}}
   const objects=[],links=[];let id=1000;const AT=FBX_ATLAS,KEY=p=>p.slot||(AT?'atlas':p.colour);   // the material of a part: its colour slot, else the atlas or its flat colour
   // small files: a corner shared by several faces is written once, and normals and UVs are tables with an index per corner
   // (collision meshes, UCX_, carry no UVs: the engine only reads their points)

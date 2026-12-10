@@ -1238,6 +1238,18 @@ const suites = {
     try { m3 = run2('map3', { MOCK_EXISTING: JSON.stringify(allPaths) }); } catch (e) { ok('build_level.py imports a mesh whose shape changed', false, String(e.stderr || e).slice(-800)); return; }
     ok('same name, other shape (an earlier map): imported under a new name, the old mesh is left alone', m3.imported.filter(q => !/Atlas/.test(q)).length === 1 && m3.imported.includes(mesh('SM_TT_Container_deadbe')), m3.imported);
     ok('that map places its containers with the new mesh', m3.placed.filter(a => /SM_TT_Container/.test(a.label)).length === m1.placed.filter(a => /SM_TT_Container/.test(a.label)).length && m3.meshes.some(q => q.path.endsWith('SM_TT_Container_deadbe')), m3.placed.filter(a => /Container/.test(a.label)).slice(0, 2));
+    // batches: foliage, then buildings, then details, one at a time
+    const kindOf = n2 => (lvl.library.find(i => i.name === n2) || {}).kind, stageOf = n2 => ['plant', 'rock'].includes(kindOf(n2)) ? 'foliage' : kindOf(n2) === 'building' ? 'buildings' : 'details';
+    const runStage = (stages, name) => { const src = path.join(dir, 'L', 'build_level.py'), out = path.join(dir, name + '.json');
+      execFileSync('python3', ['-c', `import runpy,unreal\nrunpy.run_path(${JSON.stringify(src)}, init_globals={'TT_QUIET': True, 'TT_STAGES': ${JSON.stringify(stages)}}, run_name='__main__')\nunreal.dump(${JSON.stringify(out)})`], { env: { ...process.env, PYTHONPATH: path.join(__dirname, 'mock_unreal'), MOCK_SAVED: path.join(dir, 'saved_' + name) } });
+      return JSON.parse(fs.readFileSync(out, 'utf8')); };
+    const only = {}; try { for (const st of ['foliage', 'buildings', 'details']) only[st] = runStage(st, 'stage_' + st); } catch (e) { ok('build_level.py runs one batch at a time', false, String(e.stderr || e).slice(-800)); return; }
+    const labelsOf = o => [...new Set(o.placed.map(a => a.label))], impOf = o => o.imported.map(q => q.split('/').pop().replace(/_Col$/, '')).filter(q => !/Atlas|Master/.test(q));
+    const want = st => lvl.library.filter(i => !i.ref && stageOf(i.name) === st && (lvl.place[i.name] || []).length).map(i => i.name);
+    ok('batches: buildings only imports and places buildings', want('buildings').length > 0 && impOf(only.buildings).every(n2 => stageOf(n2) === 'buildings') && labelsOf(only.buildings).every(n2 => stageOf(n2) === 'buildings') && only.buildings.placed.length > 0, { imp: impOf(only.buildings).slice(0, 5), lab: labelsOf(only.buildings).slice(0, 5) });
+    ok('batches: details only imports and places walls, blocks and street details', want('details').length > 0 && impOf(only.details).every(n2 => stageOf(n2) === 'details') && labelsOf(only.details).every(n2 => stageOf(n2) === 'details'), { imp: impOf(only.details).slice(0, 5), lab: labelsOf(only.details).slice(0, 5) });
+    ok('batches: foliage only brings in plants and rocks, and none of the other kinds', impOf(only.foliage).every(n2 => stageOf(n2) === 'foliage') && labelsOf(only.foliage).every(n2 => stageOf(n2) === 'foliage'), { imp: impOf(only.foliage).slice(0, 5), lab: labelsOf(only.foliage).slice(0, 5) });
+    ok('batches: a batch says which one it ran', only.buildings.log.some(l => /Batch: buildings/.test(l)), only.buildings.log.filter(l => /finished/.test(l)));
   },
 
   async 'unreal gameplay script reads gameplay.json'(b) {
@@ -1889,6 +1901,21 @@ const suites = {
     ok('details tool: a slider changes the selected area', await p.evaluate(() => sel && sel.o.parked === 0));
     await p.evaluate(() => { setTool('fdetail'); draft = { tool: 'fdetail', pts: [[.4, .4], [.6, .4], [.6, .6]] }; finishDraft(); }); await p.waitForTimeout(700);
     ok('details tool: drawing an area adds one', await p.evaluate(() => features.details.length === 2 && features.details[1].pts.length === 3));
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'level export uses a palette of ten colours'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      features = emptyFeatures(); featVersion++;
+      for (const [i, st] of ['europe', 'soviet', 'usa'].entries()) { Object.assign(opt.village, { style: st, place: 'circle', layout: 'loose', seed: 3 + i, streets: true, details: true }); village(.25 + i * .25, .5, 110); }
+      addCity([[.1, .1], [.4, .1], [.4, .3], [.1, .3]], { ...defaultCity() });
+      await new Promise(r => setTimeout(r, 500));
+      const hex = new Set(), n = { fbx: 0 };
+      for (const [name, t] of unrealScriptFiles(unrealMeshes(), '/Game/TT', 'L')) { if (typeof t !== 'string' || !/\.fbx$/.test(name)) continue; n.fbx++; for (const m of t.matchAll(/Material::M_TT_([0-9a-f]{6})/g)) hex.add(m[1]); }
+      return { n: n.fbx, hex: [...hex], pal: LEVEL_COLOURS.map(c => c.slice(1)) };
+    });
+    ok('level export: every material colour is one of the ten palette colours', r.n > 3 && r.hex.length > 0 && r.hex.length <= 10 && r.hex.every(h => r.pal.includes(h)), r);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

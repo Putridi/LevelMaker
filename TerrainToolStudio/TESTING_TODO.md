@@ -3,6 +3,18 @@
 Branch: `terrain-tool-studio-gr120u`. Tick items off as you go and write what you see next to anything that fails.
 For any failure copy the red lines from the build window or the Output Log (filter on `LogPython`).
 
+## 0zz. Latest session (2026-12-10): terrain editor (PC checks)
+- Create terrain... opens a window with size, resolution and height; the new landscape appears at the size you chose.
+- After importing a heightmap, click the size label (bottom left of the viewport) and set the real size and height of white. Check the land looks right.
+- 3D height boost slider: 0 flat, 5 true, 10 six times; 5 should match what Unreal shows.
+- Walk: click Walk, move the figure, click to start walking; Esc cancels.
+- Foliage: density, clustering and size variation sliders under Spawn from layers.
+- Big map (10 km or more): draw a large city and a large site area; check they fill and the speed is acceptable; fly mode shows no white blocks.
+- Turn a placed site (selected panel) and check the whole site rotates.
+- Rebuild the native plugin. In the Level tab press 1 Foliage, then 2 Buildings, then 3 Details on a big map: each should import only its own meshes, the PC should stay responsive, and running a batch again should replace only that batch.
+- Re-export the level and count materials in the Content Browser: about 10 `M_TT_...` colour materials plus the atlas and master, not hundreds. Check the colours still look right (everything is rounded to ten shared colours).
+- Export a big landscape pack: size should be far below the old 450 MB; import it into Unreal and check memory.
+
 ## 0. Get the latest build
 - [ ] Install the newest installer from the `studio-latest` pre-release (or `python build.py` in `TerrainToolStudio`).
 - [ ] Studio > Install Unreal plugin... and pick `F:\OHDcoreModKit\HDEngine`. Restart Unreal.

@@ -109,3 +109,13 @@ Every terrain edit rebuilds the whole map (`refresh`). Three changes keep that f
 ## Collision for the engines
 - Building Maker: `colKeep` / `collisionParts` / `mergeBoxes` make the collision solids; layout `game` (default) writes them as a separate `<Name>_Col` mesh that unreal_import.py sets as the Complex Collision Mesh (complex as simple). Layouts compiled / single / raw still write UCX_ shapes. `collisionCheck` compares collision with the visible pieces by ray casting.
 - Terrain level: `src/patch_collision.py` marks library items `collision:'complex'` (bridges, dams: own triangles) or `'mesh'` (library buildings with `_Col`); `setup_collision()` in build_level.py applies it and writes collision_report.csv.
+
+## Terrain editor additions (2026-12-10)
+- `patch_*.py` scripts assert the text they replace. When you change source text a patch matches (the `zip()` body broke `patch_sites.py` once), update or delete the patch. Always read the build output and exit status.
+- Height boost: slider `#vert` runs 0 to 10; `vboost()` maps it to 0..1 below 5 and 1..6 above. `vscale()` = `vboost()*maxH()/mapM()`.
+- Create terrain / size readout live in `shell.js` (`createTerrain`, `sizeTags`, `labelSize`). `shell.js` is in the terrain page's scope, so expose anything the tests need through `Studio.content`.
+- Big maps: `CITY_LIMIT` 30000 with thinning, `MAXPLANTS` 400000, site cap 60000, `placeSiteArea` tiles copies, `rotateSite` turns a placed site, big cities smooth the ground (`flat`, `reachCap`).
+- Exports: `zip()` deflates; `landscapePack()` in `ohd_export.js` writes `.r16` only up to 2017.
+- Walk mode: `F.placing` shows the figure on the cursor (`figPlacing`, `renderFigure`); a click starts walking.
+- Building Maker: `makeBuilding.joins` records wing doorways; `rooms()` forces the neighbouring corridor to meet them.
+- Level export colours: `patch_palette.py` snaps colours to `LEVEL_COLOURS` (10) in `fbx()` and `swapSlots()`. `fbx` guards with `typeof LEVEL_PAL` because the Building Maker page shares the function without the palette.

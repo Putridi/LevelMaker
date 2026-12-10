@@ -25,7 +25,7 @@ Unofficial tools; exports have not yet been tested in the games themselves.
 ```
 cd TerrainToolStudio
 python build.py                      # regenerate desktop/app/*.html
-node tests/run_tests.js              # whole suite (about 580 checks, 25 to 30 minutes)
+node tests/run_tests.js              # whole suite (about 614 checks, 25 to 30 minutes; run it in the background)
 node tests/run_tests.js physics      # only suites whose name contains "physics" (any part of the name works)
 node tests/run_tests.js walkable     # interior reachability suite
 xvfb-run -a node tests/desktop_tests.js   # the real Electron app (about 1 minute; needs desktop/node_modules and xvfb)
@@ -33,7 +33,35 @@ cd desktop && npm install && npm start      # run the app
 ```
 Tests need Playwright with Chromium. In the Claude cloud sandbox Playwright is already installed: run `NODE_PATH=/opt/node22/lib/node_modules node tests/run_tests.js ...`. Run the long suite in the background and poll its log; do not run `build.py` while it runs (the suite loads `desktop/app/*.html` and a rebuild corrupts the run). The suite keeps going after a crashed test, so read the log for "suite crashed" lines as well as FAIL lines.
 
-## START HERE: where things stand (end of the 2026-12-09 session)
+## START HERE: latest session (2026-12-10), terrain editor, big maps, exports
+
+Pushed to `terrain-tool-studio-gr120u`. Last full test run: 614 passed, 0 failed. Release build for the final push (094ffc5, 3D height boost slider) was not checked when this was written; the one before it (04594db) passed.
+
+### What this session did
+1. **Wing doorways in L/T/U buildings** go through corridors (`makeBuilding.joins` in `maker.js`, forced corridor logic in `rooms()`; hall volumes keep the old placement; Soviet and Industrial are not covered by the test).
+2. **Create terrain** window (File > Create terrain..., first button of the Landscape panel, `createTerrain()` in `shell.js`, also `Studio.content.createTerrain`). Import heightmap is grey, Create is blue.
+3. **Size readout** (`.sizeTag` in both viewports): map size, metres per point, height of white. Click it to type a size, then the height of white (maxH slider now up to 9000). The 15 km import looked wrong earlier only because the size was still the default 504 m: always set the real size after importing.
+4. **Walk mode places a figure first** (like the Building Maker): click a spot, Esc cancels (`fly.js`, `figPlacing` in the page).
+5. **Foliage spawn sliders**: density, clustering, size variation for "Spawn from layers" (`layerDens`, `layerClump`, `layerVary`).
+6. **Big maps**: `CITY_LIMIT` 30000 with even thinning, `MAXPLANTS` 400000, site cap 60000, big drawn site areas are filled with repeated copies of the site (`placeSiteArea`), big cities follow the land (smoothed ground, `reachCap`) so fly mode no longer shows white pad blocks.
+7. **Turn a placed site** (`rotateSite` in `sites.js`; "Turn the whole site" slider, 90 degree buttons in the selected panel).
+8. **Smaller exports**: `zip()` in `before-city.html` now deflates (CompressionStream, method 8; png/jpg/zip/gz and files under 8192 bytes stay stored); `.r16` only written when the map is 2017 or smaller; a warning above 4033. The 450 MB landscape pack from a 70 MB heightmap is the reason.
+9. **3D height boost slider** now runs 0 (flat), 5 (true, default), 10 (six times taller). `vboost()` in the page, `labelBoost` in `shell.js`. Projects saved with the old 1 to 6 range read lower now: set the slider back to 5.
+10. **CI break and fix**: the new `zip()` made `src/patch_sites.py`'s old zip patch match nothing, so the build failed. The patch was removed (the source already holds the deflating writer). Never silence build output (`>/dev/null`); check the exit status.
+
+### Added later the same day: ten-colour palette for level exports
+The Unreal level and landscape pack had hundreds of near-identical materials (`M_TT_rrggbb_S<k>`, `MI_TT_rrggbb`). `src/patch_palette.py` (runs after `patch_reuse.py`) rounds every part colour to the nearest of 10 shared colours (`LEVEL_COLOURS`) in `fbx()`, `swapSlots()` and the per-copy paint, so a map needs about ten materials. `LEVEL_PAL=null` turns it off; the Building Maker page does not have it (it has its own palette options). The palette is fixed, not adaptive, so colours such as red cars become the nearest brick or terracotta. A slider or a "number of colours" choice in the export panel is not built yet. Test: "level export uses a palette of ten colours". Not checked in real Unreal: the user should re-export and count materials in the Content Browser.
+
+### Added later the same day: import in batches (foliage, buildings, details)
+A complex level imported all at once clogged the user's PC. `build_level.py` now has `TT_STAGES` (`src/patch_batches.py`, runs after `patch_palette.py`): `'foliage'` (plants and rocks), `'buildings'`, `'details'` (walls, blocks, bridges, street details, markers), or a comma list; unset = everything as before. A batch filters `data['library']` at load, so it plans, imports and places only its own meshes, tags its actors `TerrainToolBlockout:<batch>` and on a re-run removes only its own. The Python plugin (`terraintool.place_level(..., stages=)`, choice-file key `stages`) and the native Level tab (three buttons "1 Foliage / 2 Buildings / 3 Details" beside "Import and place everything", `OnGoStages` in `TerrainToolPanel.cpp`) pass it on. Tested against the mock Unreal ("batches:" checks in the "unreal level" suite). **The C++ was not compiled** (no Unreal here): rebuild the native plugin and try the three buttons. Actors from an older export have no batch tag, so a partial re-run does not remove them; do one full run (or delete the old actors) first.
+
+### Not verified on the PC
+Real 16 km export size and Unreal memory use; fly-mode white blocks on a re-run city; speed with 30000+ buildings; the C++ plugin (never compiled here); the Walk placing feel; the Create terrain window defaults.
+
+### Idea parked for the next session: PCG export
+The user wants the plugin to create Unreal **PCG** graphs for foliage, street details, buildings and roads so everything stays adjustable in the engine. Plan: foliage first (points as CSV or data table plus a graph asset with density, clustering and size parameters), then buildings (one point per building, graph spawns the shared meshes), then roads (spline actors a graph samples; junctions and ground shaping are the hard part). Ask which Unreal version first: PCG asset creation differs between 5.2 and 5.5 and later. Cannot be compiled here.
+
+## Previous session (2026-12-09): where things stood
 
 Everything is pushed to `terrain-tool-studio-gr120u`; CI release build 1.1.208 (commit `98293a3`) passed and is published as `studio-latest`. The sections below this one were written over many sessions, newest at the bottom; the "State at handoff" list further down is older and partly out of date (for example the native plugin now compiles and loads in UE 5.8). Search this file for the headings named here.
 
