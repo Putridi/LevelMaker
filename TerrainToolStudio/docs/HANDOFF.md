@@ -545,7 +545,7 @@ The File / Edit / View ... menu titles are drawn by the tab host (`#mbar` in `sr
 ## Reusing meshes already in the Unreal project (several maps, one project)
 
 - `src/patch_reuse.py` (runs after `patch_swaps.py`) gives every library mesh a `hash` in `level.json` (FNV of its FBX text plus colours). The exported `build_level.py` keeps `Saved/TerrainToolStudio/imported_meshes.json` (`meshes`: asset path to hash, `pending`).
-- Rule: same name and same hash (or a legacy mesh with no record) is reused and not imported; same name with another hash is now REPLACED in place (no `<name>_<hash6>` copy; it was before d9fac63+1). Old note: the level uses that; missing is imported. Placement always carries on with whatever mesh is in the project.
+- Rule: same name and same hash (or a legacy mesh with no record) is reused and not imported; same name with another hash is REPLACED in place and coloured again (changed 2026-12-10; it used to import as `<name>_<hash6>`, which left duplicate grey meshes in the user's project). A missing mesh is imported. Placement always carries on with whatever mesh is in the project.
 - Native window: `STerrainLevelPanel::OnGo` first calls `terraintool.plan_level_from_file` (the script run with `TT_PLAN_ONLY`), reads `Saved/TerrainToolPlan.json` (`import[]` with `file`, `folder`, `name`; `reused`) and imports only those, using `UAssetImportTask::DestinationName`. If the plan fails it imports everything as before. **The C++ part was never compiled** (no Unreal in the cloud session); the Python part is covered by the mock test "unreal level: one mesh per shape".
 - Caveats: an unregistered mesh with the same name is assumed identical; the shared atlas texture is imported once.
 
@@ -638,3 +638,11 @@ A presets row (`Studio.presets`, the existing saveable-presets widget, so it als
 
 ## Fewer house meshes in the Unreal level export
 `patch_levelfit.py` / `patch_swaps.py`: a building shares its type's mesh (stretched) unless a side differs by more than `max(150 cm, 40%)` (was `max(50, 12%)`), or it is a ruin or has a different part count. Block-out maps now get about one mesh per building type instead of dozens of `B00xx` ones. Not tested in Unreal.
+
+## Session log: suburbs, fewer meshes, no duplicates (2026-12-10)
+- Pushed: suburb plot grid and sliders (earlier sections), then d9fac63 (house mesh tolerance `max(150 cm, 40%)`, both `patch_levelfit.py` and `patch_swaps.py`) and 56041f2 (`patch_reuse.py`: changed mesh replaces the old one; test 'same name, other shape: replaced in place' in `tests/run_tests.js`; `UNREAL_PLUGIN.md` line updated).
+- Why: the user got dozens of `B00xx` house meshes, and `_hash6` copies imported without colours (grey). Cause of the grey copies is a hypothesis (new hash -> alias name -> not coloured); never reproduced, no Unreal in the cloud.
+- Tested here: level and export test groups (35 and 77 pass), suburbs, soviet and city groups earlier. Not run: the full suite after these two commits. Not tested: Unreal import, the native plugin C++.
+- To check on the user's PC: re-export, delete old meshes once, import, confirm no `_hash6` copies and colours present. If grey persists, get the Output Log lines `Terrain tool` / `TerrainToolStudio import`.
+- CI: pushes close together can finish out of order and an older run can overwrite `studio-latest`; check the installed version is the newest run number.
+- Open: optional 'one mesh per type' switch if the house count is still high; per-block suburb sliders; tasks #77, #78, #84.
