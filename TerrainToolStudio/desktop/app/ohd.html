@@ -3971,6 +3971,8 @@ function villageTrees(out){
 }
 const hasGardens=()=>features.rows.some(r=>r.plots.some(p=>p.gd>0));
 const ZONE_KEYS=['density','variety','big','out','garage','front','heights','gardens','lots','paths'];
+const ZONE_BUILTIN={'Dense centre':{density:1,variety:.3,big:0,out:.2,garage:.1,front:1,heights:1.2,gardens:0,lots:.3,paths:.6},'Sparse edge of the village':{density:.4,variety:1,big:.8,out:.9,garage:.2,front:6,heights:.9,gardens:1.2,lots:0,paths:.2},'Car parks and footpaths':{lots:.8,paths:1},'Green gardens':{gardens:2,big:.7}};
+const ZONE_PRESET_ROW=vz=>window.Studio&&Studio.presets?[Studio.presets('zone',{label:'Village part',builtIn:ZONE_BUILTIN,get:()=>{const d={};for(const k of[...ZONE_KEYS,'r'])d[k]=vz.prox[k];return d},set:d=>change(()=>vz.setAll(d))})]:[];
 // the tuned area round a plot (made on first change), with the road's own settings behind it
 function villageZone(plot){
   const row=features.rows.find(r=>r.plots.includes(plot)),road=row&&features.paths.find(p=>p.id===row.road),cfg=road&&road.houses;if(!cfg)return null;
@@ -3981,7 +3983,8 @@ function villageZone(plot){
   const set=(k,v)=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}z[k]=v;relayout(road);reselect()};
   const get=k=>{const z=find();return z&&z[k]!==undefined?z[k]:cfg[k]??dflt[k]};
   const prox={};for(const k of[...ZONE_KEYS,'r'])Object.defineProperty(prox,k,{get:()=>k==='r'?(find()||{r:60}).r:get(k),set:v=>set(k,v)});
-  return{prox,cfg,road,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
+  const setAll=d=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}for(const k of[...ZONE_KEYS,'r'])if(d[k]!==undefined)z[k]=d[k];relayout(road);reselect()};
+  return{prox,cfg,road,setAll,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
 }
 function removeRows(road){
   features.paths=features.paths.filter(p=>p.vil!==road);
@@ -4819,7 +4822,11 @@ function blockPanel(o,kit){
     get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get lots(){return G('lots')??o.lots??.6},set lots(v){T().lots=v},get gardens(){return G('gardens')??o.gardens??.5},set gardens(v){T().gardens=v},get paths(){return G('paths')??o.pathDensity??1},set paths(v){T().paths=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
   const gen={get kind(){return G('kind')||''},set kind(v){T().kind=v||undefined},get district(){return G('district')??''},set district(v){T().district=v===''?undefined:+v},get fill(){return G('fill')??o.fill},set fill(v){T().fill=v},get gap(){return G('gap')??1},set gap(v){T().gap=v},get trees(){return G('trees')??1},set trees(v){T().trees=v},get lib(){return G('lib')??o.lib??0},set lib(v){T().lib=v}};
   const common=[choose('This block is',[['','As the city planned it'],['built','Built-up'],['park','A park'],['square','A square']],gen.kind,v=>gen.kind=v),choose('District',[['','As the city planned it'],['0','Downtown'],['1','Middle'],['2','Outskirts']],String(gen.district),v=>gen.district=v)];
-  const start=[head('Fine-tune this block'),para('Only the highlighted block changes. The rest follow the city settings above.'),...common];
+  // saved and built-in tunings that can be put on any block of any city
+  const BLOCK_PRESETS={'Dense downtown':{district:0,fill:1,heights:1.5,gap:.6,trees:.5},'Quiet outskirts':{district:2,fill:.5,heights:.7,gap:1.6,trees:1.5},'Park':{kind:'park',trees:1.4},'Open square':{kind:'square'},
+    ...(micro?{'Green courtyards':{greenery:1.6,gardens:1.5,paths:1.2,lots:.4},'Car parks and garages':{lots:1.7,gardens:.3,paths:.8},'Tall slabs in rows':{layout:'rows',heights:1.6,mix:0,turn:0}}:{})};
+  const presetRow=window.Studio&&Studio.presets?[Studio.presets('block',{label:'Block',builtIn:BLOCK_PRESETS,get:()=>({...((o.tweaks&&o.tweaks[key])||{})}),set:d=>apply(()=>{(o.tweaks||(o.tweaks={}))[key]=JSON.parse(JSON.stringify(d))})})]:[];
+  const start=[head('Fine-tune this block'),...presetRow,para('Only the highlighted block changes. The rest follow the city settings above.'),...common];
   if(!micro)return[...start,range('Building height',.4,2.5,.05,prox,'heights','×'),range('Built-up',0,1,.05,gen,'fill'),range('Building spacing',.3,3,.05,gen,'gap','×'),range('Trees',0,2,.05,gen,'trees','×'),range('Library buildings mixed in',0,1,.05,gen,'lib'),
     el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))];
   return[...start,choose('Block layout',[['','Same as the city'],...SOV_LAYOUTS],prox.layout,v=>prox.layout=v),
@@ -7491,7 +7498,7 @@ function showFields(){
       if(side!=='none')rows.push(...plotFields(o.houses),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.houses.seed=(o.houses.seed+1)%100))),...((o.houses.zones||[]).length?[el('p',{textContent:`${o.houses.zones.length} tuned part${o.houses.zones.length>1?'s':''} of this road. Select a plot there to change one.`}),el('div',{className:'row'},button('Clear tuned parts',()=>apply(()=>{o.houses.zones=[]})))]:[el('p',{textContent:'Select a plot to tune the houses round it separately.'})]))}
     else if(sel.type==='rows'){const p=sel.plot,depth={m:Math.round(plotDepth(p))},d=range('Garden depth',5,60,1,depth,'m',' m');d.querySelector('input').onchange=e=>change(()=>setDepth(p,+e.target.value));
       rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d,...(()=>{const vz=villageZone(p);if(!vz)return[];const P=vz.prox,run=(t,mn,mx,st,k,u)=>{const r=range(t,mn,mx,st,P,k,u);const i=r.querySelector('input');i.dataset.own='1';i.onchange=()=>change(()=>{P[k]=+i.value});return r};
-      return[head('Tune this part of the village'),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),
+      return[head('Tune this part of the village'),...ZONE_PRESET_ROW(vz),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),
         ...(vz.has()?[el('div',{className:'row'},button('Same as the rest of the road',()=>change(()=>vz.clear())))]:[])]})())}
     else if(sel.type==='bridges'){rows.push(head('Selected bridge'),...bridgeFields(o))}
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));

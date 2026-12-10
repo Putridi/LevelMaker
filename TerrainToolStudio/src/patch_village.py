@@ -77,6 +77,8 @@ let sitePreview=null;""")
 rep("function removeRows(road){",
     """const hasGardens=()=>features.rows.some(r=>r.plots.some(p=>p.gd>0));
 const ZONE_KEYS=['density','variety','big','out','garage','front','heights','gardens','lots','paths'];
+const ZONE_BUILTIN={'Dense centre':{density:1,variety:.3,big:0,out:.2,garage:.1,front:1,heights:1.2,gardens:0,lots:.3,paths:.6},'Sparse edge of the village':{density:.4,variety:1,big:.8,out:.9,garage:.2,front:6,heights:.9,gardens:1.2,lots:0,paths:.2},'Car parks and footpaths':{lots:.8,paths:1},'Green gardens':{gardens:2,big:.7}};
+const ZONE_PRESET_ROW=vz=>window.Studio&&Studio.presets?[Studio.presets('zone',{label:'Village part',builtIn:ZONE_BUILTIN,get:()=>{const d={};for(const k of[...ZONE_KEYS,'r'])d[k]=vz.prox[k];return d},set:d=>change(()=>vz.setAll(d))})]:[];
 // the tuned area round a plot (made on first change), with the road's own settings behind it
 function villageZone(plot){
   const row=features.rows.find(r=>r.plots.includes(plot)),road=row&&features.paths.find(p=>p.id===row.road),cfg=road&&road.houses;if(!cfg)return null;
@@ -87,13 +89,14 @@ function villageZone(plot){
   const set=(k,v)=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}z[k]=v;relayout(road);reselect()};
   const get=k=>{const z=find();return z&&z[k]!==undefined?z[k]:cfg[k]??dflt[k]};
   const prox={};for(const k of[...ZONE_KEYS,'r'])Object.defineProperty(prox,k,{get:()=>k==='r'?(find()||{r:60}).r:get(k),set:v=>set(k,v)});
-  return{prox,cfg,road,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
+  const setAll=d=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}for(const k of[...ZONE_KEYS,'r'])if(d[k]!==undefined)z[k]=d[k];relayout(road);reselect()};
+  return{prox,cfg,road,setAll,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
 }
 function removeRows(road){""")
 
 rep("range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d)}",
     "range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d,...(()=>{const vz=villageZone(p);if(!vz)return[];const P=vz.prox,run=(t,mn,mx,st,k,u)=>{const r=range(t,mn,mx,st,P,k,u);const i=r.querySelector('input');i.dataset.own='1';i.onchange=()=>change(()=>{P[k]=+i.value});return r};\n"
-    "      return[head('Tune this part of the village'),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),\n"
+    "      return[head('Tune this part of the village'),...ZONE_PRESET_ROW(vz),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),\n"
     "        ...(vz.has()?[el('div',{className:'row'},button('Same as the rest of the road',()=>change(()=>vz.clear())))]:[])]})())}")
 
 # ---- gardens: fruit trees and bushes in the back part of plots that ask for them ----

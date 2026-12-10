@@ -2202,6 +2202,35 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'presets: block and village part tunings'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2, parks: 0, squares: 0, landmark: false }); await w(1000);
+      const g = cityGrid(o).blocks, b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      sel = { type: 'cities', o, block: key }; setTool('fsel'); showFields(); await w(400);
+      const pick = async (kind, name) => { const s = [...document.querySelectorAll('#ffields .st-presets select')].find(q => q.options[0].textContent === (kind === 'block' ? 'Presets: Block' : 'Presets: Village part')); if (!s) return false; s.value = 'b:' + name; s.dispatchEvent(new Event('change', { bubbles: true })); await w(1200); return true; };
+      out.hasRow = !!document.querySelector('#ffields .st-presets select');
+      out.opts = [...document.querySelectorAll('#ffields .st-presets select option')].map(o => o.textContent);
+      await pick('block', 'Park'); out.kind = o.tweaks && o.tweaks[key] && o.tweaks[key].kind;
+      sel = { type: 'cities', o, block: key }; showFields(); await w(300); await pick('block', 'Dense downtown'); out.dense = o.tweaks && o.tweaks[key];
+      // a village part
+      features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.2, .5], [.5, .5], [.8, .5]], id: 'v1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path); const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)];
+      sel = { type: 'rows', o: row, plot }; setTool('fsel'); showFields(); await w(400);
+      out.zrow = [...document.querySelectorAll('#ffields .st-presets select option')].map(o => o.textContent);
+      await pick('zone', 'Sparse edge of the village'); const z = path.houses.zones && path.houses.zones[0];
+      out.zone = z && { density: z.density, front: z.front, r: z.r };
+      return out;
+    });
+    ok('block panel has a presets row with built-in tunings', r.hasRow && r.opts.some(t => /Park/.test(t)) && r.opts.some(t => /Dense downtown/.test(t)), r.opts);
+    ok('a block preset sets the block', r.kind === 'park' && r.dense && r.dense.fill === 1 && r.dense.heights === 1.5, r);
+    ok('village part panel has presets that set the tuned part', r.zrow.some(t => /Sparse edge/.test(t)) && r.zone && r.zone.density === .4 && r.zone.front === 6, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   async 'city: fine-tune a block of a Soviet city'(b) {
     const p = await page(b, 'unreal.html');
     const r = await p.evaluate(async () => {
