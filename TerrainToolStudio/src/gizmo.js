@@ -15,10 +15,10 @@ function setGame(on){GAMEVIEW=on===undefined?!GAMEVIEW:!!on;gameBadge.style.disp
   const h=document.getElementById('hint');if(h)h.textContent=GAMEVIEW?'Game view: the guides are hidden. Press G to go back to editing.':'Edit view: guides and handles are shown.';
   schedule()}
 const GZ=(()=>{
-  const st={mode:'move',local:false};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
+  const st={mode:'move',local:false,gridOn:false,grid:5,rotOn:true,rot:5,sclOn:true,scl:.5};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
   const save=()=>{try{localStorage.setItem('studioGizmo',JSON.stringify(st))}catch(e){}};
   const COL={x:'#ff4b4b',y:'#5ad25a',z:'#4b8bff',xy:'#ffd54b',all:'#f0f0f0',hot:'#ffee55'};
-  let hot=null,drag=null,tip='',rmb=false;
+  let hot=null,drag=null,tip='',rmb=false,siteSet=null;
   // what the gizmo can work on
   // a picked spline point: u and v are the point itself; rotating turns the whole line or outline about that point
   let nodeP=null;
@@ -65,6 +65,10 @@ const GZ=(()=>{
     const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
       if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
       c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
+    // the snap grid, as faint lines across the map round the selection while the Move gizmo and grid snap are on
+    if(st.mode==='move'&&st.gridOn&&f.view==='2d'&&o&&o.u!==undefined){const m=mapM(),sp=st.grid*f.s;
+      if(sp>=5){const W=c.canvas.width,H=c.canvas.height,ox=f.O[0]-o.u*m*f.s,oy=f.O[1]-o.v*m*f.s,n=Math.floor(m/st.grid),k0=Math.max(0,Math.ceil(-ox/sp)),k1=Math.min(n,Math.floor((W-ox)/sp)),j0=Math.max(0,Math.ceil(-oy/sp)),j1=Math.min(n,Math.floor((H-oy)/sp)),ex=ox+m*f.s,ey=oy+m*f.s;
+        c.save();c.lineWidth=px;c.strokeStyle='#ffffff30';c.beginPath();for(let k=k0;k<=k1&&k-k0<400;k++){c.moveTo(ox+k*sp,Math.max(0,oy));c.lineTo(ox+k*sp,Math.min(H,ey))}for(let j=j0;j<=j1&&j-j0<400;j++){c.moveTo(Math.max(0,ox),oy+j*sp);c.lineTo(Math.min(W,ex),oy+j*sp)}c.stroke();c.restore()}}
     c.lineCap='round';
     if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
       if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}
@@ -104,6 +108,10 @@ const GZ=(()=>{
     let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
     drag={k,view,cv,f,o:obj,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
     if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
+    // a part of a placed site: the handles carry the whole site (its other buildings, roads and fences) along
+    siteSet=null;if(st.site!==false&&!e.altKey&&obj.site&&sel.type==='buildings'&&st.mode!=='scale'&&!(st.mode==='move'&&k==='z')){const id=obj.site;
+      siteSet={c:[obj.u,obj.v,obj.rot||0],sa:obj.sa,b:features.buildings.filter(b=>b.site===id&&b!==obj).map(b=>({o:b,u:b.u,v:b.v,rot:b.rot||0,sa:b.sa})),
+        p:[...features.paths.filter(q=>q.site===id),...features.walls.filter(q=>q.site===id)].map(q=>({o:q,pts:q.pts.map(c=>c.slice())})),roads:features.paths.filter(q=>q.site===id)}}
     cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
     addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);return true}
   // the angle of the pointer round the object, measured on the ground
@@ -112,26 +120,40 @@ const GZ=(()=>{
   // metres along a screen-projected axis for a pointer movement
   function along(f,axisEnd,d){const ax=axisEnd[0]-f.O[0],ay=axisEnd[1]-f.O[1],l2=ax*ax+ay*ay||1;return(d[0]*ax+d[1]*ay)/l2*f.L}
   const snap=(v,step,e)=>e.shiftKey?v:Math.round(v/step)*step;
+  // the increments chosen at the top of the viewport (Shift while dragging goes free)
+  const gridStep=e=>st.gridOn&&!e.shiftKey?st.grid:0,rotStep=e=>st.rotOn&&!e.shiftKey?st.rot:0,sclStep=e=>st.sclOn&&!e.shiftKey?st.scl:0;
+  const stepTo=(v,step)=>step?Math.round(v/step)*step:v;
+  const LISTS={grid:[.5,1,2,5,10,25,50,100,250],rot:[1,5,10,15,30,45,90],scl:[.1,.25,.5,1,5]},UNIT={grid:' m',rot:'°',scl:' m'},NAME={grid:'Grid',rot:'Rotation',scl:'Scale'},ON={grid:'gridOn',rot:'rotOn',scl:'sclOn'};
+  let snapSync=()=>{};
+  // the snap step in the status bar, e.g. "Snap  grid 10 m · turn 15° · scale 0.5 m"; off ones are struck out
+  const snapText=()=>['grid','rot','scl'].map(k=>`${k==='rot'?'turn':k==='scl'?'scale':k} ${st[k]}${UNIT[k]}${st[ON[k]]?'':' (off)'}`).join('  ·  ');
+  // [ and ] step the increment of whatever the gizmo is doing now: move = grid, rotate = angle, scale = scale step
+  function cycle(dir){const k={move:'grid',rotate:'rot',scale:'scl'}[st.mode];if(!k)return;const L=LISTS[k];let i=L.indexOf(st[k]);if(i<0)i=L.findIndex(v=>v>=st[k]);
+    i=Math.max(0,Math.min(L.length-1,i+dir));st[k]=L[i];st[ON[k]]=true;save();snapSync();tip=`${NAME[k]} snap ${L[i]}${UNIT[k]}`;schedule();clearTimeout(cycle.t);cycle.t=setTimeout(()=>{tip='';schedule()},1500)}
   function move(e){
     if(!drag)return;e.preventDefault();e.stopPropagation();const o=drag.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
     if(st.mode==='move'){
-      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
+      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k];let t=along(f,f[drag.k.toUpperCase()],d);t=stepTo(t,gridStep(e));o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
       else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
       else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
-        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}
+        const g=gridStep(e);if(g){o.u=clamp(Math.round(o.u*m/g)*g/m);o.v=clamp(Math.round(o.v*m/g)*g/m)}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`+(g?`  ·  grid ${g} m`:'')}
       // a building dragged freely snaps to roads and buildings near it (Alt: no snapping)
-      if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
+      if(drag.k==='xy'&&sel.type==='buildings'&&!gridStep(e)){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
     else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
       if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
-      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°${o.node?' about this point':''}`}
+      const deg=stepTo(delta*57.2958,rotStep(e));o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°${o.node?' about this point':''}`}
     else if(st.mode==='scale'){
-      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
-      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,stepTo(S.w*k,sclStep(e)));o.d=Math.max(1,stepTo(S.d*k,sclStep(e)));o.h=Math.max(1,stepTo(S.h*k,sclStep(e)));tip=`${Math.round(k*100)}%`}
+      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,stepTo(S[key]+(drag.k==='z'?t:2*t),sclStep(e)));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
     if(sel.type==='group'&&typeof MS!=='undefined')MS.apply();
+    if(siteSet){const[cu,cv,cr]=siteSet.c,da=(o.rot||0)-cr,co=Math.cos(da),si=Math.sin(da),tf=(u,v)=>{const x=u-cu,y=v-cv;return[clamp(o.u+x*co-y*si),clamp(o.v+x*si+y*co)]};
+      for(const q of siteSet.b){[q.o.u,q.o.v]=tf(q.u,q.v);q.o.rot=q.rot+da;if(q.sa!==undefined)q.o.sa=q.sa+da}
+      for(const q of siteSet.p)q.o.pts=q.pts.map(c=>tf(c[0],c[1]));if(siteSet.sa!==undefined)o.sa=siteSet.sa+da;tip+='  ·  whole site'}
     featVersion++;schedule()}
   function end(e){
     removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
-    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
+    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';const site=siteSet;siteSet=null;if(site&&typeof relayout==='function')for(const q of site.roads)relayout(q);
     // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
     if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
     if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
@@ -156,10 +178,25 @@ const GZ=(()=>{
       else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
       return}
     if(!FEATURE_TOOLS.includes(tool))return;
+    if((e.key==='['||e.key===']')&&!e.ctrlKey&&target()){e.preventDefault();e.stopImmediatePropagation();cycle(e.key===']'?1:-1);return}
     const go={w:()=>setMode('move'),e:()=>setMode('rotate'),r:()=>setMode('scale'),q:()=>setMode('select'),
       ' ':()=>setMode({move:'rotate',rotate:'scale',scale:'move',select:'move'}[st.mode]),
       end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
     if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
   },true);
-  return{draw2d,draw3d,state:st,setMode,target,game:()=>GAMEVIEW,setGame};
+  // Unreal-style snap controls at the top of the viewport: a switch and a list of increments for position, rotation and scale
+  function snapBar(){
+    const bar=document.getElementById('vpBar');if(!bar)return setTimeout(snapBar,300);if(document.querySelector('.vp-snap'))return;
+    const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+    const ICON={grid:'<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2zM2 6h12M2 10h12M6 2v12M10 2v12"/></svg>',rot:'<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.8-3.8M13 2.5v3h-3"/></svg>',scl:'<svg viewBox="0 0 16 16"><path d="M2.5 13.5v-4h4M2.5 13.5l5-5M13.5 2.5v4h-4M13.5 2.5l-5 5"/></svg>'};
+    const syncs=[],stat=el('span',{id:'snapStat',title:'Snap steps for the gizmo. [ and ] change the one for the current tool; Shift while dragging goes free.'});
+    const group=(key,on,val,list,unit,title)=>{list=LISTS[key];const b=el('button',{type:'button',title:`${title} on or off (hold Shift while dragging for no snapping)`});b.innerHTML=ICON[key];
+      const sel=el('select',{title:`${title} increment`});for(const v of list)sel.add(new Option(v+unit,v));
+      const sync=()=>{b.classList.toggle('on',!!st[on]);sel.value=String(st[val]);if(sel.value!==String(st[val])){sel.add(new Option(st[val]+unit,st[val]));sel.value=String(st[val])}};
+      const both=()=>{sync();stat.textContent='Snap  '+snapText()};b.onclick=()=>{st[on]=!st[on];save();both();schedule()};sel.onchange=()=>{st[val]=+sel.value;st[on]=true;save();both();sel.blur();schedule()};syncs.push(both);both();return el('span',{className:'vp-snapgrp'},b,sel)};
+    const box=el('span',{className:'vp-snap'},group('grid','gridOn','grid',[.5,1,2,5,10,25,50,100,250],' m','Position grid snap'),group('rot','rotOn','rot',[1,5,10,15,30,45,90],'°','Rotation snap'),group('scl','sclOn','scl',[.1,.25,.5,1,5],' m','Scale snap'));
+    (bar.parentNode||document.body).append(box);snapSync=()=>syncs.forEach(f=>f());const sb=document.getElementById('statusbar');if(sb)sb.append(stat);else document.body.append(stat);
+    const css=el('style',{textContent:'.vp-snap{position:absolute;bottom:44px;right:8px;z-index:6;display:flex;gap:6px;font:12px system-ui,sans-serif}.vp-snapgrp{display:flex}.vp-snap button,.vp-snap select{height:22px;background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;font:inherit;cursor:pointer;display:inline-flex;align-items:center;padding:3px 6px}.vp-snap button{border-radius:4px 0 0 4px}.vp-snap select{border-radius:0 4px 4px 0;margin-left:-1px;padding:3px 2px;width:64px!important;min-width:0}.vp-snap button:hover,.vp-snap select:hover{border-color:#5a8fd6;color:#fff}.vp-snap button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}#snapStat{margin-left:auto;padding:0 12px;color:#9fb0c0;white-space:nowrap;font-size:12px}.vp-snap svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}'});document.head.append(css)}
+  setTimeout(snapBar,0);
+  return{draw2d,draw3d,state:st,save,cycle,setMode,target,game:()=>GAMEVIEW,setGame};
 })();

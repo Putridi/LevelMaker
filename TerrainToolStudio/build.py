@@ -38,6 +38,11 @@ run('src/patch_swaps.py')     # things that differ only in colour share one mesh
 run('src/patch_reuse.py')     # meshes already in the Unreal project are reused, not imported again
 run('src/patch_palette.py')   # the Unreal level uses one shared palette of 10 colours
 run('src/patch_batches.py')   # place the level in batches: foliage, buildings, details
+run('src/patch_tweaks.py')    # fine-tune a block of a Soviet city
+run('src/patch_sitepreview.py')  # live preview and facing arrow when turning a site
+run('src/patch_village.py')      # fine-tune villages: tuned parts, car parks, footpaths, gardens
+run('src/patch_areas.py')        # fine-tune woods, field parcels and base layouts
+run('src/patch_gamehide.py')   # no spline guide boxes in game view, fly or walk
 run('src/patch_fly.py')       # fly camera for the 3D view (hold the right mouse button and use WASD)
 run('src/build_share.py')     # Easy Red 2 edition
 run('src/build_ohd.py', 'src')  # Operation: Harsh Doorstop edition

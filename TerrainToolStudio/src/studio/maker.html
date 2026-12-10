@@ -165,7 +165,7 @@ html.hosted #menubar .menu{display:none}
 .mbsearch+#doc{margin-left:14px}
 #menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:8px;border-radius:3px;display:flex}#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
 @media(max-width:1100px){#menubar .mbsearch{width:34px}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
-.drop button .t{flex:1}.drop button>svg.si{margin-right:-12px;opacity:.85}.drop button:not(:has(>svg)) .t{padding-left:23px}
+.drop button .d{color:var(--dim);font-size:11.5px;line-height:1.35}.drop button:hover .d{color:#e6f1ff}
 #toolbar>button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}#toolbar>button.wizbtn:hover{background:#21364d}
 #vtb button{display:inline-flex;align-items:center;white-space:nowrap}#vtb button.st-ib>svg.si:first-child{margin-right:5px}
 #vtb button.ico{font-size:0;padding:3px 6px}#vtb button.ico>svg.si:first-child{margin:0}
@@ -673,6 +673,13 @@ function draw(canvas,item,view){
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
   if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
+  // the snap grid, drawn on the floor round the selection while the Move tool and Grid snap are on
+  if(isBig&&gOn&&tool==='move'&&!PHY.on&&item.sel&&item.sel.size){const ix=[...item.sel];let cx=0,cy=0;for(const i of ix){cx+=item.pieces[i].x;cy+=item.pieces[i].y}cx/=ix.length;cy/=ix.length;
+    const st=gStep(),n=12,x0=Math.round(cx/st)*st,y0=Math.round(cy/st)*st,a0=scr(C,[x0,y0,0]),a1=scr(C,[x0+st,y0,0]);
+    if(a0&&a1&&Math.hypot(a0[0]-a1[0],a0[1]-a1[1])>6*dpr){g.save();g.lineWidth=dpr;
+      for(let k=-n;k<=n;k++){g.strokeStyle=`rgba(255,255,255,${.4*(1-Math.abs(k)/(n+1))})`;
+        for(const[p,q]of[[[x0+k*st,y0-n*st],[x0+k*st,y0+n*st]],[[x0-n*st,y0+k*st],[x0+n*st,y0+k*st]]]){const P=scr(C,[p[0],p[1],0]),Q=scr(C,[q[0],q[1],0]);if(P&&Q){g.beginPath();g.moveTo(...P);g.lineTo(...Q);g.stroke()}}}
+      g.restore()}}
   if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')&&!PHY.on){const gz=gizmoGeom(item,C);item.gz=gz;if(gz){g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
     else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}
@@ -2851,7 +2858,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   const menu=(title,items)=>{Studio.menuSource(title,items);const m=make('div','menu'),head=make('button','',title),drop=make('div','drop');head.type='button';m.append(head,drop);
     const fill=()=>{drop.textContent='';let pend=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
       if(it.head){pend=make('div','dhead',it.head);continue}if(pend){drop.append(pend);pend=null}shown++;
-      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));if(ic)b.prepend(Studio.iconNode(ic));if(desc)b.title=desc;b.onclick=()=>{close();fn()};drop.append(b)}};
+      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));b.prepend(ic?Studio.iconNode(ic):make('span','ic'));if(desc)b.append(make('small','d',desc));b.title=desc||'';b.onclick=()=>{close();fn()};drop.append(b)}};
     head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
     head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')){close();fill();m.classList.add('open')}};
     return m};

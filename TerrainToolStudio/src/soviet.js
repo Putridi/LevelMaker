@@ -83,13 +83,17 @@ function sovKit(b,t,colour,put){
 // what stands in one block, whatever its shape: buildings follow some of its streets loosely, others are
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
+  if(block.district===3)return null;
   const inner=blockInner(block,c.pave);if(!inner)return null;
+  // this block's own settings (the city panel's Fine-tune a block) win over the city's
+  const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0,
+    lotsK=tw.lots??c.lots??.6,lotSz=c.lotSize??1,gardenK=tw.gardens??c.gardens??.5,gardenSz=c.gardenSize??1,pathK=tw.paths??c.pathDensity??1;
   const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>Math.hypot(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
   const byLength=[...Q.keys()].sort((x,y)=>len(y)-len(x)),main=sides[byLength[0]],a=main.d,b=main.n;
   const[ul,uh]=reachAlong(Q,a),[vl,vh]=reachAlong(Q,b),W=uh-ul,D=vh-vl,cu=(ul+uh)/2,cv=(vl+vh)/2,O=[a[0]*cu+b[0]*cv,a[1]*cu+b[1]*cv],hx=W/2,hy=D/2;
   const world=(u,v)=>[O[0]+a[0]*u+b[0]*v,O[1]+a[1]*u+b[1]*v],dir=(u,v)=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v],local=p=>[(p[0]-O[0])*a[0]+(p[1]-O[1])*a[1],(p[0]-O[0])*b[0]+(p[1]-O[1])*b[1]];
-  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
-  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*c.heights))*step).toFixed(1);
+  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],lots=[],parks=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
+  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*hgt))*step).toFixed(1);
   // a building at a world position whose front looks along f; refused if it leaves the block or crowds another
   const stand=(type,p,f,w,d,h,gap=7,margin=3)=>{
     const o={type,u:p[0]/m,v:p[1]/m,rot:Math.atan2(-f[0],f[1]),w,d,h:h??BUILD[type].h,tone,p};
@@ -103,6 +107,7 @@ function microPlan(c,block){
   const walk=(p,bend,q,width=3.4)=>{let was=p;for(let i=1;i<=9;i++){const t=i/9,at=[0,1].map(k=>(1-t)*(1-t)*p[k]+2*t*(1-t)*bend[k]+t*t*q[k]);
     const du=at[0]-was[0],dv=at[1]-was[1],L=Math.hypot(du,dv)||1,nx=-dv/L*width/2,ny=du/L*width/2,ex=du/L*.8,ey=dv/L*.8;
     paved.push([world(was[0]-ex+nx,was[1]-ey+ny),world(at[0]+ex+nx,at[1]+ey+ny),world(at[0]+ex-nx,at[1]+ey-ny),world(was[0]-ex-nx,was[1]-ey-ny)]);paths.push([world(...was),world(...at),width]);was=at}};
+  const lerpP=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],pathNear=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1};
   const doorstep=k=>{const f=.2+r()*.6;return local([lerp(Q[k][0],Q[(k+1)%n][0],f),lerp(Q[k][1],Q[(k+1)%n][1],f)])};
   const middle=()=>[(r()-.5)*W*.35,(r()-.5)*D*.35];
   // buildings along one real side of the block, so they follow the street however it runs
@@ -129,6 +134,8 @@ function microPlan(c,block){
     put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
+    // the city's Block layout choice (Mixed leaves it to the block)
+    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[lay];if(chosen!==undefined)style=chosen;
     // a service lane or two wandering in from the streets
     walk(doorstep(byLength[0]),middle(),doorstep(byLength[1+(r()*(n-1)|0)]),5);walk(doorstep(byLength[r()*n|0]),middle(),middle(),3);
     if(style===0){
@@ -142,9 +149,11 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
+      const t0=lay==='rows'?(r()-.5)*.05:lay==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),t=t0+(tw.turn||0)/57.2958,e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=gapSet>0?gapSet:(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
+      // a share of the slabs (Mix of directions) stand square across the rest or at 45 degrees, as in a real estate
+      const spin=g=>{if(!(mix>0)||!(r()<mix))return g;const a=[1.5708,.7854,-.7854][r()*3|0],co=Math.cos(a),si=Math.sin(a);return[g[0]*co-g[1]*si,g[0]*si+g[1]*co]};
       for(let row=-span;row<=span;row++){let x=-Math.hypot(hx,hy)+r()*40;while(x<Math.hypot(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
-        const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
+        const f=spin(q),got=r()<.8?slab(type,world(u,v),dir(f[0],f[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
     }else if(style===3){
       // towers standing in parkland
@@ -167,17 +176,50 @@ function microPlan(c,block){
       // a works yard
       front('factory',byLength[0],6,undefined,false,32)||somewhere('factory');for(let k=0;k<2+area/6000;k++)somewhere(k&1?'warehouse':'factory',30,10);somewhere('boiler');somewhere('garages')
     }
+    // car parks off the streets and landscaped gardens between the blocks (their sizes and numbers are the city's sliders)
+    if(style!==5){
+      const wantLots=Math.round(lotsK*area/9000+(lotsK>0?r()*.7:0));
+      for(let k=0,got=0;k<40&&got<wantLots;k++){const ks=byLength[r()*n|0],s=sides[ks],Ls=len(ks),w=Math.max(20,Math.round(34*lotSz*(.8+r()*.4))),d=Math.max(17,Math.round(18*lotSz*(.8+r()*.4)));if(Ls<w+16)continue;
+        const x=8+w/2+r()*(Ls-16-w),set=2.5+d/2,p=[Q[ks][0]+s.d[0]*x+s.n[0]*set,Q[ks][1]+s.d[1]*x+s.n[1]*set];if(stand('_lot',p,s.n,w,d,.12,5,1.5))got++}
+      const wantParks=Math.round(gardenK*area/14000+(gardenK>0?r()*.6:0));
+      for(let k=0,got=0;k<40&&got<wantParks;k++){const w=(26+r()*24)*gardenSz,d=(20+r()*18)*gardenSz,t=r()<.5?wild()*2:1.5708+wild()*2;
+        if(stand('_park',world((r()-.5)*Math.max(0,W-w-10),(r()-.5)*Math.max(0,D-d-10)),dir(Math.sin(t),Math.cos(t)),w,d,.1,6,2))got++}
+    }
     if(style!==5){for(let k=0;k<1+area/9000;k++)somewhere('playground',25);if(r()<.35)somewhere('garages',25)}
     // the small things every estate has: kiosks, a transformer booth, a shop, sometimes a water tower or a boiler house
     if(r()<.6)somewhere('kiosk',20,4);if(r()<.45)somewhere('substation',20,4);if(r()<.35)somewhere('shop',25,6);
     if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
+  // gardens: lawn, a ring path with its own entrances, and dense planting
+  for(const o of items.filter(o=>o.type==='_park')){const R=corners(o,-3).map(local);parks.push(o);lawn.push(corners(o,0));
+    for(let k=0;k<4;k++)walk(R[k],lerpP(R[k],R[(k+1)%4]),R[(k+1)%4],2.6);
+    const step=4.4/Math.max(.4,green);for(let a2=-o.w/2+2;a2<o.w/2-1;a2+=step)for(let b2=-o.d/2+2;b2<o.d/2-1;b2+=step){const c0=Math.cos(o.rot),s0=Math.sin(o.rot),x=a2+(r()-.5)*2.2,y=b2+(r()-.5)*2.2,p=[o.p[0]+x*c0-y*s0,o.p[1]+x*s0+y*c0];
+      if(r()<.85&&!paths.some(q=>pathNear(p,q))&&Math.abs(x)<o.w/2-1&&Math.abs(y)<o.d/2-1)trees.push(p)}}
+  // footpaths: every entrance, car park and garden is linked to its neighbours and to the street
+  if(pathK>0){
+    const nodes=[],front=o=>[-Math.sin(o.rot),Math.cos(o.rot)];
+    for(const o of items){if(o.type==='_park'){const R=corners(o,-3);for(let k=0;k<4;k++)nodes.push({p:lerpP(R[k],R[(k+1)%4]),kind:'park'});continue}
+      const t=BUILD[o.type];if(o.type==='_lot'){const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+1.8),o.p[1]+f[1]*(o.d/2+1.8)],kind:'lot'});continue}
+      if(!t||!['slab','tower','stalin','school','play'].includes(t.sov))continue;const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+2.4),o.p[1]+f[1]*(o.d/2+2.4)],kind:'door'})}
+    for(let k=0;k<n;k++)for(const f of[.2,.5,.8]){const sd=sides[k],L=len(k);nodes.push({p:[Q[k][0]+sd.d[0]*L*f+sd.n[0]*1.6,Q[k][1]+sd.d[1]*L*f+sd.n[1]*1.6],kind:'street'})}
+    const clear=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=2;d<L-1;d+=3){const t=d/L,p=[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+      if(toQuad(p,Q)>.05||items.some(o=>{if(o.type==='_park')return false;const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+1.2&&Math.abs(y)<o.d/2+1.2}))return false}return true};
+    const pairs=[];for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){if(nodes[i].kind==='street'&&nodes[j].kind==='street')continue;
+      const L=Math.hypot(nodes[i].p[0]-nodes[j].p[0],nodes[i].p[1]-nodes[j].p[1]);if(L<90&&L>3)pairs.push([L,i,j])}
+    pairs.sort((x,y)=>x[0]-y[0]);const root=nodes.map((_,i)=>i),find=i=>root[i]===i?i:(root[i]=find(root[i])),link=new Map();
+    const draw=(i,j)=>{const a2=nodes[i].p,b2=nodes[j].p,L=Math.hypot(b2[0]-a2[0],b2[1]-a2[1]),mid=lerpP(a2,b2),nx=-(b2[1]-a2[1])/L,ny=(b2[0]-a2[0])/L,off=(r()-.5)*Math.min(3,L*.08);
+      walk(local(a2),local([mid[0]+nx*off,mid[1]+ny*off]),local(b2),2.8)};
+    for(const[L,i,j]of pairs){if(!clear(nodes[i].p,nodes[j].p)){continue}const x=find(i),y=find(j),used=link.get(i)||0;
+      if(x!==y){root[x]=y;if(r()<Math.min(1,pathK)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+      else if(pathK>1&&L<48&&used<3&&r()<Math.min(1,(pathK-1)*1.1)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+  }
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?.8:.07)||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*green):Math.min(.6,.07*green))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+(o.type==='_park'?0:3)&&Math.abs(y)<o.d/2+(o.type==='_park'?0:3)}))continue;
     trees.push(p)}
-  return{items,paved,lawn,trees,Q};
+  const lotList=items.filter(o=>o.type==='_lot').map(o=>({p:o.p,rot:o.rot,w:o.w,d:o.d,Q:corners(o,0)}));
+  return{items:items.filter(o=>o.type[0]!=='_'),paved:paved.concat(lotList.map(l=>l.Q)),lawn,trees,Q,lots:lotList};
 }
 // a Soviet town drawn as a village: matching blocks standing well back from the road, some square to it,
 // some end on and some at a slant, with playgrounds behind
@@ -185,11 +227,16 @@ function laySlabs(path,cfg){
   const m=mapM(),S=spline(path.pts,.5),style=STYLES[cfg.style],streets=streetList(),kind=cfg.wall==='style'||!cfg.wall?'none':cfg.wall;
   const seed=cfg.seed*7919+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0),r=rng(seed),tone=r()*5|0,series=r()<.35?'panel9':'apartment';
   let added=0,hall=cfg.first?style.first:null;
+  // tuned parts of the town and the extras (car parks, footpaths, gardens), as for houses along a road
+  const zones=cfg.zones||[],walks=[],Zk=(i,k)=>{const q=S[Math.max(0,Math.min(S.length-1,i))],z=zones.find(z=>Math.hypot(q[0]-z.x*m,q[1]-z.y*m)<z.r);return z&&z[k]!==undefined?z[k]:cfg[k]};
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.6,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
+  if((cfg.gardens||0)>0||zones.some(z=>z.gardens>0)){treeType('fruit');treeType('bush')}
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
     // puts one building beside the road from sample i, turned by phi and at least back metres in; answers how much road it used
     const place=(type,i,w,d,h,back,phi=0)=>{
+      if(Zk(i,'heights'))h=+(h*Zk(i,'heights')).toFixed(1);
       const along=w*Math.abs(Math.cos(phi))+d*Math.abs(Math.sin(phi)),deep=w*Math.abs(Math.sin(phi))+d*Math.abs(Math.cos(phi));
       let j=i+1;const A=station(i);while(j<S.length-1&&Math.hypot(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
       const B=station(j),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
@@ -199,20 +246,28 @@ function laySlabs(path,cfg){
       const id=newId(),b={type,u:C[0]/m,v:C[1]/m,rot:Math.atan2(k[0],-k[1])+phi,w:+w.toFixed(1),d,h,roof:'flat',blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id,tone};
       const Q=corners(b,3);if(!plotFree(Q,streets,cfg.maxSlope))return 0;
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false});
+      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false,...(Zk(i,'gardens')>0?{gd:Zk(i,'gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
-      features.buildings.push(b);added++;return j-i};
+      features.buildings.push(b);added++;
+      if((Zk(i,'paths')||0)>0&&r2()<Math.min(1,Zk(i,'paths'))){const e=[C[0]-k[0]*deep/2,C[1]-k[1]*deep/2],from=[(A[0]+B[0])/2,(A[1]+B[1])/2];mk([from,e]);if(lastDoor&&Math.hypot(lastDoor[0]-e[0],lastDoor[1]-e[1])<along+60)mk([lastDoor,e]);lastDoor=e}
+      return j-i};
     const T=BUILD[series],longest=(i,back,phi,sizes=[T.w[1],T.w[0],32])=>{for(const w of sizes){const used=place(series,i,w,T.d[0],T.h,back,phi);if(used)return{used,w}}return null};
     let i=6,turn=r()*3|0;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&Math.hypot(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if((Zk(i,'lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Zk(i,'lots')*.12){
+        const A=station(i),Wd=22+r2()*14,dp=12+r2()*6,b0=8+r2()*6;let j=i+1;while(j<S.length-1&&Math.hypot(station(j)[0]-A[0],station(j)[1]-A[1])<Wd)j++;
+        const B=station(j),pt=(P,d)=>[P[0]+P[2][0]*d,P[1]+P[2][1]*d],Q=[pt(A,b0),pt(B,b0),pt(B,b0+dp),pt(A,b0+dp)],uv=q=>[q[0]/m,q[1]/m];
+        if(j>i+3&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.6,seed:(path.id.length*7+i)%97+1});
+          if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+            row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j+4;continue}}}
       if(hall&&side===1){const t=BUILD[hall],used=place(hall,i,30,17,t.h,14);if(used){hall=null;i+=used+36;continue}}
       const pick=turn++%3,back=10+r()*16;let used=0;
       if(pick===0){// along the road, with a second block slanting away behind
         const f=longest(i,back,(r()-.5)*.18);
-        if(f){used=f.used;if(cfg.density>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
+        if(f){used=f.used;if(Zk(i,'density')>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
       }else if(pick===1){// two or three end on to the road
-        for(let n=0;n<(cfg.density>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
+        for(let n=0;n<(Zk(i,'density')>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
         used=Math.max(0,used-50)
       }else{// a slanting pair with a playground behind
         const lean=(r()<.5?-1:1)*(.4+r()*.25),f=longest(i,12+r()*6,lean,[T.w[0],32]);
@@ -220,8 +275,9 @@ function laySlabs(path,cfg){
           const e=BUILD[turn%2?'kindergarten':'playground'];place(turn%2?'kindergarten':'playground',i+Math.round(used/2),e.w[0],e.d[0],e.h,62+r()*12,(r()-.5)*.9)}
       }
       if(!used){i+=8;continue}
-      i+=used+Math.round((10+(1-cfg.density)*45+r()*8)/.5);
+      i+=used+Math.round((10+(1-Zk(i,'density'))*45+r()*8)/.5);
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }

@@ -426,6 +426,16 @@ function wizard(title,steps,o={}){
 /* ---------------- the look ---------------- */
 const css=`
 svg.si{width:15px;height:15px;flex:none;vertical-align:-3px}
+/* drop-down menus: icon column, label, shortcut, and a description under the label, the same in every tool */
+#menubar .drop,#toolbar .drop{width:max-content;min-width:250px;max-width:440px}
+#menubar .drop button,#toolbar .drop button{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:center;justify-content:normal;text-align:left;padding:6px 10px;min-height:28px;white-space:normal;flex:none;height:auto}
+#menubar .drop button>svg,#menubar .drop button>.ic,#toolbar .drop button>svg,#toolbar .drop button>.ic{grid-column:1;grid-row:1;width:16px;height:16px;margin:0;opacity:.85;display:block}
+#menubar .drop button .t,#toolbar .drop button .t{grid-column:2;grid-row:1;flex:none;padding:0;white-space:normal;line-height:1.3}
+#menubar .drop button kbd,#toolbar .drop button kbd{grid-column:3;grid-row:1;justify-self:end;white-space:nowrap;padding-left:14px}
+#menubar .drop button kbd:empty,#toolbar .drop button kbd:empty{display:none}
+#menubar .drop button .d,#toolbar .drop button .d{grid-column:2/4;grid-row:2;margin:1px 0 0;flex:none}
+#menubar .drop .dhead{padding:8px 10px 3px}
+
 button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-still *,.st-still *::before,.st-still *::after{transition:none!important;animation:none!important}
 .st-notips .st-empty-tip{display:none}
@@ -801,3 +811,40 @@ function init(o){
 }
 return{desktopMenu,get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
   keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store,content}})();
+
+/* ---------------- type a number into any slider ---------------- */
+// The number beside a slider (the <b> or <output> next to it) can be clicked and typed over. Enter or leaving the box applies it
+// exactly, even between the slider's steps; Escape puts the old number back. A value outside the slider's range is pulled in to it.
+(()=>{
+  const st=document.createElement('style');
+  st.textContent='.st-numed{cursor:text;border-radius:3px;outline:1px solid transparent;transition:outline-color .1s}.st-numed:hover{outline-color:#5d6570}.st-numed:focus{outline:1px solid #26a0ff;background:#101216;color:#fff}';
+  document.head.append(st);
+  const unitOf=t=>{const m=/^[\s\-+0-9.,eE]*(.*)$/.exec(t);return m?m[1]:''};
+  const enhance=r=>{
+    if(r.dataset.numed||r.type!=='range')return;
+    const b=r.nextElementSibling;if(!b||!/^(B|OUTPUT)$/.test(b.tagName))return;
+    r.dataset.numed='1';b.classList.add('st-numed');b.contentEditable='plaintext-only';b.spellcheck=false;b.title='Click and type a number, then press Enter';
+    let before='',applied=false;
+    const done=ok=>{
+      applied=true;
+      if(!ok){b.textContent=before;return}
+      const v=parseFloat(b.textContent.replace(',','.').replace(/[^0-9.eE+\-]/g,''));
+      if(!isFinite(v)){b.textContent=before;return}
+      const lo=r.min===''?-Infinity:+r.min,hi=r.max===''?Infinity:+r.max,c=Math.min(hi,Math.max(lo,v)),step=+r.step||0;
+      if(step>0&&Math.abs(((c-(isFinite(lo)?lo:0))/step)-Math.round((c-(isFinite(lo)?lo:0))/step))>1e-6){r.dataset.step0=r.step;r.step='any'}
+      r.value=c;
+      const e1=new Event('input',{bubbles:true});e1.numEntry=true;r.dispatchEvent(e1);r.dispatchEvent(new Event('change',{bubbles:true}));
+      if(b.textContent===before||!b.textContent.trim())b.textContent=(+c.toFixed(4))+unitOf(before)};
+    b.addEventListener('focus',()=>{before=b.textContent;applied=false;const g=getSelection(),k=document.createRange();k.selectNodeContents(b);g.removeAllRanges();g.addRange(k)});
+    b.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true);b.blur()}else if(e.key==='Escape'){e.preventDefault();done(false);b.blur()}});
+    b.addEventListener('keyup',e=>e.stopPropagation());
+    b.addEventListener('blur',()=>{if(!applied&&b.textContent!==before)done(true)});
+    b.addEventListener('mousedown',e=>e.stopPropagation());
+    // the number sits inside the slider's <label>: a click would hand the focus to the slider
+    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+    r.addEventListener('pointerdown',()=>{if(r.dataset.step0){r.step=r.dataset.step0;delete r.dataset.step0}});
+  };
+  const scan=root=>{if(root.nodeType!==1)return;if(root.matches&&root.matches('input[type=range]'))enhance(root);root.querySelectorAll&&root.querySelectorAll('input[type=range]').forEach(enhance)};
+  const start=()=>{scan(document.body);new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(scan)}).observe(document.body,{childList:true,subtree:true})};
+  if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
+})();

@@ -360,6 +360,98 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'turn a site: preview and facing arrow'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 40; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id), out = { sa: bs[0].sa };
+      sel = { type: 'buildings', o: bs[0], i: features.buildings.indexOf(bs[0]) }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 300));
+      out.text = /now 40°/.test(document.body.textContent);
+      const inp = [...document.querySelectorAll('label')].find(l => /Turn the whole site/.test(l.textContent)).querySelector('input');
+      const before = bs[0].rot; inp.value = 90; inp.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 200));
+      out.previewing = typeof sitePreview !== 'undefined' && !!sitePreview && Math.abs(sitePreview.rad - Math.PI / 2) < .01; out.unchanged = bs[0].rot === before;
+      inp.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 1200));
+      out.after = Math.abs(((bs[0].sa * 57.2958) % 360) - 130) < 1; out.cleared = sitePreview === null; return out; });
+    ok('a placed site remembers which way it faces and says so', r.sa !== undefined && r.text, r);
+    ok('dragging the turn slider previews without changing the site', r.previewing && r.unchanged, r);
+    ok('letting go turns it, and the facing follows', r.after && r.cleared, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'gizmo carries a whole site'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const setup = () => p.evaluate(() => { H.fill(.3); features = emptyFeatures(); opt.site.kind = 'dock'; opt.site.angle = 0; opt.site.roads = true; const id = placeSite(.5, .5);
+      const bs = features.buildings.filter(b => b.site === id); sel = { type: 'buildings', o: bs[0], i: features.buildings.indexOf(bs[0]) }; setTool('fsel'); GZ.state.site = true; showFields(); VP.layout('top'); schedule();
+      window.__id = id; return { n: bs.length, roads: features.paths.filter(q => q.site === id).length, walls: features.walls.filter(q => q.site === id).length }; });
+    const info = await setup(); await p.waitForTimeout(500);
+    const snap = () => p.evaluate(() => { const id = window.__id, bs = features.buildings.filter(b => b.site === id), q = features.paths.find(q => q.site === id), w = features.walls.find(w => w.site === id); return { b: bs.map(x => [x.u, x.v, x.rot || 0]), q: q && q.pts[0].slice(), w: w && w.pts[0].slice() }; });
+    const centre = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    const run = async mode => { await p.keyboard.press(mode); let hit = null;
+      for (let r = 6; r < 120 && !hit; r += 6) for (let a = 0; a < 360 && !hit; a += 15) { const x = centre[0] + Math.cos(a / 57.3) * r, y = centre[1] + Math.sin(a / 57.3) * r; await p.mouse.move(x, y); if (await p.evaluate(() => map.style.cursor === 'pointer')) hit = [x, y]; }
+      if (!hit) return null; const before = await snap(); const to = mode === 'e' ? [centre[0] - (hit[1] - centre[1]), centre[1] + (hit[0] - centre[0])] : [hit[0] + 25, hit[1] + 25]; await p.mouse.down(); await p.mouse.move(to[0], to[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500); return { before, after: await snap() }; };
+    const mv = await run('w');
+    const same = mv && mv.before.b.every((q, i) => { const d0 = mv.after.b[0][0] - mv.before.b[0][0], d = mv.after.b[i][0] - q[0]; return Math.abs(d - d0) < 1e-6; }) && Math.abs(mv.after.b[0][0] - mv.before.b[0][0]) > 1e-5;
+    ok('dragging a site building with the gizmo moves the whole site', !!same && (!mv.before.q || Math.abs((mv.after.q[0] - mv.before.q[0]) - (mv.after.b[0][0] - mv.before.b[0][0])) < 1e-6), { info, mv: !!mv });
+    await setup(); await p.waitForTimeout(400);
+    const ro = await run('e');
+    const turned = ro && ro.after.b.some((q, i) => i > 0 && Math.abs(q[2] - ro.before.b[i][2]) > .01) ;
+    ok('turning a site building with the gizmo turns the whole site', !!turned, { ro: !!ro, rots: ro && ro.before.b.slice(0, 3).map((q, i) => [q[2], ro.after.b[i][2]]) });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'no spline guide boxes in game view, fly or walk'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); featVersion++;
+      change(() => features.paths.push({ ...PATHS.road, kind: 'road', width: 7, id: newId(), pts: [[.2, .4], [.4, .5], [.6, .4]] })); await new Promise(r => setTimeout(r, 800));
+      VP.layout('3d'); setTool('fsel'); sel = { type: 'paths', o: features.paths[0] }; showFields();
+      const count = async () => { schedule(); await new Promise(r => setTimeout(r, 500)); return window.GUIDEBOXES; };
+      const out = {}; out.edit = await count(); setGame(true); out.game = await count(); setGame(false); FLY.toggle(); out.fly = await count(); FLY.state.walk = true; out.walk = await count(); return out; });
+    ok('edit view shows guide boxes on the spline points', r.edit > 0, r);
+    ok('game view, fly camera and walk mode show none', r.game === 0 && r.fly === 0 && r.walk === 0, r);
+    await p.close();
+  },
+  async 'gizmo snap increments'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(() => { const box = document.querySelector('.vp-snap'); return { box: !!box, groups: box ? box.querySelectorAll('select').length : 0, state: Object.keys(GZ.state).filter(k => ['gridOn', 'grid', 'rotOn', 'rot', 'sclOn', 'scl'].includes(k)).length }; });
+    ok('the viewport has grid, rotation and scale snap controls', r.box && r.groups === 3 && r.state === 6, r);
+    // choosing an increment switches it on and is remembered
+    const s = await p.evaluate(() => { const sels = document.querySelectorAll('.vp-snap select'); sels[1].value = '15'; sels[1].dispatchEvent(new Event('change')); sels[0].value = '10'; sels[0].dispatchEvent(new Event('change')); return { rot: GZ.state.rot, rotOn: GZ.state.rotOn, grid: GZ.state.grid, gridOn: GZ.state.gridOn, saved: JSON.parse(localStorage.getItem('studioGizmo')).rot }; });
+    ok('picking an increment sets and saves it', s.rot === 15 && s.grid === 10 && s.gridOn && s.rotOn && s.saved === 15, s);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'gizmo snaps to the chosen grid and rotation step'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { H.fill(.3); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++;
+      sel = { type: 'buildings', o: features.buildings[0], i: 0 }; setTool('fsel'); showFields(); VP.layout('top'); Object.assign(GZ.state, { gridOn: true, grid: 10, rotOn: true, rot: 30 }); schedule(); });
+    await p.waitForTimeout(500);
+    const centre = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    const drag = async (mode, to) => { await p.keyboard.press(mode); let hit = null;
+      for (let r = 6; r < 120 && !hit; r += 6) for (let a = 0; a < 360 && !hit; a += 15) { const x = centre[0] + Math.cos(a / 57.3) * r, y = centre[1] + Math.sin(a / 57.3) * r; await p.mouse.move(x, y); if (await p.evaluate(() => map.style.cursor === 'pointer')) hit = [x, y]; }
+      if (!hit) return false; const t = to(hit); await p.mouse.down(); await p.mouse.move(t[0], t[1], { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(400); return true; };
+    const moved = await drag('w', h => [h[0] + 37, h[1] + 23]);
+    const pos = await p.evaluate(() => { const m = mapM(), o = sel.o; return [o.u * m, o.v * m]; });
+    const onGrid = [0, 1].every(k => Math.abs(pos[k] / 10 - Math.round(pos[k] / 10)) < 1e-3);
+    ok('dragging with the grid on lands on multiples of the grid step', moved && onGrid, { pos });
+    await p.evaluate(() => { sel.o.rot = 0; }); await p.keyboard.press('e');
+    const c2 = await p.evaluate(() => { const o = sel.o, b = map.getBoundingClientRect(), s = scale2(); return [b.left + ((o.u - v2.x) * s + map.width / 2) * b.width / map.width, b.top + ((o.v - v2.y) * s + map.height / 2) * b.height / map.height]; });
+    centre[0] = c2[0]; centre[1] = c2[1];
+    const turned = await drag('e', h => [centre[0] - (h[1] - centre[1]) * .6 - (h[0] - centre[0]) * .4, centre[1] + (h[0] - centre[0]) * .6 - (h[1] - centre[1]) * .4]);
+    const deg = await p.evaluate(() => sel.o.rot * 57.2958);
+    ok('turning with a 30 degree step gives a multiple of 30', turned && Math.abs(deg / 30 - Math.round(deg / 30)) < .02 && Math.abs(deg) > 1, { deg });
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'snap step: status bar and bracket keys'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); features.buildings.push(makeBuilding('house', () => .5, .5, .5, 0, { blend: 2, yard: 'none', margin: 0, yardH: 1 })); featVersion++;
+      sel = { type: 'buildings', o: features.buildings[0], i: 0 }; setTool('fsel'); Object.assign(GZ.state, { mode: 'move', grid: 10, gridOn: true, rot: 15, rotOn: true }); schedule(); GZ.cycle(1); GZ.cycle(-1); GZ.cycle(-1); GZ.cycle(1);
+      const out = { text: document.getElementById('snapStat').textContent };
+      GZ.cycle(1); out.up = GZ.state.grid; GZ.cycle(-1); GZ.cycle(-1); out.down = GZ.state.grid; GZ.state.mode = 'rotate'; GZ.cycle(1); out.rot = GZ.state.rot; out.after = document.getElementById('snapStat').textContent; return out; });
+    ok('the status bar shows the snap steps', /grid 10 m/.test(r.text) && /turn 15°/.test(r.text), r);
+    ok('cycling steps the increment of the current tool and updates the status bar', r.up === 25 && r.down === 5 && r.rot === 30 && /turn 30°/.test(r.after), r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
@@ -1916,6 +2008,334 @@ const suites = {
       return { n: n.fbx, hex: [...hex], pal: LEVEL_COLOURS.map(c => c.slice(1)) };
     });
     ok('level export: every material colour is one of the palette colours', r.n > 3 && r.hex.length > 0 && r.hex.length <= r.pal.length && r.hex.every(h => r.pal.includes(h)), r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'soviet city: block layout, row spacing and greenery'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      const out = {};
+      for (const [lay, gap, gr] of [['mixed', 0, 1], ['rows', 0, 1], ['rows', 70, 1], ['slant', 0, 1], ['ends', 0, 1], ['towers', 0, 1], ['courtyard', 0, 1]]) {
+        features = emptyFeatures(); featVersion++;
+        addCity([[.2, .2], [.8, .2], [.8, .8], [.2, .8]], { ...defaultCity(), ...cityType('soviet'), layout: lay, rowGap: gap, greenery: gr, seed: 9 }); await new Promise(r => setTimeout(r, 1500));
+        const bs = features.buildings.filter(x => x.city && (x.type === 'apartment' || x.type === 'panel9' || x.type === 'highrise'));
+        out[lay + gap] = { n: bs.length, sig: bs.map(x => x.u.toFixed(3) + x.v.toFixed(3) + x.rot.toFixed(2)).join().length + ':' + bs.slice(0, 6).map(x => x.u.toFixed(3)).join() };
+      }
+      return { out };
+    });
+    ok('soviet city: every block layout builds apartment blocks', Object.values(r.out).every(v => v.n > 3), r.out);
+    ok('soviet city: rows, slanted rows and the row spacing give different plans', new Set([r.out.rows0.sig, r.out.slant0.sig, r.out.rows70.sig, r.out.mixed0.sig]).size === 4, r.out);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'city: roadside parking and street tree sliders'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      DET.add(o.pts, opt.detail, { theme: 'auto', owner: o.id }); await new Promise(r => setTimeout(r, 1500));
+      const cars = () => pieces().length, trees = () => { const t = []; cityTrees(t); return t.length; };
+      const out = {}; const park = parkingOf(o);
+      park.parked = 0; featVersion++; out.p0 = cars(); park.parked = 1; featVersion++; out.p1 = cars();
+      o.streetTrees = 0; featVersion++; out.t0 = trees(); o.streetTrees = 2.5; featVersion++; out.t25 = trees();
+      out.area = features.details.find(d => d.owner === o.id).parked;
+      return out;
+    });
+    ok('roadside parking slider: more cars along the kerbs at 1 than at 0', r.p1 > r.p0 * 1.5 && r.area === 1, r);
+    ok('street tree density slider: more trees along the streets at 2.5 than at 0', r.t25 > r.t0 + 100, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'city: suburbs ring of small houses'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      const out = {};
+      for (const kind of ['european', 'soviet']) {
+        features = emptyFeatures(); featVersion++;
+        const o = addCity([[.15, .15], [.85, .15], [.85, .85], [.15, .85]], { ...defaultCity(), ...cityType(kind), seed: 7, core: .3, parks: 0, squares: 0, landmark: false });
+        await new Promise(r => setTimeout(r, 1500));
+        const area = () => { const bs = features.buildings.filter(x => x.city === o.id); return { n: bs.length, small: bs.filter(x => ['house', 'cottage', 'izba', 'shed'].includes(x.type)).length, h: bs.reduce((n, x) => n + x.h, 0) / (bs.length || 1), far: bs.filter(x => Math.hypot(x.u - .5, x.v - .5) > .33).length }; };
+        const a = area(); o.suburb = .4; relayoutCity(o); await new Promise(r => setTimeout(r, 800)); const b2 = area();
+        const d3 = cityGrid(o).blocks.filter(x => x.district === 3).length;
+        o.suburb = 0; relayoutCity(o); await new Promise(r => setTimeout(r, 800)); const c2 = area();
+        out[kind] = { a, b2, d3, c2 };
+      }
+      return out;
+    });
+    for (const k of ['european', 'soviet']) {
+      const x = r[k];
+      ok(k + ': suburbs make outer blocks district 3', x.d3 > 0, x);
+      ok(k + ': suburbs add small houses', x.b2.small > x.a.small, x);
+      ok(k + ': suburbs lower the average height', x.b2.h < x.a.h, x);
+      ok(k + ': turning suburbs off restores the city', x.c2.n === x.a.n, x);
+    }
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'city: fine-tune a block of any city type'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('european'), seed: 5, core: .3, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, g = cityGrid(o).blocks, b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      const inBlock = () => features.buildings.filter(x => x.city === o.id && toQuad([x.u * mapM(), x.v * mapM()], b0.Q) <= 0.2);
+      const all = () => features.buildings.filter(x => x.city === o.id).length;
+      out.base = inBlock().length; out.baseAll = all(); out.baseH = inBlock().reduce((n, x) => n + x.h, 0) / (out.base || 1);
+      o.tweaks = { [key]: { kind: 'park' } }; relayoutCity(o); out.parkN = inBlock().length; out.parkAll = all();
+      o.tweaks = { [key]: { heights: 2 } }; relayoutCity(o); out.tallH = inBlock().reduce((n, x) => n + x.h, 0) / (inBlock().length || 1);
+      o.tweaks = { [key]: { fill: .15 } }; relayoutCity(o); out.sparse = inBlock().length;
+      o.tweaks = {}; relayoutCity(o); out.again = all();
+      sel = { type: 'cities', o, block: key }; return out;
+    });
+    ok('any city: a block turned into a park has no buildings', r.base > 0 && r.parkN === 0, r);
+    ok('any city: the rest of the city is unchanged', r.parkAll > 0 && r.parkAll >= r.baseAll - r.base - 2 && r.again === r.baseAll, r);
+    ok('any city: a taller block has taller buildings', r.tallH > r.baseH * 1.3, r);
+    ok('any city: built-up thins out one block', r.sparse < r.base, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'site: tune a placed site with sliders'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      H.fill(.3);
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.site, { kind: 'dock', size: 1, density: 1, jitter: 0, damage: 0, seed: 7, angle: 30, roads: true, fences: true, lib: '' });
+      placeSite(.5, .5);
+      const id = lastSite, out = {}, mine = () => features.buildings.filter(b => b.site === id);
+      out.n0 = mine().length; out.def = !!features.siteSet[id];
+      const c0 = () => { const q = mine(); return [q.reduce((n, b) => n + b.u, 0) / q.length, q.reduce((n, b) => n + b.v, 0) / q.length]; };
+      // move the whole site by hand, then tune it: it must stay where it was moved to
+      for (const b of mine()) b.u += .05; const before = siteDef(id);
+      out.shift = Math.abs(before.u - .55) < .01;
+      const w = () => new Promise(r => setTimeout(r, 500)); regenSite(id, { density: .2 }); await w(); out.n1 = mine().length;
+      regenSite(id, { damage: 1 }); await w(); out.rootKept = mine().some(b => b.siteRoot);
+      regenSite(id, { density: 1, damage: 0, seed: 11 }); await w(); out.n2 = mine().length; out.ids = features.buildings.filter(b => b.site && b.site !== id).length;
+      const a = siteDef(id); out.stay = Math.abs(a.u - .55) < .01 && Math.abs(a.v - .5) < .01;
+      out.sel = sel && sel.o && sel.o.site === id;
+      return out;
+    });
+    ok('a placed site remembers its settings', r.def && r.n0 > 0, r);
+    ok('moving the site does not lose its place', r.shift, r);
+    ok('lower density thins the site out', r.n1 < r.n0, r);
+    ok('tuning rebuilds the site in the same place and keeps the id', r.stay && r.ids === 0 && r.n2 > 0 && r.sel, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'village: tuned parts, car parks, footpaths and gardens'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.2, .5], [.5, .5], [.8, .5]], id: 'v1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const out = {}, sig = () => features.buildings.map(b => [b.type, Math.round(b.u * 1e4), Math.round(b.v * 1e4)].join()).join('|');
+      out.base = sig(); out.n0 = features.buildings.length;
+      path.houses.lots = 0; path.houses.gardens = 0; path.houses.paths = 0; relayout(path); out.same = sig() === out.base;
+      path.houses.paths = 1; relayout(path); out.walks = features.paths.filter(q => q.vil === 'v1').length; out.sameHouses = sig() === out.base;
+      path.houses.lots = 1; relayout(path); out.lots = features.details.filter(d => d.vil === 'v1').length; out.lotBuildings = features.buildings.filter(b => b.vil === 'v1').length;
+      path.houses.lots = 0; path.houses.paths = 0; path.houses.gardens = 1; relayout(path); out.gd = features.rows.flatMap(r => r.plots).filter(q => q.gd > 0).length; out.trees = typeof villageTrees === 'function';
+      // tune one part: no houses inside a circle
+      path.houses.gardens = 0; const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)];
+      const m0 = mapM(), q0 = quadOf(plot), cx = q0.reduce((n, q) => n + q[0], 0) / 4, cy = q0.reduce((n, q) => n + q[1], 0) / 4, near = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m0 - cx, b.v * m0 - cy) < 60).length; out.before = near();
+      const vz = villageZone(plot); vz.prox.density = .3; out.after = near(); out.zones = path.houses.zones.length;
+      const m = mapM(), z = path.houses.zones[0], inZ = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m - z.x * m, b.v * m - z.y * m) < z.r).length;
+      out.inZone = inZ(); vz.prox.r = 20; relayout(path); out.smallZone = inZ();
+      path.houses.zones = []; relayout(path); out.cleared = sig() === out.base;
+      relayout(path); out.leftover = features.paths.filter(q => q.vil).length + features.details.filter(d => d.vil).length;
+      return out;
+    });
+    ok('extras off: the village layout is unchanged', r.same && r.n0 > 6, r);
+    ok('footpaths add paths to the doors without moving the houses', r.walks > 3 && r.sameHouses, r);
+    ok('car parks appear along the road', r.lots > 0 && r.lotBuildings > 0, r);
+    ok('gardens are marked on the plots', r.gd > 3 && r.trees, r);
+    ok('a tuned part is stored and changes the houses near it', r.zones === 1 && r.after < r.before, r);
+    ok('clearing the tuned part restores the layout; nothing is left over', r.cleared && r.leftover === 0, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'village: Soviet slab towns and the Village tool use the extras'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.15, .5], [.5, .5], [.85, .5]], id: 's1', houses: { ...defaultPlots(), style: 'soviet', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path);
+      const out = {}, sig = () => features.buildings.map(b => [b.type, Math.round(b.u * 1e4), Math.round(b.v * 1e4)].join()).join('|');
+      out.n0 = features.buildings.length; out.slabs = STYLES.soviet.slabs === true; out.base = sig();
+      Object.assign(path.houses, { lots: 0, gardens: 0, paths: 0 }); relayout(path); out.same = sig() === out.base;
+      path.houses.paths = 1; relayout(path); out.walks = features.paths.filter(q => q.vil === 's1').length; out.sameHouses = sig() === out.base;
+      path.houses.paths = 0; path.houses.lots = 1; relayout(path); out.lots = features.details.filter(d => d.vil === 's1').length;
+      path.houses.lots = 0; path.houses.gardens = 1; relayout(path); out.gd = features.rows.flatMap(r => r.plots).filter(q => q.gd > 0).length;
+      path.houses.gardens = 0; relayout(path);
+      const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)], m = mapM(), q0 = quadOf(plot), cx = q0.reduce((n, q) => n + q[0], 0) / 4, cy = q0.reduce((n, q) => n + q[1], 0) / 4;
+      const near = () => features.buildings.filter(b => b.row && Math.hypot(b.u * m - cx, b.v * m - cy) < 200).length; out.before = near();
+      const vz = villageZone(plot); vz.prox.r = 250; vz.prox.density = .1; out.after = near();
+      path.houses.zones = []; relayout(path); out.leftover = features.paths.filter(q => q.vil).length + features.details.filter(d => d.vil).length;
+      // the Village tool carries its sliders into the roads it makes
+      features = emptyFeatures(); featVersion++;
+      Object.assign(opt.village, { place: 'circle', layout: 'plots', style: 'europe', seed: 7, streets: true, details: false, lots: 0, gardens: 1, paths: 1 }); village(.5, .5, 120);
+      out.vt = features.paths.filter(q => q.houses && q.houses.paths === 1 && q.houses.gardens === 1).length;
+      return out;
+    });
+    ok('a slab town is laid out as before when the extras are off', r.slabs && r.n0 > 3 && r.same, r);
+    ok('slab town: footpaths, car parks and gardens', r.walks > 2 && r.sameHouses && r.lots > 0 && r.gd > 1, r);
+    ok('slab town: a tuned part changes the buildings near it; nothing is left over', r.after < r.before && r.leftover === 0, r);
+    ok('the Village tool passes its extras to its roads', r.vt > 0, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'sliders: type a number'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2 }); await new Promise(r => setTimeout(r, 1000));
+      sel = { type: 'cities', o }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 400));
+      const rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B');
+      const i = rs.find(x => /^Street width/.test(x.previousElementSibling && x.previousElementSibling.textContent)) || rs[0];
+      const b = i.nextElementSibling, out = { n: rs.length, editable: b.isContentEditable || b.contentEditable === 'plaintext-only', label: i.previousElementSibling.textContent, step: i.step, min: i.min, max: i.max, old: o[Object.keys(o).find(k => String(o[k]) === String(i.value))] };
+      return out;
+    });
+    ok('slider numbers are editable', r.n > 10 && r.editable, r);
+    // type 7.3 into the street width box and press Enter
+    const set = async (text) => { const h = await p.evaluateHandle(() => { const rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B'); return (rs.find(x => /^Street width/.test(x.previousElementSibling.textContent)) || rs[0]).nextElementSibling; }); await h.asElement().click(); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+    await set('7.3 m');
+    const a = await p.evaluate(() => { const c = features.cities[0], rs = [...document.querySelectorAll('#ffields input[type=range]')].filter(i => i.nextElementSibling && i.nextElementSibling.tagName === 'B'), i = rs.find(x => /^Street width/.test(x.previousElementSibling.textContent)) || rs[0]; return { street: c.street, val: i.value, text: i.nextElementSibling.textContent, max: i.max }; });
+    ok('typing a number sets it exactly, between the slider steps', Math.abs(a.street - 7.3) < 1e-6, a);
+    await set('9999');
+    const c2 = await p.evaluate(() => ({ street: features.cities[0].street }));
+    ok('a number past the end is pulled to the slider range', c2.street <= 20 && c2.street >= 19.9, c2);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'undo: slider changes group into one named step'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    await p.evaluate(async () => { H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2 }); await new Promise(r => setTimeout(r, 1000));
+      sel = { type: 'cities', o }; setTool('fsel'); showFields(); await new Promise(r => setTimeout(r, 400)); window.__n0 = undoStack.length; });
+    const type = async (label, text) => { const h = await p.evaluateHandle((label) => [...document.querySelectorAll('#ffields input[type=range]')].find(x => x.previousElementSibling.textContent.startsWith(label)).nextElementSibling, label); await h.asElement().click(); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+    await type('Street width', '9'); await type('Street width', '10'); await type('Street width', '11');
+    const r = await p.evaluate(() => { const top = undoStack[undoStack.length - 1], out = { added: undoStack.length - window.__n0, label: top && top.label, street: features.cities[0].street };
+      undo(); out.after = features.cities[0].street; return out; });
+    ok('three moves of one slider are one undo step', r.added === 1, r);
+    ok('the step is named after the thing and the slider', /^City: Street width/.test(r.label), r);
+    ok('one undo goes back to before the first move', r.street === 11 && r.after === 8, r);
+    await p.evaluate(async () => { sel = { type: 'cities', o: features.cities[0] }; showFields(); await new Promise(r => setTimeout(r, 400)); });
+    await type('Block width', '120'); await type('Street width', '12');
+    const r2 = await p.evaluate(() => undoStack.slice(-2).map(s => s.label));
+    ok('different sliders stay separate steps', r2.length === 2 && r2[0] !== r2[1], r2);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'presets: block and village part tunings'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      H.fill(.2); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      const o = addCity([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...defaultCity(), ...cityType('european'), seed: 2, parks: 0, squares: 0, landmark: false }); await w(1000);
+      const g = cityGrid(o).blocks, b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      sel = { type: 'cities', o, block: key }; setTool('fsel'); showFields(); await w(400);
+      const pick = async (kind, name) => { const s = [...document.querySelectorAll('#ffields .st-presets select')].find(q => q.options[0].textContent === (kind === 'block' ? 'Presets: Block' : 'Presets: Village part')); if (!s) return false; s.value = 'b:' + name; s.dispatchEvent(new Event('change', { bubbles: true })); await w(1200); return true; };
+      out.hasRow = !!document.querySelector('#ffields .st-presets select');
+      out.opts = [...document.querySelectorAll('#ffields .st-presets select option')].map(o => o.textContent);
+      await pick('block', 'Park'); out.kind = o.tweaks && o.tweaks[key] && o.tweaks[key].kind;
+      sel = { type: 'cities', o, block: key }; showFields(); await w(300); await pick('block', 'Dense downtown'); out.dense = o.tweaks && o.tweaks[key];
+      // a village part
+      features = emptyFeatures(); featVersion++;
+      const path = { ...opt.road, kind: 'road', pts: [[.2, .5], [.5, .5], [.8, .5]], id: 'v1', houses: { ...defaultPlots(), style: 'europe', density: 1, seed: 4 } };
+      features.paths.push(path); relayout(path); const row = features.rows[0], plot = row.plots[Math.floor(row.plots.length / 2)];
+      sel = { type: 'rows', o: row, plot }; setTool('fsel'); showFields(); await w(400);
+      out.zrow = [...document.querySelectorAll('#ffields .st-presets select option')].map(o => o.textContent);
+      await pick('zone', 'Sparse edge of the village'); const z = path.houses.zones && path.houses.zones[0];
+      out.zone = z && { density: z.density, front: z.front, r: z.r };
+      return out;
+    });
+    ok('block panel has a presets row with built-in tunings', r.hasRow && r.opts.some(t => /Park/.test(t)) && r.opts.some(t => /Dense downtown/.test(t)), r.opts);
+    ok('a block preset sets the block', r.kind === 'park' && r.dense && r.dense.fill === 1 && r.dense.heights === 1.5, r);
+    ok('village part panel has presets that set the tuned part', r.zrow.some(t => /Sparse edge/.test(t)) && r.zone && r.zone.density === .4 && r.zone.front === 6, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'areas: tune a wood, a field parcel and a base'(b) {
+    const p = await page(b, 'ohd.html', { wait: 2000 });
+    const r = await p.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      H.fill(.3); $('water').value = 0; features = emptyFeatures(); featVersion++;
+      // a wood: a glade at its middle
+      const f = addForest([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...opt.forest, density: 300, under: 0, grass: 0, clearings: 0, tracks: 0, seed: 3 }); await w(300);
+      const m = mapM(), cx = .5 * m, cy = .5 * m, inside = () => forestTrees().filter(t => Math.hypot(t[0] * m - cx, t[1] * m - cy) < 80).length;
+      out.trees0 = inside();
+      f.tunes = [{ x: .5, y: .5, r: 80, density: 0 }]; featVersion++; out.glade = inside();
+      f.tunes = [{ x: .5, y: .5, r: 80, density: .5 }]; featVersion++; out.thin = inside(); out.outside = forestTrees().length;
+      f.tunes = []; featVersion++; out.back = inside() === out.trees0;
+      // a field parcel
+      features = emptyFeatures(); featVersion++;
+      const fd = addField([[.3, .3], [.7, .3], [.7, .7], [.3, .7]], { ...opt.field, seed: 4, size: 60 }); await w(300);
+      const g = geometry(fd), cell = g.cells[Math.floor(g.cells.length / 2)], mid = cell.poly.reduce((a, q) => [a[0] + q[0] / cell.poly.length, a[1] + q[1] / cell.poly.length], [0, 0]);
+      out.cells = g.cells.length; out.crop0 = cell.crop;
+      fd.crops = [{ x: mid[0] / m, y: mid[1] / m, crop: out.crop0 === 'wheat' ? 'green' : 'wheat' }];
+      const c2 = geometry(fd).cells.find(k => inPoly(mid, k.poly)); out.crop1 = c2.crop;
+      // a base
+      features = emptyFeatures(); featVersion++;
+      const base = addBase(.5, .5); const where = k => features.buildings.filter(q => q.base === base.id && q.type === k).map(q => { const [lx, ly] = toLocal(base, q.u * m, q.v * m); return [lx, ly]; });
+      const tents0 = where('tent'); base.where = { tents: 'fr' }; relayoutBase(base); await w(200); const tents1 = where('tent');
+      const mean = a => a.reduce((s, q) => [s[0] + q[0] / a.length, s[1] + q[1] / a.length], [0, 0]);
+      out.tentsMoved = tents0.length > 0 && tents1.length > 0 && mean(tents1)[0] > mean(tents0)[0] + 5 && mean(tents1)[1] > mean(tents0)[1] + 5;
+      return out;
+    });
+    ok('a wood: a tuned circle clears a glade', r.trees0 > 20 && r.glade === 0 && r.outside > 20, r);
+    ok('a wood: thinning keeps part of the trees; clearing the tune restores them', r.thin > 0 && r.thin < r.trees0 && r.back, r);
+    ok('a field: one parcel grows another crop', r.cells > 3 && r.crop1 && r.crop1 !== r.crop0, r);
+    ok('a base: tents are packed from the chosen corner', r.tentsMoved, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'city: fine-tune a block of a Soviet city'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, sig = () => features.buildings.map(x => [x.type, Math.round(x.x), Math.round(x.y), Math.round((x.rot || x.angle || 0) * 100)].join()).join('|');
+      const g = cityGrid(o).blocks.filter(b => b.draw !== false); const b0 = g[Math.floor(g.length / 2)], key = b0.i + ',' + b0.j;
+      const c = b0.mid || [0, 0]; out.key = cityBlockAt(o, c[0], c[1]);
+      const before = sig();
+      o.tweaks = { [key]: { layout: 'rows', turn: 90 } }; relayoutCity(o);
+      out.turned = sig() !== before;
+      o.tweaks = {}; o.turnMix = 0; relayoutCity(o); const base = sig();
+      o.turnMix = 1; relayoutCity(o); out.mixed = sig() !== base;
+      out.keyed = typeof out.key === 'string';
+      return out;
+    });
+    ok('fine-tune: a block can be picked by its map position', r.keyed, r);
+    ok('fine-tune: turning one block changes the plan', r.turned, r);
+    ok('fine-tune: mix of directions changes the plan', r.mixed, r);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
+  async 'city: car parks, gardens and footpaths in Soviet blocks'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      features = emptyFeatures(); featVersion++;
+      const o = addCity([[.2, .25], [.8, .25], [.8, .75], [.2, .75]], { ...defaultCity(), ...cityType('soviet'), layout: 'rows', seed: 9, core: 0, parks: 0, squares: 0, landmark: false });
+      await new Promise(r => setTimeout(r, 1200));
+      const out = {}, lots = () => features.details.filter(d => d.cityLot === o.id).length, tries = () => { let n = 0; for (const bl of cityGrid(o).blocks) { const pl = bl.kind !== 'park' && microPlan(o, bl); if (pl) n += pl.trees.length } return n; };
+      const paths = () => { let n = 0; for (const bl of cityGrid(o).blocks) { const pl = bl.kind !== 'park' && microPlan(o, bl); if (pl) n += pl.paved.length } return n; };
+      out.lots = lots(); out.carparks = features.buildings.filter(x => x.cityLot === o.id).length;
+      o.lots = 0; relayoutCity(o); out.none = lots();
+      o.lots = 1.5; relayoutCity(o); out.many = lots();
+      o.pathDensity = 0; o.gardens = 0; const p0 = paths(); o.pathDensity = 1.2; o.gardens = 1.5; const p1 = paths(); out.p0 = p0; out.p1 = p1;
+      const t0 = performance.now(); for (const bl of cityGrid(o).blocks) bl.kind !== 'park' && microPlan(o, bl); out.ms = Math.round(performance.now() - t0);
+      return out;
+    });
+    ok('car parks are made by the city and counted', r.lots > 0 && r.carparks === r.lots, r);
+    ok('car park slider 0 removes them all and more makes more', r.none === 0 && r.many > r.lots, r);
+    ok('footpaths and gardens add paved and lawn ground', r.p1 > r.p0 + 5, r);
+    ok('a whole city plans in a sensible time', r.ms < 4000, r);
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },

@@ -165,7 +165,7 @@ html.hosted #menubar .menu{display:none}
 .mbsearch+#doc{margin-left:14px}
 #menubar .mbicon{background:none;border:0;color:#9a9a9a;padding:4px;margin-left:8px;border-radius:3px;display:flex}#menubar .mbicon:hover{background:#2f2f2f;color:#fff}
 @media(max-width:1100px){#menubar .mbsearch{width:34px}#menubar .mbsearch span,#menubar .mbsearch kbd{display:none}}
-.drop button .t{flex:1}.drop button>svg.si{margin-right:-12px;opacity:.85}.drop button:not(:has(>svg)) .t{padding-left:23px}
+.drop button .d{color:var(--dim);font-size:11.5px;line-height:1.35}.drop button:hover .d{color:#e6f1ff}
 #toolbar>button.wizbtn{border:1px solid #3c5f86;color:#cfe6ff}#toolbar>button.wizbtn:hover{background:#21364d}
 #vtb button{display:inline-flex;align-items:center;white-space:nowrap}#vtb button.st-ib>svg.si:first-child{margin-right:5px}
 #vtb button.ico{font-size:0;padding:3px 6px}#vtb button.ico>svg.si:first-child{margin:0}
@@ -1140,6 +1140,16 @@ function wizard(title,steps,o={}){
 /* ---------------- the look ---------------- */
 const css=`
 svg.si{width:15px;height:15px;flex:none;vertical-align:-3px}
+/* drop-down menus: icon column, label, shortcut, and a description under the label, the same in every tool */
+#menubar .drop,#toolbar .drop{width:max-content;min-width:250px;max-width:440px}
+#menubar .drop button,#toolbar .drop button{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:center;justify-content:normal;text-align:left;padding:6px 10px;min-height:28px;white-space:normal;flex:none;height:auto}
+#menubar .drop button>svg,#menubar .drop button>.ic,#toolbar .drop button>svg,#toolbar .drop button>.ic{grid-column:1;grid-row:1;width:16px;height:16px;margin:0;opacity:.85;display:block}
+#menubar .drop button .t,#toolbar .drop button .t{grid-column:2;grid-row:1;flex:none;padding:0;white-space:normal;line-height:1.3}
+#menubar .drop button kbd,#toolbar .drop button kbd{grid-column:3;grid-row:1;justify-self:end;white-space:nowrap;padding-left:14px}
+#menubar .drop button kbd:empty,#toolbar .drop button kbd:empty{display:none}
+#menubar .drop button .d,#toolbar .drop button .d{grid-column:2/4;grid-row:2;margin:1px 0 0;flex:none}
+#menubar .drop .dhead{padding:8px 10px 3px}
+
 button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-still *,.st-still *::before,.st-still *::after{transition:none!important;animation:none!important}
 .st-notips .st-empty-tip{display:none}
@@ -1516,6 +1526,43 @@ function init(o){
 return{desktopMenu,get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
   keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store,content}})();
 
+/* ---------------- type a number into any slider ---------------- */
+// The number beside a slider (the <b> or <output> next to it) can be clicked and typed over. Enter or leaving the box applies it
+// exactly, even between the slider's steps; Escape puts the old number back. A value outside the slider's range is pulled in to it.
+(()=>{
+  const st=document.createElement('style');
+  st.textContent='.st-numed{cursor:text;border-radius:3px;outline:1px solid transparent;transition:outline-color .1s}.st-numed:hover{outline-color:#5d6570}.st-numed:focus{outline:1px solid #26a0ff;background:#101216;color:#fff}';
+  document.head.append(st);
+  const unitOf=t=>{const m=/^[\s\-+0-9.,eE]*(.*)$/.exec(t);return m?m[1]:''};
+  const enhance=r=>{
+    if(r.dataset.numed||r.type!=='range')return;
+    const b=r.nextElementSibling;if(!b||!/^(B|OUTPUT)$/.test(b.tagName))return;
+    r.dataset.numed='1';b.classList.add('st-numed');b.contentEditable='plaintext-only';b.spellcheck=false;b.title='Click and type a number, then press Enter';
+    let before='',applied=false;
+    const done=ok=>{
+      applied=true;
+      if(!ok){b.textContent=before;return}
+      const v=parseFloat(b.textContent.replace(',','.').replace(/[^0-9.eE+\-]/g,''));
+      if(!isFinite(v)){b.textContent=before;return}
+      const lo=r.min===''?-Infinity:+r.min,hi=r.max===''?Infinity:+r.max,c=Math.min(hi,Math.max(lo,v)),step=+r.step||0;
+      if(step>0&&Math.abs(((c-(isFinite(lo)?lo:0))/step)-Math.round((c-(isFinite(lo)?lo:0))/step))>1e-6){r.dataset.step0=r.step;r.step='any'}
+      r.value=c;
+      const e1=new Event('input',{bubbles:true});e1.numEntry=true;r.dispatchEvent(e1);r.dispatchEvent(new Event('change',{bubbles:true}));
+      if(b.textContent===before||!b.textContent.trim())b.textContent=(+c.toFixed(4))+unitOf(before)};
+    b.addEventListener('focus',()=>{before=b.textContent;applied=false;const g=getSelection(),k=document.createRange();k.selectNodeContents(b);g.removeAllRanges();g.addRange(k)});
+    b.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true);b.blur()}else if(e.key==='Escape'){e.preventDefault();done(false);b.blur()}});
+    b.addEventListener('keyup',e=>e.stopPropagation());
+    b.addEventListener('blur',()=>{if(!applied&&b.textContent!==before)done(true)});
+    b.addEventListener('mousedown',e=>e.stopPropagation());
+    // the number sits inside the slider's <label>: a click would hand the focus to the slider
+    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+    r.addEventListener('pointerdown',()=>{if(r.dataset.step0){r.step=r.dataset.step0;delete r.dataset.step0}});
+  };
+  const scan=root=>{if(root.nodeType!==1)return;if(root.matches&&root.matches('input[type=range]'))enhance(root);root.querySelectorAll&&root.querySelectorAll('input[type=range]').forEach(enhance)};
+  const start=()=>{scan(document.body);new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(scan)}).observe(document.body,{childList:true,subtree:true})};
+  if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
+})();
+
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
@@ -1763,11 +1810,15 @@ const HIST=(()=>{
   addEventListener('keydown',e=>{const k=e.key;if(/^(Shift|Control|Alt|Meta)$/.test(k))return;
     const n={Delete:'Delete',Backspace:'Delete',Enter:'Finish'}[k]||(e.ctrlKey||e.metaKey?'Ctrl+'+k.toUpperCase():/^[a-z]$/i.test(k)?'Key '+k.toUpperCase():'');
     if(n&&!/^Ctrl\+[ZY]$/.test(n))last={t:Date.now(),name:n}},true);
-  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n}}},true);
+  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n,slider:e.target.type==='range'}}},true);
   function name(){const t=Date.now();return(t-last.t<1500&&last.name)||clean(toolName())||'Edit'}
   const stamp=()=>{const d=new Date();return d.toTimeString().slice(0,8)};
   // a label kept with each undo step: what was done and when
-  const label=()=>({label:name(),time:stamp()});
+  const WHAT={cities:'City',buildings:'Building',fields:'Farmland',forests:'Wood',bases:'Base',paths:'Road',rows:'Village part',walls:'Wall'};
+  // a slider moved just now: the step is named after the thing being tuned (the city block, the village part...) and the slider
+  const sliding=()=>Date.now()-last.t<1500&&!!last.slider;
+  function tuned(){try{if(!sel)return'';if(sel.block)return'Block '+sel.block;const w=WHAT[sel.type];return sel.o&&sel.o.site?'Site':w||''}catch(e){return''}}
+  const label=()=>{const n=name(),t=sliding()?tuned():'';return{label:t?t+': '+n:n,time:stamp(),slide:sliding()?(t||'?')+'|'+n:''}};
   function open(anchor,src){
     let m=document.getElementById('histMenu');if(m){m.parentNode.removeChild(m);return}
     m=document.createElement('div');m.id='histMenu';
@@ -1785,7 +1836,7 @@ const HIST=(()=>{
     m.style.left=Math.max(4,Math.min(r.left,innerWidth-m.offsetWidth-6))+'px';m.style.top=(r.bottom+m.offsetHeight+4>innerHeight?Math.max(4,r.top-m.offsetHeight-4):r.bottom+4)+'px';
     const close=()=>{m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',out,true)};
     const out=e=>{if(!m.contains(e.target)&&e.target!==anchor)close()};setTimeout(()=>addEventListener('pointerdown',out,true),0)}
-  return{name,label,open,setTool:f=>toolName=f};
+  return{name,label,sliding,open,setTool:f=>toolName=f};
 })();
 
 /* ===== Building Maker: procedural block-out buildings =====
@@ -4293,6 +4344,13 @@ function draw(canvas,item,view){
   const g=canvas.getContext('2d');g.clearRect(0,0,W,H);g.imageSmoothingQuality='high';
   if(C.gl)g.drawImage(GLR.cv,0,0,W,H);else{const off=document.createElement('canvas');off.width=C.w;off.height=C.h;off.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer),C.w,C.h),0,0);g.drawImage(off,0,0,W,H)}
   item.gz=null;
+  // the snap grid, drawn on the floor round the selection while the Move tool and Grid snap are on
+  if(isBig&&gOn&&tool==='move'&&!PHY.on&&item.sel&&item.sel.size){const ix=[...item.sel];let cx=0,cy=0;for(const i of ix){cx+=item.pieces[i].x;cy+=item.pieces[i].y}cx/=ix.length;cy/=ix.length;
+    const st=gStep(),n=12,x0=Math.round(cx/st)*st,y0=Math.round(cy/st)*st,a0=scr(C,[x0,y0,0]),a1=scr(C,[x0+st,y0,0]);
+    if(a0&&a1&&Math.hypot(a0[0]-a1[0],a0[1]-a1[1])>6*dpr){g.save();g.lineWidth=dpr;
+      for(let k=-n;k<=n;k++){g.strokeStyle=`rgba(255,255,255,${.4*(1-Math.abs(k)/(n+1))})`;
+        for(const[p,q]of[[[x0+k*st,y0-n*st],[x0+k*st,y0+n*st]],[[x0-n*st,y0+k*st],[x0+n*st,y0+k*st]]]){const P=scr(C,[p[0],p[1],0]),Q=scr(C,[q[0],q[1],0]);if(P&&Q){g.beginPath();g.moveTo(...P);g.lineTo(...Q);g.stroke()}}}
+      g.restore()}}
   if(isBig&&item.sel&&item.sel.size&&(tool==='move'||tool==='rotate')&&!PHY.on){const gz=gizmoGeom(item,C);item.gz=gz;if(gz){g.lineWidth=3*dpr/ (dpr>1?1:1);g.lineCap='round';
     if(tool==='move'){for(const a of gz.axes){g.strokeStyle=a.col;g.fillStyle=a.col;g.beginPath();g.moveTo(...gz.P0);g.lineTo(...a.p1);g.stroke();g.beginPath();g.arc(a.p1[0],a.p1[1],6*dpr,0,6.2832);g.fill()}}
     else{g.strokeStyle='#ffd24d';g.beginPath();gz.ring.forEach((p,j)=>j?g.lineTo(...p):g.moveTo(...p));g.stroke()}
@@ -6544,7 +6602,7 @@ const cusDraw0=cusDraw;cusDraw=function(){if(CUS.slot==='layout')layDraw();else{
   const menu=(title,items)=>{Studio.menuSource(title,items);const m=make('div','menu'),head=make('button','',title),drop=make('div','drop');head.type='button';m.append(head,drop);
     const fill=()=>{drop.textContent='';let pend=null,shown=0;for(const it of(typeof items==='function'?items():items)){if(!it){if(shown)drop.append(make('hr'));continue}
       if(it.head){pend=make('div','dhead',it.head);continue}if(pend){drop.append(pend);pend=null}shown++;
-      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));if(ic)b.prepend(Studio.iconNode(ic));if(desc)b.title=desc;b.onclick=()=>{close();fn()};drop.append(b)}};
+      const[text,fn,key,,desc,ic]=it,b=make('button');b.type='button';b.append(make('span','t',text),make('kbd','',keyOf(title,text,key)));b.prepend(ic?Studio.iconNode(ic):make('span','ic'));if(desc)b.append(make('small','d',desc));b.title=desc||'';b.onclick=()=>{close();fn()};drop.append(b)}};
     head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
     head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')){close();fill();m.classList.add('open')}};
     return m};

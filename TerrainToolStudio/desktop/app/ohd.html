@@ -461,11 +461,15 @@ const HIST=(()=>{
   addEventListener('keydown',e=>{const k=e.key;if(/^(Shift|Control|Alt|Meta)$/.test(k))return;
     const n={Delete:'Delete',Backspace:'Delete',Enter:'Finish'}[k]||(e.ctrlKey||e.metaKey?'Ctrl+'+k.toUpperCase():/^[a-z]$/i.test(k)?'Key '+k.toUpperCase():'');
     if(n&&!/^Ctrl\+[ZY]$/.test(n))last={t:Date.now(),name:n}},true);
-  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n}}},true);
+  addEventListener('change',e=>{const l=e.target.closest&&e.target.closest('label');if(l){const s=l.querySelector('span');const n=clean(s?s.textContent:l.textContent);if(n)last={t:Date.now(),name:n,slider:e.target.type==='range'}}},true);
   function name(){const t=Date.now();return(t-last.t<1500&&last.name)||clean(toolName())||'Edit'}
   const stamp=()=>{const d=new Date();return d.toTimeString().slice(0,8)};
   // a label kept with each undo step: what was done and when
-  const label=()=>({label:name(),time:stamp()});
+  const WHAT={cities:'City',buildings:'Building',fields:'Farmland',forests:'Wood',bases:'Base',paths:'Road',rows:'Village part',walls:'Wall'};
+  // a slider moved just now: the step is named after the thing being tuned (the city block, the village part...) and the slider
+  const sliding=()=>Date.now()-last.t<1500&&!!last.slider;
+  function tuned(){try{if(!sel)return'';if(sel.block)return'Block '+sel.block;const w=WHAT[sel.type];return sel.o&&sel.o.site?'Site':w||''}catch(e){return''}}
+  const label=()=>{const n=name(),t=sliding()?tuned():'';return{label:t?t+': '+n:n,time:stamp(),slide:sliding()?(t||'?')+'|'+n:''}};
   function open(anchor,src){
     let m=document.getElementById('histMenu');if(m){m.parentNode.removeChild(m);return}
     m=document.createElement('div');m.id='histMenu';
@@ -483,13 +487,16 @@ const HIST=(()=>{
     m.style.left=Math.max(4,Math.min(r.left,innerWidth-m.offsetWidth-6))+'px';m.style.top=(r.bottom+m.offsetHeight+4>innerHeight?Math.max(4,r.top-m.offsetHeight-4):r.bottom+4)+'px';
     const close=()=>{m.parentNode&&m.parentNode.removeChild(m);removeEventListener('pointerdown',out,true)};
     const out=e=>{if(!m.contains(e.target)&&e.target!==anchor)close()};setTimeout(()=>addEventListener('pointerdown',out,true),0)}
-  return{name,label,open,setTool:f=>toolName=f};
+  return{name,label,sliding,open,setTool:f=>toolName=f};
 })();
 HIST.setTool(()=>{const b=document.querySelector(`[data-t="${tool}"]`);return b?(b.title&&b.title.length<40?b.title:b.textContent):tool});
 let undoStack=[],redoStack=[];
 const depth=()=>N>1500?10:N>800?20:40;
 const snapshot=()=>({base:baseCopy(),feat:JSON.stringify(features)});
-function pushUndo(){undoStack.push(Object.assign(snapshot(),HIST.label()));if(undoStack.length>depth())undoStack.shift();redoStack=[]}
+function pushUndo(){const L=HIST.label(),top=undoStack[undoStack.length-1],now=Date.now(),g=L.slide?L.slide+"|"+(sel&&sel.block||"")+"|"+(sel&&sel.o&&sel.o.id||""):"";
+  // the same slider on the same thing, moved again within a few seconds, stays one undo step (back to before the first move)
+  if(g&&top&&top.grp===g&&now-top.at<10000&&!redoStack.length){top.at=now;return}
+  undoStack.push(Object.assign(snapshot(),L,{grp:g,at:now}));if(undoStack.length>depth())undoStack.shift();redoStack=[]}
 function swap(from,to){const s=from.pop();if(!s)return;
   if(s.plants){to.push({plants:foliage.plants.slice(),label:s.label,time:s.time});foliage.plants=s.plants.slice();plantsChanged(true)}
   else{const back=snapshot();if(s.pl){back.pl=foliage.plants.slice();foliage.plants=s.pl.filter(p=>typeById(p[2]));plantsChanged(true)}back.label=s.label;back.time=s.time;to.push(back);
@@ -1086,10 +1093,10 @@ function setGame(on){GAMEVIEW=on===undefined?!GAMEVIEW:!!on;gameBadge.style.disp
   const h=document.getElementById('hint');if(h)h.textContent=GAMEVIEW?'Game view: the guides are hidden. Press G to go back to editing.':'Edit view: guides and handles are shown.';
   schedule()}
 const GZ=(()=>{
-  const st={mode:'move',local:false};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
+  const st={mode:'move',local:false,gridOn:false,grid:5,rotOn:true,rot:5,sclOn:true,scl:.5};try{Object.assign(st,JSON.parse(localStorage.getItem('studioGizmo')||'{}'))}catch(e){}
   const save=()=>{try{localStorage.setItem('studioGizmo',JSON.stringify(st))}catch(e){}};
   const COL={x:'#ff4b4b',y:'#5ad25a',z:'#4b8bff',xy:'#ffd54b',all:'#f0f0f0',hot:'#ffee55'};
-  let hot=null,drag=null,tip='',rmb=false;
+  let hot=null,drag=null,tip='',rmb=false,siteSet=null;
   // what the gizmo can work on
   // a picked spline point: u and v are the point itself; rotating turns the whole line or outline about that point
   let nodeP=null;
@@ -1136,6 +1143,10 @@ const GZ=(()=>{
     const head=(a,b,col,shape)=>{if(!a||!b)return;const dx=b[0]-a[0],dy=b[1]-a[1],l=hyp(dx,dy)||1,ux=dx/l,uy=dy/l,s=9*px;c.beginPath();
       if(shape==='cone'){c.moveTo(b[0]+ux*s*1.4,b[1]+uy*s*1.4);c.lineTo(b[0]-uy*s*.6,b[1]+ux*s*.6);c.lineTo(b[0]+uy*s*.6,b[1]-ux*s*.6)}else c.rect(b[0]-s*.55,b[1]-s*.55,s*1.1,s*1.1);
       c.closePath();c.fillStyle=col;c.fill();c.strokeStyle='#000b';c.lineWidth=px;c.stroke()};
+    // the snap grid, as faint lines across the map round the selection while the Move gizmo and grid snap are on
+    if(st.mode==='move'&&st.gridOn&&f.view==='2d'&&o&&o.u!==undefined){const m=mapM(),sp=st.grid*f.s;
+      if(sp>=5){const W=c.canvas.width,H=c.canvas.height,ox=f.O[0]-o.u*m*f.s,oy=f.O[1]-o.v*m*f.s,n=Math.floor(m/st.grid),k0=Math.max(0,Math.ceil(-ox/sp)),k1=Math.min(n,Math.floor((W-ox)/sp)),j0=Math.max(0,Math.ceil(-oy/sp)),j1=Math.min(n,Math.floor((H-oy)/sp)),ex=ox+m*f.s,ey=oy+m*f.s;
+        c.save();c.lineWidth=px;c.strokeStyle='#ffffff30';c.beginPath();for(let k=k0;k<=k1&&k-k0<400;k++){c.moveTo(ox+k*sp,Math.max(0,oy));c.lineTo(ox+k*sp,Math.min(H,ey))}for(let j=j0;j<=j1&&j-j0<400;j++){c.moveTo(Math.max(0,ox),oy+j*sp);c.lineTo(Math.min(W,ex),oy+j*sp)}c.stroke();c.restore()}}
     c.lineCap='round';
     if(st.mode==='rotate'){if(!angleKey(o))return;const R=ring(f);c.beginPath();R.forEach((q,i)=>c[i?'lineTo':'moveTo'](...q));c.closePath();c.strokeStyle='#000b';c.lineWidth=5*px;c.stroke();c.strokeStyle=colour('z');c.lineWidth=3*px;c.stroke();
       if(drag&&drag.k==='z'){const a=o[angleKey(o)];line(f.O,ringAt(f,a),COL.hot,2)}}
@@ -1175,6 +1186,10 @@ const GZ=(()=>{
     let obj=o;if(e.altKey&&sel.type==='buildings'){obj=JSON.parse(JSON.stringify(o));features.buildings.push(obj);sel={type:'buildings',o:obj};featVersion++}
     drag={k,view,cv,f,o:obj,p0:p,start:{u:obj.u,v:obj.v,lift:obj.lift||0,w:obj.w,d:obj.d,h:obj.h,a:angleKey(obj)?obj[angleKey(obj)]:0},grab:view==='3d'&&k==='xy'?pick(e):null,a0:null};
     if(k==='z'&&st.mode==='rotate')drag.a0=angleOf(e,view);
+    // a part of a placed site: the handles carry the whole site (its other buildings, roads and fences) along
+    siteSet=null;if(st.site!==false&&!e.altKey&&obj.site&&sel.type==='buildings'&&st.mode!=='scale'&&!(st.mode==='move'&&k==='z')){const id=obj.site;
+      siteSet={c:[obj.u,obj.v,obj.rot||0],sa:obj.sa,b:features.buildings.filter(b=>b.site===id&&b!==obj).map(b=>({o:b,u:b.u,v:b.v,rot:b.rot||0,sa:b.sa})),
+        p:[...features.paths.filter(q=>q.site===id),...features.walls.filter(q=>q.site===id)].map(q=>({o:q,pts:q.pts.map(c=>c.slice())})),roads:features.paths.filter(q=>q.site===id)}}
     cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);
     addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);return true}
   // the angle of the pointer round the object, measured on the ground
@@ -1183,26 +1198,40 @@ const GZ=(()=>{
   // metres along a screen-projected axis for a pointer movement
   function along(f,axisEnd,d){const ax=axisEnd[0]-f.O[0],ay=axisEnd[1]-f.O[1],l2=ax*ax+ay*ay||1;return(d[0]*ax+d[1]*ay)/l2*f.L}
   const snap=(v,step,e)=>e.shiftKey?v:Math.round(v/step)*step;
+  // the increments chosen at the top of the viewport (Shift while dragging goes free)
+  const gridStep=e=>st.gridOn&&!e.shiftKey?st.grid:0,rotStep=e=>st.rotOn&&!e.shiftKey?st.rot:0,sclStep=e=>st.sclOn&&!e.shiftKey?st.scl:0;
+  const stepTo=(v,step)=>step?Math.round(v/step)*step:v;
+  const LISTS={grid:[.5,1,2,5,10,25,50,100,250],rot:[1,5,10,15,30,45,90],scl:[.1,.25,.5,1,5]},UNIT={grid:' m',rot:'°',scl:' m'},NAME={grid:'Grid',rot:'Rotation',scl:'Scale'},ON={grid:'gridOn',rot:'rotOn',scl:'sclOn'};
+  let snapSync=()=>{};
+  // the snap step in the status bar, e.g. "Snap  grid 10 m · turn 15° · scale 0.5 m"; off ones are struck out
+  const snapText=()=>['grid','rot','scl'].map(k=>`${k==='rot'?'turn':k==='scl'?'scale':k} ${st[k]}${UNIT[k]}${st[ON[k]]?'':' (off)'}`).join('  ·  ');
+  // [ and ] step the increment of whatever the gizmo is doing now: move = grid, rotate = angle, scale = scale step
+  function cycle(dir){const k={move:'grid',rotate:'rot',scale:'scl'}[st.mode];if(!k)return;const L=LISTS[k];let i=L.indexOf(st[k]);if(i<0)i=L.findIndex(v=>v>=st[k]);
+    i=Math.max(0,Math.min(L.length-1,i+dir));st[k]=L[i];st[ON[k]]=true;save();snapSync();tip=`${NAME[k]} snap ${L[i]}${UNIT[k]}`;schedule();clearTimeout(cycle.t);cycle.t=setTimeout(()=>{tip='';schedule()},1500)}
   function move(e){
     if(!drag)return;e.preventDefault();e.stopPropagation();const o=drag.o,f=drag.f,p=devPt(e,drag.cv),d=[p[0]-drag.p0[0],p[1]-drag.p0[1]],m=mapM(),S=drag.start,A=f.A;
     if(st.mode==='move'){
-      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k],t=along(f,f[drag.k.toUpperCase()],d);o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
+      if(drag.k==='x'||drag.k==='y'){const a=A[drag.k];let t=along(f,f[drag.k.toUpperCase()],d);t=stepTo(t,gridStep(e));o.u=clamp(S.u+a[0]*t/m);o.v=clamp(S.v+a[1]*t/m);tip=`${drag.k.toUpperCase()} ${t>=0?'+':''}${t.toFixed(1)} m`}
       else if(drag.k==='z'){const t=along(f,f.Z,d);o.lift=Math.max(-20,+(S.lift+t).toFixed(2));tip=`Height ${o.lift.toFixed(1)} m above the ground`}
       else if(drag.k==='xy'){if(drag.view==='2d'){const s=f.s;o.u=clamp(S.u+d[0]/s/m);o.v=clamp(S.v+d[1]/s/m)}else{const g=pick(e);if(g&&drag.grab){o.u=clamp(S.u+(g[0]-drag.grab[0])/(N-1));o.v=clamp(S.v+(g[1]-drag.grab[1])/(N-1))}}
-        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`}
+        const g=gridStep(e);if(g){o.u=clamp(Math.round(o.u*m/g)*g/m);o.v=clamp(Math.round(o.v*m/g)*g/m)}
+        tip=`${((o.u-S.u)*m).toFixed(1)}, ${((o.v-S.v)*m).toFixed(1)} m`+(g?`  ·  grid ${g} m`:'')}
       // a building dragged freely snaps to roads and buildings near it (Alt: no snapping)
-      if(drag.k==='xy'&&sel.type==='buildings'){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
+      if(drag.k==='xy'&&sel.type==='buildings'&&!gridStep(e)){o.rot=S.a;if(typeof MS!=='undefined'&&MS.snapB(o))tip='Snapped  (Alt: place freely)'}}
     else if(st.mode==='rotate'){const key=angleKey(o);let delta;const a=angleOf(e,drag.view);
       if(a===null||drag.a0===null)delta=d[0]*.01;else{delta=a-drag.a0;delta=Math.atan2(Math.sin(delta),Math.cos(delta))}
-      const deg=snap(delta*57.2958,5,e);o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°${o.node?' about this point':''}`}
+      const deg=stepTo(delta*57.2958,rotStep(e));o[key]=S.a+deg/57.2958;tip=`Rotate ${deg>0?'+':''}${Math.round(deg)}°${o.node?' about this point':''}`}
     else if(st.mode==='scale'){
-      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,snap(S.w*k,.5,e));o.d=Math.max(1,snap(S.d*k,.5,e));o.h=Math.max(1,snap(S.h*k,.5,e));tip=`${Math.round(k*100)}%`}
-      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,snap(S[key]+(drag.k==='z'?t:2*t),.5,e));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
+      if(drag.k==='all'){const k=Math.max(.1,1-d[1]/(120*devicePixelRatio));o.w=Math.max(1,stepTo(S.w*k,sclStep(e)));o.d=Math.max(1,stepTo(S.d*k,sclStep(e)));o.h=Math.max(1,stepTo(S.h*k,sclStep(e)));tip=`${Math.round(k*100)}%`}
+      else{const end=f[drag.k.toUpperCase()],t=along(f,end,d),key={x:'w',y:'d',z:'h'}[drag.k],v=Math.max(1,stepTo(S[key]+(drag.k==='z'?t:2*t),sclStep(e)));o[key]=v;tip=`${{w:'Width',d:'Depth',h:'Height'}[key]} ${v.toFixed(1)} m`}}
     if(sel.type==='group'&&typeof MS!=='undefined')MS.apply();
+    if(siteSet){const[cu,cv,cr]=siteSet.c,da=(o.rot||0)-cr,co=Math.cos(da),si=Math.sin(da),tf=(u,v)=>{const x=u-cu,y=v-cv;return[clamp(o.u+x*co-y*si),clamp(o.v+x*si+y*co)]};
+      for(const q of siteSet.b){[q.o.u,q.o.v]=tf(q.u,q.v);q.o.rot=q.rot+da;if(q.sa!==undefined)q.o.sa=q.sa+da}
+      for(const q of siteSet.p)q.o.pts=q.pts.map(c=>tf(c[0],c[1]));if(siteSet.sa!==undefined)o.sa=siteSet.sa+da;tip+='  ·  whole site'}
     featVersion++;schedule()}
   function end(e){
     removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);
-    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';
+    if(!drag)return;e&&e.stopPropagation();drag=null;tip='';const site=siteSet;siteSet=null;if(site&&typeof relayout==='function')for(const q of site.roads)relayout(q);
     // a building moved by hand leaves its road's plots, so moving the road later leaves it where it is
     if(sel&&sel.type==='buildings'&&typeof handMoved==='function')handMoved(sel.o);
     if(sel&&sel.type==='group'&&typeof MS!=='undefined'){MS.done();MS.set(MS.items)}
@@ -1227,12 +1256,27 @@ const GZ=(()=>{
       else if(k==='d'&&sel&&sel.type==='buildings'&&target()){e.preventDefault();e.stopImmediatePropagation();change(()=>{const b=JSON.parse(JSON.stringify(sel.o));const r=sel.o.rot||0;b.u=clamp(b.u+Math.cos(r)*(b.w+3)/mapM());b.v=clamp(b.v+Math.sin(r)*(b.w+3)/mapM());features.buildings.push(b);sel={type:'buildings',o:b}})}
       return}
     if(!FEATURE_TOOLS.includes(tool))return;
+    if((e.key==='['||e.key===']')&&!e.ctrlKey&&target()){e.preventDefault();e.stopImmediatePropagation();cycle(e.key===']'?1:-1);return}
     const go={w:()=>setMode('move'),e:()=>setMode('rotate'),r:()=>setMode('scale'),q:()=>setMode('select'),
       ' ':()=>setMode({move:'rotate',rotate:'scale',scale:'move',select:'move'}[st.mode]),
       end:()=>{if(target()&&sel.type==='buildings')change(()=>{sel.o.lift=0})}}[k];
     if(go&&(k!==' '||target())){e.preventDefault();e.stopImmediatePropagation();go()}
   },true);
-  return{draw2d,draw3d,state:st,setMode,target,game:()=>GAMEVIEW,setGame};
+  // Unreal-style snap controls at the top of the viewport: a switch and a list of increments for position, rotation and scale
+  function snapBar(){
+    const bar=document.getElementById('vpBar');if(!bar)return setTimeout(snapBar,300);if(document.querySelector('.vp-snap'))return;
+    const el=(t,p={},...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+    const ICON={grid:'<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2zM2 6h12M2 10h12M6 2v12M10 2v12"/></svg>',rot:'<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.8-3.8M13 2.5v3h-3"/></svg>',scl:'<svg viewBox="0 0 16 16"><path d="M2.5 13.5v-4h4M2.5 13.5l5-5M13.5 2.5v4h-4M13.5 2.5l-5 5"/></svg>'};
+    const syncs=[],stat=el('span',{id:'snapStat',title:'Snap steps for the gizmo. [ and ] change the one for the current tool; Shift while dragging goes free.'});
+    const group=(key,on,val,list,unit,title)=>{list=LISTS[key];const b=el('button',{type:'button',title:`${title} on or off (hold Shift while dragging for no snapping)`});b.innerHTML=ICON[key];
+      const sel=el('select',{title:`${title} increment`});for(const v of list)sel.add(new Option(v+unit,v));
+      const sync=()=>{b.classList.toggle('on',!!st[on]);sel.value=String(st[val]);if(sel.value!==String(st[val])){sel.add(new Option(st[val]+unit,st[val]));sel.value=String(st[val])}};
+      const both=()=>{sync();stat.textContent='Snap  '+snapText()};b.onclick=()=>{st[on]=!st[on];save();both();schedule()};sel.onchange=()=>{st[val]=+sel.value;st[on]=true;save();both();sel.blur();schedule()};syncs.push(both);both();return el('span',{className:'vp-snapgrp'},b,sel)};
+    const box=el('span',{className:'vp-snap'},group('grid','gridOn','grid',[.5,1,2,5,10,25,50,100,250],' m','Position grid snap'),group('rot','rotOn','rot',[1,5,10,15,30,45,90],'°','Rotation snap'),group('scl','sclOn','scl',[.1,.25,.5,1,5],' m','Scale snap'));
+    (bar.parentNode||document.body).append(box);snapSync=()=>syncs.forEach(f=>f());const sb=document.getElementById('statusbar');if(sb)sb.append(stat);else document.body.append(stat);
+    const css=el('style',{textContent:'.vp-snap{position:absolute;bottom:44px;right:8px;z-index:6;display:flex;gap:6px;font:12px system-ui,sans-serif}.vp-snapgrp{display:flex}.vp-snap button,.vp-snap select{height:22px;background:#1d1f22e6;color:#ddd;border:1px solid #3a3d42;font:inherit;cursor:pointer;display:inline-flex;align-items:center;padding:3px 6px}.vp-snap button{border-radius:4px 0 0 4px}.vp-snap select{border-radius:0 4px 4px 0;margin-left:-1px;padding:3px 2px;width:64px!important;min-width:0}.vp-snap button:hover,.vp-snap select:hover{border-color:#5a8fd6;color:#fff}.vp-snap button.on{background:#2f6fca;border-color:#4b8ae0;color:#fff}#snapStat{margin-left:auto;padding:0 12px;color:#9fb0c0;white-space:nowrap;font-size:12px}.vp-snap svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}'});document.head.append(css)}
+  setTimeout(snapBar,0);
+  return{draw2d,draw3d,state:st,save,cycle,setMode,target,game:()=>GAMEVIEW,setGame};
 })();
 
 /* --- picking several things at once, and snapping / lining them up (Select / move tool) --- */
@@ -3103,7 +3147,7 @@ const CITIES={
     districts:[{skyscraper:4,glasstower:2,office:3},{office:4,tenement:2,shophouse:2,carpark:1},{brownstone:6,shophouse:3,diner:1,carpark:.5}],landmarks:['cityhall']},
   modern:{label:'Modern business district',natural:false,blockW:90,blockD:72,street:12,avenue:24,every:2,jitter:.08,pave:6,core:.6,parks:.14,squares:.12,gap:8,fill:.9,trees:true,tree:'broadleaf',ground:'Pavement',surface:'Asphalt',
     districts:[{glasstower:6,skyscraper:2,office:2},{office:5,glasstower:2,carpark:1},{office:4,tenement:3,carpark:2}],landmarks:['monument']},
-  soviet:{label:'Soviet city',micro:true,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,trees:true,tree:'birch',ground:'Pavement',surface:'Asphalt',
+  soviet:{label:'Soviet city',micro:true,layout:'mixed',rowGap:0,greenery:1,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,trees:true,tree:'birch',ground:'Pavement',surface:'Asphalt',
     districts:[{apartment:3,highrise:2,block:3},{apartment:7,highrise:2},{apartment:6,block:2,shed:1}],landmarks:['culture','monument']},
   mideast:{label:'Middle Eastern city',natural:true,blockW:46,blockD:40,street:5.5,avenue:14,every:4,jitter:.34,pave:.8,core:.45,parks:.02,squares:.07,gap:.3,fill:.95,trees:true,tree:'olive',ground:'Dirt',surface:'Asphalt',
     districts:[{cityme:7,tall:2,office:.6},{cityme:4,tall:4,flat:3},{flat:6,mudhouse:3,shed:2}],landmarks:['mosque','mosque','fountain']},
@@ -3166,7 +3210,7 @@ function overlaps(a,b){
 }
 // splits the drawn area into fields; the first, longest cuts become the dirt roads
 function geometry(f){
-  const stamp=[mapM(),f.pts.join(';'),f.size,f.stretch,f.vary,f.wobble,f.roads,f.orchard,JSON.stringify(f.mix),f.seed,f.heading].join('|');
+  const stamp=[mapM(),f.pts.join(';'),f.size,f.stretch,f.vary,f.wobble,f.roads,f.orchard,JSON.stringify(f.mix),f.seed,f.heading,JSON.stringify(f.crops||[])].join('|');
   const hit=fieldCache.get(f.id);if(hit&&hit.stamp===stamp)return hit.g;
   const P=fieldOutline(f),r=rng(f.seed*7919+97),co=Math.cos(f.heading||0),si=Math.sin(f.heading||0);
   const turn=p=>[p[0]*co+p[1]*si,-p[0]*si+p[1]*co],back=p=>[p[0]*co-p[1]*si,p[0]*si+p[1]*co];
@@ -3190,6 +3234,7 @@ function geometry(f){
     const poly=[];for(let i=0;i<Q.length;i++){const b=bend(Q[i],Q[(i+1)%Q.length]);b.pop();poly.push(...b)}
     g.cells.push({poly,crop:crop(),shade:r()});
   }
+  for(const c of f.crops||[]){const q=[c.x*mapM(),c.y*mapM()],cell=g.cells.find(k=>inPoly(q,k.poly));if(cell)cell.crop=c.crop}
   fieldCache.set(f.id,{stamp,g});return g;
 }
 // every grid point inside a polygon given in metres
@@ -3715,7 +3760,7 @@ function refresh(was){
     for(let i=0;i<H.length;i++)D[i]=H[i]-sculpted[i];
     deformed=true;
   }
-  featVersion++;if(features.fields.length||treeCache.length||features.forests.length||features.cities.length||woodCache.length)plantVersion++;featureInfo();
+  featVersion++;if(features.fields.length||treeCache.length||features.forests.length||features.cities.length||hasGardens()||woodCache.length)plantVersion++;featureInfo();
   if(was&&was.h.length===H.length)repaintChanged(was);else paintAll();
 }
 
@@ -3843,7 +3888,7 @@ function village(cu,cv,radius){
   if(v.layout==='plots'||style.slabs){
     const near=features.paths.filter(p=>!isDug(p)&&(!p.houses||p.houses.side==='none')&&spline(p.pts,2).some(inside));
     let n=0,first=true;
-    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:[cu,cv,radius]};first=false;cull(p)}
+    for(const p of near){p.houses={...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall:v.walls,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:[cu,cv,radius],lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0};first=false;cull(p)}
     for(const p of near)n+=lay(p);
     $('fnote').textContent=(n?`Added ${n} buildings on joined plots.`:'No room for plots there. Try flatter ground or a bigger radius.')+note;
     return;
@@ -3913,7 +3958,38 @@ function removePlots(row,test){
   row.plots=row.plots.filter(p=>!gone.has(p.id));features.buildings=features.buildings.filter(b=>!(b.row===row.id&&gone.has(b.plot)));
 }
 function handMoved(b){if(b&&b.row){delete b.row;delete b.plot;b.hand=true}}
+function villageTrees(out){
+  if(!hasGardens())return;
+  const m=mapM(),water=+$('water').value*maxH()+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]),tree=has('fruit'),bush=has('bush'),start=out.length;
+  for(const row of features.rows)for(const p of row.plots){
+    if(!(p.gd>0))continue;
+    const q=quadOf(p),mine=features.buildings.filter(b=>b.plot===p.id),area=Math.abs((q[2][0]-q[0][0])*(q[3][1]-q[1][1])-(q[3][0]-q[0][0])*(q[2][1]-q[1][1]))/2*2,n=Math.min(14,Math.round(area/120*p.gd)),r=rng(p.id.split('').reduce((a,c)=>a*31+c.charCodeAt(0)|0,7));
+    for(let k=0;k<n&&out.length-start<9000;k++){
+      const s=r(),t=.5+r()*.45,x=lerp(lerp(q[0][0],q[1][0],s),lerp(q[3][0],q[2][0],s),t),y=lerp(lerp(q[0][1],q[1][1],s),lerp(q[3][1],q[2][1],s),t),pick=r()<.6?tree:bush,size=pick===tree?.8+r()*.4:.9+r()*.4,turn=r()*360|0;
+      if(!pick||x<1||y<1||x>m-1||y>m-1||heightAtM(x,y)*maxH()<water||mine.some(b=>{const[lx,ly]=toLocal(b,x,y);return Math.abs(lx)<b.w/2+1.2&&Math.abs(ly)<b.d/2+1.2}))continue;
+      out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),pick.id,+size.toFixed(2),turn])}
+  }
+}
+const hasGardens=()=>features.rows.some(r=>r.plots.some(p=>p.gd>0));
+const ZONE_KEYS=['density','variety','big','out','garage','front','heights','gardens','lots','paths'];
+const ZONE_BUILTIN={'Dense centre':{density:1,variety:.3,big:0,out:.2,garage:.1,front:1,heights:1.2,gardens:0,lots:.3,paths:.6},'Sparse edge of the village':{density:.4,variety:1,big:.8,out:.9,garage:.2,front:6,heights:.9,gardens:1.2,lots:0,paths:.2},'Car parks and footpaths':{lots:.8,paths:1},'Green gardens':{gardens:2,big:.7}};
+const ZONE_PRESET_ROW=vz=>window.Studio&&Studio.presets?[Studio.presets('zone',{label:'Village part',builtIn:ZONE_BUILTIN,get:()=>{const d={};for(const k of[...ZONE_KEYS,'r'])d[k]=vz.prox[k];return d},set:d=>change(()=>vz.setAll(d))})]:[];
+// the tuned area round a plot (made on first change), with the road's own settings behind it
+function villageZone(plot){
+  const row=features.rows.find(r=>r.plots.includes(plot)),road=row&&features.paths.find(p=>p.id===row.road),cfg=road&&road.houses;if(!cfg)return null;
+  const m=mapM(),qd=quadOf(plot),cx=qd.reduce((n,q)=>n+q[0],0)/4,cy=qd.reduce((n,q)=>n+q[1],0)/4;
+  const find=()=>(cfg.zones||[]).find(z=>Math.hypot(z.x*m-cx,z.y*m-cy)<Math.max(15,z.r*.5));
+  const reselect=()=>{for(const r of features.rows)for(const p of r.plots)if(toQuad([cx,cy],quadOf(p))===0){sel={type:'rows',o:r,plot:p};return}};
+  const dflt={heights:1,gardens:0,lots:0,paths:0};
+  const set=(k,v)=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}z[k]=v;relayout(road);reselect()};
+  const get=k=>{const z=find();return z&&z[k]!==undefined?z[k]:cfg[k]??dflt[k]};
+  const prox={};for(const k of[...ZONE_KEYS,'r'])Object.defineProperty(prox,k,{get:()=>k==='r'?(find()||{r:60}).r:get(k),set:v=>set(k,v)});
+  const setAll=d=>{let z=find();if(!z){z={x:+(cx/m).toFixed(5),y:+(cy/m).toFixed(5),r:60};(cfg.zones||(cfg.zones=[])).push(z)}for(const k of[...ZONE_KEYS,'r'])if(d[k]!==undefined)z[k]=d[k];relayout(road);reselect()};
+  return{prox,cfg,road,setAll,clear:()=>{cfg.zones=(cfg.zones||[]).filter(z=>z!==find());relayout(road);reselect()},has:()=>!!find()};
+}
 function removeRows(road){
+  features.paths=features.paths.filter(p=>p.vil!==road);
+  if(features.details){const gone=new Set(features.details.filter(d=>d.vil===road).map(d=>d.id));if(gone.size){features.details=features.details.filter(d=>!gone.has(d.id));features.buildings=features.buildings.filter(b=>!gone.has(b.lot))}}
   const ids=new Set(features.rows.filter(r=>r.road===road).map(r=>r.id));
   features.rows=features.rows.filter(r=>!ids.has(r.id));features.buildings=features.buildings.filter(b=>!ids.has(b.row));
 }
@@ -3933,22 +4009,32 @@ function lay(path){
   const end=L[L.length-1],style=STYLES[cfg.style],kind=cfg.wall==='style'?style.wall:cfg.wall,streets=streetList();
   const mix=Object.entries(style.mix).filter(([t])=>t!=='shed'),total=mix.reduce((n,e)=>n+e[1],0);
   let first=cfg.first?style.first:null,added=0;
+  const walks=[],zones=cfg.zones||[],gardensOn=(cfg.gardens||0)>0||zones.some(z=>z.gardens>0);
+  if(gardensOn){treeType('fruit');treeType('bush')}
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.3,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
     const r=rng(cfg.seed*7919+(side+3)*131+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0));
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const pickType=libMix(cfg,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // pavement point and the direction away from the road, at sample i
     const station=i=>{const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+cfg.pave;return{n,p:[S[i][0]+n[0]*off,S[i][1]+n[1]*off]}};
     let i=2;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      const Zn=zones.find(z=>Math.hypot(S[i][0]-z.x*m,S[i][1]-z.y*m)<z.r),Z=k=>Zn&&Zn[k]!==undefined?Zn[k]:cfg[k];
+      if((Z('lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Z('lots')*.06){
+         const A=station(i);let j=i+1;const Wd=16+r2()*12,dp=9+r2()*5;for(;j<S.length-1&&Math.hypot(station(j).p[0]-A.p[0],station(j).p[1]-A.p[1])<Wd;j++);
+         const B=station(j),Q=[A.p,B.p,[B.p[0]+B.n[0]*dp,B.p[1]+B.n[1]*dp],[A.p[0]+A.n[0]*dp,A.p[1]+A.n[1]*dp]],uv=q=>[q[0]/m,q[1]/m];
+         if(j>i+2&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.5,seed:(path.id.length*7+i)%97+1});
+           if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+             row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j;continue}}}
       const type=first||pickType(),t=BUILD[type],pick=a=>+lerp(a[0],a[1],r()).toFixed(1);
-      const big=r()<cfg.big,tight=style.tight,tower=t.tower?5.5:0;
+      const big=r()<Z('big'),tight=style.tight,tower=t.tower?5.5:0;
       let w=pick(t.w);const dd=pick(t.d),d=t.round?w:dd;
       const gw=+(3.6+r()*1.8).toFixed(1),gd=+(5.5+r()*1.5).toFixed(1);
-      let garage=!tight&&!t.tower&&r()<cfg.garage*(big?1.5:.7);
-      const sideRoom=(tight?.2+r()*.8:1.5+r()*5*cfg.variety)+(big?3+r()*10*cfg.variety:0),front=(tight?.4:cfg.front*(1+(r()-.5)*1.6*cfg.variety));
-      const back=cfg.gmin!=null?gardenOf(cfg,big,r()):big?10+r()*(6+16*cfg.variety):3+r()*(2+7*cfg.variety),shuffle=r(),gs=r()<.5?-1:1,wantsOut=r()<cfg.out*(big?1.4:.5),gapDraw=r(),gapSize=3+r()*9;
+      let garage=!tight&&!t.tower&&r()<Z('garage')*(big?1.5:.7);
+      const sideRoom=(tight?.2+r()*.8:1.5+r()*5*Z('variety'))+(big?3+r()*10*Z('variety'):0),front=(tight?.4:Z('front')*(1+(r()-.5)*1.6*Z('variety')));
+      const back=cfg.gmin!=null?gardenOf(cfg,big,r()):big?10+r()*(6+16*Z('variety')):3+r()*(2+7*Z('variety')),shuffle=r(),gs=r()<.5?-1:1,wantsOut=r()<Z('out')*(big?1.4:.5),gapDraw=r(),gapSize=3+r()*9;
       const A=station(i);let plot=null,W=0,B=null,j=i,depth=0;
       // try the full plot, then without the garage, then shallower
       for(const[useGarage,scale]of[[garage,1],[false,1],[false,.6],[false,.3],[false,.05]]){
@@ -3967,7 +4053,7 @@ function lay(path){
       const make=(bt,x,y,bw,bd,h,roof)=>({type:bt,u:(M[0]+ex[0]*x+k[0]*y)/m,v:(M[1]+ex[1]*x+k[1]*y)/m,rot,w:bw,d:bd,h,roof,blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id});
       const inside=b=>corners(b,0).every(q=>toQuad(q,plot)<.05);
       const slack=Math.max(0,W-w-tower-(garage?gw+.8:0)-.6),x=garage?-gs*(gw+.8)/2+(shuffle-.5)*slack*.6:(shuffle-.5)*slack*.8+tower/2;
-      const house=make(type,x,front+d/2,w,d,t.h,t.roof);
+      const house=make(type,x,front+d/2,w,d,Z('heights')?+(t.h*Z('heights')).toFixed(1):t.h,t.roof);
       if(!inside(house)){i+=4;continue}
       const own=[house],gates=[];
       const gate=(at,wide)=>{const q=[M[0]+ex[0]*at,M[1]+ex[1]*at],c=((q[0]-A.p[0])*tx+(q[1]-A.p[1])*ty)/W,h=wide/2/W;gates.push([c-h,c+h])};
@@ -3979,13 +4065,16 @@ function lay(path){
           const o=make(ob,gs*-1*(q?room-ow/2:Math.max(0,room-ow/2)),depth-od/2-1,ow,od,ob==='shed'?2.4:Math.min(3,BUILD[ob].h),BUILD[ob].roof);room-=ow+1.2;
           if(inside(o)&&!own.some(b=>overlap(corners(o,.6),corners(b,.4))))own.push(o)}}
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(plot[0]),b:uv(plot[1]),c:uv(plot[2]),d:uv(plot[3]),kind,height:cfg.height,gates,open:false});
+      row.plots.push({id,a:uv(plot[0]),b:uv(plot[1]),c:uv(plot[2]),d:uv(plot[3]),kind,height:cfg.height,gates,open:false,...(Z('gardens')>0?{gd:Z('gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
       features.buildings.push(...own);added+=own.length;first=null;
+      if((Z('paths')||0)>0&&r2()<Math.min(1,Z('paths'))){const d0=[M[0]+ex[0]*x,M[1]+ex[1]*x],a0=[d0[0]+k[0]*.3,d0[1]+k[1]*.3],a1=[d0[0]+k[0]*Math.max(front,.8),d0[1]+k[1]*Math.max(front,.8)];
+        mk([a0,a1]);if(lastDoor&&Math.hypot(lastDoor[0]-a1[0],lastDoor[1]-a1[1])<W+18)mk([lastDoor,[(lastDoor[0]+a1[0])/2,(lastDoor[1]+a1[1])/2],a1]);lastDoor=a1}
       i=j;
-      if(gapDraw>cfg.density)i+=Math.round(gapSize/.5);   // now and then an empty lot
+      if(gapDraw>Z('density'))i+=Math.round(gapSize/.5);   // now and then an empty lot
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }
 function relayout(path){
@@ -4015,7 +4104,7 @@ function branchPoints(parent,b){
 // a whole village strung along the line that was drawn: main street, side streets and plots
 function villageAlong(pts){
   const v=opt.village,style=STYLES[v.style],r=rng(v.seed*7919+Math.round(pts[0][0]*1e4)),wall=v.walls;
-  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:null});
+  const houses=first=>({...opt.plots,...(style.plots||{}),...villageGarden(v),side:'both',style:v.style,wall,height:v.yardH,pave:Math.min(v.setback,style.tight?.6:6),density:.45+v.density*.55,maxSlope:v.maxSlope,blend:v.blend,seed:v.seed,first,lib:v.lib,libPick:v.libPick,libSet:v.libSet,circle:null,lots:v.lots||0,gardens:v.gardens||0,paths:v.paths||0});
   strip();
   const main={...opt[style.street],kind:style.street,pts,id:newId(),houses:houses(true)};features.paths.push(main);
   for(let k=0;k<v.branches;k++){
@@ -4546,10 +4635,16 @@ function pieces(){
 // worked out from the city's settings alone, so it comes out the same every time.
 const CITY_LIMIT=30000;
 let gridCache=new Map();
+// blocks the user fine-tuned can be made a park, a square or a built-up block, and moved to another district
+// suburbs: the outer ring of a city, built with small detached houses instead of the preset's outskirts
+const SUBURB={european:{house:5,cottage:4,shed:.5},oldtown:{cottage:5,house:3,shed:1},italian:{casa:4,villa:3,cottage:2},american:{house:6,cottage:2,shed:.5},modern:{house:5,cottage:3},soviet:{izba:4,cottage:2,shed:2},mideast:{flat:2,mudhouse:4,cottage:2},industrial:{cottage:3,house:2,shed:2}};
+const suburbMix=k=>SUBURB[k]||{house:5,cottage:3};
+const districtOf=(c,t)=>c.suburb>0&&t>=1-c.suburb?3:t<c.core?0:t<(c.core+1.15)/2?1:2;
+function tweakBlocks(c,blocks){if(!c.tweaks)return;for(const b of blocks){const tw=c.tweaks[b.i+','+b.j];if(!tw)continue;if(tw.kind)b.kind=tw.kind;if(tw.district!==undefined&&tw.district!=='')b.district=+tw.district}}
 function cityGrid(c){
-  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed].join('|');
+  const m=mapM(),key=[m,c.pts.join(';'),c.preset,c.blockW,c.blockD,c.street,c.avenue,c.every,c.jitter,c.align,c.turn,c.core,c.suburb||0,c.parks,c.squares,c.landmark,c.bend,c.natural,c.seed,Object.entries(c.tweaks||{}).map(([k,v])=>k+':'+(v.kind||'')+(v.district??'')).join(',')].join('|');
   const hit=gridCache.get(c.id);if(hit&&hit.key===key)return hit;
-  if(isNatural(c)){const made=naturalGrid(c,key);gridCache.set(c.id,made);return made}
+  if(isNatural(c)){const made=naturalGrid(c,key);tweakBlocks(c,made.blocks);gridCache.set(c.id,made);return made}
   const P=c.pts.map(q=>[q[0]*m,q[1]*m]),r=rng(c.seed*613+101),cx=P.reduce((n,p)=>n+p[0],0)/P.length,cy=P.reduce((n,p)=>n+p[1],0)/P.length;
   let angle=c.turn/57.2958;
   if(c.align){let long=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length],l=hyp(b[0]-a[0],b[1]-a[1]);if(l>long){long=l;angle+=0;c._edge=Math.atan2(b[1]-a[1],b[0]-a[0])}});angle+=c._edge;delete c._edge}
@@ -4569,10 +4664,11 @@ function cityGrid(c){
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))continue;
     const b={i,j,Q,mid,wide:[Y.wide[j],X.wide[i+1],Y.wide[j+1],X.wide[i]],dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0};blocks.push(b);at.set(i+','+j,b)}
   const R=Math.max(1,...blocks.map(b=>b.dist)),spec=CITIES[c.preset];
-  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  for(const b of blocks){const t=b.dist/R;b.district=districtOf(c,t);b.kind=b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.slice().sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
+  tweakBlocks(c,blocks);
   // streets run along every side of a block that is built
   const streets=[],run=(count,length,node,beside,wide,curve)=>{for(let l=0;l<count;l++){let line=[];const flush=()=>{if(line.length>1)streets.push({pts:line,width:wide[l]});line=[]};
     for(let k=0;k+1<length;k++){if(beside(l,k)){const a=node(l,k),b=node(l,k+1);if(!line.length)line.push(a);for(const t of micro?[.25,.5,.75,1]:[.12,.5,.88,1])line.push(micro?curve(l,k,t):[lerp(a[0],b[0],t),lerp(a[1],b[1],t)])}else flush()}flush()}};
@@ -4590,7 +4686,11 @@ function blockInner(b,extra){
   if(!convex(out)||out.some((p,k)=>{const q=out[(k+1)%4];return(q[0]-p[0])*S[k].d[0]+(q[1]-p[1])*S[k].d[1]<7}))return null;
   return{Q:out,sides:S};
 }
+// a car park the city's Soviet layout asked for: a real car park (bays, cars, lamps) that goes when the city is laid again
+function makeLot(c,block,L){if(typeof DET==='undefined'||!DET.addLot)return;const m=mapM(),a=DET.addLot(L.Q.map(q=>[q[0]/m,q[1]/m]),{parked:c.lotFill??.7,seed:block.seed%97+1});
+  if(a){a.cityLot=c.id;const b=features.buildings[features.buildings.length-1];if(b&&b.lot===a.id)b.cityLot=c.id}}
 function dropCity(c){
+  if(features.details){const gone=new Set(features.details.filter(d=>d.cityLot===c.id).map(d=>d.id));if(gone.size){features.details=features.details.filter(d=>!gone.has(d.id));features.buildings=features.buildings.filter(b=>!gone.has(b.lot))}}
   for(const p of features.paths.filter(p=>p.city===c.id))removeRows(p.id);
   features.paths=features.paths.filter(p=>p.city!==c.id);features.buildings=features.buildings.filter(b=>b.city!==c.id);
 }
@@ -4613,19 +4713,19 @@ function layCity(c){
   for(const block of g.blocks){
     if(block.kind==='park')continue;
     const inner=blockInner(block,c.pave);if(!inner)continue;
-    const{Q,sides}=inner,r=rng(block.seed),placed=[];
+    const{Q,sides}=inner,r=rng(block.seed),placed=[],tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},fill=tw.fill??c.fill*(block.district===3?.8:1),gap=(block.district===3?Math.max(spec.gap*2,6):spec.gap)*(tw.gap??1);
     const span=k=>hyp(Q[(k+1)%Q.length][0]-Q[k%Q.length][0],Q[(k+1)%Q.length][1]-Q[k%Q.length][1]),across=block.poly?narrowest(Q):Math.min((span(0)+span(2))/2,(span(1)+span(3))/2);
     const put=(type,x,y,rot,w,d,h)=>{if(added>=CITY_LIMIT){full=true;return false}const t=BUILD[type],b={type,u:x/m,v:y/m,rot,w:+w.toFixed(1),d:+d.toFixed(1),h:+h.toFixed(1),roof:t.roof,blend:3,yard:'none',margin:0,yardH:1.8,gate:false,city:c.id};
       const box=corners(b,-.15);if(box.some(q=>toQuad(q,Q)>.8)||placed.some(o=>overlap(box,o))||!clear(b))return false;placed.push(corners(b,.1));features.buildings.push(b);added++;return true};
-    if(spec.micro){const plan=microPlan(c,block);if(plan)for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;continue}
-    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*c.heights*[1.12,.95,.82][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
+    if(spec.micro){const plan=microPlan(c,block);if(plan){for(const o of plan.items)if(put(o.type,...o.p,o.rot,o.w,o.d,o.h))features.buildings[features.buildings.length-1].tone=o.tone;for(const L of plan.lots||[])makeLot(c,block,L)}if(block.district!==3)continue}
+    const tall=(type,district)=>{const t=BUILD[type];if(!t.hv)return t.h;const h=lerp(...t.hv,r())*(tw.heights??c.heights)*[1.12,.95,.82,.7][district];return Math.max(3.2,Math.round(h/3.3)*3.3)};
     const facing=k=>Math.atan2(sides[k].n[0],-sides[k].n[1]);
     if(block.kind==='square'||block.kind==='landmark'){
       const type=block.kind==='landmark'?block.type:r()<.5?'fountain':'monument',t=BUILD[type],w=Math.min((t.w[0]+t.w[1])/2,span(0)-5),d=t.round?w:Math.min((t.d[0]+t.d[1])/2,(span(1)+span(3))/2-5);
       if(w>4&&d>4)put(type,block.mid[0],block.mid[1],facing(0),w,d,t.h);
       if(block.kind==='square'&&across>30)for(let k=0;k<8;k++){const a=k/8*6.283+.4,reach=across*.3;put('stall',block.mid[0]+Math.cos(a)*reach,block.mid[1]+Math.sin(a)*reach,a+1.57,3.6,2.8,2.5)}
       continue}
-    const mix=Object.entries(spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
+    const mix=Object.entries(block.district===3?suburbMix(c.preset):spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
       while(at<len-4.5&&fails<40){
@@ -4633,9 +4733,12 @@ function layCity(c){
         let w=lerp(...t.w,r()),d=Math.min(lerp(...t.d,r()),most);w=Math.min(w,len-at);
         if(t.round)w=d=Math.min(w,d);
         if(w<Math.min(t.w[0]*.6,6)||d<Math.min(t.d[0]*.55,6)){fails++;at+=1.5;continue}
-        if(r()>c.fill*thin){at+=w+spec.gap;continue}
+        if(r()>fill*thin){at+=w+gap;continue}
         const x=from[0]+s.d[0]*(at+w/2)+s.n[0]*d/2,y=from[1]+s.d[1]*(at+w/2)+s.n[1]*d/2;
-        if(put(type,x,y,facing(k),w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,spec.gap*1.5):spec.gap*(.5+r()));else{at+=2;fails++}
+        // suburbs: each house sits back a different distance and a little turned, with the odd empty plot
+        const sub=block.district===3,back=sub?r()*7:0,yaw=sub?(r()-.5)*.3:0;
+        if(sub&&r()<.1){at+=w+gap;continue}
+        if(put(type,x+s.n[0]*back,y+s.n[1]*back,facing(k)+yaw,w,d,tall(type,block.district)))at+=w+(t.apart?Math.max(4,gap*1.5):gap*(.5+r()));else{at+=2;fails++}
       }
     }
     // big blocks get something in the middle
@@ -4703,21 +4806,56 @@ function cityTrees(out){
   for(const c of features.cities){const tree=has(CITIES[c.preset].tree),bush=has('bush'),r=rng(c.seed*71+13);
     const add=(x,y,t,size)=>{const chance=r(),turn=r()*360|0;if(!t||out.length-start>=14000||x<1||y<1||x>m-1||y>m-1)return;const i=cellAt(x,y);if(occ[i]||onRoad(i)||heightAtM(x,y)*maxH()<water)return;out.push([+(x/m).toFixed(6),+(y/m).toFixed(6),t.id,+(size*(.8+chance*.4)).toFixed(2),turn])};
     for(const b of cityGrid(c).blocks){
+      const tw=(c.tweaks&&c.tweaks[b.i+','+b.j])||{},tf=tw.trees??1;
       if(CITIES[c.preset].micro&&b.kind!=='park'){const plan=microPlan(c,b);if(plan)for(const p of plan.trees)add(...p,tree,.6)}
       if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
-        for(let y=Math.min(...ys);y<Math.max(...ys);y+=8)for(let x=Math.min(...xs);x<Math.max(...xs);x+=8){const p=[x+r()*6,y+r()*6];if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
-      else if(c.trees&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2));if(!line)continue;
-        for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=13)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
+        const stp=8/Math.max(.5,Math.min(2,tf));
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=stp)for(let x=Math.min(...xs);x<Math.max(...xs);x+=stp){const p=[x+r()*6,y+r()*6];if(tf<1&&r()>tf)continue;if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
+      else if(b.district===3&&b.kind==='built'&&tf>0){const inner=blockInner(b,2);if(inner){const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf)){const p=[x+r()*7,y+r()*7];if(r()<.6&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
+        if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(line)for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}}
+      else if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(!line)continue;
+        for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
     }
   }
 }
+const SOV_LAYOUTS=[['mixed','Mixed (varies by block)'],['rows','Parallel rows of slabs'],['slant','Slanted rows'],['ends','Ends on to the street'],['towers','Towers in parkland'],['courtyard','Round a courtyard']];
+// which block of a city is under a map point (metres), as the key its tweaks are stored under
+function cityBlockAt(c,X,Y){const b=cityGrid(c).blocks.find(b=>toQuad([X,Y],b.Q)===0);return b?b.i+','+b.j:null}
+// Fine-tune a block: the block clicked in the selected city gets its own layout, rotation, spacing, height and greenery
+function blockPanel(o,kit){
+  const{range,choose,button,head,apply}=kit,para=t=>el('p',{textContent:t});
+  const micro=!!CITIES[o.preset].micro;
+  const key=sel&&sel.block;
+  if(!key)return[head('Fine-tune a block'),para('Click a block of this city (the area between streets) to give it its own look: what it is, height, density, trees'+(micro?', rotation and car parks':'')+'.')];
+  const T=()=>(o.tweaks||(o.tweaks={}))[key]||(o.tweaks[key]={}),G=k=>o.tweaks&&o.tweaks[key]&&o.tweaks[key][k];
+  const prox={get layout(){return G('layout')||''},set layout(v){T().layout=v},get turn(){return G('turn')||0},set turn(v){T().turn=v},get mix(){return G('mix')??o.turnMix??0},set mix(v){T().mix=v},
+    get rowGap(){return G('rowGap')||o.rowGap||0},set rowGap(v){T().rowGap=v},get heights(){return G('heights')??o.heights??1},set heights(v){T().heights=v},get lots(){return G('lots')??o.lots??.6},set lots(v){T().lots=v},get gardens(){return G('gardens')??o.gardens??.5},set gardens(v){T().gardens=v},get paths(){return G('paths')??o.pathDensity??1},set paths(v){T().paths=v},get greenery(){return G('greenery')??o.greenery??1},set greenery(v){T().greenery=v}};
+  const gen={get kind(){return G('kind')||''},set kind(v){T().kind=v||undefined},get district(){return G('district')??''},set district(v){T().district=v===''?undefined:+v},get fill(){return G('fill')??o.fill},set fill(v){T().fill=v},get gap(){return G('gap')??1},set gap(v){T().gap=v},get trees(){return G('trees')??1},set trees(v){T().trees=v},get lib(){return G('lib')??o.lib??0},set lib(v){T().lib=v}};
+  const common=[choose('This block is',[['','As the city planned it'],['built','Built-up'],['park','A park'],['square','A square']],gen.kind,v=>gen.kind=v),choose('District',[['','As the city planned it'],['0','Downtown'],['1','Middle'],['2','Outskirts'],['3','Suburb (small houses)']],String(gen.district),v=>gen.district=v)];
+  // saved and built-in tunings that can be put on any block of any city
+  const BLOCK_PRESETS={'Dense downtown':{district:0,fill:1,heights:1.5,gap:.6,trees:.5},'Quiet outskirts':{district:2,fill:.5,heights:.7,gap:1.6,trees:1.5},'Park':{kind:'park',trees:1.4},'Open square':{kind:'square'},
+    ...(micro?{'Green courtyards':{greenery:1.6,gardens:1.5,paths:1.2,lots:.4},'Car parks and garages':{lots:1.7,gardens:.3,paths:.8},'Tall slabs in rows':{layout:'rows',heights:1.6,mix:0,turn:0}}:{})};
+  const presetRow=window.Studio&&Studio.presets?[Studio.presets('block',{label:'Block',builtIn:BLOCK_PRESETS,get:()=>({...((o.tweaks&&o.tweaks[key])||{})}),set:d=>apply(()=>{(o.tweaks||(o.tweaks={}))[key]=JSON.parse(JSON.stringify(d))})})]:[];
+  const start=[head('Fine-tune this block'),...presetRow,para('Only the highlighted block changes. The rest follow the city settings above.'),...common];
+  if(!micro)return[...start,range('Building height',.4,2.5,.05,prox,'heights','×'),range('Built-up',0,1,.05,gen,'fill'),range('Building spacing',.3,3,.05,gen,'gap','×'),range('Trees',0,2,.05,gen,'trees','×'),range('Library buildings mixed in',0,1,.05,gen,'lib'),
+    el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))];
+  return[...start,choose('Block layout',[['','Same as the city'],...SOV_LAYOUTS],prox.layout,v=>prox.layout=v),
+    range('Turn the rows',-90,90,5,prox,'turn','°'),range('Mix of directions',0,1,.05,prox,'mix'),range('Row spacing (0 = automatic)',0,90,2,prox,'rowGap',' m'),range('Building height',.4,2.5,.05,prox,'heights','×'),range('Greenery',.2,2,.05,prox,'greenery','×'),range('Car parks',0,2,.05,prox,'lots'),range('Gardens',0,2,.05,prox,'gardens'),range('Footpaths',0,1.6,.05,prox,'paths'),
+    el('div',{className:'row'},button('Same as the rest of the city',()=>apply(()=>{if(o.tweaks)delete o.tweaks[key]})))]}
+// the street-details area that belongs to a city (made on demand), or the defaults a new city will get
+function parkingOf(c){const area=()=>c.id&&features.details.find(d=>d.owner===c.id);
+  return{get parked(){return(area()||opt.detail).parked??.45},set parked(v){let a=area();if(!a&&c.id&&c.details!==false)a=DET.add(c.pts,opt.detail,{theme:'auto',owner:c.id});(a||opt.detail).parked=v;if(!c.id)opt.detail.parked=v}}}
 function cityPanel(kit,live,rows){
   const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Kerbs along streets',c,'kerb'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
-    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
+    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Suburbs (small houses)',0,.6,.02,c,'suburb'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
+    ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,c.turnMix??=0,c.lots??=.6,c.lotSize??=1,c.lotFill??=.7,c.gardens??=.5,c.gardenSize??=1,c.pathDensity??=1,[head('Soviet microdistrict'),choose('Block layout',SOV_LAYOUTS,c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Mix of directions',0,1,.05,c,'turnMix'),range('Layout seed',0,99,1,c,'seed'),head('Car parks, gardens and paths'),range('Car parks',0,2,.05,c,'lots'),range('Car park size',.5,2.5,.05,c,'lotSize','×'),range('Cars in car parks',0,1,.05,c,'lotFill'),range('Gardens',0,2,.05,c,'gardens'),range('Garden size',.5,2.5,.05,c,'gardenSize','×'),range('Footpaths between buildings',0,1.6,.05,c,'pathDensity'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
+    // cars parked along the kerbs are the city's street details (its "parked" setting), so this slider drives those
+    ...((c.streetTrees??=1),[head('Street life'),range('Roadside parking',0,1,.05,parkingOf(c),'parked'),range('Street tree density',0,2.5,.1,c,'streetTrees','×')]),
     head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
-  if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))),el('div',{className:'row'},button(features.details.some(d=>d.owner===o.id)?'Edit its street details':'Add street details',()=>DET.forCity(o))));return true}
+  if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))),el('div',{className:'row'},button(features.details.some(d=>d.owner===o.id)?'Edit its street details':'Add street details',()=>DET.forCity(o))),...blockPanel(o,kit));return true}
   if(tool!=='fcity')return false;
   rows.push(head('New city'),...fields(opt.city),(opt.city.details??=true,tick('Add street details (cars, lamps, benches, bins)',opt.city,'details')),para('Draw round the area, then right-click. A few hundred metres across is a good start.'),el('div',{className:'row'},button('Build city',finishDraft)));return true;
 }
@@ -4872,13 +5010,17 @@ function sovKit(b,t,colour,put){
 // what stands in one block, whatever its shape: buildings follow some of its streets loosely, others are
 // set in the middle in ranks, combs or loose groups, with lanes, winding paths and clumps of birch
 function microPlan(c,block){
+  if(block.district===3)return null;
   const inner=blockInner(block,c.pave);if(!inner)return null;
+  // this block's own settings (the city panel's Fine-tune a block) win over the city's
+  const tw=(c.tweaks&&c.tweaks[block.i+','+block.j])||{},lay=tw.layout||c.layout,gapSet=tw.rowGap||c.rowGap,green=tw.greenery??c.greenery??1,hgt=tw.heights??c.heights,mix=tw.mix??c.turnMix??0,
+    lotsK=tw.lots??c.lots??.6,lotSz=c.lotSize??1,gardenK=tw.gardens??c.gardens??.5,gardenSz=c.gardenSize??1,pathK=tw.paths??c.pathDensity??1;
   const{Q,sides}=inner,m=mapM(),n=Q.length,len=k=>hyp(Q[(k+1)%n][0]-Q[k][0],Q[(k+1)%n][1]-Q[k][1]);
   const byLength=[...Q.keys()].sort((x,y)=>len(y)-len(x)),main=sides[byLength[0]],a=main.d,b=main.n;
   const[ul,uh]=reachAlong(Q,a),[vl,vh]=reachAlong(Q,b),W=uh-ul,D=vh-vl,cu=(ul+uh)/2,cv=(vl+vh)/2,O=[a[0]*cu+b[0]*cv,a[1]*cu+b[1]*cv],hx=W/2,hy=D/2;
   const world=(u,v)=>[O[0]+a[0]*u+b[0]*v,O[1]+a[1]*u+b[1]*v],dir=(u,v)=>[a[0]*u+b[0]*v,a[1]*u+b[1]*v],local=p=>[(p[0]-O[0])*a[0]+(p[1]-O[1])*a[1],(p[0]-O[0])*b[0]+(p[1]-O[1])*b[1]];
-  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
-  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*c.heights))*step).toFixed(1);
+  const r=rng(block.seed+41),tone=(block.seed>>>3)%5,items=[],paved=[],lawn=[],paths=[],trees=[],lots=[],parks=[],area=areaOf(Q),wild=()=>(r()-.5)*.1;
+  const floors=(k,step=3,base=0)=>+(base+Math.max(2,Math.round(k*hgt))*step).toFixed(1);
   // a building at a world position whose front looks along f; refused if it leaves the block or crowds another
   const stand=(type,p,f,w,d,h,gap=7,margin=3)=>{
     const o={type,u:p[0]/m,v:p[1]/m,rot:Math.atan2(-f[0],f[1]),w,d,h:h??BUILD[type].h,tone,p};
@@ -4892,6 +5034,7 @@ function microPlan(c,block){
   const walk=(p,bend,q,width=3.4)=>{let was=p;for(let i=1;i<=9;i++){const t=i/9,at=[0,1].map(k=>(1-t)*(1-t)*p[k]+2*t*(1-t)*bend[k]+t*t*q[k]);
     const du=at[0]-was[0],dv=at[1]-was[1],L=hyp(du,dv)||1,nx=-dv/L*width/2,ny=du/L*width/2,ex=du/L*.8,ey=dv/L*.8;
     paved.push([world(was[0]-ex+nx,was[1]-ey+ny),world(at[0]+ex+nx,at[1]+ey+ny),world(at[0]+ex-nx,at[1]+ey-ny),world(was[0]-ex-nx,was[1]-ey-ny)]);paths.push([world(...was),world(...at),width]);was=at}};
+  const lerpP=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],pathNear=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return hyp(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1};
   const doorstep=k=>{const f=.2+r()*.6;return local([lerp(Q[k][0],Q[(k+1)%n][0],f),lerp(Q[k][1],Q[(k+1)%n][1],f)])};
   const middle=()=>[(r()-.5)*W*.35,(r()-.5)*D*.35];
   // buildings along one real side of the block, so they follow the street however it runs
@@ -4918,6 +5061,8 @@ function microPlan(c,block){
     put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
+    // the city's Block layout choice (Mixed leaves it to the block)
+    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[lay];if(chosen!==undefined)style=chosen;
     // a service lane or two wandering in from the streets
     walk(doorstep(byLength[0]),middle(),doorstep(byLength[1+(r()*(n-1)|0)]),5);walk(doorstep(byLength[r()*n|0]),middle(),middle(),3);
     if(style===0){
@@ -4931,9 +5076,11 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(hyp(W,D)/apart/2);
+      const t0=lay==='rows'?(r()-.5)*.05:lay==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),t=t0+(tw.turn||0)/57.2958,e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=gapSet>0?gapSet:(type==='panel9'?46:36)+r()*10,span=Math.ceil(hyp(W,D)/apart/2);
+      // a share of the slabs (Mix of directions) stand square across the rest or at 45 degrees, as in a real estate
+      const spin=g=>{if(!(mix>0)||!(r()<mix))return g;const a=[1.5708,.7854,-.7854][r()*3|0],co=Math.cos(a),si=Math.sin(a);return[g[0]*co-g[1]*si,g[0]*si+g[1]*co]};
       for(let row=-span;row<=span;row++){let x=-hyp(hx,hy)+r()*40;while(x<hyp(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
-        const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
+        const f=spin(q),got=r()<.8?slab(type,world(u,v),dir(f[0],f[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
     }else if(style===3){
       // towers standing in parkland
@@ -4956,17 +5103,50 @@ function microPlan(c,block){
       // a works yard
       front('factory',byLength[0],6,undefined,false,32)||somewhere('factory');for(let k=0;k<2+area/6000;k++)somewhere(k&1?'warehouse':'factory',30,10);somewhere('boiler');somewhere('garages')
     }
+    // car parks off the streets and landscaped gardens between the blocks (their sizes and numbers are the city's sliders)
+    if(style!==5){
+      const wantLots=Math.round(lotsK*area/9000+(lotsK>0?r()*.7:0));
+      for(let k=0,got=0;k<40&&got<wantLots;k++){const ks=byLength[r()*n|0],s=sides[ks],Ls=len(ks),w=Math.max(20,Math.round(34*lotSz*(.8+r()*.4))),d=Math.max(17,Math.round(18*lotSz*(.8+r()*.4)));if(Ls<w+16)continue;
+        const x=8+w/2+r()*(Ls-16-w),set=2.5+d/2,p=[Q[ks][0]+s.d[0]*x+s.n[0]*set,Q[ks][1]+s.d[1]*x+s.n[1]*set];if(stand('_lot',p,s.n,w,d,.12,5,1.5))got++}
+      const wantParks=Math.round(gardenK*area/14000+(gardenK>0?r()*.6:0));
+      for(let k=0,got=0;k<40&&got<wantParks;k++){const w=(26+r()*24)*gardenSz,d=(20+r()*18)*gardenSz,t=r()<.5?wild()*2:1.5708+wild()*2;
+        if(stand('_park',world((r()-.5)*Math.max(0,W-w-10),(r()-.5)*Math.max(0,D-d-10)),dir(Math.sin(t),Math.cos(t)),w,d,.1,6,2))got++}
+    }
     if(style!==5){for(let k=0;k<1+area/9000;k++)somewhere('playground',25);if(r()<.35)somewhere('garages',25)}
     // the small things every estate has: kiosks, a transformer booth, a shop, sometimes a water tower or a boiler house
     if(r()<.6)somewhere('kiosk',20,4);if(r()<.45)somewhere('substation',20,4);if(r()<.35)somewhere('shop',25,6);
     if(r()<.2)somewhere('watertower',20,10);if(style!==5&&r()<.25)somewhere('boilerhouse',25,8)
   }
+  // gardens: lawn, a ring path with its own entrances, and dense planting
+  for(const o of items.filter(o=>o.type==='_park')){const R=corners(o,-3).map(local);parks.push(o);lawn.push(corners(o,0));
+    for(let k=0;k<4;k++)walk(R[k],lerpP(R[k],R[(k+1)%4]),R[(k+1)%4],2.6);
+    const step=4.4/Math.max(.4,green);for(let a2=-o.w/2+2;a2<o.w/2-1;a2+=step)for(let b2=-o.d/2+2;b2<o.d/2-1;b2+=step){const c0=Math.cos(o.rot),s0=Math.sin(o.rot),x=a2+(r()-.5)*2.2,y=b2+(r()-.5)*2.2,p=[o.p[0]+x*c0-y*s0,o.p[1]+x*s0+y*c0];
+      if(r()<.85&&!paths.some(q=>pathNear(p,q))&&Math.abs(x)<o.w/2-1&&Math.abs(y)<o.d/2-1)trees.push(p)}}
+  // footpaths: every entrance, car park and garden is linked to its neighbours and to the street
+  if(pathK>0){
+    const nodes=[],front=o=>[-Math.sin(o.rot),Math.cos(o.rot)];
+    for(const o of items){if(o.type==='_park'){const R=corners(o,-3);for(let k=0;k<4;k++)nodes.push({p:lerpP(R[k],R[(k+1)%4]),kind:'park'});continue}
+      const t=BUILD[o.type];if(o.type==='_lot'){const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+1.8),o.p[1]+f[1]*(o.d/2+1.8)],kind:'lot'});continue}
+      if(!t||!['slab','tower','stalin','school','play'].includes(t.sov))continue;const f=front(o);nodes.push({p:[o.p[0]+f[0]*(o.d/2+2.4),o.p[1]+f[1]*(o.d/2+2.4)],kind:'door'})}
+    for(let k=0;k<n;k++)for(const f of[.2,.5,.8]){const sd=sides[k],L=len(k);nodes.push({p:[Q[k][0]+sd.d[0]*L*f+sd.n[0]*1.6,Q[k][1]+sd.d[1]*L*f+sd.n[1]*1.6],kind:'street'})}
+    const clear=(a,b)=>{const L=hyp(b[0]-a[0],b[1]-a[1]);for(let d=2;d<L-1;d+=3){const t=d/L,p=[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+      if(toQuad(p,Q)>.05||items.some(o=>{if(o.type==='_park')return false;const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+1.2&&Math.abs(y)<o.d/2+1.2}))return false}return true};
+    const pairs=[];for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){if(nodes[i].kind==='street'&&nodes[j].kind==='street')continue;
+      const L=hyp(nodes[i].p[0]-nodes[j].p[0],nodes[i].p[1]-nodes[j].p[1]);if(L<90&&L>3)pairs.push([L,i,j])}
+    pairs.sort((x,y)=>x[0]-y[0]);const root=nodes.map((_,i)=>i),find=i=>root[i]===i?i:(root[i]=find(root[i])),link=new Map();
+    const draw=(i,j)=>{const a2=nodes[i].p,b2=nodes[j].p,L=hyp(b2[0]-a2[0],b2[1]-a2[1]),mid=lerpP(a2,b2),nx=-(b2[1]-a2[1])/L,ny=(b2[0]-a2[0])/L,off=(r()-.5)*Math.min(3,L*.08);
+      walk(local(a2),local([mid[0]+nx*off,mid[1]+ny*off]),local(b2),2.8)};
+    for(const[L,i,j]of pairs){if(!clear(nodes[i].p,nodes[j].p)){continue}const x=find(i),y=find(j),used=link.get(i)||0;
+      if(x!==y){root[x]=y;if(r()<Math.min(1,pathK)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+      else if(pathK>1&&L<48&&used<3&&r()<Math.min(1,(pathK-1)*1.1)){draw(i,j);link.set(i,used+1);link.set(j,(link.get(j)||0)+1)}}
+  }
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return hyp(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?.8:.07)||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*green):Math.min(.6,.07*green))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+(o.type==='_park'?0:3)&&Math.abs(y)<o.d/2+(o.type==='_park'?0:3)}))continue;
     trees.push(p)}
-  return{items,paved,lawn,trees,Q};
+  const lotList=items.filter(o=>o.type==='_lot').map(o=>({p:o.p,rot:o.rot,w:o.w,d:o.d,Q:corners(o,0)}));
+  return{items:items.filter(o=>o.type[0]!=='_'),paved:paved.concat(lotList.map(l=>l.Q)),lawn,trees,Q,lots:lotList};
 }
 // a Soviet town drawn as a village: matching blocks standing well back from the road, some square to it,
 // some end on and some at a slant, with playgrounds behind
@@ -4974,11 +5154,16 @@ function laySlabs(path,cfg){
   const m=mapM(),S=spline(path.pts,.5),style=STYLES[cfg.style],streets=streetList(),kind=cfg.wall==='style'||!cfg.wall?'none':cfg.wall;
   const seed=cfg.seed*7919+path.id.split('').reduce((n,c)=>n*31+c.charCodeAt(0)|0,0),r=rng(seed),tone=r()*5|0,series=r()<.35?'panel9':'apartment';
   let added=0,hall=cfg.first?style.first:null;
+  // tuned parts of the town and the extras (car parks, footpaths, gardens), as for houses along a road
+  const zones=cfg.zones||[],walks=[],Zk=(i,k)=>{const q=S[Math.max(0,Math.min(S.length-1,i))],z=zones.find(z=>hyp(q[0]-z.x*m,q[1]-z.y*m)<z.r);return z&&z[k]!==undefined?z[k]:cfg[k]};
+  const mk=pts=>{if(walks.length<500)walks.push({...PATHS.path,kind:'path',shape:false,width:1.6,id:newId(),vil:path.id,pts:pts.map(q=>[clamp(q[0]/m,.003,.997),clamp(q[1]/m,.003,.997)])})};
+  if((cfg.gardens||0)>0||zones.some(z=>z.gardens>0)){treeType('fruit');treeType('bush')}
   for(const side of cfg.side==='both'?[1,-1]:cfg.side==='left'?[-1]:[1]){
-    const row={id:newId(),road:path.id,plots:[]};
+    const row={id:newId(),road:path.id,plots:[]},r2=rng(cfg.seed*613+(side+3)*37+path.id.length*3);let lastDoor=null;
     const station=i=>{i=Math.max(0,Math.min(S.length-1,i));const a=S[Math.max(0,i-8)],b=S[Math.min(S.length-1,i+8)],l=hyp(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l*side,(b[0]-a[0])/l*side],off=path.width/2+(cfg.pave||3);return[S[i][0]+n[0]*off,S[i][1]+n[1]*off,n]};
     // puts one building beside the road from sample i, turned by phi and at least back metres in; answers how much road it used
     const place=(type,i,w,d,h,back,phi=0)=>{
+      if(Zk(i,'heights'))h=+(h*Zk(i,'heights')).toFixed(1);
       const along=w*Math.abs(Math.cos(phi))+d*Math.abs(Math.sin(phi)),deep=w*Math.abs(Math.sin(phi))+d*Math.abs(Math.cos(phi));
       let j=i+1;const A=station(i);while(j<S.length-1&&hyp(station(j)[0]-A[0],station(j)[1]-A[1])<along)j++;
       const B=station(j),L=hyp(B[0]-A[0],B[1]-A[1]);if(L<along-1)return 0;
@@ -4988,20 +5173,28 @@ function laySlabs(path,cfg){
       const id=newId(),b={type,u:C[0]/m,v:C[1]/m,rot:Math.atan2(k[0],-k[1])+phi,w:+w.toFixed(1),d,h,roof:'flat',blend:cfg.blend,yard:'none',margin:3,yardH:cfg.height,gate:true,row:row.id,plot:id,tone};
       const Q=corners(b,3);if(!plotFree(Q,streets,cfg.maxSlope))return 0;
       const uv=q=>[q[0]/m,q[1]/m];
-      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false});
+      row.plots.push({id,a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind,height:cfg.height,gates:[[.45,.55]],open:false,...(Zk(i,'gardens')>0?{gd:Zk(i,'gardens')}:{})});
       if(!features.rows.includes(row))features.rows.push(row);
-      features.buildings.push(b);added++;return j-i};
+      features.buildings.push(b);added++;
+      if((Zk(i,'paths')||0)>0&&r2()<Math.min(1,Zk(i,'paths'))){const e=[C[0]-k[0]*deep/2,C[1]-k[1]*deep/2],from=[(A[0]+B[0])/2,(A[1]+B[1])/2];mk([from,e]);if(lastDoor&&hyp(lastDoor[0]-e[0],lastDoor[1]-e[1])<along+60)mk([lastDoor,e]);lastDoor=e}
+      return j-i};
     const T=BUILD[series],longest=(i,back,phi,sizes=[T.w[1],T.w[0],32])=>{for(const w of sizes){const used=place(series,i,w,T.d[0],T.h,back,phi);if(used)return{used,w}}return null};
     let i=6,turn=r()*3|0;
     while(i<S.length-3&&features.buildings.length<3000){
       if(cfg.circle&&hyp(S[i][0]-cfg.circle[0]*m,S[i][1]-cfg.circle[1]*m)>cfg.circle[2]){i+=4;continue}
+      if((Zk(i,'lots')||0)>0&&typeof DET!=='undefined'&&DET.addLot&&r2()<Zk(i,'lots')*.12){
+        const A=station(i),Wd=22+r2()*14,dp=12+r2()*6,b0=8+r2()*6;let j=i+1;while(j<S.length-1&&hyp(station(j)[0]-A[0],station(j)[1]-A[1])<Wd)j++;
+        const B=station(j),pt=(P,d)=>[P[0]+P[2][0]*d,P[1]+P[2][1]*d],Q=[pt(A,b0),pt(B,b0),pt(B,b0+dp),pt(A,b0+dp)],uv=q=>[q[0]/m,q[1]/m];
+        if(j>i+3&&plotFree(Q,streets,cfg.maxSlope)){const a=DET.addLot(Q.map(uv),{parked:.6,seed:(path.id.length*7+i)%97+1});
+          if(a){a.vil=path.id;const lb=features.buildings[features.buildings.length-1];if(lb&&lb.lot===a.id)lb.vil=path.id;
+            row.plots.push({id:newId(),a:uv(Q[0]),b:uv(Q[1]),c:uv(Q[2]),d:uv(Q[3]),kind:'none',height:cfg.height,gates:[],open:true,lot:true});if(!features.rows.includes(row))features.rows.push(row);i=j+4;continue}}}
       if(hall&&side===1){const t=BUILD[hall],used=place(hall,i,30,17,t.h,14);if(used){hall=null;i+=used+36;continue}}
       const pick=turn++%3,back=10+r()*16;let used=0;
       if(pick===0){// along the road, with a second block slanting away behind
         const f=longest(i,back,(r()-.5)*.18);
-        if(f){used=f.used;if(cfg.density>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
+        if(f){used=f.used;if(Zk(i,'density')>.6)longest(i+(r()*30|0),back+T.d[0]+30+r()*8,(r()<.5?-1:1)*(.35+r()*.3),[48,32])}
       }else if(pick===1){// two or three end on to the road
-        for(let n=0;n<(cfg.density>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
+        for(let n=0;n<(Zk(i,'density')>.6?3:2);n++){const f=longest(i+used,10+r()*12+n%2*10,1.5708+(r()-.5)*.16,[48,32]);if(!f)break;used+=f.used+50}
         used=Math.max(0,used-50)
       }else{// a slanting pair with a playground behind
         const lean=(r()<.5?-1:1)*(.4+r()*.25),f=longest(i,12+r()*6,lean,[T.w[0],32]);
@@ -5009,9 +5202,10 @@ function laySlabs(path,cfg){
           const e=BUILD[turn%2?'kindergarten':'playground'];place(turn%2?'kindergarten':'playground',i+Math.round(used/2),e.w[0],e.d[0],e.h,62+r()*12,(r()-.5)*.9)}
       }
       if(!used){i+=8;continue}
-      i+=used+Math.round((10+(1-cfg.density)*45+r()*8)/.5);
+      i+=used+Math.round((10+(1-Zk(i,'density'))*45+r()*8)/.5);
     }
   }
+  if(walks.length)features.paths.push(...walks);
   return added;
 }
 
@@ -5081,7 +5275,7 @@ function naturalGrid(c,key){
     if(!inPoly(mid,P)||Q.some(p=>p[0]<4||p[1]<4||p[0]>m-4||p[1]>m-4))return;
     blocks.push({i:blocks.length,j:0,poly:true,Q,wide:q.E,mid,dist:hyp(mid[0]-cx,mid[1]-cy),draw:r(),seed:r()*1e9|0,big:q===park,tiny:narrowest(Q)<38||areaOf(Q)<2200})});
   const R=Math.max(1,...blocks.map(b=>b.dist));
-  for(const b of blocks){const t=b.dist/R;b.district=t<c.core?0:t<(c.core+1.15)/2?1:2;b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
+  for(const b of blocks){const t=b.dist/R;b.district=districtOf(c,t);b.kind=b.big||b.tiny||b.draw<c.parks?'park':b.draw<c.parks+c.squares?'square':'built'}
   const inner=blocks.filter(b=>!b.big&&!b.tiny&&areaOf(b.Q)>want*.4).sort((a,b)=>a.dist-b.dist);
   if(c.squares>0&&inner.length>3)inner[0].kind='square';
   if(c.landmark){let k=1;for(const type of spec.landmarks){const b=inner[Math.min(inner.length-1,k)];if(b&&b.kind!=='square'){b.kind='landmark';b.type=type}k+=2}}
@@ -5744,16 +5938,16 @@ function levelPad(S,x0,x1,y0,y1,ease){
     if(out>=ease)continue;const t=out<=0?1:1-out/ease,k=j*N+i;H[k]=clamp(lerp(H[k],h0,t*t*(3-2*t)));
   }
 }
-function placeSite(u,v,trial){
+function placeSite(u,v,trial,keepId){
   const o=opt.site,site=SITES[o.kind];if(!site)return;
-  const m=mapM(),id=newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
+  const m=mapM(),id=keepId||newId(),r=rng(o.seed*977+13),rot=o.angle/57.2958,X=u*m,Y=v*m,c=Math.cos(rot),sn=Math.sin(rot);
   const W=(lx,ly)=>[X+lx*c-ly*sn,Y+lx*sn+ly*c],ok=q=>q[0]>6&&q[1]>6&&q[0]<m-6&&q[1]<m-6;
   const dn=o.density??1,jit=o.jitter??0,r2=rng(o.seed*31+5);
   const B=(type,lx,ly,turn,w,d,h,more)=>{const t=BUILD[type],filler=SITE_FILLER.has(type);
     if(filler&&r2()>dn)return null;   // Density thins out the repeated parts
     if(filler&&jit>0){lx+=(r2()-.5)*jit*6;ly+=(r2()-.5)*jit*6;turn+=(r2()-.5)*jit*.6}
     const q=W(lx,ly);if(!t||!ok(q)||features.buildings.length>=60000)return null;
-    const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,tone:(r()*1000)|0,...more};
+    const b={type,u:q[0]/m,v:q[1]/m,rot:rot+turn,w:+w.toFixed(1),d:+(t.round?w:d).toFixed(1),h:+h.toFixed(2),roof:t.roof||'flat',blend:2,yard:'none',margin:0,yardH:1,gate:false,site:id,sa:rot,tone:(r()*1000)|0,...more};
     features.buildings.push(b);return b};
   // the main building can be one of your own from the Building Maker
   const M=(type,lx,ly,turn,w,d,h)=>{const key=o.lib&&'lib:'+o.lib,L=key&&BUILD[key];return L?B(key,lx,ly,turn,L.w[0],L.d[0],L.h):B(type,lx,ly,turn,w,d,h)};
@@ -5764,8 +5958,33 @@ function placeSite(u,v,trial){
   site.gen({B,M,Rd,Wl,s:o.size,r,X,Y,rot,id,depth:o.kind==='quarry'?+(o.depth||0):0,trial});
   if(trial)return id;
   ruinFrom(n0,o.damage,o.seed);
+  // what a site was made from, so it can be tuned and built again; the first part left standing says where the site is now
+  const root=features.buildings.find((b,i)=>i>=n0&&b.site===id);
+  if(root){root.siteRoot=true;const dx=root.u*m-X,dy=root.v*m-Y;
+    (features.siteSet||(features.siteSet={}))[id]={kind:o.kind,size:o.size,density:o.density??1,jitter:o.jitter??0,damage:o.damage??0,seed:o.seed,roads:o.roads!==false,fences:o.fences!==false,lib:o.lib||'',depth:+(o.depth||0),u,v,angle:o.angle,root:{lx:dx*c+dy*sn,ly:-dx*sn+dy*c,turn:(root.rot||0)-rot}}}
   lastSite=id;return id;
 }
+// a site's settings and where it stands now (from its root part, so moving or turning it by any means is followed)
+function siteDef(id){const d=features.siteSet&&features.siteSet[id];if(!d)return null;
+  const m=mapM(),root=features.buildings.find(b=>b.site===id&&b.siteRoot);if(!root)return d;
+  const rot=(root.rot||0)-d.root.turn,c=Math.cos(rot),sn=Math.sin(rot);
+  return{...d,u:(root.u*m-(d.root.lx*c-d.root.ly*sn))/m,v:(root.v*m-(d.root.lx*sn+d.root.ly*c))/m,angle:((rot*57.2958)%360+360)%360}}
+// build a placed site again with changed settings, in the same place and under the same id
+function regenSite(id,patch){const d=siteDef(id);if(!d||d.area)return;
+  const keep={...opt.site};
+  change(()=>{Object.assign(features.siteSet[id],patch);const nd={...siteDef(id),...patch};
+    features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);
+    Object.assign(opt.site,nd);placeSite(nd.u,nd.v,false,id);
+    const b=features.buildings.find(b=>b.site===id&&b.siteRoot)||features.buildings.find(b=>b.site===id);sel=b?{type:'buildings',o:b,i:features.buildings.indexOf(b)}:null});
+  Object.assign(opt.site,keep)}
+// sliders for a placed site that was made by the Site tool
+function siteTuneFields(range,button,head,tick,id){const d=siteDef(id);if(!d)return[];
+  if(d.area)return[head('Tune this site'),el('p',{textContent:'This site was drawn as an area. To change its density or damage, remove it and draw it again with new settings.'})];
+  const P=new Proxy({},{get:(_,k)=>d[k],set:(_,k,v)=>{regenSite(id,{[k]:v});return true}});
+  return[head('Tune this site'),el('p',{textContent:'Moving a slider builds the whole site again in the same place. Parts you moved or changed by hand are reset.'}),
+    range('Size',.6,1.8,.1,P,'size'),range('Density of repeated parts',.1,1,.05,P,'density'),range('Position jitter',0,1,.05,P,'jitter'),range('Damaged / destroyed',0,1,.05,P,'damage'),range('Layout seed',0,99,1,P,'seed'),
+    ...(d.kind==='quarry'?[range('Quarry depth (0 = automatic)',0,80,1,P,'depth',' m')]:[]),tick('Roads and tracks',P,'roads'),tick('Fences and walls',P,'fences'),
+    el('div',{className:'row'},button('New random layout',()=>regenSite(id,{seed:(d.seed+1+Math.floor(Math.random()*40))%100})))]}
 let fenceKind=null;
 // A site drawn as an area: the site is turned to the area's longest side, made as big as fits inside it,
 // parts outside the outline are left out and the fence follows the outline.
@@ -5783,7 +6002,7 @@ function placeSiteArea(pts){
     if(!got.length)return 0;const main=got.filter(b=>!SITE_FILLER.has(b.type));return(main.every(inside)?1:0)*(got.filter(mid).length/got.length)};
   let size=.6;for(let sz=1.8;sz>=.6-1e-9;sz-=.1){if(tryAt(+sz.toFixed(1))>=.9){size=+sz.toFixed(1);break}}
   o.size=size;fenceKind=null;const nt=features.buildings.length;placeSite(u,v,true);const fk=fenceKind;features.buildings.length=nt;
-  const n0=features.buildings.length,id=placeSite(u,v);
+  const n0=features.buildings.length,id=placeSite(u,v);if(features.siteSet&&features.siteSet[id])features.siteSet[id].area=true;
   // leave out what does not fit, and put the fence along the outline instead of the site's own
   features.buildings=features.buildings.filter((b,i)=>i<n0||b.site!==id||mid(b));
   // a site only grows so big, so a large area is filled with more copies of it (a different layout seed each), as many as fit
@@ -5796,7 +6015,7 @@ function placeSiteArea(pts){
         for(const[i,j]of cells){if(copies>=80)break;const lx=i*fw,ly=j*fh,qx=X+lx*c-ly*sn,qy=Y+lx*sn+ly*c;if(!inPoly([qx,qy],P))continue;
           o.seed=(seed0+(copies+1)*17)%100;const uu=qx/m,vv=qy/m,t0=features.buildings.length;fenceKind=null;placeSite(uu,vv,true);const got=features.buildings.slice(t0);features.buildings.length=t0;
           if(!got.length)continue;const main=got.filter(b=>!SITE_FILLER.has(b.type));if(!main.every(inside)||got.filter(mid).length/got.length<.9)continue;
-          const n2=features.buildings.length,id2=placeSite(uu,vv);features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
+          const n2=features.buildings.length,id2=placeSite(uu,vv);if(features.siteSet&&features.siteSet[id2])features.siteSet[id2].area=true;features.buildings=features.buildings.filter((b,k)=>k<n2||b.site!==id2||mid(b));features.walls=features.walls.filter(w=>w.site!==id2);copies++}
         o.seed=seed0}}}
   if(o.fences!==false){features.walls=features.walls.filter(w=>w.site!==id);features.walls.push({kind:fk||'fence',height:fk==='wire'?1.8:fk==='concrete'?2.2:1.8,pts:pts.concat([pts[0]]).map(q=>[q[0],q[1]]),site:id})}
   Object.assign(o,keep);
@@ -5804,9 +6023,34 @@ function placeSiteArea(pts){
   return id;
 }
 // turn a placed site (buildings, roads and fences) about its middle by rad radians
+function zoneDraw(c,px,at){
+  if(sel&&sel.type==='forests'&&sel.o.tunes&&sel.o.tunes.length){const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
+    c.save();c.setLineDash([8*px,5*px]);c.lineWidth=2*px;c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5512';for(const z of sel.o.tunes){const q=at([z.x*m,z.y*m]);c.beginPath();c.arc(q[0],q[1],z.r*per,0,7);c.fill();c.stroke()}c.restore()}
+  if(sel&&sel.type==='fields'&&sel.at&&sel.side===undefined){const cell=geometry(sel.o).cells.find(k=>inPoly(sel.at,k.poly));if(cell){c.save();c.setLineDash([]);c.lineWidth=2.5*px;c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5530';c.beginPath();cell.poly.forEach((q,i)=>{const a=at(q);i?c.lineTo(a[0],a[1]):c.moveTo(a[0],a[1])});c.closePath();c.fill();c.stroke();c.restore()}}
+  if(!(sel&&sel.type==='rows'&&sel.plot))return;
+  const row=features.rows.find(r=>r.plots.includes(sel.plot)),road=row&&features.paths.find(p=>p.id===row.road),zs=road&&road.houses&&road.houses.zones;if(!zs||!zs.length)return;
+  const m=mapM(),p0=at([0,0]),p1=at([100,0]),per=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/100;
+  c.save();c.setLineDash([8*px,5*px]);c.lineWidth=2*px;
+  for(const z of zs){const q=at([z.x*m,z.y*m]),here=Math.hypot(...[0,1].map(k=>(sel.plot.a[k]-z.x)*m))<z.r;c.strokeStyle=here?'#ffdd55':'#ffdd5588';c.fillStyle=here?'#ffdd5518':'#ffdd5510';c.beginPath();c.arc(q[0],q[1],z.r*per,0,7);c.fill();c.stroke()}
+  c.restore()}
+let sitePreview=null;
+const siteFacing=bs=>((bs.find(b=>b.sa!==undefined)||{sa:0}).sa||0);
+// the selected site's heading arrow, and while the slider moves a dashed outline of where the parts will stand
+function siteDraw(c,px,trace,at){
+  const id=sitePreview?sitePreview.id:(sel&&sel.type==='buildings'&&sel.o&&sel.o.site);if(!id)return;
+  const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
+  const rad=sitePreview?sitePreview.rad:0,cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,co=Math.cos(rad),si=Math.sin(rad);
+  const T=q=>[cx+(q[0]-cx)*co-(q[1]-cy)*si,cy+(q[0]-cx)*si+(q[1]-cy)*co],ang=siteFacing(bs)+rad;
+  c.save();c.lineWidth=2*px;c.lineJoin='round';
+  if(sitePreview){c.setLineDash([6*px,4*px]);c.strokeStyle='#ffdd55';c.fillStyle='#ffdd5522';for(const b of bs){trace(corners(b,0).map(T),true);c.fill();c.stroke()}
+    for(const w of features.walls)if(w.site===id){trace(w.pts.map(q=>T([q[0]*m,q[1]*m])),false);c.stroke()}}
+  const len=Math.max(25,Math.sqrt(Math.max(...bs.map(b=>(b.u*m-cx)**2+(b.v*m-cy)**2)))*.8),tip=[cx+Math.cos(ang)*len,cy+Math.sin(ang)*len],back=a=>[tip[0]-Math.cos(ang+a)*len*.22,tip[1]-Math.sin(ang+a)*len*.22];
+  c.setLineDash([]);c.strokeStyle=sitePreview?'#ffdd55':'#66ccff';c.fillStyle=c.strokeStyle;c.lineWidth=3*px;
+  trace([[cx,cy],tip],false);c.stroke();trace([tip,back(.45),back(-.45)],true);c.fill();
+  c.beginPath();c.arc(...at([cx,cy]),5*px,0,7);c.fill();c.restore()}
 function rotateSite(id,rad){const m=mapM(),bs=features.buildings.filter(b=>b.site===id);if(!bs.length)return;
   const cx=bs.reduce((a,b)=>a+b.u,0)/bs.length*m,cy=bs.reduce((a,b)=>a+b.v,0)/bs.length*m,c=Math.cos(rad),s=Math.sin(rad),T=q=>{const dx=q[0]*m-cx,dy=q[1]*m-cy;return[+clamp((cx+dx*c-dy*s)/m,.002,.998).toFixed(6),+clamp((cy+dx*s+dy*c)/m,.002,.998).toFixed(6)]};
-  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad}
+  change(()=>{for(const b of bs){const q=T([b.u,b.v]);b.u=q[0];b.v=q[1];b.rot=(b.rot||0)+rad;b.sa=(b.sa||0)+rad}
     for(const p of features.paths)if(p.site===id)p.pts=p.pts.map(T);for(const w of features.walls)if(w.site===id)w.pts=w.pts.map(T)})}
 function removeSite(id){change(()=>{features.buildings=features.buildings.filter(b=>b.site!==id);features.paths=features.paths.filter(p=>p.site!==id);features.walls=features.walls.filter(w=>w.site!==id);sel=null})}
 function siteFields(range,choose,button,head,tick){
@@ -6527,13 +6771,14 @@ function layBase(b){
         if(taken.some(o=>Math.abs(o[0]-x)<(o[2]+w)/2+gap&&Math.abs(o[1]-y)<(o[3]+d)/2+gap))continue;best=[x,y];score=s}
       if(best)place(type,...best,turn);return!!best};
     let missed=0;const some=(n,fn)=>{for(let k=0;k<n;k++)if(!fn(k))missed++};
-    some(b.hq,()=>fit('hq',[0,-hy]));
-    some(b.helipads,()=>fit('helipad',[hx,-hy],0,4));
-    some(b.bays,()=>fit('vehiclebay',[hx,hy],Math.PI/2,1.2));
-    some(b.mess,()=>fit('messtent',[-hx,-hy*.2]));
-    some(b.tents,()=>fit('tent',[-hx,-hy],0,2));
-    some(b.fuel,()=>fit('fuel',[-hx,hy],0,3));
-    some(b.stores,()=>fit('container',[hx,r()*hy-hy/2],r()<.3?Math.PI/2:0,1));
+    const where=(k,d)=>{const w=(b.where||{})[k],C={bl:[-hx,-hy],br:[hx,-hy],fl:[-hx,hy],fr:[hx,hy],mid:[0,0],back:[0,-hy],front:[0,hy],left:[-hx,0],right:[hx,0]};return w&&C[w]?C[w]:d};
+    some(b.hq,()=>fit('hq',where('hq',[0,-hy])));
+    some(b.helipads,()=>fit('helipad',where('helipads',[hx,-hy]),0,4));
+    some(b.bays,()=>fit('vehiclebay',where('bays',[hx,hy]),Math.PI/2,1.2));
+    some(b.mess,()=>fit('messtent',where('mess',[-hx,-hy*.2])));
+    some(b.tents,()=>fit('tent',where('tents',[-hx,-hy]),0,2));
+    some(b.fuel,()=>fit('fuel',where('fuel',[-hx,hy]),0,3));
+    some(b.stores,()=>fit('container',where('stores',[hx,r()*hy-hy/2]),r()<.3?Math.PI/2:0,1));
     $('fnote').textContent=missed?`${missed} items did not fit. Make the base bigger or ask for fewer.`:'Base laid out.';
   }
   if(b.road)baseRoad(b);
@@ -6621,7 +6866,7 @@ function addForest(pts,settings){const f={...settings,id:newId(),pts};features.f
 let woodCache=[],woodKey='';
 const WOOD_LIMIT=45000,UNDER_LIMIT=30000;
 function forestTrees(){
-  if(!features.forests.length&&!features.cities.length)return woodCache.length?(woodKey='',woodCache=[]):woodCache;
+  if(!features.forests.length&&!features.cities.length&&!hasGardens())return woodCache.length?(woodKey='',woodCache=[]):woodCache;
   const stamp=[featVersion,mapM(),N,maxH()].join();if(stamp===woodKey)return woodCache;
   woodKey=stamp;const out=woodCache=[],m=mapM(),mh=maxH(),water=+$('water').value*mh+.3,has=k=>foliage.types.find(t=>t.name===TREES[k][0]);
   const shapes=features.forests.map(woodShape),tracks=features.paths.filter(p=>!isDug(p)).map(p=>({S:spline(p.pts,2),half:p.width/2}));
@@ -6632,17 +6877,18 @@ function forestTrees(){
   const thinBig=Math.sqrt(Math.max(1,big/WOOD_LIMIT)),thinSmall=Math.sqrt(Math.max(1,small/UNDER_LIMIT));
   features.forests.forEach((f,k)=>{
     const w=shapes[k],r=rng(f.seed*991+23),mix=Object.entries(FORESTS[f.preset].mix),total=mix.reduce((n,e)=>n+e[1],0);
-    const sow=(density,thin,pick,vary,road)=>{if(density<=0)return;const gap=Math.sqrt(10000/density)*thin;
+    const tunes=f.tunes||[],tune=(x,y,k)=>{for(const z of tunes)if(Math.hypot(x-z.x*m,y-z.y*m)<z.r&&z[k]!==undefined)return z[k];return 1};
+    const sow=(density,thin,pick,vary,road,key)=>{if(density<=0)return;const gap=Math.sqrt(10000/density)*thin;
       for(let y=w.box[1]-f.edge*2;y<w.box[3]+f.edge*2;y+=gap)for(let x=w.box[0]-f.edge*2;x<w.box[2]+f.edge*2;x+=gap){
         const px=x+r()*gap*.9,py=y+r()*gap*.9,chance=r(),which=r(),size=r(),turn=r()*360|0,t=pick(which);
-        if(!t||px<1||py<1||px>m-1||py>m-1||chance>w.at(px,py))continue;
+        if(!t||px<1||py<1||px>m-1||py>m-1||chance>w.at(px,py)*Math.min(1,tune(px,py,key)))continue;
         const i=cellAt(px,py);if(occ[i]||built[i]||onRoad(i)||road&&verge.has(Math.floor(px/VK)*100003+Math.floor(py/VK))||heightAtM(px,py)*mh<water)continue;
-        out.push([+(px/m).toFixed(6),+(py/m).toFixed(6),t.id,+((f.size||1)*(1-vary+size*vary*2)).toFixed(2),turn])}};
-    sow(f.density,thinBig,v=>{let n=v*total;for(const[key,share]of mix)if((n-=share)<=0)return has(key);return has(mix[0][0])},.3,true);
-    sow(f.under,thinSmall,()=>has('bush'),.4,true);
-    sow(f.grass,thinSmall,()=>has('grass'),.35,false);
+        out.push([+(px/m).toFixed(6),+(py/m).toFixed(6),t.id,+((f.size||1)*(1-vary+size*vary*2)*(tunes.length?tune(px,py,'size'):1)).toFixed(2),turn])}};
+    sow(f.density,thinBig,v=>{let n=v*total;for(const[key,share]of mix)if((n-=share)<=0)return has(key);return has(mix[0][0])},.3,true,'density');
+    sow(f.under,thinSmall,()=>has('bush'),.4,true,'under');
+    sow(f.grass,thinSmall,()=>has('grass'),.35,false,'grass');
   });
-  cityTrees(out);
+  cityTrees(out);villageTrees(out);
   return out;
 }
 
@@ -6867,7 +7113,20 @@ function planPanel(kit,live,rows){
       choose('Perimeter',[['none','None'],...names(WALLS).filter(w=>!LINE_ONLY.has(w[0]))],b.wall,v=>{b.wall=v;if(v!=='none')b.height=WALLS[v].height}),range('Perimeter height',.6,4,.1,b,'height',' m'),tick('Watchtowers',b,'towers'),
       ...(b.kind==='checkpoint'?[range('Bunkers',0,2,1,b,'bunkers')]:[tick('Gate at the back too',b,'rear'),head('Inside'),range('Command posts',0,3,1,b,'hq'),range('Tents',0,40,1,b,'tents'),range('Mess tents',0,6,1,b,'mess'),range('Vehicle bays',0,16,1,b,'bays'),range('Helipads',0,4,1,b,'helipads'),range('Containers',0,40,1,b,'stores'),range('Fuel points',0,4,1,b,'fuel'),range('Gate bunkers',0,3,1,b,'bunkers')]),
       head('Ground'),choose('Surface',['Gravel','Dirt','Sand','Mud','Asphalt'].map(n=>[n,n]),b.ground,v=>b.ground=v),range('Blend into the land',0,40,1,b,'blend',' m'),range('Raise or sink',-5,8,.5,b,'raise',' m'),
-      tick('Road to the gate',b,'road'),range('Look for a road within',50,2000,50,b,'roadReach',' m'),range('Layout seed',0,99,1,b,'seed')]};
+      ...WHERE_KINDS.map(([k,n])=>choose('Pack '+n+' towards',WHERE_LIST,(b.where&&b.where[k])||'',v=>{(b.where||(b.where={}))[k]=v||undefined})),tick('Road to the gate',b,'road'),range('Look for a road within',50,2000,50,b,'roadReach',' m'),range('Layout seed',0,99,1,b,'seed')]};
+  const WHERE_KINDS=[['hq','the HQ'],['helipads','helipads'],['bays','vehicle bays'],['mess','mess tents'],['tents','tents'],['fuel','fuel'],['stores','containers']];
+  const WHERE_LIST=[['','As planned'],['bl','Back left'],['back','Back middle'],['br','Back right'],['left','Left side'],['mid','The middle'],['right','Right side'],['fl','Front left'],['front','Front (gate)'],['fr','Front right']];
+  // tuned circle in a wood (made on the first change); the multipliers only thin things out, 0 clears a glade
+  const woodTune=f=>{if(!sel||!sel.at)return[head('Tune a part of the wood'),para('Click inside the wood to tune the trees in a circle round the click: thin them out, clear a glade or change their size.')];
+    const m=mapM(),[X,Y]=sel.at,find=()=>(f.tunes||[]).find(z=>Math.hypot(z.x*m-X,z.y*m-Y)<Math.max(15,z.r*.6)),mk=(k,v)=>{let z=find();if(!z){z={x:+(X/m).toFixed(5),y:+(Y/m).toFixed(5),r:50};(f.tunes||(f.tunes=[])).push(z)}z[k]=v};
+    const P={};for(const[k,d]of[['r',50],['density',1],['under',1],['grass',1],['size',1]])Object.defineProperty(P,k,{get:()=>{const z=find();return z&&z[k]!==undefined?z[k]:d},set:v=>mk(k,v)});
+    return[head('Tune this part of the wood'),para('Applies inside the circle drawn round your click. The wood outside keeps its own settings.'),range('Circle radius',10,300,5,P,'r',' m'),range('Trees (0 = a glade)',0,1,.05,P,'density','×'),range('Bushes',0,1,.05,P,'under','×'),range('Long grass',0,1,.05,P,'grass','×'),range('Tree size',.4,1.6,.05,P,'size','×'),
+      ...(find()?[el('div',{className:'row'},button('Same as the rest of the wood',()=>apply(()=>{f.tunes=(f.tunes||[]).filter(z=>z!==find())})))]:[])]};
+  // what the parcel under the click grows
+  const parcelTune=f=>{if(!sel||!sel.at)return[];
+    const m=mapM(),g=geometry(f),P=sel.at,cell=g.cells.find(k=>inPoly(P,k.poly));if(!cell)return[];
+    const same=c=>inPoly([c.x*m,c.y*m],cell.poly),cur=(f.crops||[]).find(same);
+    return[head('Tune this parcel'),para('The parcel outlined in yellow on the map. Click another parcel to tune that one.'),choose('This parcel grows',[['','As the field planned'],...Object.entries(CROP_NAMES),['orchard','Orchard']],cur?cur.crop:'',v=>{f.crops=(f.crops||[]).filter(c=>!same(c));if(v)f.crops.push({x:+(P[0]/m).toFixed(5),y:+(P[1]/m).toFixed(5),crop:v})})]};
   const forestFields=f=>{const placed=features.forests.includes(f),note=para(placed?woodNote(f):''),grow=(text,min,max,step,k,unit)=>placed?growSlider(f,note,text,min,max,step,k,unit):range(text,min,max,step,f,k,unit);
     return[choose('Type',names(FORESTS),f.preset,v=>{Object.assign(f,forestType(v))}),grow('Trees per hectare',0,800,5,'density'),grow('Bushes per hectare',0,1500,10,'under'),grow('Long grass per hectare',0,1500,10,'grass'),grow('Tree size',.5,2,.05,'size','×'),...(placed?[note]:[]),
     range('Ragged edge',0,40,1,f,'edge',' m'),range('Stand back from buildings',0,60,1,Object.assign(f,{gap:f.gap??12}),'gap',' m'),range('Clearings',0,25,1,f,'clearings'),range('Clearing size',4,60,1,f,'clearing',' m'),range('Tracks through it',0,6,1,f,'tracks'),choose('Track kind',[['track','Dirt track'],['path','Footpath'],['road','Road']],f.track,v=>f.track=v),tick('Paint forest floor',f,'floor'),range('Layout seed',0,99,1,f,'seed')]};
@@ -6875,7 +7134,7 @@ function planPanel(kit,live,rows){
   const showMarks=()=>{const i=el('input',{type:'checkbox',checked:opt.mark.show});i.onchange=()=>{opt.mark.show=i.checked;layerStamp='';touch();schedule()};return el('label',{},el('span',{textContent:'Show markers and boundary'}),i)};
   if(live){
     if(sel.type==='bases')rows.push(head('Selected base'),...baseFields(o),para('Changing a base lays it out again. Drag it to move it, Q / E turns it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
-    else if(sel.type==='forests')rows.push(head('Selected woodland'),...forestFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))));
+    else if(sel.type==='forests')rows.push(head('Selected woodland'),...forestFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))),...woodTune(o));
     else if(sel.type==='markers')rows.push(head('Selected marker'),choose('Kind',names(MARKS),o.kind,v=>{o.kind=v;o.radius=MARKS[v].radius;o.name=markName(v)}),nameBox(o),choose('Zone shape',[['circle','Circle'],['box','Box (Q / E turns it)']],o.zone||'circle',v=>{o.zone=v;if(v==='box'){o.zw=o.zw||Math.max(10,o.radius*1.6);o.zd=o.zd||Math.max(10,o.radius*1.2)}}),
       ...(o.zone==='box'?[range('Zone width',4,400,2,o,'zw',' m'),range('Zone depth',4,400,2,o,'zd',' m')]:[range('Zone radius',0,200,5,o,'radius',' m')]),
       ...(o.kind==='objective'?[range('Capture order (0 = any)',0,20,1,(o.order??=0,o),'order'),para(objectiveHint())]:[]),...(o.kind==='vehicle'?[para('Q / E turns the way the vehicle faces.')]:[]),...list('Distances',routeList(o)));
@@ -7066,10 +7325,10 @@ function hitTest(u,v){
   for(const o of features.bases){const[lx,ly]=toLocal(o,X,Y);if(Math.abs(lx)<o.w/2+2&&Math.abs(ly)<o.d/2+2)return{type:'bases',o}}
   if(opt.mark.show)for(const o of features.areas){const P=forestOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'areas',o}}
   for(const o of features.details){if(o.owner)continue;const P=o.pts.map(q=>[q[0]*m,q[1]*m]);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'details',o}}
-  for(const o of features.forests)if(inPoly([X,Y],forestOutline(o)))return{type:'forests',o};
-  for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o};
+  for(const o of features.forests)if(inPoly([X,Y],forestOutline(o)))return{type:'forests',o,at:[X,Y]};
+  for(const o of features.cities)if(inPoly([X,Y],forestOutline(o)))return{type:'cities',o,block:cityBlockAt(o,X,Y)};
   for(const o of features.fields){const P=fieldOutline(o);for(let k=0;k<P.length;k++)if(edgeDist(X,Y,[P[k],P[(k+1)%P.length]])<r*.8)return{type:'fields',o,side:k}}
-  for(const o of features.fields)if(inPoly([X,Y],fieldOutline(o)))return{type:'fields',o};
+  for(const o of features.fields)if(inPoly([X,Y],fieldOutline(o)))return{type:'fields',o,at:[X,Y]};
   return null;
 }
 const NEEDS={fsite:3,fdetail:3,fgarage:3,fcity:3,ffield:3,fforest:3,fbound:3};
@@ -7234,7 +7493,7 @@ function showFields(){
   const gardens=c=>{if(c.gmin==null)c.gmin=3;if(c.gmax==null)c.gmax=26;if(c.outMax==null)c.outMax=1;return c};
   const plotFields=c=>[choose('Village style',names(STYLES),c.style,v=>Object.assign(c,stylePlots(v),{style:v,wall:'style'})),choose('Plot walls',[['style','Suit the style'],...yards],c.wall,v=>c.wall=v),range('Wall height',.6,4,.1,c,'height',' m'),
     range('Pavement width',0,8,.5,c,'pave',' m'),range('Front garden',0,12,.5,c,'front',' m'),range('Size variety',0,1,.05,c,'variety'),range('Big gardens',0,1,.05,c,'big'),range('Back garden, smallest',1,60,1,gardens(c),'gmin',' m'),range('Back garden, largest',1,80,1,c,'gmax',' m'),
-    range('Outbuildings (share of plots)',0,1,.05,c,'out'),range('Most outbuildings per plot',1,4,1,c,'outMax'),range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),range('Plots filled',.3,1,.05,c,'density'),range('Steepest plot',3,35,1,c,'maxSlope','°'),range('Layout seed',0,99,1,c,'seed')];
+    range('Outbuildings (share of plots)',0,1,.05,c,'out'),range('Most outbuildings per plot',1,4,1,c,'outMax'),range('Garages',0,1,.05,c,'garage'),...libFields(range,choose,c),range('Plots filled',.3,1,.05,c,'density'),range('Steepest plot',3,35,1,c,'maxSlope','°'),...(c.lots??=0,c.gardens??=0,c.paths??=0,[range('Car parks',0,1,.05,c,'lots'),range('Garden planting',0,2,.05,c,'gardens'),range('Footpaths to the doors',0,1,.05,c,'paths')]),range('Layout seed',0,99,1,c,'seed')];
   const bridgeFields=b=>[choose('Style',names(BRIDGES),b.style,v=>{const t=BRIDGES[v];Object.assign(b,{style:v,width:t.width,arch:t.arch,thick:t.thick,rail:t.rail,piers:t.piers})}),range('Width',1.5,16,.5,b,'width',' m'),range('Raise deck',0,12,.5,b,'lift',' m'),range('Arch rise',0,6,.1,b,'arch',' m'),range('Deck thickness',.2,2,.05,b,'thick',' m'),
     choose('Sides',[['solid','Parapet walls'],['rails','Posts and rail'],['none','Open']],b.rail,v=>b.rail=v),range('Pier spacing (0 = none)',0,60,1,b,'piers',' m')];
   const trenchFields=(t,system)=>[choose('Shape',[['square','Square bays'],['zigzag','Zigzag'],['straight','Follow the line']],t.pattern,v=>t.pattern=v),range('Width',.8,5,.1,t,'width',' m'),range('Depth',.6,3.5,.1,t,'depth',' m'),range('Spoil bank',0,1.5,.1,t,'spoil',' m'),range('Bay length',4,30,1,t,'bay',' m'),range('Bay offset',0,6,.5,t,'kink',' m'),
@@ -7262,18 +7521,20 @@ function showFields(){
     else if(sel.type==='fields'){rows.push(head('Selected farmland'));
       if(sel.side!==undefined){const k=sel.side;rows.push(choose('This side only',[['','Same as the other sides'],['none','No wall'],...names(WALLS)],(o.sides&&o.sides[k])||'',v=>{const a=o.sides||(o.sides=[]);while(a.length<o.pts.length)a.push('');a[k]=v}))}
       else rows.push(el('p',{textContent:'Click one outside edge to wall or open just that side.'}));
-      rows.push(...fieldFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100)),button('Reset to preset',()=>apply(()=>{Object.assign(o,fieldType(o.preset));if(o.sides)o.sides.length=0}))))}
+      rows.push(...fieldFields(o),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100)),button('Reset to preset',()=>apply(()=>{Object.assign(o,fieldType(o.preset));if(o.sides)o.sides.length=0}))),...(sel.side===undefined?parcelTune(o):[]))}
     else if(sel.type==='paths'){const side=o.houses?o.houses.side:'none';
       rows.push(head('Selected '+PATHS[o.kind].label.toLowerCase()),choose('Kind',names(PATHS),o.kind,v=>Object.assign(o,PATHS[v],{kind:v})),...pathFields(o),head('Houses along it'),
         choose('Sides',sidesList,side,v=>o.houses={...(o.houses||opt.plots),side:v,circle:null}));
-      if(side!=='none')rows.push(...plotFields(o.houses),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.houses.seed=(o.houses.seed+1)%100))))}
+      if(side!=='none')rows.push(...plotFields(o.houses),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.houses.seed=(o.houses.seed+1)%100))),...((o.houses.zones||[]).length?[el('p',{textContent:`${o.houses.zones.length} tuned part${o.houses.zones.length>1?'s':''} of this road. Select a plot there to change one.`}),el('div',{className:'row'},button('Clear tuned parts',()=>apply(()=>{o.houses.zones=[]})))]:[el('p',{textContent:'Select a plot to tune the houses round it separately.'})]))}
     else if(sel.type==='rows'){const p=sel.plot,depth={m:Math.round(plotDepth(p))},d=range('Garden depth',5,60,1,depth,'m',' m');d.querySelector('input').onchange=e=>change(()=>setDepth(p,+e.target.value));
-      rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d)}
+      rows.push(head('Selected plot'),choose('Walls',yards,p.kind,v=>p.kind=v),range('Height',.6,4,.1,p,'height',' m'),tick('No front wall',p,'open'),d,...(()=>{const vz=villageZone(p);if(!vz)return[];const P=vz.prox,run=(t,mn,mx,st,k,u)=>{const r=range(t,mn,mx,st,P,k,u);const i=r.querySelector('input');i.dataset.own='1';i.onchange=()=>change(()=>{P[k]=+i.value});return r};
+      return[head('Tune this part of the village'),...ZONE_PRESET_ROW(vz),el('p',{textContent:'These settings apply to the houses inside the circle round this plot, and the village is laid out again. The rest of the road keeps its own settings.'}),run('Circle radius',20,250,5,'r',' m'),run('Plots filled',.3,1,.05,'density'),run('Size variety',0,1,.05,'variety'),run('Big gardens',0,1,.05,'big'),run('Outbuildings',0,1,.05,'out'),run('Garages',0,1,.05,'garage'),run('Front garden',0,12,.5,'front',' m'),run('Building height',.5,2,.05,'heights','×'),run('Garden planting',0,2,.05,'gardens'),run('Car parks',0,1,.05,'lots'),run('Footpaths to the doors',0,1,.05,'paths'),
+        ...(vz.has()?[el('div',{className:'row'},button('Same as the rest of the road',()=>change(()=>vz.clear())))]:[])]})())}
     else if(sel.type==='bridges'){rows.push(head('Selected bridge'),...bridgeFields(o))}
     else if(sel.type==='walls'&&isDam(o))rows.push(...damFields(o,range,choose,button,head,tick,true));
     else if(sel.type==='walls'){rows.push(head('Selected wall line'),choose('Kind',names(WALLS),o.kind,v=>{o.kind=v;o.height=WALLS[v].height}),range('Height',.6,16,.1,o,'height',' m'))}
     else{const turn={deg:Math.round(((o.rot*57.2958)%360+360)%360)},t=range('Rotation',0,359,1,turn,'deg','°');t.querySelector('input').onchange=e=>change(()=>o.rot=+e.target.value/57.2958);
-      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°');r.querySelector('input').onchange=e=>{const d=+e.target.value;e.target.value=0;if(d)rotateSite(o.site,d/57.2958)};return[head('This is part of a site'),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI)))]})():[];
+      const siteTurn=o.site?(()=>{const z={deg:0},r=range('Turn the whole site',-180,180,5,z,'deg','°'),inp=r.querySelector('input'),face=Math.round(((siteFacing(features.buildings.filter(b=>b.site===o.site))*57.2958)%360+360)%360);inp.dataset.own='1';inp.addEventListener('input',e=>{sitePreview={id:o.site,rad:+e.target.value/57.2958};schedule()});inp.onchange=e=>{const d=+e.target.value;e.target.value=0;sitePreview=null;if(d)rotateSite(o.site,d/57.2958);else schedule()};return[head('This is part of a site'),el('label',{},el('span',{textContent:'Move and turn handles work on the whole site'}),(()=>{const k=el('input',{type:'checkbox'});k.checked=GZ.state.site!==false;k.onchange=()=>{GZ.state.site=k.checked;GZ.save()};return k})()),el('p',{textContent:`The blue arrow on the map shows the way the site faces: now ${face}° (0° is to the right, turning clockwise). Drag the slider to preview the turn with a dashed outline; it is applied when you let go.`}),r,el('div',{className:'row'},button('Turn 90° left',()=>rotateSite(o.site,-Math.PI/2)),button('Turn 90° right',()=>rotateSite(o.site,Math.PI/2)),button('Turn round',()=>rotateSite(o.site,Math.PI))),...siteTuneFields(range,button,head,tick,o.site)]})():[];
       rows.push(head('Selected building'),choose('Type',names(BUILD),o.type,v=>{const b=BUILD[v];Object.assign(o,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...siteTurn,...sizeFields(o),t,head('Wall or fence around it'),...yardFields(o))}
     if(sel.type==='buildings')MS.buildingTools(rows,el,button);
     if(sel.type==='buildings')rows.push(el('div',{className:'row'},button('Export this building (.fbx)',()=>exportBuildingFbx(sel.o))));
@@ -7295,7 +7556,7 @@ function showFields(){
       el('div',{className:'row'},button('Run power to every village and site',()=>change(()=>{const n=powerNetwork();$('fnote').textContent=n?`Added ${n} power line${n===1?'':'s'} joining the settlements. Doing it again replaces them.`:'Needs at least two villages, towns, sites or bases.'}))))}
   else if(tool==='fwall'){const o=opt[opt.wallKind];rows.push(head('New walls and fences'),choose('Kind',names(WALLS),opt.wallKind,v=>opt.wallKind=v),range('Height',.6,16,.1,o,'height',' m'),el('div',{className:'row'},button('Finish line',finishDraft)))}
   else if(tool==='fhouse'){const h=opt.house;rows.push(head('New building'),choose('Type',names(BUILD),h.type,v=>{const b=BUILD[v];Object.assign(h,{type:v,w:(b.w[0]+b.w[1])/2,d:b.round?(b.w[0]+b.w[1])/2:(b.d[0]+b.d[1])/2,h:b.h,roof:b.roof})}),...sizeFields(h),range('Rotation',0,359,1,h,'angle','°'),tick('Face a nearby road',h,'face'),libButtons(button),head('Wall or fence around it'),...yardFields(h))}
-  else if(tool==='fvillage'){const v=opt.village;vg(v);const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style';v.out=null;vg(v)}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),range('Distance from road',0,15,.5,v,'setback',' m'),
+  else if(tool==='fvillage'){const v=opt.village;vg(v);const drawn=v.place==='line';rows.push(head('Village'),choose('Placement',[['line','Along a line you draw'],['circle','Circle (Radius slider)']],v.place,x=>{v.place=x;draft=null}),choose('Village style',names(STYLES),v.style,x=>{v.style=x;v.yardH=STYLES[x].wallHeight||1.6;v.walls='style';v.out=null;vg(v)}),...(drawn?[]:[choose('Layout',[['plots','Joined plots, shared walls'],['loose','Detached houses']],v.layout,x=>v.layout=x)]),range('Side streets',0,6,1,v,'branches'),...(drawn?[range('Side street length',20,250,5,v,'branchLen',' m')]:[]),range('How built-up',.1,1,.05,v,'density'),...libFields(range,choose,v),range('Distance from road',0,15,.5,v,'setback',' m'),...(v.lots??=0,v.gardens??=0,v.paths??=0,[range('Car parks',0,1,.05,v,'lots'),range('Garden planting',0,2,.05,v,'gardens'),range('Footpaths to the doors',0,1,.05,v,'paths')]),
     choose('Walls round buildings',[['style','Suit the style'],...yards],v.walls,x=>v.walls=x),range('Yard size, smallest',1,15,.5,v,'margin',' m'),range('Yard size, largest',1,25,.5,vg(v),'marginMax',' m'),range('Back garden, smallest',1,60,1,v,'gmin',' m'),range('Back garden, largest',1,80,1,v,'gmax',' m'),
     range('Outbuildings (share of houses)',0,1,.05,v,'out'),range('Most outbuildings per house',1,4,1,v,'outMax'),range('Wall height',.6,4,.1,v,'yardH',' m'),
     tick('Make streets if needed',v,'streets'),...(drawn?[]:[tick('Join up with roads in the circle',v,'join')]),tick('Buildings behind the street',v,'scatter'),range('Steepest building plot',3,35,1,v,'maxSlope','°'),range('Ground blend',0,20,.5,v,'blend',' m'),range('Damaged buildings',0,1,.05,v,'ruin'),(v.details??=true,tick('Add street details (cars, lamps, benches, bins)',v,'details')),range('Layout seed',0,99,1,v,'seed'));if(drawn)rows.push(tick('Surround it with fields',v,'fields'),range('Fields reach out',30,250,5,v,'fieldReach',' m'),el('p',{textContent:'Field settings are on the Fields tool.'}),el('div',{className:'row'},button('Build village',finishDraft)))}
@@ -7361,6 +7622,8 @@ function paintFeatures(c){
     for(const w of features.walls){if(sel&&sel.o===w)line(w,true,true);if(tool==='fsel')dots(w.pts,sel&&sel.o===w?sel.point:-1)}
     if(sel&&sel.type==='rows'){trace(quadOf(sel.plot),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
     if(sel&&(sel.type==='buildings'||sel.type==='bases')){trace(corners(sel.o,.8),true);c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}
+    if(sel&&sel.type==='cities'&&sel.block){const b=cityGrid(sel.o).blocks.find(b=>b.i+','+b.j===sel.block);if(b){c.setLineDash([]);trace(b.Q,true);c.fillStyle='#ffdd5533';c.fill();c.strokeStyle='#ffdd55';c.lineWidth=2.5*px;c.stroke()}}
+    siteDraw(c,px,trace,at);zoneDraw(c,px,at);
     for(const f of features.cities){const picked=sel&&sel.o===f;c.setLineDash([10*px,5*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#9fd0ffaa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
     for(const f of features.details){const picked=sel&&sel.o===f;c.setLineDash([3*px,4*px]);trace(f.pts.map(q=>[q[0]*m,q[1]*m]),true);c.strokeStyle=picked?'#ffdd55':'#ffb347bb';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel'&&!f.owner)dots(f.pts,picked?sel.point:-1)}
     for(const f of features.forests){const picked=sel&&sel.o===f;c.setLineDash([6*px,4*px]);trace(forestOutline(f),true);c.strokeStyle=picked?'#ffdd55':'#b8f0a0aa';c.lineWidth=(picked?2.5:1.2)*px;c.stroke();c.setLineDash([]);if(tool==='fsel')dots(f.pts,picked?sel.point:-1)}
@@ -7427,7 +7690,7 @@ precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in f
   let built='',solidStamp='',solids=[];
   renderPieces=()=>{
     const m=mapM(),marks=[];
-    if(FEATURE_TOOLS.includes(tool)){
+    if(FEATURE_TOOLS.includes(tool)&&!GAMEVIEW&&!(typeof FLY!=='undefined'&&FLY.on())){
       const mark=(u,v,big)=>{const s=reachM()*(big?1:.6);marks.push({shape:'box',x:u*m,y:v*m,z0:heightAtM(u*m,v*m),z1:heightAtM(u*m,v*m),len:s,depth:s,height:s*.5,yaw:0,lift:.2,colour:big?'#ffdd55':'#ffffff'})};
       if(draft){draft.pts.forEach(q=>mark(q[0],q[1],true));
         const{pts,snap}=draftLine();
@@ -7437,6 +7700,7 @@ precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in f
       if(tool==='fsel')for(const o of features.paths.filter(p=>!p.city||sel&&sel.o===p).concat(features.walls.filter(w=>!w.base),features.bridges,features.fields,features.cities,features.forests,features.areas,features.details.filter(d=>!d.owner)))o.pts.forEach((q,k)=>mark(q[0],q[1],sel&&sel.o===o&&(sel.point===undefined||sel.point===k)));
       if(sel&&sel.u===undefined&&sel.o.u!==undefined)mark(sel.o.u,sel.o.v,true);
     }
+    window.GUIDEBOXES=marks.length;
     markSolids(marks);sightSolids(marks);balanceSolids(marks);
     const stamp=[VP.key(),featVersion,m,N,maxH(),tool,JSON.stringify(marks.map(p=>[p.x,p.y,p.z0,p.len,p.lift,p.colour]))].join();
     if(built!==stamp){built=stamp;const solidKey=[featVersion,m,N,maxH()].join();if(solidKey!==solidStamp){solidStamp=solidKey;solids=pieces()}const all=solids.concat(marks);
@@ -8783,6 +9047,16 @@ function wizard(title,steps,o={}){
 /* ---------------- the look ---------------- */
 const css=`
 svg.si{width:15px;height:15px;flex:none;vertical-align:-3px}
+/* drop-down menus: icon column, label, shortcut, and a description under the label, the same in every tool */
+#menubar .drop,#toolbar .drop{width:max-content;min-width:250px;max-width:440px}
+#menubar .drop button,#toolbar .drop button{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:center;justify-content:normal;text-align:left;padding:6px 10px;min-height:28px;white-space:normal;flex:none;height:auto}
+#menubar .drop button>svg,#menubar .drop button>.ic,#toolbar .drop button>svg,#toolbar .drop button>.ic{grid-column:1;grid-row:1;width:16px;height:16px;margin:0;opacity:.85;display:block}
+#menubar .drop button .t,#toolbar .drop button .t{grid-column:2;grid-row:1;flex:none;padding:0;white-space:normal;line-height:1.3}
+#menubar .drop button kbd,#toolbar .drop button kbd{grid-column:3;grid-row:1;justify-self:end;white-space:nowrap;padding-left:14px}
+#menubar .drop button kbd:empty,#toolbar .drop button kbd:empty{display:none}
+#menubar .drop button .d,#toolbar .drop button .d{grid-column:2/4;grid-row:2;margin:1px 0 0;flex:none}
+#menubar .drop .dhead{padding:8px 10px 3px}
+
 button.st-ib>svg.si:first-child{margin-right:5px;opacity:.9}
 .st-still *,.st-still *::before,.st-still *::after{transition:none!important;animation:none!important}
 .st-notips .st-empty-tip{display:none}
@@ -9158,6 +9432,43 @@ function init(o){
 }
 return{desktopMenu,get job(){return job},init,on,emit,icon,iconNode,ICONS,decorate,tip,pref,setPref,get prefs(){return{...prefs}},len,command,menuSource,allCommands,combo,source:f=>SOURCES.push(f),
   keySheet,tour,presets,presetData,presetList,presetSave,exportPresets,importPresets,openPalette,closePalette,progress,task,isCancel,Cancelled,empty,problems,recent,thumb,host,grabKeys,go,home,desk,modal,openPrefs,wizard,reveal,say,store,content}})();
+
+/* ---------------- type a number into any slider ---------------- */
+// The number beside a slider (the <b> or <output> next to it) can be clicked and typed over. Enter or leaving the box applies it
+// exactly, even between the slider's steps; Escape puts the old number back. A value outside the slider's range is pulled in to it.
+(()=>{
+  const st=document.createElement('style');
+  st.textContent='.st-numed{cursor:text;border-radius:3px;outline:1px solid transparent;transition:outline-color .1s}.st-numed:hover{outline-color:#5d6570}.st-numed:focus{outline:1px solid #26a0ff;background:#101216;color:#fff}';
+  document.head.append(st);
+  const unitOf=t=>{const m=/^[\s\-+0-9.,eE]*(.*)$/.exec(t);return m?m[1]:''};
+  const enhance=r=>{
+    if(r.dataset.numed||r.type!=='range')return;
+    const b=r.nextElementSibling;if(!b||!/^(B|OUTPUT)$/.test(b.tagName))return;
+    r.dataset.numed='1';b.classList.add('st-numed');b.contentEditable='plaintext-only';b.spellcheck=false;b.title='Click and type a number, then press Enter';
+    let before='',applied=false;
+    const done=ok=>{
+      applied=true;
+      if(!ok){b.textContent=before;return}
+      const v=parseFloat(b.textContent.replace(',','.').replace(/[^0-9.eE+\-]/g,''));
+      if(!isFinite(v)){b.textContent=before;return}
+      const lo=r.min===''?-Infinity:+r.min,hi=r.max===''?Infinity:+r.max,c=Math.min(hi,Math.max(lo,v)),step=+r.step||0;
+      if(step>0&&Math.abs(((c-(isFinite(lo)?lo:0))/step)-Math.round((c-(isFinite(lo)?lo:0))/step))>1e-6){r.dataset.step0=r.step;r.step='any'}
+      r.value=c;
+      const e1=new Event('input',{bubbles:true});e1.numEntry=true;r.dispatchEvent(e1);r.dispatchEvent(new Event('change',{bubbles:true}));
+      if(b.textContent===before||!b.textContent.trim())b.textContent=(+c.toFixed(4))+unitOf(before)};
+    b.addEventListener('focus',()=>{before=b.textContent;applied=false;const g=getSelection(),k=document.createRange();k.selectNodeContents(b);g.removeAllRanges();g.addRange(k)});
+    b.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true);b.blur()}else if(e.key==='Escape'){e.preventDefault();done(false);b.blur()}});
+    b.addEventListener('keyup',e=>e.stopPropagation());
+    b.addEventListener('blur',()=>{if(!applied&&b.textContent!==before)done(true)});
+    b.addEventListener('mousedown',e=>e.stopPropagation());
+    // the number sits inside the slider's <label>: a click would hand the focus to the slider
+    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+    r.addEventListener('pointerdown',()=>{if(r.dataset.step0){r.step=r.dataset.step0;delete r.dataset.step0}});
+  };
+  const scan=root=>{if(root.nodeType!==1)return;if(root.matches&&root.matches('input[type=range]'))enhance(root);root.querySelectorAll&&root.querySelectorAll('input[type=range]').forEach(enhance)};
+  const start=()=>{scan(document.body);new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(scan)}).observe(document.body,{childList:true,subtree:true})};
+  if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
+})();
 </script>
 <script>
 /* Editor layout: moves the tool's own controls into menu bar, toolbar, mode panel, outliner and details. */
@@ -9338,7 +9649,7 @@ const menu=(title,items,extra='')=>{if(!/▾/.test(title))Studio.menuSource(titl
     if(it.head){pending=make('div',{className:'dhead',textContent:it.head});continue}
     const[text,fn,key,id,desc]=it;if(id&&!$(id))continue;
     if(pending){drop.append(pending);pending=null}shown++;
-    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));if(it[5])b.prepend(Studio.iconNode(it[5]));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
+    const b=make('button',{type:'button',title:desc||''},make('span',{className:'t',textContent:text}),make('kbd',{textContent:keyOf(title,text,key)}));b.prepend(it[5]?Studio.iconNode(it[5]):make('span',{className:'ic'}));if(desc)b.append(make('small',{className:'d',textContent:desc}));b.onclick=()=>{close();fn()};drop.append(b)}};
   head.onclick=e=>{e.stopPropagation();const was=m.classList.contains('open');close();if(!was){fill();m.classList.add('open')}};
   head.onpointerenter=()=>{if(document.querySelector('#menubar .menu.open')&&!m.classList.contains('open')&&m.closest('#menubar')){close();fill();m.classList.add('open')}};
   return m};
@@ -9425,7 +9736,7 @@ const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Land
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
   menu('File',()=>[['Create terrain…',createTerrain,'',null,'Choose the size, resolution, height and starting shape, then create it.','plus'],[...item('New map (same size)','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
-  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
+  menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F',null,'In the 3D view: hold the right mouse button and use W A S D.'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view',()=>GZ.setGame(),'G',null,'Hide or show the splines and handles.'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view',()=>GZ.setGame(),'G',null,'Hide or show the splines and handles.'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Export to '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
   (Studio.desk&&Studio.desk.installBoth?menu('Install',[['Install Unreal plugins (Python and C++)…',()=>Studio.desk.installBoth(),'',null,'Copies the Python plugin and builds the native C++ plugin, into your engine or one project, in one go.','download'],null,['Install the Python plugin only…',()=>Studio.desk.installPlugin(),'',null,'Copies just the Python plugin.'],['Build the native plugin only…',()=>Studio.desk.installNative(),'',null,'Builds just the C++ plugin (needs Visual Studio).'],['Uninstall plugins…',()=>Studio.desk.removePlugins()]]):''),
@@ -9663,7 +9974,7 @@ function finishLive(){
 }
 featBox.addEventListener('input',e=>{
   const i=e.target;
-  if(i.type!=='range'||i.dataset.own||!i.onchange||!whileDragging||!sel||!i.closest('#ffields')||slowOnes.has(sel.o))return;
+  if(e.numEntry||i.type!=='range'||i.dataset.own||!i.onchange||!whileDragging||!sel||!i.closest('#ffields')||slowOnes.has(sel.o))return;
   if(!session||session.input!==i){finishLive();session={input:i,pushed:false,done:null,cost:0}}
   if(!timer)timer=setTimeout(()=>{if(!session)return;const picked=sel&&sel.o,cost=applyLive();session.cost=cost;
     // something too big to rebuild on the move waits until the slider is let go
@@ -9747,7 +10058,7 @@ function draw3dLines(){
   if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
   Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
   const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
-  if(!show3d||GAMEVIEW)return;
+  if(!show3d||GAMEVIEW||(typeof FLY!=='undefined'&&FLY.on()&&FLY.state.walk))return;
   const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
