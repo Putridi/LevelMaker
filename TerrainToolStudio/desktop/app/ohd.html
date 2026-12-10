@@ -3103,7 +3103,7 @@ const CITIES={
     districts:[{skyscraper:4,glasstower:2,office:3},{office:4,tenement:2,shophouse:2,carpark:1},{brownstone:6,shophouse:3,diner:1,carpark:.5}],landmarks:['cityhall']},
   modern:{label:'Modern business district',natural:false,blockW:90,blockD:72,street:12,avenue:24,every:2,jitter:.08,pave:6,core:.6,parks:.14,squares:.12,gap:8,fill:.9,trees:true,tree:'broadleaf',ground:'Pavement',surface:'Asphalt',
     districts:[{glasstower:6,skyscraper:2,office:2},{office:5,glasstower:2,carpark:1},{office:4,tenement:3,carpark:2}],landmarks:['monument']},
-  soviet:{label:'Soviet city',micro:true,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,trees:true,tree:'birch',ground:'Pavement',surface:'Asphalt',
+  soviet:{label:'Soviet city',micro:true,layout:'mixed',rowGap:0,greenery:1,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,trees:true,tree:'birch',ground:'Pavement',surface:'Asphalt',
     districts:[{apartment:3,highrise:2,block:3},{apartment:7,highrise:2},{apartment:6,block:2,shed:1}],landmarks:['culture','monument']},
   mideast:{label:'Middle Eastern city',natural:true,blockW:46,blockD:40,street:5.5,avenue:14,every:4,jitter:.34,pave:.8,core:.45,parks:.02,squares:.07,gap:.3,fill:.95,trees:true,tree:'olive',ground:'Dirt',surface:'Asphalt',
     districts:[{cityme:7,tall:2,office:.6},{cityme:4,tall:4,flat:3},{flat:6,mudhouse:3,shed:2}],landmarks:['mosque','mosque','fountain']},
@@ -4716,6 +4716,7 @@ function cityPanel(kit,live,rows){
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Kerbs along streets',c,'kerb'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
     head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
+    ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,[head('Soviet microdistrict'),choose('Block layout',[['mixed','Mixed (varies by block)'],['rows','Parallel rows of slabs'],['slant','Slanted rows'],['ends','Ends on to the street'],['towers','Towers in parkland'],['courtyard','Round a courtyard']],c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
     head('Ground'),range('Level the ground',0,1,.05,c,'flatten'),range('Blend into the land',0,80,5,c,'blend',' m'),choose('Pavement surface',['Pavement','Dirt','Gravel','Sand','Mud'].map(n=>[n,n]),c.ground,v=>c.ground=v),tick('Join to a road outside',c,'join'),range('Layout seed',0,99,1,c,'seed')];
   if(live){if(sel.type!=='cities')return false;rows.push(head('Selected city'),...fields(o),para('Changing a city builds it again. Drag its corners to reshape it.'),el('div',{className:'row'},button('New random layout',()=>apply(()=>o.seed=(o.seed+1)%100))),el('div',{className:'row'},button(features.details.some(d=>d.owner===o.id)?'Edit its street details':'Add street details',()=>DET.forCity(o))));return true}
   if(tool!=='fcity')return false;
@@ -4918,6 +4919,8 @@ function microPlan(c,block){
     put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
+    // the city's Block layout choice (Mixed leaves it to the block)
+    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[c.layout];if(chosen!==undefined)style=chosen;
     // a service lane or two wandering in from the streets
     walk(doorstep(byLength[0]),middle(),doorstep(byLength[1+(r()*(n-1)|0)]),5);walk(doorstep(byLength[r()*n|0]),middle(),middle(),3);
     if(style===0){
@@ -4931,7 +4934,7 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(hyp(W,D)/apart/2);
+      const t=c.layout==='rows'?(r()-.5)*.05:c.layout==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=c.rowGap>0?c.rowGap:(type==='panel9'?46:36)+r()*10,span=Math.ceil(hyp(W,D)/apart/2);
       for(let row=-span;row<=span;row++){let x=-hyp(hx,hy)+r()*40;while(x<hyp(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
         const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
@@ -4964,7 +4967,7 @@ function microPlan(c,block){
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return hyp(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?.8:.07)||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*(c.greenery??1)):Math.min(.6,.07*(c.greenery??1)))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
     trees.push(p)}
   return{items,paved,lawn,trees,Q};
 }

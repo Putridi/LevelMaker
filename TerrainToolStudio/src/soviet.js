@@ -129,6 +129,8 @@ function microPlan(c,block){
     put('fountain',0,0);somewhere('playground');somewhere('playground');somewhere('apartment',25,10,floors(5));if(r()<.7)somewhere('kiosk',20,4);if(r()<.5)somewhere('shop',25,6);
   }else{
     let style=(block.seed>>>5)%6;if(style===5&&block.district!==2)style=0;
+    // the city's Block layout choice (Mixed leaves it to the block)
+    const chosen={rows:2,slant:2,ends:1,towers:3,courtyard:0}[c.layout];if(chosen!==undefined)style=chosen;
     // a service lane or two wandering in from the streets
     walk(doorstep(byLength[0]),middle(),doorstep(byLength[1+(r()*(n-1)|0)]),5);walk(doorstep(byLength[r()*n|0]),middle(),middle(),3);
     if(style===0){
@@ -142,7 +144,7 @@ function microPlan(c,block){
       somewhere('kindergarten');somewhere('school')
     }else if(style===2){
       // loose ranks, square to the longest street or slanting across it, with gaps left for greens
-      const t=r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
+      const t=c.layout==='rows'?(r()-.5)*.05:c.layout==='slant'?(.35+r()*.4)*(r()<.5?-1:1):r()<.55?(r()-.5)*.14:(.35+r()*.4)*(r()<.5?-1:1),e=[Math.cos(t),Math.sin(t)],q=[-e[1],e[0]],apart=c.rowGap>0?c.rowGap:(type==='panel9'?46:36)+r()*10,span=Math.ceil(Math.hypot(W,D)/apart/2);
       for(let row=-span;row<=span;row++){let x=-Math.hypot(hx,hy)+r()*40;while(x<Math.hypot(hx,hy)){const L=[48,64,80][r()*3|0],mid=x+L/2,u=e[0]*mid+q[0]*row*apart+(r()-.5)*5,v=e[1]*mid+q[1]*row*apart+(r()-.5)*7;
         const got=r()<.8?slab(type,world(u,v),dir(q[0],q[1]),h,L,11):0;x+=(got||24)+12+r()*22}}
       somewhere('kindergarten');somewhere('highrise',30,12,floors(13))
@@ -175,7 +177,7 @@ function microPlan(c,block){
   // birches in loose clumps, keeping off walls and paths
   const clump=noiseMaker(block.seed%100000+5),near=(p,[s,e,w])=>{const dx=e[0]-s[0],dy=e[1]-s[1],t=clamp(((p[0]-s[0])*dx+(p[1]-s[1])*dy)/(dx*dx+dy*dy||1));return Math.hypot(p[0]-s[0]-dx*t,p[1]-s[1]-dy*t)<w/2+1.5};
   for(let v=-hy+3;v<hy-2;v+=5.5)for(let u=-hx+3;u<hx-2;u+=5.5){const p=world(u+(r()-.5)*4.5,v+(r()-.5)*4.5),chance=r();
-    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?.8:.07)||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
+    if(chance>(fbm(clump,p[0]/28,p[1]/28,.6,2)>.52?Math.min(.97,.8*(c.greenery??1)):Math.min(.6,.07*(c.greenery??1)))||toQuad(p,Q)>0||paths.some(s=>near(p,s))||items.some(o=>{const[x,y]=toLocal(o,...p);return Math.abs(x)<o.w/2+3&&Math.abs(y)<o.d/2+3}))continue;
     trees.push(p)}
   return{items,paved,lawn,trees,Q};
 }

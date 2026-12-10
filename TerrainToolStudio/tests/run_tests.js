@@ -1919,6 +1919,24 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'soviet city: block layout, row spacing and greenery'(b) {
+    const p = await page(b, 'unreal.html');
+    const r = await p.evaluate(async () => {
+      $('preset').value = 'flat'; $('gen').click(); await new Promise(r => setTimeout(r, 800));
+      const out = {};
+      for (const [lay, gap, gr] of [['mixed', 0, 1], ['rows', 0, 1], ['rows', 70, 1], ['slant', 0, 1], ['ends', 0, 1], ['towers', 0, 1], ['courtyard', 0, 1]]) {
+        features = emptyFeatures(); featVersion++;
+        addCity([[.2, .2], [.8, .2], [.8, .8], [.2, .8]], { ...defaultCity(), ...cityType('soviet'), layout: lay, rowGap: gap, greenery: gr, seed: 9 }); await new Promise(r => setTimeout(r, 1500));
+        const bs = features.buildings.filter(x => x.city && (x.type === 'apartment' || x.type === 'panel9' || x.type === 'highrise'));
+        out[lay + gap] = { n: bs.length, sig: bs.map(x => x.u.toFixed(3) + x.v.toFixed(3) + x.rot.toFixed(2)).join().length + ':' + bs.slice(0, 6).map(x => x.u.toFixed(3)).join() };
+      }
+      return { out };
+    });
+    ok('soviet city: every block layout builds apartment blocks', Object.values(r.out).every(v => v.n > 3), r.out);
+    ok('soviet city: rows, slanted rows and the row spacing give different plans', new Set([r.out.rows0.sig, r.out.slant0.sig, r.out.rows70.sig, r.out.mixed0.sig]).size === 4, r.out);
+    ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
+    await p.close();
+  },
 };
 
 (async () => {

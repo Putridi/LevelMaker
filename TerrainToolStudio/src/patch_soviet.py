@@ -23,7 +23,7 @@ rep("const colour=t.colours?t.colours[Math.floor((b.u*7919+b.v*104729)*997)%t.co
 
 # city preset
 rep("soviet:{label:'Soviet city',blockW:128,blockD:104,street:11,avenue:30,every:2,jitter:0,pave:6,core:.3,parks:.1,squares:.07,gap:10,fill:.92,",
-    "soviet:{label:'Soviet city',micro:true,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,")
+    "soviet:{label:'Soviet city',micro:true,layout:'mixed',rowGap:0,greenery:1,blockW:200,blockD:160,street:12,avenue:34,every:2,jitter:0,pave:4,core:.24,natural:true,bend:.55,parks:.08,squares:.01,gap:10,fill:.92,")
 rep("for(const k of['label','districts','landmarks','gap','tree','surface'])delete p[k];", "for(const k of['label','districts','landmarks','gap','tree','surface','micro'])delete p[k];")
 
 # laying out a city
