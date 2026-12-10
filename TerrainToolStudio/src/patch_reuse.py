@@ -2,7 +2,7 @@
 # Every library item of level.json gets a 'hash' (of its FBX). build_level.py keeps a list of what it put in the project
 # (Saved/TerrainToolStudio/imported_meshes.json: asset path -> hash). A mesh whose name is already in the project with the
 # same hash (or one this list does not know, from an older export) is reused; one with the same name but other geometry is
-# imported under name_<hash> so the earlier map keeps its mesh. Only new meshes are imported, coloured and given the atlas.
+# imported over the old one (replaced and coloured again), so there are never name_<hash> duplicates. Only new meshes are imported, coloured and given the atlas.
 # TT_PLAN_ONLY makes the script write the list of files to import (TT_PLAN_FILE) and stop: the native plugin imports those.
 import json
 import re
@@ -63,8 +63,8 @@ def save_registry(found):
 
 
 def plan_meshes():
-    """Which meshes are already in the project. Same name and same shape: reuse it. Same name, other shape (an earlier
-    map): import this one as name_<hash> and leave the old one alone. Not there: import it."""
+    """Which meshes are already in the project. Same name and same shape: reuse it. Same name, other shape: import this
+    one over the old one. Not there: import it."""
     known = registry()['meshes']
     lib = unreal.EditorAssetLibrary
     PLAN.clear()
@@ -79,8 +79,7 @@ def plan_meshes():
         elif not digest or known.get(path) in (None, digest):
             PLAN[name] = (name, False)
         else:
-            alias = name + '_' + digest[:6]
-            PLAN[name] = (alias, not lib.does_asset_exist(FOLDER + '/' + alias))
+            PLAN[name] = (name, True)   # changed shape: replace the mesh in place, never a name_<hash> copy
     return PLAN
 
 

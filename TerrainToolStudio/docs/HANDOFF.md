@@ -545,7 +545,7 @@ The File / Edit / View ... menu titles are drawn by the tab host (`#mbar` in `sr
 ## Reusing meshes already in the Unreal project (several maps, one project)
 
 - `src/patch_reuse.py` (runs after `patch_swaps.py`) gives every library mesh a `hash` in `level.json` (FNV of its FBX text plus colours). The exported `build_level.py` keeps `Saved/TerrainToolStudio/imported_meshes.json` (`meshes`: asset path to hash, `pending`).
-- Rule: same name and same hash (or a legacy mesh with no record) is reused and not imported; same name with another hash is imported as `<name>_<hash6>` and the level uses that; missing is imported. Placement always carries on with whatever mesh is in the project.
+- Rule: same name and same hash (or a legacy mesh with no record) is reused and not imported; same name with another hash is now REPLACED in place (no `<name>_<hash6>` copy; it was before d9fac63+1). Old note: the level uses that; missing is imported. Placement always carries on with whatever mesh is in the project.
 - Native window: `STerrainLevelPanel::OnGo` first calls `terraintool.plan_level_from_file` (the script run with `TT_PLAN_ONLY`), reads `Saved/TerrainToolPlan.json` (`import[]` with `file`, `folder`, `name`; `reused`) and imports only those, using `UAssetImportTask::DestinationName`. If the plan fails it imports everything as before. **The C++ part was never compiled** (no Unreal in the cloud session); the Python part is covered by the mock test "unreal level: one mesh per shape".
 - Caveats: an unregistered mesh with the same name is assumed identical; the shared atlas texture is imported once.
 
