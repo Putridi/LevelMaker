@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrain Tool Studio: build whole maps, towns and buildings for your game</title>
+<meta name="description" content="Terrain Tool Studio makes landscapes, roads, villages, cities and enterable buildings, then exports them for Unreal Engine, Squad, Operation: Harsh Doorstop and Easy Red 2. Works offline.">
+<style>
+:root{--bg:#0b0f14;--bg2:#111823;--card:#16202d;--line:#243246;--tx:#e8eef6;--mute:#9bb0c7;--acc:#2f8cff;--acc2:#19d3a2;--warn:#ffb454}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+nav{position:sticky;top:0;z-index:10;background:rgba(11,15,20,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:58px}
+nav b{font-size:17px;letter-spacing:.2px}nav b i{color:var(--acc);font-style:normal}
+nav a.l{color:var(--mute);font-size:14px}nav a.l:hover{color:var(--tx);text-decoration:none}
+nav .sp{flex:1}
+.btn{display:inline-block;background:var(--acc);color:#fff;padding:11px 22px;border-radius:8px;font-weight:600;border:0;cursor:pointer}
+.btn:hover{text-decoration:none;filter:brightness(1.1)}
+.btn.g{background:transparent;border:1px solid var(--line);color:var(--tx)}
+.hero{padding:84px 0 56px;background:radial-gradient(1100px 420px at 70% -10%,#16345a 0,transparent 70%),linear-gradient(var(--bg),var(--bg2))}
+.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:38px;align-items:center}
+h1{font-size:46px;line-height:1.12;margin:0 0 18px}
+h1 em{font-style:normal;color:var(--acc2)}
+.hero p.lead{font-size:19px;color:var(--mute);margin:0 0 26px}
+.hero .cta{display:flex;gap:12px;flex-wrap:wrap}
+.small{font-size:13px;color:var(--mute);margin-top:16px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+.badges span{border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:13px;color:var(--mute);background:#0e1620}
+section{padding:70px 0}
+section.alt{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+h2{font-size:32px;margin:0 0 10px}
+.sub{color:var(--mute);max-width:720px;margin:0 0 36px;font-size:17px}
+.grid{display:grid;gap:18px}
+.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px}
+.card h3{margin:0 0 8px;font-size:18px}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.card .ic{width:40px;height:40px;border-radius:10px;background:#0e1b2c;display:grid;place-items:center;margin-bottom:12px;color:var(--acc2);font-size:20px}
+.step{counter-increment:s;position:relative;padding-left:58px}
+.step:before{content:counter(s);position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-weight:700}
+.steps{counter-reset:s;display:grid;gap:26px}
+.step h3{margin:0 0 4px}.step p{margin:0;color:var(--mute)}
+ul.t{margin:0;padding-left:20px;color:var(--mute)}ul.t li{margin:4px 0}
+.feat{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;margin:0 0 56px}
+.feat:last-child{margin:0}.feat.r .txt{order:2}
+.feat h3{font-size:25px;margin:0 0 10px}.feat p{color:var(--mute);margin:0 0 12px}
+.feat ul{margin:0;padding-left:20px;color:var(--mute)}.feat li{margin:5px 0}
+.art{background:#0a121c;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:16/10}
+.art svg{width:100%;height:100%;display:block}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+td.y{color:var(--acc2)}td.n{color:var(--mute)}
+.note{background:#2a2010;border:1px solid #5a4318;color:#f3d9a4;border-radius:10px;padding:14px 18px;font-size:14px}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px}
+.faq summary{cursor:pointer;font-weight:600}.faq p{color:var(--mute);margin:10px 0 0}
+kbd{background:#0e1620;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:13px}
+footer{padding:36px 0;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.hero .wrap,.feat{grid-template-columns:1fr}.feat.r .txt{order:0}.g3,.g4{grid-template-columns:1fr 1fr}h1{font-size:34px}nav a.l{display:none}}
+@media(max-width:560px){.g2,.g3,.g4{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+<b>Terrain Tool <i>Studio</i></b><span class="sp"></span>
+<a class="l" href="#what">What it does</a><a class="l" href="#how">How it works</a><a class="l" href="#features">Features</a><a class="l" href="#export">Exports</a><a class="l" href="#faq">FAQ</a>
+<a class="btn" href="#get">Get started</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+<div>
+<h1>Build a whole <em>map</em>, from the mountains down to the doorknobs.</h1>
+<p class="lead">One desktop program for sculpting landscapes, laying roads, growing villages and cities, and building enterable, destructible buildings. Then send the lot into Unreal Engine, Squad, Operation: Harsh Doorstop or Easy Red 2.</p>
+<div class="cta"><a class="btn" href="#get">Get started</a><a class="btn g" href="#features">See every feature</a></div>
+<div class="badges"><span>Works fully offline</span><span>Windows, macOS, Linux</span><span>Free of accounts and sign-ins</span><span>Unofficial tool</span></div>
+<p class="small">Unofficial: not affiliated with any game or engine maker.</p>
+</div>
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12315a"/><stop offset="1" stop-color="#6aa4d8"/></linearGradient>
+<linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d98a6"/><stop offset="1" stop-color="#3b4654"/></linearGradient>
+<linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f7a5a"/><stop offset="1" stop-color="#24382a"/></linearGradient></defs>
+<rect width="640" height="400" fill="url(#sk)"/>
+<polygon points="0,260 90,150 150,200 240,90 330,210 420,120 520,200 640,110 640,400 0,400" fill="url(#m1)"/>
+<polygon points="240,90 262,125 246,118 232,140 220,118" fill="#fff" opacity=".85"/>
+<polygon points="640,110 600,160 615,152 590,185 640,170" fill="#fff" opacity=".8"/>
+<polygon points="0,300 120,250 260,290 400,240 560,285 640,260 640,400 0,400" fill="url(#m2)"/>
+<path d="M310 400 C 330 360 300 330 340 300 S 380 270 400 255" stroke="#d6c7a0" stroke-width="9" fill="none"/>
+<path d="M120 400 C 160 380 200 340 260 330" stroke="#3f8fd0" stroke-width="7" fill="none" opacity=".9"/>
+<g fill="#c9b79a"><rect x="410" y="238" width="22" height="14"/><rect x="438" y="244" width="18" height="12"/><rect x="392" y="246" width="16" height="10"/><rect x="462" y="250" width="24" height="14"/></g>
+<g fill="#7a4a3a"><polygon points="410,238 421,229 432,238"/><polygon points="438,244 447,236 456,244"/><polygon points="392,246 400,239 408,246"/><polygon points="462,250 474,241 486,250"/></g>
+<g fill="#1f4d2c"><circle cx="90" cy="330" r="12"/><circle cx="120" cy="340" r="10"/><circle cx="60" cy="345" r="11"/><circle cx="520" cy="320" r="11"/><circle cx="548" cy="332" r="9"/><circle cx="500" cy="338" r="10"/></g>
+</svg></div>
+</div></header>
+
+<section id="what"><div class="wrap">
+<h2>What it does</h2>
+<p class="sub">Making a game map normally means a heightmap tool, a texturing tool, a foliage scatterer, a road tool and a modeller, each with its own file formats. Terrain Tool Studio puts them in one program and sends everything to the engine in one go.</p>
+<div class="grid g3">
+<div class="card"><div class="ic">▲</div><h3>Landscapes</h3><p>Create a landscape from scratch, import a real heightmap, sculpt with brushes, add rivers and lakes, and let the program paint the ground textures from slope and height.</p></div>
+<div class="card"><div class="ic">⌂</div><h3>Places</h3><p>Draw a road and a village grows along it. Draw an area for a city, a farm, a military base, a harbour or an airfield. Everything follows the ground.</p></div>
+<div class="card"><div class="ic">▣</div><h3>Buildings</h3><p>The built-in Building Maker makes block-out buildings with real interiors: rooms, stairs, doors, furniture. Test them in walk mode and blow them up with the physics.</p></div>
+<div class="card"><div class="ic">❋</div><h3>Foliage and details</h3><p>Scatter trees, plants, rocks, lamps, benches, cars and bins with density, clustering and size variation, on landscapes up to 16 km across.</p></div>
+<div class="card"><div class="ic">⇪</div><h3>Exports</h3><p>Heightmaps, layer masks, meshes, materials and a one-click Unreal level builder. Shared meshes and a single colour atlas keep the files small.</p></div>
+<div class="card"><div class="ic">⚙</div><h3>Unreal plugin</h3><p>A Python plugin and a native C++ plugin bring a whole level into the engine from the editor, with a window to choose what to import.</p></div>
+</div>
+</div></section>
+
+<section class="alt" id="how"><div class="wrap">
+<h2>How it works</h2>
+<p class="sub">From an empty screen to a populated map in the engine.</p>
+<div class="steps">
+<div class="step"><h3>Make or import the land</h3><p>Press <b>Create terrain…</b> and choose the size, resolution and height, or import a heightmap image. Click the size label in the viewport to set the real map size and the height of white. A 15 km map is simply 15000.</p></div>
+<div class="step"><h3>Shape it</h3><p>Raise, lower, smooth, flatten, terrace, erode and add craters. Drop hills and mountains with stamps. Drag out rivers, roads, ramps, trenches, ridges and embankments as splines you can still edit afterwards.</p></div>
+<div class="step"><h3>Dress it</h3><p>Texture layers are painted automatically from slope and height. Spawn foliage from the layers with density, clustering and size sliders. Draw villages, cities, fields, woods and sites. The program places buildings, fences, lamps and parking along your roads.</p></div>
+<div class="step"><h3>Walk it</h3><p>Switch to the fly camera or place a small person on the map and walk the terrain at ground level. Check sight lines and scale before you leave the program.</p></div>
+<div class="step"><h3>Send it to the engine</h3><p>Export a landscape pack and a level pack. In Unreal, run the plugin: it imports the heightmap, layers, meshes and materials and places everything for you.</p></div>
+</div>
+</div></section>
+
+<section id="features"><div class="wrap">
+<h2>Features</h2>
+<p class="sub">A closer look at the main parts.</p>
+
+<div class="feat"><div class="txt"><h3>Landscape editor</h3>
+<p>A viewport with top, front, 3D and split views. Sculpt directly, or generate a starting landscape and refine it.</p>
+<ul><li>Create terrain window: size, resolution, height</li><li>Import any grey-scale heightmap image</li><li>Eight sculpt brushes, three stamps, six spline tools</li><li>Size readout in both views: map size, metres per point, height of white</li><li><b>3D height boost</b> slider: 0 flat, 5 true, 10 six times taller</li><li>Water level, auto-smoothing, undo history and autosave recovery</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#0a121c"/>
+<g stroke="#1b2b40" stroke-width="1"><path d="M0 100H640M0 200H640M0 300H640M160 0V400M320 0V400M480 0V400"/></g>
+<path d="M0 320 C 80 240 140 280 200 200 S 300 120 360 170 S 470 90 540 150 S 610 120 640 90 V400 H0Z" fill="#244a6e" opacity=".9"/>
+<path d="M0 350 C 90 290 160 320 230 250 S 330 190 390 230 S 480 160 560 210 S 620 190 640 170 V400 H0Z" fill="#2f6a53"/>
+<path d="M120 400 C 150 340 210 330 250 290 S 330 250 360 210" stroke="#59b3ff" stroke-width="7" fill="none"/>
+<circle cx="470" cy="140" r="34" fill="none" stroke="#ffb454" stroke-width="2" stroke-dasharray="5 4"/><circle cx="470" cy="140" r="3" fill="#ffb454"/></svg></div></div>
+
+<div class="feat r"><div class="txt"><h3>Roads, rivers and villages</h3>
+<p>Draw a path and the world reacts. Roads flatten the ground under them and get kerbs, junctions and roundabouts. Villages and cities grow along the roads.</p>
+<ul><li>Roads with junctions, roundabouts and kerbs</li><li>Rivers and lakes with banks</li><li>Villages: houses, gardens, outbuildings and fences</li><li>Cities of up to 30,000 buildings that follow the hills instead of sitting on one flat plate</li><li>Bridges, dams, car parks, railways, power lines, harbours and piers</li><li>Hand-moved buildings stay put when you move the road</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#16241b"/>
+<path d="M0 300 C 160 280 220 160 340 170 S 520 90 640 80" stroke="#8a8f96" stroke-width="22" fill="none"/>
+<path d="M0 300 C 160 280 220 160 340 170 S 520 90 640 80" stroke="#e8d27a" stroke-width="2" stroke-dasharray="14 12" fill="none"/>
+<path d="M340 170 C 360 240 330 300 380 400" stroke="#8a8f96" stroke-width="16" fill="none"/>
+<path d="M0 120 C 120 140 160 90 260 60 S 340 20 380 0" stroke="#3f8fd0" stroke-width="12" fill="none" opacity=".85"/>
+<g fill="#cdbd9c"><rect x="190" y="210" width="28" height="20"/><rect x="236" y="190" width="24" height="18"/><rect x="380" y="210" width="26" height="18"/><rect x="420" y="190" width="22" height="16"/><rect x="450" y="130" width="30" height="20"/><rect x="520" y="120" width="26" height="18"/></g>
+<g fill="#7a4a3a"><rect x="190" y="206" width="28" height="6"/><rect x="236" y="186" width="24" height="6"/><rect x="380" y="206" width="26" height="6"/><rect x="420" y="186" width="22" height="6"/><rect x="450" y="126" width="30" height="6"/><rect x="520" y="116" width="26" height="6"/></g></svg></div></div>
+
+<div class="feat"><div class="txt"><h3>Foliage and street details</h3>
+<p>Fill big areas quickly and still control the look.</p>
+<ul><li>Spawn from layers with <b>density</b>, <b>clustering</b> and <b>size variation</b> sliders</li><li>Up to 400,000 plants per map</li><li>Street details with themes: lamps, benches, bins, traffic lights, cars and more</li><li>Shadows from buildings, walls and trees</li><li>Sky, fog and time of day in the fly camera</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#10202a"/>
+<g fill="#1f5a34"><circle cx="90" cy="90" r="22"/><circle cx="150" cy="140" r="16"/><circle cx="60" cy="190" r="18"/><circle cx="200" cy="70" r="14"/><circle cx="250" cy="170" r="24"/><circle cx="330" cy="100" r="18"/><circle cx="400" cy="200" r="22"/><circle cx="470" cy="90" r="15"/><circle cx="540" cy="160" r="26"/><circle cx="590" cy="260" r="16"/><circle cx="130" cy="280" r="20"/><circle cx="300" cy="300" r="15"/><circle cx="450" cy="320" r="23"/><circle cx="560" cy="350" r="14"/></g>
+<g fill="#2f8f4d"><circle cx="96" cy="86" r="12"/><circle cx="256" cy="166" r="13"/><circle cx="546" cy="156" r="14"/><circle cx="456" cy="316" r="12"/></g></svg></div></div>
+
+<div class="feat r"><div class="txt"><h3>Building Maker</h3>
+<p>A second workspace for buildings. Pick a style, press generate, then change what you like. Or draw your own plan.</p>
+<ul><li>15 building styles, and 16 interior themes</li><li>Rooms, corridors, stairs, doors, windows and furniture that stay clear of doorways</li><li>Plan editor for custom buildings with templates, array tool and measuring</li><li>Walk mode with a little person: spawn him where you like and walk through</li><li>Destruction physics: collapse, rubble and explosions, with the chunks and colliders exported</li><li>Modular kit builder, and a Save building button that puts buildings in the in-app Content Browser</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#0c1520"/>
+<g stroke="#5a7aa0" stroke-width="3" fill="none"><rect x="130" y="70" width="380" height="260"/><path d="M130 190H330V70M330 250H510M240 190V330M420 70V190"/></g>
+<g stroke="#0c1520" stroke-width="8"><path d="M286 190H300M240 280V296M420 120V136M400 250H416"/></g>
+<g fill="#ffb454"><rect x="165" y="100" width="30" height="16"/><rect x="450" y="280" width="34" height="16"/></g>
+<circle cx="360" cy="320" r="9" fill="#19d3a2"/><rect x="354" y="328" width="12" height="22" rx="4" fill="#19d3a2"/></svg></div></div>
+
+<div class="feat"><div class="txt"><h3>Sites</h3>
+<p>Place ready-made sites: schools, docks, airports, quarries, military bases and more. Draw a big area and it fills up with repeated copies. Turn a placed site afterwards with a slider or 90 degree buttons.</p>
+<ul><li>Click to place one, drag a ring or area to fill it</li><li>Box-select, move, rotate and scale groups with a gizmo</li><li>Snap to road edges, align and space out</li><li>Save your own buildings and use them as site parts</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><rect width="640" height="400" fill="#14221a"/>
+<ellipse cx="320" cy="200" rx="250" ry="150" fill="none" stroke="#ffb454" stroke-width="2" stroke-dasharray="8 6"/>
+<g fill="#b9ab90"><rect x="120" y="190" width="40" height="26"/><rect x="190" y="130" width="40" height="26"/><rect x="270" y="90" width="40" height="26"/><rect x="360" y="90" width="40" height="26"/><rect x="440" y="130" width="40" height="26"/><rect x="480" y="190" width="40" height="26"/><rect x="440" y="260" width="40" height="26"/><rect x="360" y="300" width="40" height="26"/><rect x="270" y="300" width="40" height="26"/><rect x="190" y="260" width="40" height="26"/></g></svg></div></div>
+
+<div class="feat r"><div class="txt"><h3>Walk and fly</h3>
+<p>Check the map the way a player sees it. Fly over it, switch to game view, or place a person on the ground and walk.</p>
+<ul><li>Fly camera with a gizmo for spline points</li><li>Walk mode: click to place the person, Esc to cancel</li><li>Game view without editing lines</li><li>Distance fog, sky, time of day and shadows</li></ul></div>
+<div class="art"><svg viewBox="0 0 640 400"><defs><linearGradient id="s2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27507f"/><stop offset="1" stop-color="#d9b88a"/></linearGradient></defs><rect width="640" height="400" fill="url(#s2)"/>
+<polygon points="0,230 110,170 230,215 350,150 470,210 640,160 640,400 0,400" fill="#3c5a40"/>
+<polygon points="0,290 160,250 330,290 520,240 640,270 640,400 0,400" fill="#2a3e2c"/>
+<path d="M300 400 L 330 290" stroke="#c9b79a" stroke-width="40" opacity=".5"/>
+<circle cx="320" cy="338" r="8" fill="#19d3a2"/><rect x="314" y="346" width="12" height="26" rx="4" fill="#19d3a2"/></svg></div></div>
+</div></section>
+
+<section class="alt" id="export"><div class="wrap">
+<h2>Exports</h2>
+<p class="sub">Choose the target; the program writes the right files for it.</p>
+<table>
+<tr><th>Target</th><th>What you get</th></tr>
+<tr><td><b>Unreal Engine</b></td><td>Landscape heightmap and layer masks, shared static meshes, a single colour atlas material, collision, and a level-builder script. Plus the Python and native C++ plugins to import it all.</td></tr>
+<tr><td><b>Squad SDK</b></td><td>Landscape pack and level pack in the sizes the SDK expects.</td></tr>
+<tr><td><b>Operation: Harsh Doorstop</b></td><td>Heightmap and layer files for the engine's size limits.</td></tr>
+<tr><td><b>Easy Red 2</b></td><td>Heightmap, textures and the map files the game's editor reads.</td></tr>
+<tr><td><b>Building Maker</b></td><td>FBX, with LODs, fracture chunks and colliders. Unity scripts are included too.</td></tr>
+</table>
+<div class="grid g3" style="margin-top:26px">
+<div class="card"><h3>Small files</h3><p>Zips are compressed, meshes are shared (one mesh per shape, colours as material swaps) and every export can use one material with a palette atlas.</p></div>
+<div class="card"><h3>Big maps</h3><p>Landscapes up to 16 km across, up to 30,000 buildings in a city, and automatic size picks that fit the engine's landscape grid.</p></div>
+<div class="card"><h3>Keep editing</h3><p>Reuse meshes already in your project when you import a second map, and save and open whole projects.</p></div>
+</div>
+</div></section>
+
+<section><div class="wrap">
+<h2>Made for working fast</h2>
+<div class="grid g4">
+<div class="card"><h3>Offline</h3><p>It runs on your computer. No account, no upload.</p></div>
+<div class="card"><h3>One menu bar</h3><p>File, Edit, View and the dockable, saveable panel layout feel like an engine editor.</p></div>
+<div class="card"><h3>Undo everywhere</h3><p>History lists in both tools and autosave recovery.</p></div>
+<div class="card"><h3>Shortcuts and tour</h3><p>A shortcuts sheet (<kbd>?</kbd>), a first-run tour and saveable presets.</p></div>
+</div>
+</div></section>
+
+<section class="alt" id="get"><div class="wrap">
+<h2>Get started</h2>
+<p class="sub">Download the installer for your system from the project's Releases page, run it, and open the program. A start screen lists recent files and shortcuts to each tool.</p>
+<div class="grid g2">
+<div class="card"><h3>Install the program</h3><ul class="t"><li>Windows: run the installer</li><li>macOS: open the disk image</li><li>Linux: use the AppImage or package</li><li>It updates itself when a new version is out</li></ul></div>
+<div class="card"><h3>Use it with Unreal</h3><ul class="t"><li>Export the level pack</li><li>In the program use Help, then install the Unreal plugin</li><li>In Unreal, open the Terrain Tool window and import the pack</li><li>The native C++ plugin needs to be built once with your engine's tools</li></ul></div>
+</div>
+</div></section>
+
+<section id="faq"><div class="wrap faq">
+<h2>Questions</h2><p class="sub"></p>
+<details><summary>Does it need the internet?</summary><p>No. The program and its pages are bundled and work offline. Only the optional automatic update check uses the network.</p></details>
+<details><summary>Which engines does it support?</summary><p>Unreal Engine 4.26 and later and Unreal 5, the Squad SDK, Operation: Harsh Doorstop and Easy Red 2. Building Maker output is plain FBX, so other engines can read it.</p></details>
+<details><summary>Is it affiliated with the games?</summary><p>No. It is an unofficial community tool. Exports have not yet been tested inside every game, so check the first map you make in the game's editor.</p></details>
+<details><summary>How big can a map be?</summary><p>The editor handles maps up to 16 km across. Your engine's own landscape limits still apply, and the program warns when a size will not fit.</p></details>
+<details><summary>My imported heightmap looks too tall or too flat.</summary><p>Click the size label in the viewport and set the real map size and the height of white. The 3D height boost slider is only a view setting: 5 is true height.</p></details>
+<details><summary>Can I edit things after import into Unreal?</summary><p>Meshes and placements arrive as normal actors and assets. A procedural (PCG) export for foliage, roads and buildings is planned but not built yet.</p></details>
+</div></section>
+
+<footer><div class="wrap">Terrain Tool Studio. Unofficial tool, not affiliated with any game or engine maker. This page works offline: it has no external files.</div></footer>
+</body></html>
