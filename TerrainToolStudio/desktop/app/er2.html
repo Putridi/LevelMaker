@@ -402,7 +402,7 @@ label b:empty{display:none}
 
 <details open><summary>View</summary>
 <label><span>Water level</span><input type="range" id="water" min="0" max="0.6" step="0.005" value="0.12"><b></b></label>
-<label><span>3D height boost</span><input type="range" id="vert" min="1" max="6" step="0.1" value="2"><b></b></label>
+<label><span title="0 = flat, 5 = true height (what Unreal gets), 10 = six times taller">3D height boost</span><input type="range" id="vert" min="0" max="10" step="0.1" value="5"><b></b></label>
 <label><span>Simple colour set</span><select id="colors"><option value="temperate">Temperate</option><option value="desert">Desert</option><option value="winter">Winter</option><option value="mesa">Mesa</option><option value="swamp">Swamp</option><option value="jungle">Jungle</option><option value="savanna">Savanna</option><option value="mediterranean">Mediterranean</option><option value="volcanic">Volcanic</option><option value="autumn">Autumn</option></select></label>
 <label><span>Grid lines</span><input type="checkbox" id="grid"></label>
 <div class="row"><button id="resetView">Reset view</button></div>
@@ -980,7 +980,8 @@ body.vp-max main{position:fixed!important;inset:0!important;z-index:2000!importa
 
   return{state:st,modes:MODES,uniforms,key,hide,colourOf,paint,ground,heatGrid,layout,side,camera,mode,maximise,init:()=>layout(st.layout,true),bar};
 })();
-const vscale=()=>+$('vert').value*maxH()/mapM();   // world height of a full-white pixel, map width = 1
+const vboost=()=>{const v=+$('vert').value;return v<=5?v/5:1+(v-5)};   // slider 0 flat, 5 true, 10 six times
+const vscale=()=>vboost()*maxH()/mapM();   // world height of a full-white pixel, map width = 1
 const surfaceY=h=>(Math.max(h,+$('water').value)-.2)*vscale();
 let render=()=>{},upload=()=>{},rebuildGL=()=>{};
 if(gl){
@@ -1553,7 +1554,7 @@ function labels(){
   set('target',Math.round($('target').value*maxH())+' m');set('step',($('step').value*maxH()).toFixed(1)+' m');
   set('plantScale','×'+$('plantScale').value);set('layerDens',$('layerDens').value+'%');set('layerClump',+$('layerClump').value?$('layerClump').value+'%':'even');set('layerVary',$('layerVary').value+'%');set('pden',$('pden').value+'%');set('eden',$('eden').value+'%');for(const id of['pfade','pspace','psize','pvary'])set(id,$(id).value+'%');set('pback',+$('pback').value?$('pback').value+' m':'off');densityNote();
   set('smoothAmt',$('smoothAmt').value);set('ftie',$('ftie').value+'%');
-  set('water',Math.round($('water').value*maxH())+' m');set('vert','×'+$('vert').value);
+  set('water',Math.round($('water').value*maxH())+' m');set('vert',+$('vert').value===5?'true':vboost()<1?'×'+vboost().toFixed(2):'×'+vboost().toFixed(1));
   $('scaleInfo').textContent=`Editing at ${cellM().toFixed(2)} m per point. PNG height steps are ${(maxH()/255).toFixed(2)} m.`;
 }
 function setTool(t){placeRound=false;if(t==='fhouse'||t==='fvillage'||t==='fsite')try{syncLib()}catch(e){}if(draft&&draft.tool!==t)finishDraft(true);tool=t;showFields();document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('hint').textContent=hints[t]+(placing()?' Right-click or Esc puts the tool away.':'');schedule()}
@@ -9477,8 +9478,8 @@ const label3d=()=>{tag3d.textContent=show3d?'Lines: on':'Lines: off';tag3d.class
 function toggle3d(){show3d=!show3d;try{localStorage.setItem('studioLines3d',show3d?'on':'off')}catch(e){}label3d();schedule()}
 label3d();
 // the 3D view can exaggerate heights; say so on screen, because exports and Unreal always use the true heights
-const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==1){boostTag.prev=v.value;v.value=1}else v.value=boostTag.prev||2;v.dispatchEvent(new Event('input'));v.dispatchEvent(new Event('change'));schedule()},{id:'boostTag',title:'The 3D view exaggerates heights by this much. Unreal and every export use the true heights, so set it to 1 to see the terrain as it will look there. Click to switch between true height and your boost.'});$('v3').append(boostTag);
-const labelBoost=()=>{const b=+$('vert').value||1;boostTag.textContent=b===1?'Height: true':'Height x'+(+b.toFixed(1));boostTag.classList.toggle('on',b!==1)};
+const boostTag=btn('',()=>{const v=$('vert');if(+v.value!==5){boostTag.prev=v.value;v.value=5}else v.value=boostTag.prev||7;v.dispatchEvent(new Event('input'));v.dispatchEvent(new Event('change'));schedule()},{id:'boostTag',title:'The 3D view exaggerates heights by this much. Unreal and every export use the true heights, so set it to 5 (true) to see the terrain as it will look there. Click to switch between true height and your boost.'});$('v3').append(boostTag);
+const labelBoost=()=>{const v=+$('vert').value,b=v<=5?v/5:1+(v-5);boostTag.textContent=v===5?'Height: true':b===0?'Height: flat':'Height x'+(+b.toFixed(2));boostTag.classList.toggle('on',v!==5)};
 // size readout: how big the landscape is and how coarse the points are, in both views; click to type a different size
 const fmtM=m=>m>=1000?(m/1000).toFixed(m%1000?2:0).replace(/\.?0+$/,'')+' km':Math.round(m)+' m';
 const sizeTags=['v2','v3'].map(id=>{const e=$(id);if(!e)return null;const t=btn('',()=>{const v=prompt('Map size in metres (each side). Now '+mapM()+' m.\n\nThis sets how big the heightmap is in the world: a 15 km map is 15000.',mapM());const m=Math.round(+v);if(!(m>=100))return;const hv=prompt('How high is pure white in the heightmap, in metres?\n\nNow '+maxH()+' m. This sets how tall the land is: a landscape that looks flat usually needs a bigger number here (the highest peak minus the lowest valley).',maxH()),hh=Math.round(+hv);if(hh>=20){$('maxH').value=Math.min(9000,hh);for(const ev of['input','change'])$('maxH').dispatchEvent(new Event(ev))}

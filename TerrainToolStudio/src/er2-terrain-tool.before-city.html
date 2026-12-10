@@ -188,7 +188,7 @@ input[type=color]{width:44px;height:24px;padding:0;border:1px solid #444;backgro
 
 <details open><summary>View</summary>
 <label><span>Water level</span><input type="range" id="water" min="0" max="0.6" step="0.005" value="0.12"><b></b></label>
-<label><span>3D height boost</span><input type="range" id="vert" min="1" max="6" step="0.1" value="2"><b></b></label>
+<label><span title="0 = flat, 5 = true height (what Unreal gets), 10 = six times taller">3D height boost</span><input type="range" id="vert" min="0" max="10" step="0.1" value="5"><b></b></label>
 <label><span>Simple colour set</span><select id="colors"><option value="temperate">Temperate</option><option value="desert">Desert</option><option value="winter">Winter</option></select></label>
 <label><span>Grid lines</span><input type="checkbox" id="grid"></label>
 <div class="row"><button id="resetView">Reset view</button></div>
@@ -567,7 +567,8 @@ function draw2d(){
 /* ---------- 3D view ---------- */
 const glc=$('gl'),gl=glc.getContext('webgl2');
 const v3={yaw:.6,pitch:.75,zoom:1,x:.5,z:.5};
-const vscale=()=>+$('vert').value*maxH()/mapM();   // world height of a full-white pixel, map width = 1
+const vboost=()=>{const v=+$('vert').value;return v<=5?v/5:1+(v-5)};   // slider 0 flat, 5 true, 10 six times
+const vscale=()=>vboost()*maxH()/mapM();   // world height of a full-white pixel, map width = 1
 const surfaceY=h=>(Math.max(h,+$('water').value)-.2)*vscale();
 let render=()=>{},upload=()=>{},rebuildGL=()=>{};
 if(gl){
@@ -662,7 +663,7 @@ function labels(){
   set('target',Math.round($('target').value*maxH())+' m');set('step',($('step').value*maxH()).toFixed(1)+' m');
   set('plantScale','×'+$('plantScale').value);set('layerDens',$('layerDens').value+'%');set('layerClump',+$('layerClump').value?$('layerClump').value+'%':'even');set('layerVary',$('layerVary').value+'%');set('pden',$('pden').value+'%');set('eden',$('eden').value+'%');for(const id of['pfade','pspace','psize','pvary'])set(id,$(id).value+'%');set('pback',+$('pback').value?$('pback').value+' m':'off');densityNote();
   set('smoothAmt',$('smoothAmt').value);set('ftie',$('ftie').value+'%');
-  set('water',Math.round($('water').value*maxH())+' m');set('vert','×'+$('vert').value);
+  set('water',Math.round($('water').value*maxH())+' m');set('vert',+$('vert').value===5?'true':vboost()<1?'×'+vboost().toFixed(2):'×'+vboost().toFixed(1));
   $('scaleInfo').textContent=`Editing at ${cellM().toFixed(2)} m per point. PNG height steps are ${(maxH()/255).toFixed(2)} m.`;
 }
 function setTool(t){if(draft&&draft.tool!==t)finishDraft();tool=t;showFields();document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$('hint').textContent=hints[t];schedule()}
