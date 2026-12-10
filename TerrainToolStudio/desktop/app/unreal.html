@@ -4729,9 +4729,28 @@ function layCity(c){
       continue}
     const mix=Object.entries(block.district===3?suburbMix(c.preset):spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // a garage cooperative: back-to-back rows of lock-ups round a lane, as on the edges of Soviet estates
-    if(block.district===3&&spec.micro&&across>50&&r()<.45){const a=sides[0].d,n=sides[0].n,cx=block.mid[0],cy=block.mid[1];
+    let coop=false;
+    if(block.district===3&&spec.micro&&across>50&&r()<.2){coop=true;const a=sides[0].d,n=sides[0].n,cx=block.mid[0],cy=block.mid[1];
       for(const[off,flip]of[[-12,0],[-6,1],[6,0],[12,1]]){const w=34,sh=0;
         put('garagerow',cx+a[0]*sh+n[0]*off,cy+a[1]*sh+n[1]*off,facing(0)+(flip?Math.PI:0),w,6,2.8)}}
+    // suburb plots: rows of fenced plots, one house in the middle of each, with a gravel lane between the back rows
+    if(block.district===3&&across>40){
+      let kk=0;for(let k=1;k<Q.length;k++)if(span(k)>span(kk))kk=k;
+      const A=Q[kk],B=Q[(kk+1)%Q.length],L=hyp(B[0]-A[0],B[1]-A[1])||1;let ux=(B[0]-A[0])/L,uy=(B[1]-A[1])/L,vx=-uy,vy=ux;
+      if(vx*(block.mid[0]-A[0])+vy*(block.mid[1]-A[1])<0){vx=-vx;vy=-vy}
+      const pu=Q.map(p=>(p[0]-A[0])*ux+(p[1]-A[1])*uy),pv=Q.map(p=>(p[0]-A[0])*vx+(p[1]-A[1])*vy),u0=Math.min(...pu),v0=Math.min(...pv),Wd=Math.max(...pu)-u0,Dp=Math.max(...pv)-v0;
+      const fillRatio=areaOf(Q)/(Wd*Dp),lane=Dp>=70&&Wd>=60&&fillRatio>.8,pd=lane?(Dp-6)/4:Dp/2;
+      const P=(a,b)=>[A[0]+ux*(u0+a*Wd)+vx*(v0+b),A[1]+uy*(u0+a*Wd)+vy*(v0+b)];
+      const rows=lane?[[0,pd,0],[pd,2*pd,1],[2*pd+6,3*pd+6,0],[3*pd+6,Dp,1]]:[[0,pd,0],[pd,Dp,1]];
+      if(lane){const lb=2*pd+3;features.paths.push({...PATHS.road,kind:'road',width:5,shoulder:2,grade:14,smooth:20,surface:spec.micro?'Gravel':spec.surface,id:newId(),city:c.id,pts:[0,.5,1].map(a=>P(a,lb).map(v=>+clamp(v/m,.002,.998).toFixed(6)))})}
+      const faceLow=Math.atan2(vx,-vy),cols=Math.max(1,Math.round(Wd/(spec.micro?30:26))),cw=Wd/cols;
+      for(const[b0,b1,hi]of rows)for(let ci=0;ci<cols;ci++){
+        if(r()<.06)continue;
+        const type=pick(),t=BUILD[type];if(t.round||t.w[0]>cw-8)continue;
+        const w=Math.min(lerp(...t.w,r()),cw-10),d=Math.min(lerp(...t.d,r()),b1-b0-8);if(w<5||d<5)continue;
+        const[x,y]=P((ci+.5)/cols+(r()-.5)*.02,(b0+b1)/2);
+        if(put(type,x,y,faceLow+(hi?Math.PI:0)+(r()-.5)*.08,w,d,tall(type,3))){const bb=features.buildings[features.buildings.length-1];bb.yard='fence';bb.margin=+Math.max(3,Math.min((cw-w)/2,(b1-b0-d)/2)-1.5).toFixed(1);bb.yardH=1.4;bb.gate=true}}
+      continue}
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
       while(at<len-4.5&&fails<40){
