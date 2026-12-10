@@ -4394,7 +4394,7 @@ const CITY_LIMIT=30000;
 let gridCache=new Map();
 // blocks the user fine-tuned can be made a park, a square or a built-up block, and moved to another district
 // suburbs: the outer ring of a city, built with small detached houses instead of the preset's outskirts
-const SUBURB={european:{house:5,cottage:4,shed:.5},oldtown:{cottage:5,house:3,shed:1},italian:{casa:4,villa:3,cottage:2},american:{house:6,cottage:2,shed:.5},modern:{house:5,cottage:3},soviet:{izba:3,izbalog:3,izbaboard:4,banya:.7,shed:1.5,garage:2,garagerow:1},mideast:{flat:2,mudhouse:4,cottage:2},industrial:{cottage:3,house:2,shed:2}};
+const SUBURB={european:{house:5,cottage:4,shed:.5},oldtown:{cottage:5,house:3,shed:1},italian:{casa:4,villa:3,cottage:2},american:{house:6,cottage:2,shed:.5},modern:{house:5,cottage:3},soviet:{izba:3,izbalog:3,izbaboard:4,banya:.7,shed:1.5},mideast:{flat:2,mudhouse:4,cottage:2},industrial:{cottage:3,house:2,shed:2}};
 const suburbMix=k=>SUBURB[k]||{house:5,cottage:3};
 const districtOf=(c,t)=>c.suburb>0&&t>=1-c.suburb?3:t<c.core?0:t<(c.core+1.15)/2?1:2;
 function tweakBlocks(c,blocks){if(!c.tweaks)return;for(const b of blocks){const tw=c.tweaks[b.i+','+b.j];if(!tw)continue;if(tw.kind)b.kind=tw.kind;if(tw.district!==undefined&&tw.district!=='')b.district=+tw.district}}
@@ -4485,7 +4485,7 @@ function layCity(c){
     const mix=Object.entries(block.district===3?suburbMix(c.preset):spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // a garage cooperative: back-to-back rows of lock-ups round a lane, as on the edges of Soviet estates
     if(block.district===3&&spec.micro&&across>50&&r()<.45){const a=sides[0].d,n=sides[0].n,cx=block.mid[0],cy=block.mid[1];
-      for(const[off,flip]of[[-12,0],[-6,1],[6,0],[12,1]]){const w=26+r()*12,sh=(r()-.5)*6;
+      for(const[off,flip]of[[-12,0],[-6,1],[6,0],[12,1]]){const w=34,sh=0;
         put('garagerow',cx+a[0]*sh+n[0]*off,cy+a[1]*sh+n[1]*off,facing(0)+(flip?Math.PI:0),w,6,2.8)}}
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
