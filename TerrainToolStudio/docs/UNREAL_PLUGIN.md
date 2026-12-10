@@ -63,3 +63,6 @@ Native window tab "Import assets" (`STerrainLevelPanel` in TerrainToolPanel.cpp,
 
 ## Re-importing maps: reused meshes (new, NOT compiled, untested in Unreal)
 - `level.json` gives every mesh a content hash. `Saved/TerrainToolStudio/imported_meshes.json` remembers what was imported. Same name and same hash (or an older mesh not in the list) is reused and only placed; same name with a different hash imports as `<name>_<hash6>`. The native panel asks Python `plan_level_from_file` for the list first and imports only what is missing; if planning fails it imports everything as before.
+
+## Import in batches (new, C++ NOT compiled, untested in Unreal)
+Level tab: besides "Import and place everything" there are three buttons, **1 Foliage**, **2 Buildings**, **3 Details**. Each imports only its own meshes (and materials) and places only its own actors, so a big map does not freeze the editor. Run them in that order; running one again replaces only that batch. From Python: `terraintool.place_level(folder, stages='buildings')`, or set `TT_STAGES = 'details'` at the top of `build_level.py`.

@@ -683,16 +683,19 @@ def find_level_dir(folder):
     return None
 
 
-def place_level(level_dir, mesh_folder=None, material_folder=None, skip_colours=False):
+def place_level(level_dir, mesh_folder=None, material_folder=None, skip_colours=False, stages=None):
     """Imports every mesh of a Terrain Studio 'Swappable level' folder (buildings, walls, rocks, bridges, street details, plants),
     shares their materials, and places everything on the landscape exactly where it is in Terrain Studio.
-    Meshes go to mesh_folder, materials to material_folder (Content Browser paths such as /Game/MyMod/Meshes)."""
+    Meshes go to mesh_folder, materials to material_folder (Content Browser paths such as /Game/MyMod/Meshes).
+    stages: 'foliage', 'buildings' or 'details' (or a comma list) to do one batch at a time on a big map; None does everything."""
     import runpy
     found = find_level_dir(level_dir)
     if not found:
         unreal.log_error('No level.json and build_level.py in ' + str(level_dir) + '. Export the Unreal kit from Terrain Studio and choose its "Swappable level" folder.')
         return False
     init = {'TT_LEVEL_DIR': found, 'TT_QUIET': True}
+    if stages:
+        init['TT_STAGES'] = stages
     if skip_colours:
         init['TT_SKIP_COLOURS'] = True  # the plugin window already imported the meshes and shared their materials
     if mesh_folder:
@@ -707,7 +710,7 @@ def place_level_from_file(path):
     """Used by the Terrain Tool window: the level folder and the two Content Browser folders it chose."""
     with open(path) as handle:
         choice = json.load(handle)
-    return place_level(choice['dir'], choice.get('meshes'), choice.get('materials'), choice.get('skip_colours', False))
+    return place_level(choice['dir'], choice.get('meshes'), choice.get('materials'), choice.get('skip_colours', False), choice.get('stages') or None)
 
 
 def plan_level_from_file(path):
@@ -719,6 +722,8 @@ def plan_level_from_file(path):
     if not found:
         return False
     init = {'TT_LEVEL_DIR': found, 'TT_QUIET': True, 'TT_PLAN_ONLY': True, 'TT_PLAN_FILE': choice['plan']}
+    if choice.get('stages'):
+        init['TT_STAGES'] = choice['stages']
     if choice.get('meshes'):
         init['TT_MESH_FOLDER'] = choice['meshes']
     if choice.get('materials'):

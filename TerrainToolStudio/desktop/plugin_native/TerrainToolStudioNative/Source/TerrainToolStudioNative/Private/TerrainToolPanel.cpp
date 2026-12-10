@@ -1323,6 +1323,14 @@ public:
 				[
 					FTerrainToolStyle::MakeButton("Check", LOCTEXT("LGo", "Import and place everything"), LOCTEXT("LGoT", "Imports the meshes and materials into the folders above and places everything in the open level. Plants go in as paintable foliage."), true, FOnClicked::CreateSP(this, &STerrainLevelPanel::OnGo))
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).TextStyle(&FTerrainToolStyle::Get().GetWidgetStyle<FTextBlockStyle>("TT.Text.Dim")).AutoWrapText(true).Text(LOCTEXT("LBatchT", "Big map and the PC struggles? Do it in batches, in this order. Each batch imports only its own meshes and places only its own things, and running it again replaces only that batch."))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB1", "1 Foliage"), LOCTEXT("LB1T", "Plants and rocks only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("foliage")); }))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(2, 0, 2, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB2", "2 Buildings"), LOCTEXT("LB2T", "Buildings only."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("buildings")); }))]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 0, 0)[FTerrainToolStyle::MakeButton("Check", LOCTEXT("LB3", "3 Details"), LOCTEXT("LB3T", "Walls, blocks, bridges, street details and markers."), false, FOnClicked::CreateLambda([this]() { return OnGoStages(TEXT("details")); }))]
+				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					FTerrainToolStyle::MakeStatus(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateLambda([this]() { return FText::FromString(Status); })))
@@ -1387,6 +1395,12 @@ private:
 
 	FReply OnGo()
 	{
+		return OnGoStages(FString());
+	}
+
+	// InStages: empty = everything at once; otherwise "foliage", "buildings" or "details" (one batch, so a big map does not clog the PC)
+	FReply OnGoStages(const FString& InStages)
+	{
 		if (LevelDir.IsEmpty() || !IFileManager::Get().DirectoryExists(*LevelDir))
 		{
 			Status = TEXT("Choose the exported level folder first (the 'Swappable level' folder with level.json in it).");
@@ -1432,6 +1446,7 @@ private:
 			Ask->SetStringField(TEXT("meshes"), MeshDest);
 			Ask->SetStringField(TEXT("materials"), MatDest);
 			Ask->SetStringField(TEXT("plan"), PlanFile);
+			Ask->SetStringField(TEXT("stages"), InStages);
 			FString AskJson;
 			FJsonSerializer::Serialize(Ask, TJsonWriterFactory<>::Create(&AskJson));
 			IFileManager::Get().Delete(*PlanFile);
@@ -1489,6 +1504,7 @@ private:
 		Root->SetBoolField(TEXT("skip_colours"), Files.Num() > 0 || bPlanned);
 		Root->SetStringField(TEXT("meshes"), MeshDest);
 		Root->SetStringField(TEXT("materials"), MatDest);
+		Root->SetStringField(TEXT("stages"), InStages);
 		FString Json;
 		FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json));
 		const FString Temp = ChoiceFile;
@@ -1499,7 +1515,7 @@ private:
 			Status = TEXT("Import failed: ") + Err;
 			return FReply::Handled();
 		}
-		Status = FString::Printf(TEXT("Done. %s Everything is placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), *ImportStatus);
+		Status = FString::Printf(TEXT("Done%s. %s Placed in the open level. Details are in the Output Log (LogPython). Save All to keep it."), InStages.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s batch)"), *InStages), *ImportStatus);
 		return FReply::Handled();
 	}
 };
