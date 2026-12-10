@@ -580,3 +580,6 @@ Select any part of a site: a blue arrow on the map shows the way the site faces 
 
 ## Gizmo on a whole site
 With a site part selected, the move and rotate handles (W/E, 2D and 3D) carry the whole site: the other buildings, roads and fences move or turn rigidly about the selected part (`siteSet` in `src/gizmo.js`; roads are re-laid on release). A checkbox under 'This is part of a site' (`GZ.state.site`, default on) switches it off so one part can be moved alone; Alt-drag (duplicate) and scale also act on the one part. Test: 'gizmo carries a whole site'.
+
+## No guide boxes in game view, fly or walk
+The 3D view stands a white or yellow box on every spline point and on a line being drawn (`marks` in `renderPieces`). `src/patch_gamehide.py` stops building them in game view, in the fly camera and in walk mode (`window.GUIDEBOXES` is the count, read by the test). The flat 'Lines' overlay still draws in the fly camera (hide it with the Lines button or G); it is hidden in walk mode too (`draw3dLines` in `src/studio/shell.js`).

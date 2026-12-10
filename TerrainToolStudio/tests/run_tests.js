@@ -398,6 +398,17 @@ const suites = {
     ok('no page errors', p.errors.length === 0, p.errors.slice(0, 2));
     await p.close();
   },
+  async 'no spline guide boxes in game view, fly or walk'(b) {
+    const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);
+    const r = await p.evaluate(async () => { H.fill(.3); features = emptyFeatures(); featVersion++;
+      change(() => features.paths.push({ ...PATHS.road, kind: 'road', width: 7, id: newId(), pts: [[.2, .4], [.4, .5], [.6, .4]] })); await new Promise(r => setTimeout(r, 800));
+      VP.layout('3d'); setTool('fsel'); sel = { type: 'paths', o: features.paths[0] }; showFields();
+      const count = async () => { schedule(); await new Promise(r => setTimeout(r, 500)); return window.GUIDEBOXES; };
+      const out = {}; out.edit = await count(); setGame(true); out.game = await count(); setGame(false); FLY.toggle(); out.fly = await count(); FLY.state.walk = true; out.walk = await count(); return out; });
+    ok('edit view shows guide boxes on the spline points', r.edit > 0, r);
+    ok('game view, fly camera and walk mode show none', r.game === 0 && r.fly === 0 && r.walk === 0, r);
+    await p.close();
+  },
   // a placed site can be turned afterwards
   async 'turn a placed site'(b) {
     const p = await page(b, 'unreal.html', { gl: false }); await p.waitForTimeout(1500);

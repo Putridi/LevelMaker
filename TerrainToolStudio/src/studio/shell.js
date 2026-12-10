@@ -585,7 +585,7 @@ function draw3dLines(){
   if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
   Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
   const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
-  if(!show3d||GAMEVIEW)return;
+  if(!show3d||GAMEVIEW||(typeof FLY!=='undefined'&&FLY.on()&&FLY.state.walk))return;
   const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground

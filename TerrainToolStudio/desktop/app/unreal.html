@@ -7519,7 +7519,7 @@ precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in f
   let built='',solidStamp='',solids=[];
   renderPieces=()=>{
     const m=mapM(),marks=[];
-    if(FEATURE_TOOLS.includes(tool)){
+    if(FEATURE_TOOLS.includes(tool)&&!GAMEVIEW&&!(typeof FLY!=='undefined'&&FLY.on())){
       const mark=(u,v,big)=>{const s=reachM()*(big?1:.6);marks.push({shape:'box',x:u*m,y:v*m,z0:heightAtM(u*m,v*m),z1:heightAtM(u*m,v*m),len:s,depth:s,height:s*.5,yaw:0,lift:.2,colour:big?'#ffdd55':'#ffffff'})};
       if(draft){draft.pts.forEach(q=>mark(q[0],q[1],true));
         const{pts,snap}=draftLine();
@@ -7529,6 +7529,7 @@ precision highp float;in vec3 c;in vec3 bc;uniform highp vec4 vp;out vec4 o;in f
       if(tool==='fsel')for(const o of features.paths.filter(p=>!p.city||sel&&sel.o===p).concat(features.walls.filter(w=>!w.base),features.bridges,features.fields,features.cities,features.forests,features.areas,features.details.filter(d=>!d.owner)))o.pts.forEach((q,k)=>mark(q[0],q[1],sel&&sel.o===o&&(sel.point===undefined||sel.point===k)));
       if(sel&&sel.u===undefined&&sel.o.u!==undefined)mark(sel.o.u,sel.o.v,true);
     }
+    window.GUIDEBOXES=marks.length;
     markSolids(marks);sightSolids(marks);balanceSolids(marks);
     const stamp=[VP.key(),featVersion,m,N,maxH(),tool,JSON.stringify(marks.map(p=>[p.x,p.y,p.z0,p.len,p.lift,p.colour]))].join();
     if(built!==stamp){built=stamp;const solidKey=[featVersion,m,N,maxH()].join();if(solidKey!==solidStamp){solidStamp=solidKey;solids=pieces()}const all=solids.concat(marks);
@@ -9849,7 +9850,7 @@ function draw3dLines(){
   if(overlay.width!==W||overlay.height!==Ht){overlay.width=W;overlay.height=Ht}
   Object.assign(overlay.style,{left:glc.offsetLeft+'px',top:glc.offsetTop+'px',width:glc.clientWidth+'px',height:glc.clientHeight+'px'});
   const c=overlay.getContext('2d');c.clearRect(0,0,W,Ht);
-  if(!show3d||GAMEVIEW)return;
+  if(!show3d||GAMEVIEW||(typeof FLY!=='undefined'&&FLY.on()&&FLY.state.walk))return;
   const m=mapM(),mh=maxH(),px=devicePixelRatio,aspect=W/Ht,vs=vscale();
   const cy=Math.cos(v3.yaw),sy=Math.sin(v3.yaw),cp=Math.cos(v3.pitch),sp=Math.sin(v3.pitch);
   // the same camera as the terrain's own shader; points are in metres, lifted a little off the ground
