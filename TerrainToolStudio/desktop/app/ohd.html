@@ -4728,7 +4728,7 @@ function layCity(c){
     const mix=Object.entries(block.district===3?suburbMix(c.preset):spec.districts[block.district]),total=mix.reduce((n,e)=>n+e[1],0),pick=libMix(tw.lib!==undefined?{...c,lib:tw.lib}:c,r,()=>{let k=r()*total;for(const[t,w]of mix)if((k-=w)<=0)return t;return mix[0][0]});
     // a garage cooperative: back-to-back rows of lock-ups round a lane, as on the edges of Soviet estates
     let coop=false;
-    if(block.district===3&&spec.micro&&across>50&&r()<.2){coop=true;const a=sides[0].d,n=sides[0].n,cx=block.mid[0],cy=block.mid[1];
+    if(block.district===3&&across>50&&(c.subGar??(spec.micro?.2:0))>0&&r()<(c.subGar??.2)){coop=true;const a=sides[0].d,n=sides[0].n,cx=block.mid[0],cy=block.mid[1];
       for(const[off,flip]of[[-12,0],[-6,1],[6,0],[12,1]]){const w=34,sh=0;
         put('garagerow',cx+a[0]*sh+n[0]*off,cy+a[1]*sh+n[1]*off,facing(0)+(flip?Math.PI:0),w,6,2.8)}}
     // suburb plots: rows of fenced plots, one house in the middle of each, with a gravel lane between the back rows
@@ -4737,17 +4737,23 @@ function layCity(c){
       const A=Q[kk],B=Q[(kk+1)%Q.length],L=hyp(B[0]-A[0],B[1]-A[1])||1;let ux=(B[0]-A[0])/L,uy=(B[1]-A[1])/L,vx=-uy,vy=ux;
       if(vx*(block.mid[0]-A[0])+vy*(block.mid[1]-A[1])<0){vx=-vx;vy=-vy}
       const pu=Q.map(p=>(p[0]-A[0])*ux+(p[1]-A[1])*uy),pv=Q.map(p=>(p[0]-A[0])*vx+(p[1]-A[1])*vy),u0=Math.min(...pu),v0=Math.min(...pv),Wd=Math.max(...pu)-u0,Dp=Math.max(...pv)-v0;
-      const fillRatio=areaOf(Q)/(Wd*Dp),lane=Dp>=70&&Wd>=60&&fillRatio>.8,pd=lane?(Dp-6)/4:Dp/2;
+      const fillRatio=areaOf(Q)/(Wd*Dp),lane=(c.subLane??true)&&Dp>=70&&Wd>=60&&fillRatio>.8,pd=lane?(Dp-6)/4:Dp/2;
       const P=(a,b)=>[A[0]+ux*(u0+a*Wd)+vx*(v0+b),A[1]+uy*(u0+a*Wd)+vy*(v0+b)];
       const rows=lane?[[0,pd,0],[pd,2*pd,1],[2*pd+6,3*pd+6,0],[3*pd+6,Dp,1]]:[[0,pd,0],[pd,Dp,1]];
       if(lane){const lb=2*pd+3;features.paths.push({...PATHS.road,kind:'road',width:5,shoulder:2,grade:14,smooth:20,surface:spec.micro?'Gravel':spec.surface,id:newId(),city:c.id,pts:[0,.5,1].map(a=>P(a,lb).map(v=>+clamp(v/m,.002,.998).toFixed(6)))})}
-      const faceLow=Math.atan2(vx,-vy),cols=Math.max(1,Math.round(Wd/(spec.micro?30:26))),cw=Wd/cols;
+      const faceLow=Math.atan2(vx,-vy),cols=Math.max(1,Math.round(Wd/(c.subPlot??(spec.micro?30:26)))),cw=Wd/cols;
       for(const[b0,b1,hi]of rows)for(let ci=0;ci<cols;ci++){
-        if(r()<.06)continue;
+        if(r()<(c.subEmpty??.06))continue;
         const type=pick(),t=BUILD[type];if(t.round||t.w[0]>cw-8)continue;
-        const w=Math.min(lerp(...t.w,r()),cw-10),d=Math.min(lerp(...t.d,r()),b1-b0-8);if(w<5||d<5)continue;
+        const sz=c.subSize??1,w=Math.min(lerp(...t.w,r())*sz,cw-10),d=Math.min(lerp(...t.d,r())*sz,b1-b0-8);if(w<5||d<5)continue;
         const[x,y]=P((ci+.5)/cols+(r()-.5)*.02,(b0+b1)/2);
-        if(put(type,x,y,faceLow+(hi?Math.PI:0)+(r()-.5)*.08,w,d,tall(type,3))){const bb=features.buildings[features.buildings.length-1];bb.yard='fence';bb.margin=+Math.max(3,Math.min((cw-w)/2,(b1-b0-d)/2)-1.5).toFixed(1);bb.yardH=1.4;bb.gate=true}}
+        const rot=faceLow+(hi?Math.PI:0)+(r()-.5)*.08;
+        if(put(type,x,y,rot,w,d,tall(type,3))){const bb=features.buildings[features.buildings.length-1],yardM=Math.max(3,Math.min((cw-w)/2,(b1-b0-d)/2)-1.5);bb.yard=c.subFence??'fence';bb.margin=+Math.max(2,yardM*(c.subYard??1)).toFixed(1);bb.yardH=c.subFenceH??1.4;bb.gate=true;
+          // outbuildings stand at the back of the plot (a separate random stream, so the houses do not move)
+          const orng=rng(block.seed*7+ci*131+Math.round(b0)),outs=spec.micro?['shed','banya','garage']:['shed','garage'];let nOut=0;
+          while(nOut<(c.subOutMax??2)&&orng()<(c.subOut??.5)){nOut++;const ot=outs[orng()*outs.length|0],T=BUILD[ot],ow=lerp(...T.w,orng()),od=lerp(...T.d,orng());
+            const back=hi?b0+3+od/2:b1-3-od/2,side=(orng()<.5?-1:1)*Math.max(0,cw/2-ow/2-2)*(.3+orng()*.7);
+            const[ox,oy]=P((ci+.5)/cols,back);put(ot,ox+ux*side,oy+uy*side,rot,ow,od,T.h)}}}
       continue}
     // buildings stand round the edge of the block, doors to the street
     for(const k of block.poly?[...Q.keys()]:[0,2,1,3]){const s=sides[k],from=Q[k],len=span(k);let at=0,fails=0;
@@ -4841,8 +4847,8 @@ function cityTrees(out){
       if(b.kind==='park'){const inner=blockInner(b,2);if(!inner)continue;const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
         const stp=8/Math.max(.5,Math.min(2,tf));
         for(let y=Math.min(...ys);y<Math.max(...ys);y+=stp)for(let x=Math.min(...xs);x<Math.max(...xs);x+=stp){const p=[x+r()*6,y+r()*6];if(tf<1&&r()>tf)continue;if(toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.75:1)}}
-      else if(b.district===3&&b.kind==='built'&&tf>0){const inner=blockInner(b,2);if(inner){const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
-        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf)){const p=[x+r()*7,y+r()*7];if(r()<(CITIES[c.preset].micro?.18:.6)&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
+      else if(b.district===3&&b.kind==='built'&&tf*(c.subTrees??1)>0){const inner=blockInner(b,2);if(inner){const xs=inner.Q.map(p=>p[0]),ys=inner.Q.map(p=>p[1]);
+        for(let y=Math.min(...ys);y<Math.max(...ys);y+=9/Math.min(2,tf*(c.subTrees??1)))for(let x=Math.min(...xs);x<Math.max(...xs);x+=9/Math.min(2,tf*(c.subTrees??1))){const p=[x+r()*7,y+r()*7];if(r()<(CITIES[c.preset].micro?.18:.6)&&toQuad(p,inner.Q)===0)add(...p,r()<.7?tree:bush,r()<.5?.7:.95)}}
         if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(line)for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}}
       else if(c.trees&&(c.streetTrees??1)*tf>0&&c.pave>=1.5){const line=blockInner(b,Math.min(1.1,c.pave/2)),step=13/((c.streetTrees??1)*Math.max(.15,tf));if(!line)continue;
         for(let k=0;k<line.Q.length;k++){const a=line.Q[k],e=line.Q[(k+1)%line.Q.length],len=hyp(e[0]-a[0],e[1]-a[1]);for(let s=6;s<len-5;s+=step)add(lerp(a[0],e[0],s/len),lerp(a[1],e[1],s/len),tree,.55)}}
@@ -4880,7 +4886,7 @@ function cityPanel(kit,live,rows){
   const{range,choose,tick,button,head,apply,names}=kit,o=sel&&sel.o,para=t=>el('p',{textContent:t});
   const fields=c=>[choose('City type',names(CITIES),c.preset,v=>Object.assign(c,cityType(v))),
     head('Streets'),range('Block width',24,200,2,c,'blockW',' m'),range('Block depth',20,180,2,c,'blockD',' m'),range('Street width',3,20,.5,c,'street',' m'),range('Avenue width',6,40,1,c,'avenue',' m'),range('Avenue every',0,8,1,c,'every',' streets'),range('Crooked streets',0,.6,.02,c,'jitter'),...(CITIES[c.preset].micro?[(c.bend??=.55,range('Curving streets',0,1,.05,c,'bend',''))]:[]),(c.natural??=!!CITIES[c.preset].micro,tick('Natural streets',c,'natural')),tick('Kerbs along streets',c,'kerb'),tick('Line up with the longest edge',c,'align'),range('Turn the grid',-90,90,1,c,'turn','°'),range('Pavement',0,12,.5,c,'pave',' m'),
-    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Suburbs (small houses)',0,.6,.02,c,'suburb'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
+    head('Buildings'),range('Downtown size',0,1,.05,c,'core'),range('Suburbs (small houses)',0,.6,.02,c,'suburb'),head((c.subPlot??=CITIES[c.preset].micro?30:26,c.subSize??=1,c.subEmpty??=.06,c.subOut??=.5,c.subOutMax??=2,c.subFence??='fence',c.subFenceH??=1.4,c.subYard??=1,c.subTrees??=1,c.subGar??=CITIES[c.preset].micro?.2:0,c.subLane??=true,'Suburb plots')),range('Plot width',16,60,2,c,'subPlot',' m'),range('House size',.6,1.5,.05,c,'subSize','×'),range('Empty plots',0,.5,.02,c,'subEmpty'),range('Outbuildings (share of plots)',0,1,.05,c,'subOut'),range('Most outbuildings per plot',1,4,1,c,'subOutMax'),choose('Plot boundary',[['fence','Fences'],['wall','Walls'],['hedge','Hedges'],['none','None']],c.subFence??'fence',v=>c.subFence=v),range('Boundary height',.6,2.4,.1,c,'subFenceH',' m'),range('Yard size',.4,1.5,.05,c,'subYard','×'),range('Garden trees',0,2,.1,c,'subTrees','×'),range('Garage clusters (share of blocks)',0,.6,.02,c,'subGar'),tick('Lane through deep blocks',c,'subLane'),range('Building height',.4,2,.05,c,'heights','×'),range('Built-up',.3,1,.05,c,'fill'),range('Parks',0,.6,.01,c,'parks'),range('Squares',0,.4,.01,c,'squares'),tick('Landmarks',c,'landmark'),tick('Street trees',c,'trees'),...libFields(range,choose,c),
     ...(CITIES[c.preset].micro?(c.layout??='mixed',c.rowGap??=0,c.greenery??=1,c.turnMix??=0,c.lots??=.6,c.lotSize??=1,c.lotFill??=.7,c.gardens??=.5,c.gardenSize??=1,c.pathDensity??=1,[head('Soviet microdistrict'),choose('Block layout',SOV_LAYOUTS,c.layout,v=>c.layout=v),range('Row spacing (0 = automatic)',0,90,2,c,'rowGap',' m'),range('Mix of directions',0,1,.05,c,'turnMix'),range('Layout seed',0,99,1,c,'seed'),head('Car parks, gardens and paths'),range('Car parks',0,2,.05,c,'lots'),range('Car park size',.5,2.5,.05,c,'lotSize','×'),range('Cars in car parks',0,1,.05,c,'lotFill'),range('Gardens',0,2,.05,c,'gardens'),range('Garden size',.5,2.5,.05,c,'gardenSize','×'),range('Footpaths between buildings',0,1.6,.05,c,'pathDensity'),range('Greenery',.2,2,.05,c,'greenery','×')]):[]),
     // cars parked along the kerbs are the city's street details (its "parked" setting), so this slider drives those
     ...((c.streetTrees??=1),[head('Street life'),range('Roadside parking',0,1,.05,parkingOf(c),'parked'),range('Street tree density',0,2.5,.1,c,'streetTrees','×')]),
