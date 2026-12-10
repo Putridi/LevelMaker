@@ -46,8 +46,8 @@ rep("  const add=(name,make,row)=>{if(!library.has(name))library.set(name,{name,
 """)
 
 # ---- buildings that need a mesh of their own (patch_levelfit.py): ones of exactly the same shape share it ----
-rep("shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(50,.12*v)))){add(g.name,()=>({kind:'building',group:'Buildings',size:[b.w*100,b.d*100,b.h*100],parts:g.parts}),[g.x,g.y,g.z,0,g.yaw,0,1,1,1]);continue}",
-    "shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(50,.12*v)))){const key=g.parts.map(q=>q.faces.length+':'+q.points.map(v=>v.map(c=>c.toFixed(1)).join()).join(' ')).join(';');let S=same.get(key);if(!S)same.set(key,S=[]);S.push({g,b});continue}")
+rep("shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(150,.4*v)))){add(g.name,()=>({kind:'building',group:'Buildings',size:[b.w*100,b.d*100,b.h*100],parts:g.parts}),[g.x,g.y,g.z,0,g.yaw,0,1,1,1]);continue}",
+    "shapeOf(g.parts).some((v,k)=>Math.abs(base[k]*sc[k]-v)>Math.max(150,.4*v)))){const key=g.parts.map(q=>q.faces.length+':'+q.points.map(v=>v.map(c=>c.toFixed(1)).join()).join(' ')).join(';');let S=same.get(key);if(!S)same.set(key,S=[]);S.push({g,b});continue}")
 rep("  // street details: one shared mesh for each kind, placed by the script\n",
     r"""  for(const list of same.values()){const{g,b}=list[0],own=x=>()=>({kind:'building',group:'Buildings',size:[x.b.w*100,x.b.d*100,x.b.h*100],parts:x.g.parts});
     if(!addAll(g.name,own({g,b}),list.map(x=>[[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1],x.g.parts.map(q=>q.colour)])))for(const x of list)add(x.g.name,own(x),[x.g.x,x.g.y,x.g.z,0,x.g.yaw,0,1,1,1])}
