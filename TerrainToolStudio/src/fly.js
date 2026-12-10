@@ -140,5 +140,5 @@ o=vec4(c,1.);}`));
     gl.uniform3fv(skyPr.sun,ev.sun);gl.uniform3fv(skyPr.hz,ev.hz);gl.uniform3fv(skyPr.mid,ev.mid);gl.uniform3fv(skyPr.top,ev.top);gl.uniform1f(skyPr.glow,ev.sunGlow);gl.uniform1f(skyPr.night,ev.night);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
-  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,walk,look,wheel,home,setFov,apply};
 })();

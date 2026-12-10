@@ -9,7 +9,7 @@
 // map reads as the finished level; G again is edit view. The flag is shared by the 2D and 3D drawing.
 let GAMEVIEW=false;
 const gameBadge=(()=>{const b=document.createElement('div');b.id='gameBadge';b.textContent='Game view: press G to edit';
-  b.style.cssText='position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;padding:4px 12px;border-radius:12px;background:#1b2a3acc;color:#9fd0ff;font:600 12px system-ui,sans-serif;pointer-events:none;display:none';
+  b.style.cssText='position:absolute;right:10px;bottom:10px;z-index:6;padding:4px 12px;border-radius:12px;background:#1b2a3acc;color:#9fd0ff;font:600 12px system-ui,sans-serif;pointer-events:none;display:none';
   (document.getElementById('views')||document.body).append(b);return b})();
 function setGame(on){GAMEVIEW=on===undefined?!GAMEVIEW:!!on;gameBadge.style.display=GAMEVIEW?'block':'none';
   const h=document.getElementById('hint');if(h)h.textContent=GAMEVIEW?'Game view: the guides are hidden. Press G to go back to editing.':'Edit view: guides and handles are shown.';

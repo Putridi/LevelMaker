@@ -309,12 +309,12 @@ label b:empty{display:none}
 <div class="grid" data-tools><button data-t="fmark">Spawns / objectives</button><button data-t="fbound">Play boundary</button><button data-t="fbalance">Team balance</button><button data-t="flos">Sightline check</button></div>
 <div id="ffields"></div>
 <p id="fnote"></p><p id="ftotal"></p>
-<label><span>Fence round every building</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">No fence (takes them away)</option></select></label>
-<div class="row"><button id="yardAdd">Apply to every building</button></div>
-<div class="row"><button id="fclearAll" title="Deletes every road, building, wall and other planned item. Plants and terrain are not touched.">Delete the whole plan</button></div>
 <label><span>Garden slope from road</span><input type="range" id="ftie" min="0" max="15" step="1" value="4"><b></b></label>
 <label><span>Clear plants under new ones</span><input type="checkbox" id="fclear" checked></label>
 <label><span>Keep drawing after finishing</span><input type="checkbox" id="fkeep"></label>
+<label><span>Boundary round every building</span><select id="yardAllKind"><option value="wall">Walls</option><option value="fence">Fences</option><option value="hedge">Hedges</option><option value="none">None (removes them all)</option></select></label>
+<div class="row"><button id="yardAdd">Apply to all buildings</button></div>
+<div class="row"><button id="fclearAll" title="Deletes every road, building, wall and other planned item. Plants and terrain are not touched.">Delete everything planned</button></div>
 <div class="row"><button id="fobj">3D model (OBJ)</button><button id="fcsv">List (CSV)</button></div>
 <h3>Overview map</h3>
 <label><span>Picture size</span><select id="ovSize"><option value="2048">2048 px</option><option value="4096" selected>4096 px</option><option value="8192">8192 px</option></select></label>
@@ -1080,7 +1080,7 @@ bindView(glc,pick,(dx,dy,pan)=>{
 // map reads as the finished level; G again is edit view. The flag is shared by the 2D and 3D drawing.
 let GAMEVIEW=false;
 const gameBadge=(()=>{const b=document.createElement('div');b.id='gameBadge';b.textContent='Game view: press G to edit';
-  b.style.cssText='position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;padding:4px 12px;border-radius:12px;background:#1b2a3acc;color:#9fd0ff;font:600 12px system-ui,sans-serif;pointer-events:none;display:none';
+  b.style.cssText='position:absolute;right:10px;bottom:10px;z-index:6;padding:4px 12px;border-radius:12px;background:#1b2a3acc;color:#9fd0ff;font:600 12px system-ui,sans-serif;pointer-events:none;display:none';
   (document.getElementById('views')||document.body).append(b);return b})();
 function setGame(on){GAMEVIEW=on===undefined?!GAMEVIEW:!!on;gameBadge.style.display=GAMEVIEW?'block':'none';
   const h=document.getElementById('hint');if(h)h.textContent=GAMEVIEW?'Game view: the guides are hidden. Press G to go back to editing.':'Edit view: guides and handles are shown.';
@@ -1525,7 +1525,7 @@ o=vec4(c,1.);}`));
     gl.uniform3fv(skyPr.sun,ev.sun);gl.uniform3fv(skyPr.hz,ev.hz);gl.uniform3fv(skyPr.mid,ev.mid);gl.uniform3fv(skyPr.top,ev.top);gl.uniform1f(skyPr.glow,ev.sunGlow);gl.uniform1f(skyPr.night,ev.night);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindVertexArray(vao);if(dt)gl.enable(gl.DEPTH_TEST);if(bl)gl.enable(gl.BLEND);if(cf)gl.enable(gl.CULL_FACE)}
-  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,look,wheel,home,setFov,apply};
+  return{state:F,env,E,objStats:()=>({n:OB.n,max:OB.max,key:OB.key}),setEnv:(o)=>{Object.assign(E,o);saveEnv();schedule();if(F.panel)F.panel.sync()},sky,on:()=>F.on,enter,leave,toggle,walk,look,wheel,home,setFov,apply};
 })();
 
 function labels(){
@@ -7190,7 +7190,7 @@ const noFeatures=()=>{if(hasFeatures())return false;alert('There are no roads, b
 $('fobj').onclick=()=>{if(!noFeatures())download(new Blob([blockoutOBJ()]),fileName()+'_blockout.obj')};
 $('fcsv').onclick=()=>{if(!noFeatures())download(new Blob([featureCSV()],{type:'text/plain'}),fileName()+'_roads_buildings.csv')};
 $('yardAdd').onclick=()=>yardAll($('yardAllKind').value);
-$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Delete the whole plan: every road, building, wall, site and other planned item?\n\nTo only take fences or walls away, cancel, set "Fence round every building" to "No fence" and press Apply. Or click one building and use "Remove the fence or wall". Plants and terrain are not touched.'))change(()=>{features=emptyFeatures();sel=null})};
+$('fclearAll').onclick=()=>{if(hasFeatures()&&confirm('Delete everything planned: every road, building, wall, site and other planned item?\n\nTo only take fences or walls away, cancel, set "Boundary round every building" to "None" and press Apply. Or click one building and use "Remove the fence or wall". Plants and terrain are not touched.'))change(()=>{features=emptyFeatures();sel=null})};
 addEventListener('keydown',featureKey);
 addEventListener('contextmenu',e=>{if(!e.target.closest||!e.target.closest('input[type=text],input[type=number],textarea'))e.preventDefault()});
 $('fkeep').onchange=()=>{opt.keep=$('fkeep').checked};
@@ -8691,6 +8691,7 @@ const content=(()=>{
 .st-cb .tile img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:3px;background:#161618;display:block;pointer-events:none}.st-cb .tile .big{display:block;margin:6px auto 4px;width:62px;height:46px;background:#d9a441;border-radius:3px 3px 2px 2px;position:relative}.st-cb .tile .big:before{content:'';position:absolute;left:0;top:-8px;width:26px;height:9px;background:#d9a441;border-radius:3px 3px 0 0}
 .st-cb .tile b{display:block;margin-top:4px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-cb .tile small{color:#8a8f97;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-cb .tile .x{position:absolute;top:6px;right:6px;padding:0 5px;opacity:.85}.st-cb .tile .x+.x{right:30px}
 .st-cb .note{grid-column:1/-1;color:#8a8f97;padding:6px 2px;line-height:1.5}.st-cb footer{flex:none;padding:4px 10px;color:#8a8f97;border-top:1px solid #35383d}
+.st-cb .tile.drop,.st-cb .tn.drop{outline:2px dashed #5b8fc7;outline-offset:-2px}.st-cb .kdBar button:disabled{opacity:.4}
 .st-cb.docked{position:static;width:100%;height:100%;min-width:0;min-height:0;resize:none;border:0;border-radius:0;box-shadow:none}.st-cb.docked header{cursor:default}`;
   const sources=[];
   function terrains(){const out=[];const L=jget(PK,{});for(const e of Object.values(L))if(e&&e.kind==='terrain')out.push(e);return out.sort((a,b)=>String(a.name).localeCompare(String(b.name)))}
@@ -8701,24 +8702,92 @@ const content=(()=>{
     g.fillStyle=colour||'#8a8f97';g.beginPath();g.roundRect?g.roundRect(18,18,76,76,10):g.rect(18,18,76,76);g.fill();g.fillStyle='#0009';g.font='bold 30px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(String(label||'?').slice(0,2).toUpperCase(),56,58);const u=c.toDataURL();flat.set(key,u);return u};
   // the folder tree: Content (yours) and Engine (what is built into the program; the page supplies it)
   function engineFolders(){try{return(content.engine&&content.engine())||[]}catch(e){console.error(e);return[]}}
+  /* ---- spaces: every kind of thing in Content has its own folders, and things move between folders by dragging ---- */
+  const SPACES=[['b','Content/Buildings'],['p','Content/Prefabs'],['t','Content/Terrains'],['h','Content/Heightmaps'],['a','Content/Textures'],['s','Content/Presets']];
+  const PKIND={t:'terrain',h:'heightmap',a:'albedo',s:'preset'},PNAME={b:'building',p:'prefab',t:'terrain',h:'heightmap',a:'colour map',s:'preset'};
+  function spaceOf(path){for(const[k,b]of SPACES)if(path===b||path.startsWith(b+'/')){if(k==='p'&&!content.kit)return null;return{key:k,base:b,rel:path.slice(b.length+1)}}return null}
+  const baseOf=k=>SPACES.find(x=>x[0]===k)[1];
+  const ask=(q,d)=>(window.askText||(async(x,y)=>prompt(x,y)))(q,d);
+  const cleanName=n=>String(n||'').trim().replace(/[^A-Za-z0-9 _\-]/g,'').slice(0,40);
+  const FKEY=k=>k==='t'?'studioPieceFolders':'studioFolders-'+k;
+  const withAnc=list=>{const o=new Set();for(const f of list){let a='';for(const q of String(f).split('/').filter(Boolean)){a=a?a+'/'+q:q;o.add(a)}}return[...o].sort()};
+  const itemsOf=k=>{
+    if(k==='b')return buildings().map(b=>({id:b.name,name:b.name,folder:b.folder||'',raw:b}));
+    if(k==='p')return content.kit?content.kit.prefabs().map(p=>({id:p.id,name:p.name,folder:p.folder||'',raw:p})):[];
+    return Object.values(jget(PK,{})).filter(e=>e&&e.kind===PKIND[k]).sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(e=>({id:e.id,name:e.name,folder:e.folder||'',raw:e}))};
+  function folderList(k){const fs=k==='p'?(content.kit?content.kit.folders():[]):[...jget(FKEY(k),[])];for(const it of itemsOf(k))if(it.folder)fs.push(it.folder);return withAnc(fs)}
+  const saveFolders=(k,v)=>{try{localStorage.setItem(FKEY(k),JSON.stringify(withAnc(v)))}catch(e){}};
+  const blobDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('studioAssets',1);r.onupgradeneeded=()=>r.result.createObjectStore('blobs');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+  const blobGet=async id=>{try{const d=await blobDB();const v=await new Promise(ok=>{const g=d.transaction('blobs').objectStore('blobs').get(id);g.onsuccess=()=>ok(g.result||null);g.onerror=()=>ok(null)});d.close();return v}catch(e){return null}};
+  const blobPut=async(id,v)=>{try{const d=await blobDB();await new Promise(ok=>{const t=d.transaction('blobs','readwrite');v===null?t.objectStore('blobs').delete(id):t.objectStore('blobs').put(v,id);t.oncomplete=ok;t.onerror=ok});d.close()}catch(e){}};
+  const savePK=L=>{try{localStorage.setItem(PK,JSON.stringify(L))}catch(e){say('The content library is full: delete something first.')}};
+  // save something from a page into the content browser (kind: terrain, heightmap, albedo or preset)
+  async function saveAsset({kind,name,folder='',blob,thumb='',edition='',meta}){const L=jget(PK,{}),id=kind[0]+Date.now().toString(36)+Math.random().toString(36).slice(2,4);await blobPut(id,blob);
+    L[id]={id,name,kind,folder,edition,thumb,meta,ver:1,date:Date.now(),size:blob.size};savePK(L);const k=Object.keys(PKIND).find(x=>PKIND[x]===kind);if(k&&folder)saveFolders(k,[...jget(FKEY(k),[]),folder]);emit('content');draw();return id}
+  const setFolder=(k,id,f)=>{
+    if(k==='b'){const all=jget(BK,{});if(all[id]){all[id].folder=f;localStorage.setItem(BK,JSON.stringify(all))}}
+    else if(k==='p'){content.kit.setFolder(id,f)}
+    else{const L=jget(PK,{});if(L[id]){L[id].folder=f;savePK(L)}}};
+  async function copyTo(k,id,f){
+    if(k==='b'){const all=jget(BK,{});if(!all[id])return;let n=id+' copy',i=2;while(all[n])n=id+' copy '+(i++);const m=await meshGet(id);all[n]={...all[id],name:n,folder:f,ver:1,date:Date.now()};if(m)await meshSet(n,{...m,ver:1});localStorage.setItem(BK,JSON.stringify(all))}
+    else if(k==='p'){content.kit.dup(id,f)}
+    else{const L=jget(PK,{}),e=L[id];if(!e)return;const nid=k+Date.now().toString(36)+Math.random().toString(36).slice(2,4),b=await blobGet(id);if(b)await blobPut(nid,b);L[nid]={...e,id:nid,name:e.name+' copy',folder:f,date:Date.now()};savePK(L)}
+    emit('content');draw()}
+  async function removeItem(k,id){
+    if(k==='b')return remove(id);
+    if(k==='p'){if(confirm('Delete this prefab?')){content.kit.del(id);draw()}return}
+    const L=jget(PK,{}),e=L[id];if(!e||!confirm(`Delete "${e.name}" from the content browser?`))return;delete L[id];savePK(L);await blobPut(id,null);emit('content');draw()}
+  async function renameItem(k,id){
+    if(k==='b')return rename(id);
+    if(k==='p'){await content.kit.rename(id);draw();return}
+    const L=jget(PK,{}),e=L[id];if(!e)return;const n=String((await ask('New name:',e.name))||'').trim().slice(0,60);if(!n)return;e.name=n;savePK(L);emit('content');draw()}
+  async function moveItem(k,id){const it=itemsOf(k).find(x=>x.id===id);if(!it)return;const n=await ask('Move to which folder? Leave empty for the top level, use / for a folder inside a folder.'+(folderList(k).length?'\nExisting: '+folderList(k).slice(0,12).join(', '):''),it.folder);if(n===null||n===undefined)return;
+    const f=n.split('/').map(cleanName).filter(Boolean).join('/');setFolder(k,id,f);if(f)saveFolders(k,[...jget(FKEY(k),[]),f]);emit('content');draw()}
+  async function newFolder(path){const sp=spaceOf(path);if(!sp)return say('Open Buildings, Prefabs, Terrains, Heightmaps, Textures or Presets first, then make a folder in it.');
+    const n=cleanName(await ask('Folder name:','New folder'));if(!n)return;const full=sp.rel?sp.rel+'/'+n:n;
+    if(sp.key==='p')content.kit.newFolder(full);else saveFolders(sp.key,[...jget(FKEY(sp.key),[]),full]);cur=sp.base+'/'+full;open_.add(path);draw()}
+  async function renameFolder(path){const sp=spaceOf(path);if(!sp||!sp.rel)return;const old=sp.rel.split('/').pop(),n=cleanName(await ask('New folder name:',old));if(!n||n===old)return;
+    const nf=sp.rel.includes('/')?sp.rel.replace(/[^/]*$/,n):n,mv=f=>f===sp.rel?nf:f.startsWith(sp.rel+'/')?nf+f.slice(sp.rel.length):f;
+    if(sp.key==='p')content.kit.renameFolder(sp.rel,nf);else{for(const it of itemsOf(sp.key))if(mv(it.folder)!==it.folder)setFolder(sp.key,it.id,mv(it.folder));saveFolders(sp.key,jget(FKEY(sp.key),[]).map(mv))}
+    if(cur===path||cur.startsWith(path+'/'))cur=sp.base+'/'+mv(cur.slice(sp.base.length+1));emit('content');draw()}
+  async function deleteFolder(path){const sp=spaceOf(path);if(!sp||!sp.rel)return;if(!confirm(`Delete the folder "${sp.rel}"? What is inside moves up one level.`))return;
+    const up=sp.rel.includes('/')?sp.rel.replace(/\/[^/]*$/,''):'',mv=f=>f===sp.rel?up:f.startsWith(sp.rel+'/')?(up?up+'/':'')+f.slice(sp.rel.length+1):f;
+    if(sp.key==='p')content.kit.deleteFolder(sp.rel,up);else{for(const it of itemsOf(sp.key))if(mv(it.folder)!==it.folder)setFolder(sp.key,it.id,mv(it.folder));saveFolders(sp.key,jget(FKEY(sp.key),[]).filter(f=>f!==sp.rel&&!f.startsWith(sp.rel+'/')))}
+    if(cur===path||cur.startsWith(path+'/'))cur=sp.base+(up?'/'+up:'');emit('content');draw()}
+  let clip=null,dragging=null;
+  async function pasteInto(path){const sp=spaceOf(path);if(!clip)return say('Nothing copied yet. Right-click an asset and choose Copy.');if(!sp||sp.key!==clip.k)return say(`A ${PNAME[clip.k]} can only be pasted into the ${baseOf(clip.k).split('/')[1]} folders.`);await copyTo(clip.k,clip.id,sp.rel)}
+  function dropOn(path){const d=dragging;dragging=null;if(!d)return;const sp=spaceOf(path);if(!sp||sp.key!==d.k)return say(`A ${PNAME[d.k]} can only go in the ${baseOf(d.k).split('/')[1]} folders.`);
+    setFolder(d.k,d.id,sp.rel);if(sp.rel)saveFolders(sp.key,[...jget(FKEY(sp.key),[]),sp.rel]);emit('content');draw()}
+  const common=(k,id)=>[['Copy',()=>{clip={k,id};say('Copied. Right-click a folder, or empty space, and choose Paste.')}],['Duplicate',()=>copyTo(k,id,(itemsOf(k).find(x=>x.id===id)||{}).folder||'')],['Move to folder…',()=>moveItem(k,id)],['Rename…',()=>renameItem(k,id)]];
   function folders(path){
     if(path==='')return['Content','Engine'];
-    if(path==='Content')return['Buildings','Terrains'];
-    if(path==='Engine')return engineFolders().map(f=>f.folder);
+    if(path==='Content')return['Buildings',...(content.kit?['Prefabs']:[]),'Terrains','Heightmaps','Textures','Presets'];
+    if(path==='Engine')return[...engineFolders().map(f=>f.folder),...(content.kit?['Kit parts']:[])];
+    const sp=spaceOf(path);if(sp){const d=sp.rel?sp.rel.split('/').length:0;return folderList(sp.key).filter(f=>f.split('/').length===d+1&&(!sp.rel||f.startsWith(sp.rel+'/'))).map(f=>f.split('/').pop())}
     return[]}
   function assets(path){
-    if(path==='Content/Buildings')return buildings().map(b=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\n${hooks&&hooks.page==='maker'?'Double-click opens it here to edit.':'Drag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.'}\nRight-click for more.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),del:()=>remove(b.name),save:()=>exportFile([b.name]),
-      menu:[...(hooks&&hooks.page==='maker'?[]:[['Place at the centre of the view',()=>emit('content:place',b.name)]]),['Edit in the Building Maker',()=>edit(b.name)],null,['Rename…',()=>rename(b.name)],['Duplicate',()=>duplicate(b.name)],['Save to a file…',()=>exportFile([b.name])],null,['Delete…',()=>remove(b.name)]]}));
-    if(path==='Content/Terrains')return terrains().map(e=>({name:e.name,sub:(e.edition||'terrain')+(e.folder?' · '+e.folder:''),thumb:e.thumb,tip:(e.folder?e.folder+' / ':'')+e.name+'  ('+(e.edition||'')+')\nDouble-click to open it in the terrain tool.',act:()=>{if(content.openTerrain)content.openTerrain(e.id);else say('Open this terrain from its terrain tool.')}}));
+    const sp=spaceOf(path);
+    if(sp&&sp.key==='b')return itemsOf('b').filter(x=>x.folder===sp.rel).map(({raw:b})=>({name:b.name,sub:`${b.w} × ${b.d} × ${b.h} m`,thumb:thumb(b),mv:{k:'b',id:b.name},tip:`${b.name}: ${b.w} × ${b.d} × ${b.h} m, ${b.parts.length} parts.\n${hooks&&hooks.page==='maker'?'Double-click opens it here to edit.':'Drag it onto the map, or into a "Drag your own buildings here" area. Double-click places it in the middle of the view.'}\nDrag onto a folder to move it. Right-click for more.`,drag:{kind:'building',name:b.name},act:()=>emit('content:place',b.name),
+      menu:[...(hooks&&hooks.page==='maker'?[]:[['Place at the centre of the view',()=>emit('content:place',b.name)]]),['Edit in the Building Maker',()=>edit(b.name)],null,...common('b',b.name),['Save to a file…',()=>exportFile([b.name])],null,['Delete…',()=>remove(b.name)]]}));
+    if(sp&&sp.key==='p')return itemsOf('p').filter(x=>x.folder===sp.rel).map(({raw:p})=>({name:p.name,sub:p.count+' pieces',thumb:p.thumb,mv:{k:'p',id:p.id},text:'kit:pf:'+p.id,drag:{kind:'prefab',id:p.id},tip:p.name+' (prefab).\nDrag it into the Modular kit viewport, or double-click to add it. Drag onto a folder to move it. Right-click for more.',act:()=>content.kit.add('pf',p.id),
+      menu:[['Add to the assembly',()=>content.kit.add('pf',p.id)],['Export this as FBX…',()=>content.kit.exportOne('pf',p.id)],null,...common('p',p.id),null,['Delete…',()=>removeItem('p',p.id)]]}));
+    if(sp&&PKIND[sp.key])return itemsOf(sp.key).filter(x=>x.folder===sp.rel).map(({raw:e})=>({name:e.name,sub:(e.edition||PNAME[sp.key])+(e.size?' · '+(e.size/1048576).toFixed(1)+' MB':''),thumb:e.thumb,mv:{k:sp.key,id:e.id},
+      tip:e.name+' ('+PNAME[sp.key]+')\n'+(sp.key==='t'?'Double-click to open it in the terrain tool.':'Double-click to use it in the open map.')+'\nDrag onto a folder to move it. Right-click for more.',act:()=>{if(sp.key==='t'){if(content.openTerrain)content.openTerrain(e.id);else say('Open this terrain from its terrain tool.')}else if(content.openAsset)content.openAsset(e);else say('Open this from a terrain tool.')},
+      menu:[['Open',()=>{if(sp.key==='t'&&content.openTerrain)content.openTerrain(e.id);else if(content.openAsset)content.openAsset(e);else say('Open this from a terrain tool.')}],['Save to a file…',async()=>{const b=await blobGet(e.id);if(!b)return say('That file is no longer stored.');const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=e.name.replace(/[^A-Za-z0-9_-]+/g,'_')+({t:'.ohdterrain',h:'.png',a:'.png',s:'.json'}[sp.key]);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}],null,...common(sp.key,e.id),null,['Delete…',()=>removeItem(sp.key,e.id)]]}));
+    if(path==='Engine/Kit parts'&&content.kit)return content.kit.parts().map(q=>({name:q.label,sub:'kit part',thumb:q.thumb,text:'kit:part:'+q.name,drag:{kind:'part',id:q.name},tip:q.label+' (kit part).\nDrag it into the Modular kit viewport, or double-click to add it.',act:()=>content.kit.add('part',q.name),menu:[['Add to the assembly',()=>content.kit.add('part',q.name)],['Export this as FBX…',()=>content.kit.exportOne('part',q.name)]]}));
     if(path.startsWith('Engine/')){const f=engineFolders().find(x=>x.folder===path.slice(7));return f?f.items:[]}
     return[]}
   const crumbs=p=>['All',...(p?p.split('/'):[])];
+  // a folder (in the tree or as a tile) takes dropped assets and has its own right-click menu
+  function dropTarget(node,path){const sp=spaceOf(path);node.addEventListener('dragover',e=>{if(dragging&&sp&&sp.key===dragging.k){e.preventDefault();e.stopPropagation();node.classList.add('drop')}});node.addEventListener('dragleave',()=>node.classList.remove('drop'));
+    node.addEventListener('drop',e=>{node.classList.remove('drop');if(!dragging)return;e.preventDefault();e.stopPropagation();dropOn(path)})}
+  function folderMenu(node,path){const sp=spaceOf(path);if(!sp)return;node.addEventListener('contextmenu',e=>{e.stopPropagation();showMenu(e,[['New folder',()=>newFolder(path)],['Paste here',()=>pasteInto(path)],...(sp.rel?[null,['Rename folder…',()=>renameFolder(path)],['Delete folder…',()=>deleteFolder(path)]]:[])])})}
   function drawOne(win){
     const tree=win.querySelector('.tree'),body=win.querySelector('.body'),bar=win.querySelector('.crumbs'),qq=query.toLowerCase();
     tree.replaceChildren();body.replaceChildren();bar.replaceChildren();
     const node=(path,label,depth)=>{const kids=folders(path),row=el('div','tn');row.style.paddingLeft=(6+depth*12)+'px';row.classList.toggle('on',cur===path);
       const arrow=el('i','',kids.length?(open_.has(path)?'▾':'▸'):'');arrow.onclick=e=>{e.stopPropagation();open_.has(path)?open_.delete(path):open_.add(path);draw()};
-      row.append(arrow,el('span','fold'),el('span','',label));row.onclick=()=>{cur=path;if(kids.length)open_.add(path);draw()};tree.append(row);
+      row.append(arrow,el('span','fold'),el('span','',label));row.onclick=()=>{cur=path;if(kids.length)open_.add(path);draw()};dropTarget(row,path);folderMenu(row,path);tree.append(row);
       if(open_.has(path)||path==='')for(const k of kids)node(path?path+'/'+k:k,k,depth+1)};
     {const r=el('div','tn');r.classList.toggle('on',cur==='');r.append(el('i','','▾'),el('span','fold'),el('span','','All'));r.onclick=()=>{cur='';draw()};tree.append(r);for(const k of folders(''))node(k,k,1)}
     crumbs(cur).forEach((c,i,a)=>{const path=a.slice(1,i+1).join('/');const l=el('a','',c);l.onclick=()=>{cur=path;draw()};bar.append(l);if(i<a.length-1)bar.append(el('span','','›'))});
@@ -8726,18 +8795,24 @@ const content=(()=>{
     let list=[],n=0;
     if(qq){// searching looks in every folder
       const walk=p=>{for(const a of assets(p))if(String(a.name).toLowerCase().includes(qq))list.push(a);for(const k of folders(p))walk(p?p+'/'+k:k)};walk('')}
-    else{for(const k of folders(cur)){const t=el('div','tile f');t.append(el('span','big'),el('b','',k));t.ondblclick=t.onclick=()=>{cur=cur?cur+'/'+k:k;open_.add(cur.split('/').slice(0,-1).join('/'));draw()};body.append(t)}list=assets(cur)}
+    else{for(const k of folders(cur)){const t=el('div','tile f');t.append(el('span','big'),el('b','',k));const fp=cur?cur+'/'+k:k;t.ondblclick=t.onclick=()=>{cur=fp;open_.add(cur.split('/').slice(0,-1).join('/'));draw()};dropTarget(t,fp);folderMenu(t,fp);body.append(t)}list=assets(cur)}
     for(const a of list){n++;const t=el('div','tile');t.title=a.tip||a.name;const im=new Image();im.src=a.thumb||tint(a.colour,a.name);t.append(im);
       if(a.del){const x=el('button','x','✕');x.title='Delete from the content browser';x.onclick=ev=>{ev.stopPropagation();a.del()};t.append(x)}
       if(a.save){const sv=el('button','x','⤓');sv.title='Save this building to a file';sv.onclick=ev=>{ev.stopPropagation();a.save()};t.append(sv)}
       t.append(el('b','',a.name),el('small','',a.sub||''));
-      if(a.drag){t.draggable=true;t.ondragstart=ev=>{ev.dataTransfer.setData(MIME,JSON.stringify(a.drag));ev.dataTransfer.setData('text/plain',a.name);ev.dataTransfer.effectAllowed='copy'}}
+      if(a.drag||a.mv){t.draggable=true;t.ondragstart=ev=>{dragging=a.mv||null;if(a.drag)ev.dataTransfer.setData(MIME,JSON.stringify(a.drag));ev.dataTransfer.setData('text/plain',a.text||a.name);ev.dataTransfer.effectAllowed='copyMove'};t.ondragend=()=>{dragging=null}}
       if(a.act)t.ondblclick=a.act;
       if(a.menu)t.oncontextmenu=ev=>showMenu(ev,a.menu);body.append(t)}
     if(!list.length&&!folders(cur).length||qq&&!list.length){
       if(cur==='Content/Buildings'&&!qq)note('No buildings yet. In the Building Maker press <b>Save building</b> (or right-click a building in its Variants list). It is kept here, inside the program, and can be dragged onto any terrain map, used in every road, village and city panel, or opened in the Building Maker again. <b>Import file…</b> above adds buildings from a file.');
+      else if(cur==='Content/Prefabs'&&!qq)note('No prefabs yet. In the Modular kit, build something and press <b>Save as prefab…</b>. Right-click for <b>New folder</b>.');
+      else if(cur==='Content/Heightmaps'&&!qq)note('No heightmaps saved yet. In a terrain tool use <b>File › Save heightmap to content browser</b>.');
+      else if(cur==='Content/Textures'&&!qq)note('No colour maps saved yet. In a terrain tool use <b>File › Save colour map to content browser</b>.');
+      else if(cur==='Content/Presets'&&!qq)note('No presets saved yet. In a terrain tool use <b>File › Save map preset to content browser</b>.');
       else if(cur==='Content/Terrains'&&!qq)note('No terrains saved yet. In a terrain tool use <b>File › Save to content browser</b>.');
       else note(qq?'Nothing matches that search.':'Empty.')}
+    {const sp=spaceOf(cur);body.oncontextmenu=ev=>{if(ev.target.closest('.tile'))return;ev.preventDefault();if(!sp)return;showMenu(ev,[['New folder',()=>newFolder(cur)],['Paste',()=>pasteInto(cur)]])};
+      body.ondragover=ev=>{if(dragging&&sp&&sp.key===dragging.k)ev.preventDefault()};body.ondrop=ev=>{if(dragging){ev.preventDefault();dropOn(cur)}}}
     win.querySelector('footer').textContent=`${n} item${n===1?'':'s'}${cur.startsWith('Engine')?' · built into the program: double-click one to use it'+(cur==='Engine/Buildings'||cur==='Engine/Sites'?', or drag it onto the map':''):''}`}
   const draw=()=>{for(const r of roots)drawOne(r)};
   let styled=false;
@@ -8753,7 +8828,7 @@ const content=(()=>{
     head.append(...(docked?[]:[title]),q,...extras,imp,exp);
     if(!docked){const x=el('button','','✕');x.onclick=()=>{win.style.display='none'};x.title='Close (Ctrl+Space)';head.append(x)}
     const cols=el('div','cols'),main=el('div','main');main.append(el('div','crumbs'),el('div','body'));cols.append(el('div','tree'),main);
-    win.append(head,cols,el('footer'));roots.add(win);
+    const kb=content.kit&&content.kit.toolbar?content.kit.toolbar():null;win.append(head,...(kb?[kb]:[]),cols,el('footer'));roots.add(win);
     if(!docked){let drag=null;head.onpointerdown=e=>{if(e.target!==head&&e.target!==title)return;const r=win.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};head.setPointerCapture(e.pointerId)};
       head.onpointermove=e=>{if(!drag)return;win.style.left=Math.max(0,e.clientX-drag.dx)+'px';win.style.top=Math.max(0,e.clientY-drag.dy)+'px';win.style.bottom='auto'};head.onpointerup=()=>{drag=null}}
     drawOne(win);return win}
@@ -8765,7 +8840,7 @@ const content=(()=>{
   const open=toggle;
   addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();toggle()}},true);
   command({id:'g:content',label:'Content Browser (your buildings and terrains)',group:'Window',icon:'folder',run:toggle});
-  return{open,toggle,build,draw,buildings,thumb,exportFile,importText,edit,MIME,openTerrain:null,engine:null,extra:[],dock:null,reveal:null,get isOpen(){return!!floating&&floating.style.display!=='none'}}
+  return{open,toggle,build,draw,buildings,thumb,exportFile,importText,edit,MIME,openTerrain:null,openAsset:null,kit:null,saveAsset,getBlob:id=>blobGet(id),folderNames:kind=>{const k=Object.keys(PKIND).find(x=>PKIND[x]===kind);return k?folderList(k):[]},get cur(){return cur},goto:p=>{cur=p;const q=p.split('/');for(let i=1;i<q.length;i++)open_.add(q.slice(0,i).join('/'));draw()},engine:null,extra:[],dock:null,reveal:null,get isOpen(){return!!floating&&floating.style.display!=='none'}}
 })();
 
 function init(o){
@@ -8838,7 +8913,7 @@ const keys=tools.filter(e=>e.tagName==='P').pop(),history=lineOf('undo');
 const buildGrid=build.find(e=>e.matches('[data-tools]'));
 const [hPlan,hOver,hEngine]=heads(build);
 const planGrid=grid(hPlan),overview=after(hOver),engine=after(hEngine);
-const options=[lineOf('yardAllKind'),lineOf('yardAdd'),lineOf('fclearAll'),lineOf('ftie'),lineOf('fclear'),lineOf('fkeep'),$('ftotal')];
+const options=[lineOf('ftie'),lineOf('fclear'),lineOf('fkeep'),make('h3',{textContent:'Boundaries round buildings'}),lineOf('yardAllKind'),lineOf('yardAdd'),make('h3',{textContent:'Start again'}),lineOf('fclearAll'),$('ftotal')];
 const fileRow=lineOf('fobj')||lineOf('fue')||lineOf('fcsv');
 const plantGrid=foliageNodes.find(e=>e.matches('[data-tools]')),plantHelp=plantGrid.nextElementSibling;
 const [hBrushSet,hLayers,hPlantOut]=heads(foliageNodes);
@@ -9044,12 +9119,12 @@ const TOUR=[['#modes','Modes','The editor works in modes, like Unreal: World, La
 
 const quick=()=>popup('Quick start',[['1. World','Pick the map size.'],['2. Landscape','Generate a landscape, then sculpt it.'],['3. Textures','Adjust which textures appear on slopes and heights.'],['4. Build','Draw roads, villages, cities, fields and woods.'],['5. Foliage','Pick plants, then drag the foliage brush over the ground.'],['6. Planning','Place spawns and objectives and check the balance.'],['7. Export','Save the files your game or engine needs.'],['Tip','The blue box at the top of Details says what the tool in hand does.']]);
 menubar.append(make('span',{className:'logo',innerHTML:svg('logo')}),make('button',{type:'button',className:'homebtn',textContent:'◂ Main menu',title:'Back to the list of tools (your work is saved automatically)',onclick:()=>browser()}),
-  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
+  menu('File',()=>[[...item('New map','newProj'),'','plus'],['New from a preset map…',()=>Studio.reveal($('scenario')),'',null,'Bocage, Afghan valley, Italian hills and more: terrain, towns, fields, woods and roads in one go.','wand'],[...item('Open…','loadBtn'),'','open'],...recentItems(),null,[...item('Save','saveProj','Ctrl+S'),'','save'],item('Save as…','saveAs','Ctrl+Shift+S'),null,[...item('Import heightmap image…','importImg'),'','heightmap'],null,['Save to content browser…',()=>saveToBrowser(false),'',null,'','library'],['Save as new content browser asset…',()=>saveToBrowser(true)],['Open from content browser…',openBrowserList],null,['Save heightmap to content browser…',()=>saveMapAsset('heightmap')],['Save colour map to content browser…',()=>saveMapAsset('albedo')],['Save map preset to content browser…',()=>saveMapAsset('preset')],null,['Recover an earlier autosave…',openRecover,'',null,'','history'],null,['Building maker…',maker,'',null,'','build'],['Start screen (recent projects and templates)',browser,'',null,'','home']]),
   menu('Edit',[['Undo',()=>undo(),'Ctrl+Z',null,'','undo'],['Redo',()=>redo(),'Ctrl+Y',null,'','redo'],['History…',openHistory,'Ctrl+H',null,'','history'],null,['Delete selected',()=>removeSelected(),'Del',null,'','trash'],['Regenerate everything…',()=>regenerateAll(),'',null,'','refresh'],['Look at selected',()=>look(),'F',null,'','frame'],null,['Search commands and settings…',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Preferences…',()=>Studio.openPrefs(),'Ctrl+,',null,'','gear']]),
   menu('View',typeof VP!=='undefined'?[['Top and perspective (2D + 3D)',()=>VP.layout('split')],['Top only',()=>VP.layout('top'),'Alt+J'],['Front (flat side view)',()=>VP.layout('front'),'Alt+H'],['Perspective only',()=>VP.layout('3d'),'Alt+G'],['Fly camera in the 3D view (hold right mouse, W A S D)',()=>{if(typeof FLY!=='undefined')FLY.toggle()},'Alt+F'],['Full screen viewport',()=>VP.maximise(),'F11'],null,...VP.modes.map(([k,t,key,tip])=>['View mode: '+t,()=>VP.mode(k),key,null,tip]),null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]:[['Top and perspective',()=>viewpick.children[0].click()],['Top only',()=>viewpick.children[1].click()],['Perspective only',()=>viewpick.children[2].click()],null,['Game view / edit view (hide or show the splines and handles)',()=>GZ.setGame(),'G'],['Reset cameras',press('resetView')],['Grid lines on / off',press('grid')],['Lines in the 3D view on / off',()=>toggle3d()],['Plants on / off',press('showPlants')],null,['Reset the layout',()=>dock.reset()]]),
   menu('Window',()=>dock.menu(m=>toastMsg(m))),
   menu('Export',()=>[['Export to '+GAME+'… (guided)',()=>exportWizard(),'',null,'Step by step: checks your map, exports the right files and lists the import steps with a tick for each.','wand'],null,...exportItems]),
-  (Studio.desk&&Studio.desk.installBoth)&&menu('Install',[['Install Unreal plugins (Python and C++)…',()=>Studio.desk.installBoth(),'',null,'Copies the Python plugin and builds the native C++ plugin, into your engine or one project, in one go.','download'],null,['Install the Python plugin only…',()=>Studio.desk.installPlugin(),'',null,'Copies just the Python plugin.'],['Build the native plugin only…',()=>Studio.desk.installNative(),'',null,'Builds just the C++ plugin (needs Visual Studio).'],['Uninstall plugins…',()=>Studio.desk.removePlugins()]]),
+  (Studio.desk&&Studio.desk.installBoth?menu('Install',[['Install Unreal plugins (Python and C++)…',()=>Studio.desk.installBoth(),'',null,'Copies the Python plugin and builds the native C++ plugin, into your engine or one project, in one go.','download'],null,['Install the Python plugin only…',()=>Studio.desk.installPlugin(),'',null,'Copies just the Python plugin.'],['Build the native plugin only…',()=>Studio.desk.installNative(),'',null,'Builds just the C++ plugin (needs Visual Studio).'],['Uninstall plugins…',()=>Studio.desk.removePlugins()]]):''),
   menu('Help',[['Help for the panels',()=>openHelp(mode),'',null,'','help'],['Search commands and settings',()=>Studio.openPalette(),'Ctrl+K',null,'','search'],['Shortcuts sheet',()=>Studio.keySheet(),'?',null,'','keyboard'],['Keyboard shortcuts…',()=>Studio.openPrefs('keys')],['Tour of the editor',()=>Studio.tour(TOUR,'terrain',true)],['Quick start',quick],['Controls',controls],['Unreal / SDK setup guide',()=>open('setup.html')],['User guide',()=>open(S.guide)],null,['Copy diagnostics (for a problem report)',()=>copyDiagnostics()],...Studio.desktopMenu()]));
 const docName=make('b'),doc=make('span',{id:'doc'},docName,make('span',{textContent:'  ·  '+S.label}));menubar.append(doc);
 // the search box and preferences, at the right of the menu bar as in an engine editor
@@ -9621,6 +9696,29 @@ async function openFromBrowser(id){try{const blob=await assetGet(id);if(!blob)th
 Studio.content.openTerrain=id=>{const a=lib()[id];if(a&&a.edition&&a.edition!==S.key)return Studio.say('That terrain was saved by another game edition. Open it from that edition.');if(!replaceOk())return;openFromBrowser(id)};
 function openBrowserList(){const L=Object.values(lib()).filter(a=>a.kind==='terrain'&&a.edition===S.key).sort((a,b)=>(a.folder||'').localeCompare(b.folder||'')||a.name.localeCompare(b.name));
   listPopup('Content browser · terrains',L.map(a=>[`${a.folder?a.folder+'  /  ':''}${a.name}   ·   ${ago(a.date)}   ·   ${(a.size/1048576).toFixed(1)} MB`,()=>{if(!replaceOk())return;openFromBrowser(a.id)}]),'No terrains saved for this game yet. Use File > Save to content browser.')}
+// heightmaps, colour maps and map presets go in the same library as terrains, so everything can be kept, sorted into folders and reused
+function captureDownload(trigger){return new Promise(ok=>{const real=download;const t=setTimeout(()=>{download=real;ok(null)},20000);download=(b,n)=>{download=real;clearTimeout(t);ok({blob:b,name:n})};try{trigger()}catch(e){download=real;clearTimeout(t);ok(null)}})}
+async function blobThumb(blob){try{const bm=await createImageBitmap(blob),o=document.createElement('canvas');o.width=192;o.height=120;const g=o.getContext('2d');g.fillStyle='#0f1317';g.fillRect(0,0,192,120);const k=Math.min(192/bm.width,120/bm.height);g.drawImage(bm,(192-bm.width*k)/2,(120-bm.height*k)/2,bm.width*k,bm.height*k);return o.toDataURL('image/jpeg',.7)}catch(e){return''}}
+function presetBlob(){const meta={app:'studio-map-preset',v:1,paint,foliage};for(const id of SETTINGS)meta[id]=$(id).value;for(const id of CHECKS)meta[id]=$(id).checked;return new Blob([JSON.stringify(meta)],{type:'application/json'})}
+async function saveMapAsset(kind){
+  const label={heightmap:'heightmap',albedo:'colour map',preset:'map preset'}[kind],F=Studio.content.folderNames?Studio.content.folderNames(kind):[];
+  const name=await askText(`Name this ${label} in the content browser`,($('pname').value||'My terrain')+({heightmap:' heightmap',albedo:' colour map',preset:' preset'}[kind]));if(!name)return;
+  const f=await askText('Save in which folder? Leave blank for the top level. Use / for sub-folders.'+(F.length?'\nExisting: '+F.slice(0,12).join(', '):''),'');if(f===null)return;const folder=f.split('/').map(x=>x.trim()).filter(Boolean).join('/');
+  let blob,thumb='';
+  if(kind==='preset'){blob=presetBlob();thumb=assetThumb()}
+  else{const got=await captureDownload(()=>($(kind==='heightmap'?'ueHeight':'colorMap')||$('export')).onclick());if(!got)return alert('The picture could not be made. Try a smaller PNG size.');blob=got.blob;thumb=await blobThumb(blob)}
+  try{await Studio.content.saveAsset({kind,name,folder,blob,thumb,edition:S.key});status(`Saved the ${label} "${name}" to the content browser${folder?' in '+folder:''}.`)}
+  catch(e){alert('Could not save to the content browser: '+(e&&e.message||e))}}
+Studio.content.saveMap=saveMapAsset;
+Studio.content.openAsset=async e=>{
+  if(e.kind==='albedo')return Studio.say('A colour map is kept for exporting and sharing. Right-click it and choose Save to a file.');
+  if(e.edition&&e.edition!==S.key&&e.kind==='preset')return Studio.say('That preset was saved by another game edition.');
+  const b=await Studio.content.getBlob(e.id);if(!b)return Studio.say('That file is no longer stored.');
+  if(e.kind==='heightmap'){if(!replaceOk())return;try{await openFileHere(new File([b],e.name+'.png',{type:'image/png'}));status(`Used the heightmap "${e.name}".`)}catch(x){alert('That heightmap could not be opened.')}return}
+  if(e.kind==='preset'){if(!confirm('Apply this preset? It changes the generator settings, paint and plants. Heights and roads stay. Undo reverses it.'))return;
+    try{const meta=JSON.parse(await b.text());if(meta.app!=='studio-map-preset')throw 0;pushUndo();for(const id of SETTINGS)if(meta[id]!==undefined)$(id).value=meta[id];for(const id of CHECKS)if(meta[id]!==undefined)$(id).checked=meta[id];
+      paint=meta.paint||defaultPaint();foliage=meta.foliage||{types:defaultTypes(),plants:[]};prepareMaterials();buildPanel();rebuildBuckets();plantVersion++;buildFoliage();labels();refresh();status(`Applied the preset "${e.name}".`)}
+    catch(x){alert('That preset could not be applied.')}}};
 addEventListener('load',()=>setTimeout(async()=>{const id=localStorage.getItem('studioOpenAsset');if(!id)return;const a=lib()[id];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');await openFromBrowser(id)}},1600));
 // a map opened from the Building Maker while this tool is already open in another tab
 addEventListener('storage',e=>{if(e.key!=='studioOpenAsset'||!e.newValue)return;const a=lib()[e.newValue];if(a&&a.kind==='terrain'&&a.edition===S.key){localStorage.removeItem('studioOpenAsset');openFromBrowser(e.newValue)}});

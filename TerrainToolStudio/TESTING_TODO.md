@@ -15,6 +15,13 @@ For any failure copy the red lines from the build window or the Output Log (filt
 - [ ] Output Log shows "Terrain Tool Studio: menu added." once (not twice).
 - [ ] Desktop app: Unreal > Install native Unreal plugin... > Into the engine does the same.
 
+## 0x. Content Browser (one browser, folders, drag to move)
+1. Building Maker, "Modular kit": the Content Browser shows Engine / Kit parts with pictures; the kit buttons sit above it. Save as prefab, then find it under Content / Prefabs.
+2. Right-click empty space: New folder, Paste. Right-click a prefab or building: Copy, Duplicate, Move, Rename, Delete.
+3. Open two Content Browsers (Window menu) and drag an asset from one folder to a folder in the other.
+4. Terrain page, File menu: save a heightmap, a colour map and a map preset to the content browser, then double-click the heightmap and the preset to use them.
+5. Terrain page 3D view: Walk button (Alt+W), WASD to walk, Alt+W to leave. Game view (G) hides splines and nodes.
+
 ## 0y. Reusing meshes in a second map (needs the C++ plugin rebuilt)
 1. Export map 1 as an Unreal kit, "Import and place everything" in a project. Export map 2 with the same cars and containers and do the same into the same folders.
 2. Expect the status line to say how many meshes were reused, only new meshes in the Content Browser, and everything placed.
